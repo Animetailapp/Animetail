@@ -367,6 +367,7 @@ class AnimeDownloader(
             if (download.status == AnimeDownload.State.DOWNLOADED) {
                 removeFromQueue(download)
                 OpeningEndingDetectionJob.onEpisodeDownloaded(context, download.anime.id)
+                AnimeStorageLimitJob.onEpisodeDownloaded(context)
             }
         } catch (e: Throwable) {
             if (e is CancellationException) throw e
