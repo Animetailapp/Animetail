@@ -167,6 +167,7 @@ fun AnimeScreen(
     // SY <--
     changeAnimeSkipIntro: (() -> Unit)?,
     changeAnimeAudioLanguage: (() -> Unit)?,
+    changeAnimeAutoDownload: (() -> Unit)?,
     onDetectOpeningsEndingsClicked: (() -> Unit)?,
 
     // For bottom action menu
@@ -250,6 +251,7 @@ fun AnimeScreen(
             // SY <--
             changeAnimeSkipIntro = changeAnimeSkipIntro,
             changeAnimeAudioLanguage = changeAnimeAudioLanguage,
+            changeAnimeAutoDownload = changeAnimeAutoDownload,
             onDetectOpeningsEndingsClicked = onDetectOpeningsEndingsClicked,
             onMultiBookmarkClicked = onMultiBookmarkClicked,
             onMultiFillermarkClicked = onMultiFillermarkClicked,
@@ -307,6 +309,7 @@ fun AnimeScreen(
             onEditIntervalClicked = onEditFetchIntervalClicked,
             changeAnimeSkipIntro = changeAnimeSkipIntro,
             changeAnimeAudioLanguage = changeAnimeAudioLanguage,
+            changeAnimeAutoDownload = changeAnimeAutoDownload,
             onDetectOpeningsEndingsClicked = onDetectOpeningsEndingsClicked,
             onMigrateClicked = onMigrateClicked,
             onEditNotesClicked = onEditNotesClicked,
@@ -385,6 +388,7 @@ private fun AnimeScreenSmallImpl(
     // SY <--
     changeAnimeSkipIntro: (() -> Unit)?,
     changeAnimeAudioLanguage: (() -> Unit)?,
+    changeAnimeAutoDownload: (() -> Unit)?,
     onDetectOpeningsEndingsClicked: (() -> Unit)?,
     onSettingsClicked: (() -> Unit)?,
 
@@ -507,6 +511,7 @@ private fun AnimeScreenSmallImpl(
                     onClickSettings = onSettingsClicked,
                     changeAnimeSkipIntro = changeAnimeSkipIntro,
                     changeAnimeAudioLanguage = changeAnimeAudioLanguage,
+                    changeAnimeAutoDownload = changeAnimeAutoDownload,
                     onClickDetectOpeningsEndings = onDetectOpeningsEndingsClicked,
                     actionModeCounter = selectedEpisodeCount,
                     onCancelActionMode = { onAllEpisodeSelected(false) },
@@ -873,6 +878,7 @@ fun AnimeScreenLargeImpl(
     // SY <--
     changeAnimeSkipIntro: (() -> Unit)?,
     changeAnimeAudioLanguage: (() -> Unit)?,
+    changeAnimeAutoDownload: (() -> Unit)?,
     onDetectOpeningsEndingsClicked: (() -> Unit)?,
     onSettingsClicked: (() -> Unit)?,
 
@@ -984,6 +990,7 @@ fun AnimeScreenLargeImpl(
                     onClickSettings = onSettingsClicked,
                     changeAnimeSkipIntro = changeAnimeSkipIntro,
                     changeAnimeAudioLanguage = changeAnimeAudioLanguage,
+                    changeAnimeAutoDownload = changeAnimeAutoDownload,
                     onClickDetectOpeningsEndings = onDetectOpeningsEndingsClicked,
                     actionModeCounter = selectedChapterCount,
                     onSelectAll = { onAllEpisodeSelected(true) },
