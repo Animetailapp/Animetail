@@ -29,6 +29,7 @@ import tachiyomi.domain.category.manga.interactor.GetVisibleMangaCategories
 import tachiyomi.domain.category.manga.interactor.HideMangaCategory
 import tachiyomi.domain.category.manga.interactor.RenameMangaCategory
 import tachiyomi.domain.category.manga.interactor.ReorderMangaCategory
+import tachiyomi.domain.category.manga.interactor.ToggleSecretMangaCategory
 import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.i18n.MR
@@ -42,6 +43,7 @@ class MangaCategoryScreenModel(
     private val getVisibleCategories: GetVisibleMangaCategories,
     private val createCategoryWithName: CreateMangaCategoryWithName,
     private val hideCategory: HideMangaCategory,
+    private val toggleSecretCategory: ToggleSecretMangaCategory,
     private val deleteCategory: DeleteMangaCategory,
     private val reorderCategory: ReorderMangaCategory,
     private val renameCategory: RenameMangaCategory,
@@ -86,6 +88,18 @@ class MangaCategoryScreenModel(
         viewModelScope.launch {
             when (hideCategory.await(category)) {
                 is HideMangaCategory.Result.InternalError -> _events.send(
+                    MangaCategoryEvent.InternalError,
+                )
+
+                else -> {}
+            }
+        }
+    }
+
+    fun toggleSecretCategory(category: Category) {
+        viewModelScope.launch {
+            when (toggleSecretCategory.await(category)) {
+                is ToggleSecretMangaCategory.Result.InternalError -> _events.send(
                     MangaCategoryEvent.InternalError,
                 )
 

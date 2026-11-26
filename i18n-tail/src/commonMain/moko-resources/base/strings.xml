@@ -488,4 +488,11 @@
     <!-- Webtoon detection -->
     <string name="pref_detect_webtoons">Detect webtoons automatically</string>
     <string name="pref_detect_webtoons_summary">Open series tagged as webtoon, manhwa or manhua, or with very tall pages, in long strip without gaps. A reading mode set on a series always wins.</string>
+    <!-- Secret categories -->
+    <string name="action_make_category_secret">Make secret</string>
+    <string name="action_make_category_not_secret">Stop keeping secret</string>
+    <string name="pref_secret_categories_require_auth">Unlock secret categories with screen lock</string>
+    <string name="pref_secret_categories_require_auth_summary">Ask for your fingerprint, face or device PIN after the unlock gesture</string>
+    <string name="secret_categories_info">Mark a category as secret with the lock button in Edit categories. Its entries stay out of the library, updates and history. Tap the library title 5 times quickly to show them, until you leave the library or the app.</string>
+    <string name="secret_categories_unlock_title">Show secret categories</string>
 </resources>

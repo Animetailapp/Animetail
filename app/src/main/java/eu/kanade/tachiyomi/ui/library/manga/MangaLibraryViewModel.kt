@@ -33,6 +33,9 @@ import eu.kanade.tachiyomi.data.track.TrackStatus
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.online.HttpSource
+import eu.kanade.tachiyomi.ui.library.SecretCategoryFilter
+import eu.kanade.tachiyomi.ui.library.SecretCategoryLock
+import eu.kanade.tachiyomi.ui.library.SecretCategoryPage
 import eu.kanade.tachiyomi.util.chapter.getNextUnread
 import eu.kanade.tachiyomi.util.removeCovers
 import kotlinx.collections.immutable.ImmutableList
@@ -63,6 +66,7 @@ import tachiyomi.core.common.util.lang.compareToWithCollator
 import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.core.common.util.lang.launchNonCancellable
 import tachiyomi.core.common.util.lang.withIOContext
+import tachiyomi.domain.category.manga.interactor.GetMangaCategories
 import tachiyomi.domain.category.manga.interactor.GetVisibleMangaCategories
 import tachiyomi.domain.category.manga.interactor.SetMangaCategories
 import tachiyomi.domain.category.model.Category
@@ -101,6 +105,7 @@ typealias MangaLibraryMap = Map<Category, List<MangaLibraryItem>>
 class MangaLibraryViewModel(
     private val getLibraryManga: GetLibraryManga,
     private val getCategories: GetVisibleMangaCategories,
+    private val getAllCategories: GetMangaCategories,
     private val getTracksPerManga: GetTracksPerManga,
     private val getNextChapters: GetNextChapters,
     private val getChaptersByMangaId: GetChaptersByMangaId,
@@ -122,9 +127,16 @@ class MangaLibraryViewModel(
     val state: StateFlow<MangaLibraryViewModel.State>
         field = MutableStateFlow<MangaLibraryViewModel.State>(State())
 
-    var activeCategoryIndex: Int by libraryPreferences.lastUsedCategory.asState(
+    private var savedCategoryIndex: Int by libraryPreferences.lastUsedCategory.asState(
         viewModelScope,
     )
+    private val secretCategoryPage = SecretCategoryPage()
+
+    var activeCategoryIndex: Int
+        get() = secretCategoryPage.get(savedPage = savedCategoryIndex, pageCount = state.value.categories.size)
+        set(value) {
+            secretCategoryPage.set(value)?.let { savedCategoryIndex = it }
+        }
 
     init {
         viewModelScope.launchIO {
@@ -161,10 +173,12 @@ class MangaLibraryViewModel(
                     }
             }
                 .collectLatest {
+                    secretCategoryPage.onCategoriesChanged(it.keys.toList())
                     state.update { state ->
                         state.copy(
                             isLoading = false,
                             library = it,
+                            secretCategoriesShown = it.keys.any(Category::secret),
                         )
                     }
                 }
@@ -473,7 +487,17 @@ class MangaLibraryViewModel(
                 .groupBy { it.libraryManga.category }
         }
 
-        return combine(getCategories.subscribe(), libraryMangasFlow) { categories, libraryManga ->
+        return combine(
+            getAllCategories.subscribe(),
+            libraryMangasFlow,
+            SecretCategoryLock.unlocked,
+        ) { allCategories, allLibraryManga, secretUnlocked ->
+            val (categories, libraryManga) = SecretCategoryFilter.apply(
+                allCategories = allCategories,
+                entriesByCategoryId = allLibraryManga,
+                entryId = { it.libraryManga.manga.id },
+                unlocked = secretUnlocked,
+            )
             val displayCategories = if (libraryManga.isNotEmpty() && !libraryManga.containsKey(0)) {
                 categories.fastFilterNot { it.isSystemCategory }
             } else {
@@ -727,6 +751,14 @@ class MangaLibraryViewModel(
                 .getLibraryItemsByCategoryId(state.value.categories[activeCategoryIndex].id)
                 ?.randomOrNull()
         }
+    }
+
+    suspend fun hasSecretCategories(): Boolean {
+        return getAllCategories.await().any(Category::secret)
+    }
+
+    fun unlockSecretCategories() {
+        SecretCategoryLock.unlock()
     }
 
     fun showSettingsDialog() {
@@ -1024,6 +1056,7 @@ class MangaLibraryViewModel(
         // SY -->
         val groupType: Int = MangaLibraryGroup.BY_DEFAULT,
         // SY <--
+        val secretCategoriesShown: Boolean = false,
     ) {
         private val libraryCount by lazy {
             library.values

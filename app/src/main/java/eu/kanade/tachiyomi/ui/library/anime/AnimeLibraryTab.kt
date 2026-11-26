@@ -10,6 +10,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
@@ -36,6 +37,7 @@ import eu.kanade.tachiyomi.data.library.anime.AnimeLibraryUpdateJob
 import eu.kanade.tachiyomi.data.sync.SyncDataJob
 import eu.kanade.tachiyomi.ui.home.ShowBottomNavEvent
 import eu.kanade.tachiyomi.ui.home.TopLevelRoute
+import eu.kanade.tachiyomi.ui.library.requestSecretCategoryUnlock
 import eu.kanade.tachiyomi.ui.main.MainActivity
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.collections.immutable.persistentListOf
@@ -165,6 +167,16 @@ fun AnimeLibraryTab() {
                 searchQuery = state.searchQuery,
                 onSearchQueryChange = viewModel::search,
                 scrollBehavior = scrollBehavior.takeIf { !tabVisible }, // For scroll overlay when no tab
+                onSecretUnlock = {
+                    scope.launch {
+                        val unlocked = requestSecretCategoryUnlock(
+                            context = context,
+                            hasSecretCategories = viewModel::hasSecretCategories,
+                            unlock = viewModel::unlockSecretCategories,
+                        )
+                        if (unlocked) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    }
+                },
             )
         },
         bottomBar = {
@@ -204,7 +216,9 @@ fun AnimeLibraryTab() {
                 )
             }
 
-            else -> {
+            // A new pager for the library with or without the secret categories, opened on the page the
+            // view model picked for it
+            else -> key(state.secretCategoriesShown) {
                 AnimeLibraryContent(
                     categories = state.categories,
                     searchQuery = state.searchQuery,
