@@ -481,4 +481,7 @@
     <string name="pref_fast_video_start">Fast video start</string>
     <string name="pref_fast_video_start_summary">Analyzes less of the video before playing it so it starts sooner. If a video plays without audio, without picture or with the wrong size, turn this option off. Applies the next time the player opens</string>
     <string name="opening_external_player">Opening in external player…</string>
+    <!-- Webtoon detection -->
+    <string name="pref_detect_webtoons">Detect webtoons automatically</string>
+    <string name="pref_detect_webtoons_summary">Open series tagged as webtoon, manhwa or manhua, or with very tall pages, in long strip without gaps. A reading mode set on a series always wins.</string>
 </resources>
