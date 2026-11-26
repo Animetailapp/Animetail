@@ -417,6 +417,11 @@ class PlayerActivity : BaseActivity() {
             }
             .launchIn(lifecycleScope)
 
+        playerPreferences.autoPortraitShortDramas().changes()
+            .drop(1)
+            .onEach { setupPlayerOrientation() }
+            .launchIn(lifecycleScope)
+
         viewModel.viewModelScope.launchIO {
             // AM (DISCORD) -->
             updateDiscordRPC(exitingPlayer = false)
@@ -1007,7 +1012,15 @@ class PlayerActivity : BaseActivity() {
 
     private fun setupPlayerOrientation() {
         if (player.isExiting) return
-        val orientation = playerPreferences.defaultPlayerOrientationType().get().toRequestedOrientation(
+        val sourceName = viewModel.currentSource.value?.name
+        val isShortDramaSource = sourceName?.equals("DramaDünyam", ignoreCase = true) == true ||
+            sourceName?.equals("Narto Drama", ignoreCase = true) == true
+        val orientationType = if (playerPreferences.autoPortraitShortDramas().get() && isShortDramaSource) {
+            PlayerOrientation.Video
+        } else {
+            playerPreferences.defaultPlayerOrientationType().get()
+        }
+        val orientation = orientationType.toRequestedOrientation(
             videoAspect = player.getVideoOutAspect(),
             keepScreenOrientation = !orientationChosenInPlayer &&
                 playerPreferences.keepOrientationOnNearSquareScreens().get() &&
