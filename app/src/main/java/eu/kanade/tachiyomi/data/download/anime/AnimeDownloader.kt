@@ -126,6 +126,12 @@ class AnimeDownloader(
     private val episodeLocks = ConcurrentHashMap<Long, Mutex>()
 
     /**
+     * Which downloads the device conditions hold back, kept up to date by [AnimeDownloadJob] while
+     * it runs. Held downloads stay queued and are skipped until the conditions are met.
+     */
+    private val holds = MutableStateFlow(AnimeDownloadConditions.Holds.NONE)
+
+    /**
      * Job object for download queue management
      */
     private var downloaderJob: Job? = null
@@ -168,6 +174,15 @@ class AnimeDownloader(
         launchDownloaderJob()
 
         return pending.isNotEmpty()
+    }
+
+    fun setHolds(holds: AnimeDownloadConditions.Holds) {
+        this.holds.value = holds
+    }
+
+    /** The queued downloads the downloader would start: not downloaded, and not failed. */
+    fun pendingDownloads(): List<AnimeDownload> {
+        return queueState.value.filter { it.status.value <= AnimeDownload.State.DOWNLOADING.value }
     }
 
     /**
@@ -229,15 +244,19 @@ class AnimeDownloader(
 
             val activeDownloadsFlow = combine(
                 queueState,
+                holds,
                 // "Maximum downloads": how many sources download at once
                 preferences.numberOfDownloads.changes(),
-            ) { queue, slots -> queue to slots }.transformLatest { (queue, slots) ->
+                ::Triple,
+            ).transformLatest { (queue, holds, slots) ->
                 while (true) {
                     val activeDownloads = selectConcurrentDownloads(
                         queue = queue,
                         slots = slots,
-                        // Ignore completed downloads, leave them in the queue
-                        isRunnable = { it.status.value <= AnimeDownload.State.DOWNLOADING.value },
+                        // Ignore completed downloads and leave held ones queued
+                        isRunnable = {
+                            it.status.value <= AnimeDownload.State.DOWNLOADING.value && holds.of(it.automatic) == null
+                        },
                         source = { it.source },
                     )
                     emit(activeDownloads)
@@ -264,7 +283,7 @@ class AnimeDownloader(
                     downloadJobsToStop.forEach { (download, job) ->
                         job.cancel()
                         downloadJobs.remove(download)
-                        // Still queued (moved down, or fewer downloads allowed at once), as in pause()
+                        // Still queued (held back, moved down, or fewer downloads allowed at once), as in pause()
                         if (download.status == AnimeDownload.State.DOWNLOADING) {
                             download.status = AnimeDownload.State.QUEUE
                         }
@@ -327,6 +346,7 @@ class AnimeDownloader(
      * @param anime the anime of the episodes to download.
      * @param episodes the list of episodes to download.
      * @param autoStart whether to start the downloader after enqueing the episodes.
+     * @param automatic whether the library update queued them, see [AnimeDownload.automatic].
      */
     fun queueEpisodes(
         anime: Anime,
@@ -334,11 +354,14 @@ class AnimeDownloader(
         autoStart: Boolean,
         changeDownloader: Boolean = false,
         video: Video? = null,
+        automatic: Boolean = false,
     ) {
         if (episodes.isEmpty()) return
 
         val source = sourceManager.get(anime.source) as? AnimeHttpSource ?: return
-        val wasEmpty = queueState.value.isEmpty()
+        // New episodes held back by the auto-download restrictions can wait for hours, so a queue
+        // of only those counts as empty: the downloader isn't running for them
+        val wasEmpty = queueState.value.all { it.automatic }
 
         val episodesToQueue = episodes.asSequence()
             // Filter out those already downloaded.
@@ -348,14 +371,14 @@ class AnimeDownloader(
             // Filter out those already enqueued.
             .filter { episode -> queueState.value.none { it.episode.id == episode.id } }
             // Create a download for each one.
-            .map { AnimeDownload(source, anime, it, changeDownloader, video) }
+            .map { AnimeDownload(source, anime, it, changeDownloader, video, automatic) }
             .toList()
 
         if (episodesToQueue.isNotEmpty()) {
             addAllToQueue(episodesToQueue)
 
             // Start downloader if needed
-            if (autoStart && wasEmpty) {
+            if (autoStart && wasEmpty && !isRunning) {
                 val queuedDownloads =
                     queueState.value.count { it: AnimeDownload -> it.source !is UnmeteredSource }
                 val maxDownloadsFromSource = queueState.value
