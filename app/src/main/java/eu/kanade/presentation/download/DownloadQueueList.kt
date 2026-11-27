@@ -60,6 +60,7 @@ import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 import sh.calvin.reorderable.rememberScroller
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.tail.TLMR
 import tachiyomi.presentation.core.components.ListGroupHeader
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
@@ -77,6 +78,8 @@ fun DownloadQueueList(
     modifier: Modifier = Modifier,
     /** What an anime row shows, by episode id; read from Compose state so only changed rows recompose. */
     animeItemState: (episodeId: Long) -> AnimeDownloadItemState? = { null },
+    onRetry: ((DownloadQueueEntry) -> Unit)? = null,
+    onRetryWithOtherVideo: ((DownloadQueueEntry) -> Unit)? = null,
 ) {
     val currentAnimeItemState by rememberUpdatedState(animeItemState)
     val sectionsState = remember { sections.toMutableStateList() }
@@ -197,6 +200,8 @@ fun DownloadQueueList(
                             onMoveSeries = { toTop -> onMoveSeries(download, toTop) },
                             onCancel = { onCancel(download) },
                             onCancelSeries = { onCancelSeries(download) },
+                            onRetry = onRetry?.let { retry -> { retry(download) } },
+                            onRetryWithOtherVideo = onRetryWithOtherVideo?.let { retry -> { retry(download) } },
                         )
                     }
                 }
@@ -319,6 +324,8 @@ private fun ReorderableCollectionItemScope.DownloadQueueItem(
     onMoveSeries: (toTop: Boolean) -> Unit,
     onCancel: () -> Unit,
     onCancelSeries: () -> Unit,
+    onRetry: (() -> Unit)?,
+    onRetryWithOtherVideo: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val animeState by remember(download) {
@@ -358,6 +365,8 @@ private fun ReorderableCollectionItemScope.DownloadQueueItem(
                 onMoveSeries = onMoveSeries,
                 onCancel = onCancel,
                 onCancelSeries = onCancelSeries,
+                onRetry = onRetry.takeIf { animeState is AnimeDownloadItemState.Failed },
+                onRetryWithOtherVideo = onRetryWithOtherVideo.takeIf { animeState is AnimeDownloadItemState.Failed },
             )
         }
     }
@@ -424,6 +433,8 @@ private fun DownloadQueueItemMenu(
     onMoveSeries: (toTop: Boolean) -> Unit,
     onCancel: () -> Unit,
     onCancelSeries: () -> Unit,
+    onRetry: (() -> Unit)?,
+    onRetryWithOtherVideo: (() -> Unit)?,
 ) {
     var expanded by remember { mutableStateOf(false) }
     val closeMenu = { expanded = false }
@@ -435,6 +446,24 @@ private fun DownloadQueueItemMenu(
             )
         }
         DropdownMenu(expanded = expanded, onDismissRequest = closeMenu) {
+            if (onRetry != null) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(MR.strings.action_retry)) },
+                    onClick = {
+                        closeMenu()
+                        onRetry()
+                    },
+                )
+            }
+            if (onRetryWithOtherVideo != null) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(TLMR.strings.action_retry_with_other_video)) },
+                    onClick = {
+                        closeMenu()
+                        onRetryWithOtherVideo()
+                    },
+                )
+            }
             if (canMoveToTop) {
                 DropdownMenuItem(
                     text = { Text(stringResource(MR.strings.action_move_to_top)) },

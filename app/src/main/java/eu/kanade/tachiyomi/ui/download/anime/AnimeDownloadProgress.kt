@@ -148,8 +148,11 @@ sealed interface AnimeDownloadItemState {
     /** [progress] is null until the first report. */
     data class Downloading(val progress: DownloadProgress?) : AnimeDownloadItemState
 
-    /** Failed, or stopped while downloading (Stop, no network); it starts again with the queue. */
+    /** Stopped while downloading (Stop, no network); it starts again with the queue. */
     data object Unfinished : AnimeDownloadItemState
+
+    /** Gave up with [failure]; it stays failed until it's retried. */
+    data class Failed(val failure: AnimeDownload.Failure) : AnimeDownloadItemState
 
     /** Done, shown until it leaves the queue. */
     data object Finished : AnimeDownloadItemState
@@ -157,6 +160,7 @@ sealed interface AnimeDownloadItemState {
     companion object {
         fun of(
             status: AnimeDownload.State,
+            failure: AnimeDownload.Failure?,
             active: Boolean,
             estimate: TransferEstimate?,
             downloaderRunning: Boolean,
@@ -164,7 +168,7 @@ sealed interface AnimeDownloadItemState {
         ): AnimeDownloadItemState = when (status) {
             AnimeDownload.State.DOWNLOADED -> Finished
 
-            AnimeDownload.State.ERROR -> Unfinished
+            AnimeDownload.State.ERROR -> failure?.let(::Failed) ?: Unfinished
 
             AnimeDownload.State.DOWNLOADING -> Downloading(estimate?.let { TransferEstimator.progress(it, nowMs) })
 
@@ -199,12 +203,15 @@ data class AnimeDownloadQueueSummary(
             return AnimeDownloadQueueSummary(
                 total = states.size,
                 active = active,
-                unfinished = states.count { it == AnimeDownloadItemState.Unfinished },
+                unfinished = states.count { it == AnimeDownloadItemState.Unfinished || it is AnimeDownloadItemState.Failed },
                 bytesPerSecond = speeds.takeIf { it.isNotEmpty() }?.sum(),
                 // Current downloads run side by side, so they are all done when the slowest one is
                 timeLeft = timesLeft.takeIf { it.isNotEmpty() && null !in it }?.maxOf { it!! },
+                // Continue starts the stopped and the failed ones again
                 paused = !downloaderRunning && states.any {
-                    it == AnimeDownloadItemState.Paused || it == AnimeDownloadItemState.Unfinished
+                    it == AnimeDownloadItemState.Paused ||
+                        it == AnimeDownloadItemState.Unfinished ||
+                        it is AnimeDownloadItemState.Failed
                 },
             )
         }

@@ -89,6 +89,7 @@ class AnimeDownloadProgressTest {
     data class StateCase(
         val description: String,
         val status: AnimeDownload.State,
+        val failure: AnimeDownload.Failure? = null,
         val active: Boolean = false,
         val downloaderRunning: Boolean = true,
         val expected: AnimeDownloadItemState,
@@ -101,6 +102,7 @@ class AnimeDownloadProgressTest {
     fun `each row says what its download is doing`(case: StateCase) {
         val state = AnimeDownloadItemState.of(
             status = case.status,
+            failure = case.failure,
             active = case.active,
             estimate = null,
             downloaderRunning = case.downloaderRunning,
@@ -309,6 +311,12 @@ class AnimeDownloadProgressTest {
                 downloaderRunning = false,
                 expected = AnimeDownloadQueueSummary(2, 0, 1, null, null, paused = true),
             ),
+            SummaryCase(
+                "only failed downloads left: they count as not finished, and Continue retries them",
+                states = listOf(AnimeDownloadItemState.Failed(AnimeDownload.Failure("HTTP error 404", emptyList()))),
+                downloaderRunning = false,
+                expected = AnimeDownloadQueueSummary(1, 0, 1, null, null, paused = true),
+            ),
         )
 
         @JvmStatic
@@ -326,9 +334,17 @@ class AnimeDownloadProgressTest {
                 expected = AnimeDownloadItemState.Paused,
             ),
             StateCase(
-                "ERROR is a failure or a Stop (or lost network) mid-download; either starts again with the queue",
+                "ERROR without a failure is a Stop (or lost network) mid-download; it starts again with the queue",
                 status = AnimeDownload.State.ERROR,
                 expected = AnimeDownloadItemState.Unfinished,
+            ),
+            StateCase(
+                "ERROR with a failure stays failed, with its reason, until it's retried",
+                status = AnimeDownload.State.ERROR,
+                failure = AnimeDownload.Failure("HTTP error 403", listOf("Server A - 720p")),
+                expected = AnimeDownloadItemState.Failed(
+                    AnimeDownload.Failure("HTTP error 403", listOf("Server A - 720p")),
+                ),
             ),
             StateCase(
                 "DOWNLOADED shows as finished until it leaves the queue",
