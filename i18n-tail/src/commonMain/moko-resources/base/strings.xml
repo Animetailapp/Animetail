@@ -481,4 +481,14 @@
     <string name="pref_fast_video_start">Fast video start</string>
     <string name="pref_fast_video_start_summary">Analyzes less of the video before playing it so it starts sooner. If a video plays without audio, without picture or with the wrong size, turn this option off. Applies the next time the player opens</string>
     <string name="opening_external_player">Opening in external player…</string>
+    <!-- Opening and ending skip -->
+    <string name="pref_opening_skip_mode">Openings and recaps</string>
+    <string name="pref_ending_skip_mode">Endings</string>
+    <string name="pref_chapter_skip_off">Off</string>
+    <string name="pref_chapter_skip_button">Show skip button</string>
+    <string name="pref_chapter_skip_countdown">Skip after a countdown</string>
+    <string name="pref_chapter_skip_auto">Skip automatically</string>
+    <string name="pref_chapter_skip_play_next">Play next episode</string>
+    <string name="pref_chapter_skip_countdown_time">Countdown length</string>
+    <string name="player_ending_play_next_toast">%1$s - playing next episode in %2$d seconds</string>
 </resources>
