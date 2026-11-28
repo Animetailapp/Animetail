@@ -5,6 +5,7 @@ import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
 import fi.iki.elonen.NanoHTTPD
 import logcat.LogPriority
 import mihon.app.di.appGraph
+import okhttp3.Dispatcher
 import okhttp3.Headers
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -15,6 +16,7 @@ import okhttp3.Response
 import okio.ByteString.Companion.decodeBase64
 import okio.ByteString.Companion.encodeUtf8
 import tachiyomi.core.common.util.system.logcat
+import java.io.EOFException
 import java.io.File
 import java.io.IOException
 import java.util.UUID
@@ -52,8 +54,12 @@ class VideoCacheProxy(
     private val requiredHeaders = object : LinkedHashMap<String, Headers>() {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Headers>) = size > MAX_RESOURCE_OWNERS
     }
+
+    // Its own dispatcher, so the downloads ahead can be cancelled: interrupting a thread doesn't
+    // stop a blocking read of a running call.
+    private val prefetchClient = client.newBuilder().dispatcher(Dispatcher()).build()
     private val prefetcher = SegmentPrefetcher(
-        download = ::downloadToCache,
+        download = { url, headers -> downloadToCache(url, headers, httpClient = prefetchClient) },
         isCached = { store.resource(it.toString()).isComplete() },
     )
 
@@ -337,9 +343,10 @@ class VideoCacheProxy(
         headers: Headers,
         resource: VideoCacheStore.Resource = store.resource(url.toString()),
         maxBytes: Long = Long.MAX_VALUE,
+        httpClient: OkHttpClient = client,
     ) {
         ownerOf(url)?.let(resource::setOwner)
-        val response = client.newCall(upstreamRequest(url, headers, 0)).execute()
+        val response = httpClient.newCall(upstreamRequest(url, headers, 0)).execute()
         val length = when (response.code) {
             PARTIAL_CONTENT -> ByteRange.totalLength(response.header("Content-Range"))
             OK -> response.body.contentLength().takeIf { it >= 0 }
@@ -352,7 +359,14 @@ class VideoCacheProxy(
         resource.writeInfo(CachedResourceInfo(length, response.header("Content-Type"), url.toString()))
         val upstream = UpstreamBody(response.body.byteStream(), 0)
         val end = minOf(length, maxBytes) - 1
-        CachedRangeStream(resource, length, 0, end, { openUpstream(url, headers, it, length, resource) }, upstream)
+        CachedRangeStream(
+            resource,
+            length,
+            0,
+            end,
+            { openUpstream(url, headers, it, length, resource, httpClient) },
+            upstream,
+        )
             .use { stream ->
                 val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
                 while (stream.read(buffer) != -1) Unit
@@ -365,8 +379,9 @@ class VideoCacheProxy(
         offset: Long,
         expectedLength: Long,
         resource: VideoCacheStore.Resource,
+        httpClient: OkHttpClient = client,
     ): UpstreamBody {
-        val response = client.newCall(upstreamRequest(url, headers, offset)).execute()
+        val response = httpClient.newCall(upstreamRequest(url, headers, offset)).execute()
         val length = when (response.code) {
             PARTIAL_CONTENT -> ByteRange.totalLength(response.header("Content-Range"))
             OK -> response.body.contentLength().takeIf { offset == 0L }
@@ -401,11 +416,34 @@ class VideoCacheProxy(
             // Without a connection the stored bytes are all there is; a wrong size fails later.
             return info
         }
-        if (length != info.length) {
+        if (length != info.length || !startMatches(resource, info, url, headers)) {
             resource.delete()
             return null
         }
         return info.copy(url = url.toString()).also(resource::writeInfo)
+    }
+
+    // The same size doesn't prove it's the same file, so the first bytes are compared too. Only a
+    // few kilobytes: Mega's local server decrypts whatever is requested.
+    private fun startMatches(
+        resource: VideoCacheStore.Resource,
+        info: CachedResourceInfo,
+        url: HttpUrl,
+        headers: Headers,
+    ): Boolean {
+        val cachedStart = resource.readBlock(0, info.length) ?: return true
+        val sampleSize = minOf(IDENTITY_SAMPLE_BYTES, cachedStart.size)
+        val freshStart = try {
+            client.newCall(upstreamRequest(url, headers, 0, sampleSize - 1L)).execute().use { response ->
+                if (!response.isSuccessful) return false
+                response.body.source().readByteArray(sampleSize.toLong())
+            }
+        } catch (_: EOFException) {
+            return false
+        } catch (_: IOException) {
+            return true
+        }
+        return freshStart.contentEquals(cachedStart.copyOf(sampleSize))
     }
 
     // Tried first: the local server of Mega answers it without contacting MEGA, while the
@@ -439,7 +477,10 @@ class VideoCacheProxy(
     }
 
     /** Stops downloading segments ahead, e.g. when the player closes or moves to another episode. */
-    fun stopPrefetching() = prefetcher.cancelAll()
+    fun stopPrefetching() {
+        prefetcher.cancelAll()
+        prefetchClient.dispatcher.cancelAll()
+    }
 
     private fun forwardedHeaders(requestHeaders: Map<String, String>): Headers {
         val builder = Headers.Builder()
@@ -470,6 +511,7 @@ class VideoCacheProxy(
     companion object {
         private const val LOCALHOST = "127.0.0.1"
         private const val MAX_RESOURCE_OWNERS = 5000
+        private const val IDENTITY_SAMPLE_BYTES = 4096
         private const val OK = 200
         private const val PARTIAL_CONTENT = 206
         private const val PLAYLIST_PEEK_BYTES = 16L

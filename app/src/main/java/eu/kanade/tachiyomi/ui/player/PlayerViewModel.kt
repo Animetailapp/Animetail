@@ -1813,7 +1813,8 @@ class PlayerViewModel(
     // The video is matched by title once its hoster is loaded, since indices change between loads.
     // A hoster disabled since then is left to the usual order.
     private fun lastPlayedVideo(source: AnimeSource, hosterList: List<Hoster>): Pair<Int, Int>? {
-        if (!playerPreferences.rememberLastVideo().get()) return null
+        // Incognito mode neither saves nor uses the remembered videos.
+        if (incognitoMode || !playerPreferences.rememberLastVideo().get()) return null
         val episodeUrl = currentEpisode.value?.url ?: return null
         val lastPlayed = LastPlayedVideoStore.shared(context).get(source.id, episodeUrl) ?: return null
         val hosterIdx = hosterList.indexOfFirst { it.hosterName == lastPlayed.hosterName && !it.lazy }
