@@ -519,6 +519,26 @@
     <string name="no_working_video">None of the source\'s servers gave a working link for this video. Try again later or use another source.</string>
     <string name="pref_reload_links_when_none_work">Ask the source again when no link works</string>
     <string name="pref_reload_links_when_none_work_summary">When an episode comes back without servers, which busy sites sometimes do, or none of its videos can be played or downloaded, asks the source again, skipping the link cache, before giving up. Also applies to downloads, casting and the next-episode preload</string>
+
+    <!-- Cross-source fallback -->
+    <string name="action_fallback_sources">Fallback sources</string>
+    <string name="pref_cross_source_fallback">Play from fallback sources</string>
+    <string name="pref_cross_source_fallback_summary">When every server of an episode fails, play or download it from the first default fallback source that has it. Shows with their own fallback sources always use those.</string>
+    <string name="pref_cross_source_fallback_sources">Default fallback sources</string>
+    <string name="fallback_sources_none">None</string>
+    <string name="fallback_sources_info">When every server of an episode fails, the checked sources are tried from top to bottom, and the episode is played or downloaded from the first that has it. It stays an episode of the show\'s own source in your library. Drag to reorder.</string>
+    <string name="fallback_sources_default">This show uses the default fallback sources. Changing the list gives it its own.</string>
+    <string name="fallback_sources_default_off">This show uses the default fallback sources, which are turned off in the player settings (Hosters). Changing the list gives it its own.</string>
+    <string name="fallback_sources_off">No fallback sources: turned off for this show.</string>
+    <string name="fallback_sources_use_default">Use default fallback sources</string>
+    <string name="fallback_sources_forget_matches">Forget matched entries</string>
+    <string name="fallback_sources_matched">Matched: %1$s</string>
+    <string name="fallback_sources_not_on_source">Not on this source</string>
+    <string name="player_cross_source_fallback">No working server on %1$s, playing from %2$s</string>
+    <string name="cross_source_match_title">Which one on %1$s?</string>
+    <string name="cross_source_match_message">No server worked for this episode. Pick the entry that is \"%1$s\" to play it from this source. Your choice is remembered.</string>
+    <string name="cross_source_match_none">Not on this source</string>
+    <string name="cross_source_match_skip">Skip</string>
     <string name="pref_retry_failed_video_parts_summary">When the connection or the server fails, waits and downloads that part again instead of skipping it, so playback doesn\'t jump ahead or show a broken picture. Applies the next time the player opens</string>
     <string name="opening_external_player">Opening in external player…</string>
     <!-- Opening and ending skip -->

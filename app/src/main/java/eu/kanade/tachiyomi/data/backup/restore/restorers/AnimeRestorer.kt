@@ -67,17 +67,19 @@ class AnimeRestorer(
             } else {
                 restoreExistingAnime(anime, dbAnime)
             }
+            restoreFallbackSources(restoredAnime, backupAnime)
 
             backupSeasons.forEach { bs ->
                 val dbAnime = findExistingAnime(bs)
                 val anime = bs.getAnimeImpl().copy(
                     parentId = restoredAnime.id,
                 )
-                if (dbAnime == null) {
+                val restoredSeason = if (dbAnime == null) {
                     restoreNewAnime(anime)
                 } else {
                     restoreExistingAnime(anime, dbAnime)
                 }
+                restoreFallbackSources(restoredSeason, bs)
             }
 
             restoreAnimeDetails(
@@ -94,6 +96,14 @@ class AnimeRestorer(
                 animesQueries.resetIsSyncing()
                 episodesQueries.resetIsSyncing()
             }
+        }
+    }
+
+    /** The anime's own fallback sources; an anime without them in the backup keeps what it has. */
+    private suspend fun restoreFallbackSources(anime: Anime, backupAnime: BackupAnime) {
+        if (!backupAnime.hasFallbackSources) return
+        handler.await {
+            anime_fallback_sourcesQueries.upsertSources(anime.id, backupAnime.fallbackSourceIds.joinToString(","))
         }
     }
 

@@ -54,6 +54,7 @@ fun EntryToolbar(
     changeAnimeAudioLanguage: (() -> Unit)?,
     changeAnimeAutoDownload: (() -> Unit)?,
     onClickDetectOpeningsEndings: (() -> Unit)?,
+    onClickFallbackSources: (() -> Unit)?,
     // SY -->
     onClickEditInfo: (() -> Unit)?,
     // KMK -->
@@ -198,6 +199,14 @@ fun EntryToolbar(
                             AppBar.OverflowAction(
                                 title = stringResource(TLMR.strings.action_auto_download_new_episodes),
                                 onClick = changeAnimeAutoDownload,
+                            ),
+                        )
+                    }
+                    if (onClickFallbackSources != null) {
+                        add(
+                            AppBar.OverflowAction(
+                                title = stringResource(TLMR.strings.action_fallback_sources),
+                                onClick = onClickFallbackSources,
                             ),
                         )
                     }

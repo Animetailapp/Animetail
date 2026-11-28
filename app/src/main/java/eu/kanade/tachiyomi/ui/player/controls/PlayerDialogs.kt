@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.ui.player.controls
 import androidx.compose.runtime.Composable
 import eu.kanade.tachiyomi.data.database.models.anime.Episode
 import eu.kanade.tachiyomi.ui.player.Dialogs
+import eu.kanade.tachiyomi.ui.player.controls.components.dialogs.CrossSourceMatchDialog
 import eu.kanade.tachiyomi.ui.player.controls.components.dialogs.EpisodeListDialog
 import eu.kanade.tachiyomi.ui.player.controls.components.dialogs.IntegerPickerDialog
 import java.time.format.DateTimeFormatter
@@ -52,5 +53,7 @@ fun PlayerDialogs(
                 onDismissRequest = dialogShown.onDismissRequest,
             )
         }
+
+        is Dialogs.CrossSourceMatch -> CrossSourceMatchDialog(dialogShown)
     }
 }

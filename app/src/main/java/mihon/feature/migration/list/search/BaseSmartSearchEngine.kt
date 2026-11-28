@@ -66,6 +66,45 @@ abstract class BaseSmartSearchEngine<T>(
         return eligibleEntries.maxByOrNull { it.distance }?.entry
     }
 
+    /**
+     * Every candidate the search for [title] finds, best first, each with its title similarity
+     * (0 to 1, on titles cleaned as for [deepSearch]). Unlike [regularSearch] and [deepSearch],
+     * the similarity is computed even for a lone candidate, so it can be used as a confidence.
+     * With [deep], the shortened queries of [deepSearch] run as well. Candidates less similar
+     * than [minSimilarity] are left out.
+     */
+    protected suspend fun rankedSearch(
+        searchAction: SearchAction<T>,
+        title: String,
+        deep: Boolean,
+        minSimilarity: Double = eligibleThreshold,
+    ): List<SearchEntry<T>> {
+        val cleanedTitle = cleanDeepSearchTitle(title)
+        val queries = if (deep) (listOf(title) + getDeepSearchQueries(cleanedTitle)).distinct() else listOf(title)
+        val candidates = supervisorScope {
+            queries.map { query ->
+                async(Dispatchers.Default) {
+                    val builtQuery = if (!extraSearchParams.isNullOrBlank()) "$query $extraSearchParams" else query
+                    searchAction(builtQuery)
+                }
+            }
+                .flatMap { it.await() }
+        }
+        return candidates
+            .map { candidate ->
+                val similarity = maxOf(
+                    normalizedLevenshtein.similarity(
+                        title.lowercase(Locale.getDefault()),
+                        getTitle(candidate).lowercase(Locale.getDefault()),
+                    ),
+                    normalizedLevenshtein.similarity(cleanedTitle, cleanDeepSearchTitle(getTitle(candidate))),
+                )
+                SearchEntry(candidate, similarity)
+            }
+            .filter { it.distance >= minSimilarity }
+            .sortedByDescending { it.distance }
+    }
+
     private fun cleanDeepSearchTitle(title: String): String {
         val preTitle = title.lowercase(Locale.getDefault())
 
