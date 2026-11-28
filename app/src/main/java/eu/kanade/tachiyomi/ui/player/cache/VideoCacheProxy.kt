@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.ui.player.cache
 
 import android.content.Context
+import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
 import fi.iki.elonen.NanoHTTPD
 import logcat.LogPriority
 import mihon.app.di.appGraph
@@ -32,6 +33,7 @@ class VideoCacheProxy(
     private val client: OkHttpClient,
     val store: VideoCacheStore,
     private val prefetchEnabled: () -> Boolean = { true },
+    private val cachingEnabled: () -> Boolean = { true },
 ) {
     // Only URLs carrying this token are served, other apps can't use the proxy as a relay.
     private val token = UUID.randomUUID().toString().replace("-", "")
@@ -45,8 +47,10 @@ class VideoCacheProxy(
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>) = size > MAX_RESOURCE_OWNERS
     }
 
-    private val hostHeaders = object : LinkedHashMap<String, Headers>() {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Headers>) = size > MAX_HOST_HEADERS
+    // Kept per URL, and passed on to the URLs a playlist lists, so headers given for one video never
+    // reach other videos of the same host.
+    private val requiredHeaders = object : LinkedHashMap<String, Headers>() {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Headers>) = size > MAX_RESOURCE_OWNERS
     }
     private val prefetcher = SegmentPrefetcher(
         download = ::downloadToCache,
@@ -62,7 +66,7 @@ class VideoCacheProxy(
     @Synchronized
     fun proxyUrl(url: String, cacheKey: String? = null, requiredHeaders: Headers? = null): String? {
         val httpUrl = url.toHttpUrlOrNull() ?: return null
-        if (requiredHeaders != null) synchronized(hostHeaders) { hostHeaders[httpUrl.host] = requiredHeaders }
+        requiredHeaders?.let { registerRequiredHeaders(httpUrl, it) }
         val port = startedPort() ?: return null
         return proxyUrl(port, httpUrl, cacheKey)
     }
@@ -112,8 +116,11 @@ class VideoCacheProxy(
         }
 
         private fun serveResource(url: HttpUrl, requestHeaders: Map<String, String>, cacheKey: String?): Response {
-            val forwardedHeaders = withHostHeaders(url, forwardedHeaders(requestHeaders))
+            val forwardedHeaders = withRequiredHeaders(url, forwardedHeaders(requestHeaders))
             val rangeHeader = requestHeaders["range"]
+            // Off or in incognito mode: nothing is written to disk, playlists are still rewritten so
+            // their segments get the required headers too.
+            if (!cachingEnabled()) return passThrough(url, forwardedHeaders, rangeHeader)
             val range = rangeHeader?.let { ByteRange.parse(it) ?: return passThrough(url, forwardedHeaders, it) }
             val start = range?.start ?: 0L
             prefetcher.awaitPrefetch(url)
@@ -147,7 +154,7 @@ class VideoCacheProxy(
             } catch (e: IOException) {
                 // Lets a cached video start without a connection; its segments are on disk already.
                 val playlist = resource.readPlaylist() ?: throw e
-                return playlistResponse(playlist, owner)
+                return playlistResponse(playlist, owner, url)
             }
             return try {
                 serveUpstream(url, upstream, resource, owner, blockStart, start, range, forwardedHeaders, onEndReached)
@@ -171,7 +178,7 @@ class VideoCacheProxy(
             if (!upstream.isSuccessful) {
                 upstream.close()
                 // Signed playlist links expire, while the segments they list may be cached.
-                resource.readPlaylist()?.let { return playlistResponse(it, owner) }
+                resource.readPlaylist()?.let { return playlistResponse(it, owner, url) }
                 return newFixedLengthResponse(status(upstream.code), MIME_PLAINTEXT, "")
             }
 
@@ -180,7 +187,7 @@ class VideoCacheProxy(
             if (blockStart == 0L && isPlaylist(upstream, contentType, finalUrl)) {
                 val playlist = CachedPlaylist(finalUrl.toString(), contentType, upstream.body.string())
                 if (HlsPlaylist.isStatic(playlist.body)) resource.writePlaylist(playlist)
-                return playlistResponse(playlist, owner)
+                return playlistResponse(playlist, owner, url)
             }
 
             val length = when {
@@ -212,11 +219,13 @@ class VideoCacheProxy(
             return rangeResponse(stream, info, start, range)
         }
 
-        private fun playlistResponse(playlist: CachedPlaylist, owner: String?): Response {
+        private fun playlistResponse(playlist: CachedPlaylist, owner: String?, requestUrl: HttpUrl): Response {
             val baseUrl = playlist.url.toHttpUrl()
-            prefetcher.registerPlaylist(HlsPlaylist.mediaSegments(playlist.body, baseUrl))
+            if (cachingEnabled()) prefetcher.registerPlaylist(HlsPlaylist.mediaSegments(playlist.body, baseUrl))
+            val headers = requiredHeadersOf(requestUrl)
             val rewritten = HlsPlaylist.rewrite(playlist.body, baseUrl) { listedUrl ->
                 owner?.let { registerOwner(listedUrl, it) }
+                headers?.let { registerRequiredHeaders(listedUrl, it) }
                 proxyUrl(listeningPort, listedUrl)
             }
             return newFixedLengthResponse(Response.Status.OK, playlist.contentType ?: HLS_MIME_TYPE, rewritten)
@@ -243,8 +252,14 @@ class VideoCacheProxy(
                 .apply { rangeHeader?.let { header("Range", it) } }
                 .build()
             val upstream = client.newCall(request).execute()
+            val finalUrl = upstream.request.url
+            val upstreamType = upstream.header("Content-Type")
+            if (upstream.isSuccessful && isPlaylist(upstream, upstreamType, finalUrl)) {
+                val playlist = CachedPlaylist(finalUrl.toString(), upstreamType, upstream.use { it.body.string() })
+                return playlistResponse(playlist, null, url)
+            }
             val body = upstream.body
-            val contentType = upstream.header("Content-Type") ?: DEFAULT_MIME_TYPE
+            val contentType = upstreamType ?: DEFAULT_MIME_TYPE
             val response = if (body.contentLength() >= 0) {
                 newFixedLengthResponse(status(upstream.code), contentType, body.byteStream(), body.contentLength())
             } else {
@@ -273,18 +288,23 @@ class VideoCacheProxy(
         owner: String?,
         isVariant: Boolean,
     ) {
-        if (resource.hasStart(WARM_UP_BYTES)) return
+        if (!cachingEnabled() || resource.hasStart(WARM_UP_BYTES)) return
         owner?.let(resource::setOwner)
-        val response = client.newCall(upstreamRequest(url, headers, 0)).execute()
-        val contentType = response.header("Content-Type")
-        val finalUrl = response.request.url
-        if (!response.isSuccessful || !isPlaylist(response, contentType, finalUrl)) {
-            response.close()
-            if (response.isSuccessful) downloadToCache(url, headers, resource, maxBytes = WARM_UP_BYTES)
+        val playlist = client.newCall(upstreamRequest(url, headers, 0)).execute().use { response ->
+            if (!response.isSuccessful) return
+            val contentType = response.header("Content-Type")
+            val finalUrl = response.request.url
+            if (isPlaylist(response, contentType, finalUrl)) {
+                CachedPlaylist(finalUrl.toString(), contentType, response.body.string())
+            } else {
+                null
+            }
+        }
+        if (playlist == null) {
+            downloadToCache(url, headers, resource, maxBytes = WARM_UP_BYTES)
             return
         }
-
-        val playlist = CachedPlaylist(finalUrl.toString(), contentType, response.body.string())
+        val finalUrl = playlist.url.toHttpUrl()
         if (HlsPlaylist.isStatic(playlist.body)) resource.writePlaylist(playlist)
         val variant = HlsPlaylist.highestVariant(playlist.body, finalUrl)
         when {
@@ -402,10 +422,24 @@ class VideoCacheProxy(
             .header("Range", "bytes=$offset-${end ?: ""}")
             .build()
 
-    private fun withHostHeaders(url: HttpUrl, headers: Headers): Headers {
-        val required = synchronized(hostHeaders) { hostHeaders[url.host] } ?: return headers
-        return headers.newBuilder().apply { required.forEach { (name, value) -> set(name, value) } }.build()
+    private fun registerRequiredHeaders(url: HttpUrl, headers: Headers) {
+        synchronized(requiredHeaders) { requiredHeaders[url.toString()] = headers }
     }
+
+    private fun requiredHeadersOf(url: HttpUrl): Headers? = synchronized(requiredHeaders) {
+        requiredHeaders[url.toString()]
+    }
+
+    // Only fills what the player didn't send, its own headers always win.
+    private fun withRequiredHeaders(url: HttpUrl, headers: Headers): Headers {
+        val required = requiredHeadersOf(url) ?: return headers
+        return headers.newBuilder().apply {
+            required.forEach { (name, value) -> if (headers[name] == null) add(name, value) }
+        }.build()
+    }
+
+    /** Stops downloading segments ahead, e.g. when the player closes or moves to another episode. */
+    fun stopPrefetching() = prefetcher.cancelAll()
 
     private fun forwardedHeaders(requestHeaders: Map<String, String>): Headers {
         val builder = Headers.Builder()
@@ -435,7 +469,6 @@ class VideoCacheProxy(
 
     companion object {
         private const val LOCALHOST = "127.0.0.1"
-        private const val MAX_HOST_HEADERS = 32
         private const val MAX_RESOURCE_OWNERS = 5000
         private const val OK = 200
         private const val PARTIAL_CONTENT = 206
@@ -525,16 +558,32 @@ class VideoCacheProxy(
         }
 
         /** Proxy used by the player; null when the video cache is turned off. */
-        fun shared(context: Context): VideoCacheProxy? {
-            val preferences = context.applicationContext.appGraph.playerPreferences
-            return if (preferences.videoCacheMaxMegabytes().get() > 0) instance(context) else null
+        fun shared(context: Context): VideoCacheProxy? =
+            instance(context).takeIf { context.applicationContext.appGraph.playerPreferences.videoCacheEnabled() }
+
+        /**
+         * Proxy that adds the headers a host requires, for players that can't send them. It works
+         * with the video cache off too, then nothing is stored.
+         */
+        fun headerProxy(context: Context): VideoCacheProxy = instance(context)
+
+        /** Stops downloading ahead, if the proxy was ever started. */
+        fun stopPrefetching() {
+            sharedInstance?.stopPrefetching()
         }
 
         /** Store of the shared proxy, also available while the cache is off so it can be cleared. */
-        fun sharedStore(context: Context): VideoCacheStore = instance(context).store
+        fun sharedStore(context: Context): VideoCacheStore {
+            return sharedStoreInstance ?: synchronized(this) {
+                sharedStoreInstance ?: createStore(context.applicationContext).also { sharedStoreInstance = it }
+            }
+        }
 
         @Volatile
         private var sharedInstance: VideoCacheProxy? = null
+
+        @Volatile
+        private var sharedStoreInstance: VideoCacheStore? = null
 
         private fun instance(context: Context): VideoCacheProxy {
             return sharedInstance ?: synchronized(this) {
@@ -542,19 +591,31 @@ class VideoCacheProxy(
             }
         }
 
-        private fun create(context: Context): VideoCacheProxy {
+        private fun createStore(context: Context): VideoCacheStore {
             val preferences = context.appGraph.playerPreferences
-            val client = OkHttpClient.Builder()
-                .dns(context.appGraph.networkHelper.client.dns)
-                .connectTimeout(30, TimeUnit.SECONDS)
-                .readTimeout(30, TimeUnit.SECONDS)
-                .build()
-            val store = VideoCacheStore(
+            return VideoCacheStore(
                 dir = File(context.cacheDir, "video_cache"),
                 maxBytes = { preferences.videoCacheMaxMegabytes().get() * BYTES_PER_MEGABYTE },
             )
-            return VideoCacheProxy(client, store, prefetchEnabled = { preferences.prefetchVideoSegments().get() })
         }
+
+        private fun create(context: Context): VideoCacheProxy {
+            val graph = context.appGraph
+            val preferences = graph.playerPreferences
+            val client = OkHttpClient.Builder()
+                .dns(graph.networkHelper.client.dns)
+                .connectTimeout(30, TimeUnit.SECONDS)
+                .readTimeout(30, TimeUnit.SECONDS)
+                .build()
+            return VideoCacheProxy(
+                client = client,
+                store = sharedStore(context),
+                prefetchEnabled = { preferences.prefetchVideoSegments().get() },
+                cachingEnabled = { preferences.videoCacheEnabled() && !graph.basePreferences.incognitoMode.get() },
+            )
+        }
+
+        private fun PlayerPreferences.videoCacheEnabled() = videoCacheMaxMegabytes().get() > 0
 
         private const val BYTES_PER_MEGABYTE = 1024L * 1024
     }

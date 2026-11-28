@@ -180,6 +180,7 @@ import tachiyomi.domain.release.interactor.GetApplicationRelease
 import tachiyomi.domain.source.anime.service.AnimeSourceManager
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
+import tachiyomi.i18n.tail.TLMR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.util.collectAsState
@@ -978,7 +979,7 @@ class MainActivity : BaseActivity() {
             sourceId: Long?,
             video: Video?,
         ) {
-            withUIContext { context.toast(AYMR.strings.opening_external_player) }
+            withUIContext { context.toast(TLMR.strings.opening_external_player) }
             var extVideo = video
             if (extVideo != null && extVideo.usesHttpServer()) {
                 val sourceId = sourceId ?: (context.appGraph.getAnime.await(animeId)?.source ?: -1L)

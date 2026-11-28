@@ -22,7 +22,7 @@ import mihon.app.di.appGraph
 import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.core.common.util.lang.withUIContext
-import tachiyomi.i18n.aniyomi.AYMR
+import tachiyomi.i18n.tail.TLMR
 import tachiyomi.presentation.core.screens.LoadingScreen
 
 /**
@@ -83,7 +83,7 @@ private suspend fun clearVideoCache(context: Context, sourceId: Long, animeId: L
     }
     withUIContext {
         onCleared()
-        context.toast(AYMR.strings.pref_video_cache_cleared)
+        context.toast(TLMR.strings.pref_video_cache_cleared)
     }
 }
 

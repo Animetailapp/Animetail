@@ -50,6 +50,7 @@ import mihon.app.di.appGraph
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.core.common.util.lang.withIOContext
+import tachiyomi.core.common.util.lang.withUIContext
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.i18n.tail.TLMR
@@ -168,6 +169,7 @@ data object PlayerSettingsPlayerScreen : SearchableSettings {
         val disabledHosters = remember(disabled) { HosterPriority.parseNames(disabled).toSet() }
         var showPriorityDialog by remember { mutableStateOf(false) }
         var linkCacheBytes by remember { mutableLongStateOf(0L) }
+        val scope = rememberCoroutineScope()
         LaunchedEffect(Unit) {
             linkCacheBytes = withIOContext { HosterCache.shared(context).sizeBytes() }
         }
@@ -198,8 +200,8 @@ data object PlayerSettingsPlayerScreen : SearchableSettings {
                 ),
                 Preference.PreferenceItem.SwitchPreference(
                     preference = playerPreferences.rememberLastVideo(),
-                    title = stringResource(AYMR.strings.pref_remember_last_video),
-                    subtitle = stringResource(AYMR.strings.pref_remember_last_video_summary),
+                    title = stringResource(TLMR.strings.pref_remember_last_video),
+                    subtitle = stringResource(TLMR.strings.pref_remember_last_video_summary),
                 ),
                 Preference.PreferenceItem.SwitchPreference(
                     preference = switchOnFailure,
@@ -239,13 +241,17 @@ data object PlayerSettingsPlayerScreen : SearchableSettings {
                 Preference.PreferenceItem.TextPreference(
                     title = stringResource(AYMR.strings.pref_hoster_cache_clear),
                     subtitle = stringResource(
-                        AYMR.strings.pref_video_cache_clear_summary,
+                        TLMR.strings.pref_video_cache_clear_summary,
                         formatBinarySize(linkCacheBytes),
                     ),
                     onClick = {
-                        HosterCache.shared(context).clear()
-                        linkCacheBytes = 0L
-                        context.toast(AYMR.strings.pref_hoster_cache_cleared)
+                        scope.launchIO {
+                            HosterCache.shared(context).clear()
+                            withUIContext {
+                                linkCacheBytes = 0L
+                                context.toast(AYMR.strings.pref_hoster_cache_cleared)
+                            }
+                        }
                     },
                 ),
             ),
@@ -264,61 +270,61 @@ data object PlayerSettingsPlayerScreen : SearchableSettings {
         }
 
         return Preference.PreferenceGroup(
-            title = stringResource(AYMR.strings.pref_video_cache),
+            title = stringResource(TLMR.strings.pref_video_cache),
             preferenceItems = persistentListOf(
                 Preference.PreferenceItem.SwitchPreference(
                     preference = playerPreferences.preloadNextEpisode(),
-                    title = stringResource(AYMR.strings.pref_preload_next_episode),
-                    subtitle = stringResource(AYMR.strings.pref_preload_next_episode_summary),
+                    title = stringResource(TLMR.strings.pref_preload_next_episode),
+                    subtitle = stringResource(TLMR.strings.pref_preload_next_episode_summary),
                 ),
                 Preference.PreferenceItem.SwitchPreference(
                     preference = playerPreferences.clearVideoCacheWhenDone(),
-                    title = stringResource(AYMR.strings.pref_clear_video_cache_when_done),
-                    subtitle = stringResource(AYMR.strings.pref_clear_video_cache_when_done_summary),
+                    title = stringResource(TLMR.strings.pref_clear_video_cache_when_done),
+                    subtitle = stringResource(TLMR.strings.pref_clear_video_cache_when_done_summary),
                 ),
                 Preference.PreferenceItem.ListPreference(
                     preference = playerPreferences.playerBufferMegabytes(),
                     entries = PLAYER_BUFFER_SIZES_MB
                         .associateWith { megabytes ->
                             if (megabytes == 0) {
-                                context.stringResource(AYMR.strings.pref_player_buffer_auto)
+                                context.stringResource(TLMR.strings.pref_player_buffer_auto)
                             } else {
                                 formatBinarySize(megabytes * 1024L * 1024L)
                             }
                         }
                         .toImmutableMap(),
-                    title = stringResource(AYMR.strings.pref_player_buffer),
-                    subtitle = stringResource(AYMR.strings.pref_player_buffer_summary),
+                    title = stringResource(TLMR.strings.pref_player_buffer),
+                    subtitle = stringResource(TLMR.strings.pref_player_buffer_summary),
                 ),
                 Preference.PreferenceItem.SwitchPreference(
                     preference = playerPreferences.fastVideoStart(),
-                    title = stringResource(AYMR.strings.pref_fast_video_start),
-                    subtitle = stringResource(AYMR.strings.pref_fast_video_start_summary),
+                    title = stringResource(TLMR.strings.pref_fast_video_start),
+                    subtitle = stringResource(TLMR.strings.pref_fast_video_start_summary),
                 ),
                 Preference.PreferenceItem.ListPreference(
                     preference = maxMegabytes,
                     entries = VIDEO_CACHE_SIZES_MB
                         .associateWith { megabytes ->
                             if (megabytes == 0) {
-                                context.stringResource(AYMR.strings.pref_video_cache_off)
+                                context.stringResource(TLMR.strings.pref_video_cache_off)
                             } else {
                                 formatBinarySize(megabytes * 1024L * 1024L)
                             }
                         }
                         .toImmutableMap(),
-                    title = stringResource(AYMR.strings.pref_video_cache_size),
-                    subtitle = stringResource(AYMR.strings.pref_video_cache_size_summary),
+                    title = stringResource(TLMR.strings.pref_video_cache_size),
+                    subtitle = stringResource(TLMR.strings.pref_video_cache_size_summary),
                 ),
                 Preference.PreferenceItem.SwitchPreference(
                     preference = playerPreferences.prefetchVideoSegments(),
-                    title = stringResource(AYMR.strings.pref_prefetch_video_segments),
-                    subtitle = stringResource(AYMR.strings.pref_prefetch_video_segments_summary),
+                    title = stringResource(TLMR.strings.pref_prefetch_video_segments),
+                    subtitle = stringResource(TLMR.strings.pref_prefetch_video_segments_summary),
                     enabled = videoCacheEnabled,
                 ),
                 Preference.PreferenceItem.TextPreference(
-                    title = stringResource(AYMR.strings.pref_video_cache_clear),
+                    title = stringResource(TLMR.strings.pref_video_cache_clear),
                     subtitle = stringResource(
-                        AYMR.strings.pref_video_cache_clear_summary,
+                        TLMR.strings.pref_video_cache_clear_summary,
                         formatBinarySize(usedBytes),
                     ),
                     onClick = {
@@ -326,7 +332,7 @@ data object PlayerSettingsPlayerScreen : SearchableSettings {
                             VideoCacheProxy.sharedStore(context).clear()
                             usedBytes = 0L
                         }
-                        context.toast(AYMR.strings.pref_video_cache_cleared)
+                        context.toast(TLMR.strings.pref_video_cache_cleared)
                     },
                 ),
             ),

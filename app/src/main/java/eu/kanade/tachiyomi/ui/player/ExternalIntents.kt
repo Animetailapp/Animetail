@@ -371,7 +371,7 @@ class ExternalIntents(context: Context) {
         if (url.toString().isLoopbackUrl() || video.usesHttpServer()) return video
         val request = Request.Builder()
             .url(url)
-            .headers(video.headers ?: Headers.headersOf())
+            .headers(video.headers ?: (source as? AnimeHttpSource)?.headers ?: Headers.headersOf())
             .header("Range", "bytes=0-0")
             .build()
         val expired = try {
@@ -401,11 +401,10 @@ class ExternalIntents(context: Context) {
     // Players that ignore the headers in the intent still get the video, the cache proxy adds them.
     private fun proxiedWithHeaders(videoUrl: Uri, video: Video): Uri? {
         val url = videoUrl.toString()
-        if (videoUrl.scheme !in setOf("http", "https") || url.isLoopbackUrl() || video.headers == null) return null
-        val requiredHeaders = Headers.Builder()
-            .apply { videoHeaders(video)?.forEach { (name, value) -> add(name, value) } }
-            .build()
-        return VideoCacheProxy.shared(appContext)?.proxyUrl(url, requiredHeaders = requiredHeaders)?.toUri()
+        if (videoUrl.scheme !in setOf("http", "https") || url.isLoopbackUrl()) return null
+        val headers = videoHeaders(video) ?: return null
+        val requiredHeaders = Headers.Builder().apply { headers.forEach { (name, value) -> add(name, value) } }.build()
+        return VideoCacheProxy.headerProxy(appContext).proxyUrl(url, requiredHeaders = requiredHeaders)?.toUri()
     }
 
     // Extensions may name headers in lower case, as OkHttp accepts, but some players only look

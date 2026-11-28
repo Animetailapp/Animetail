@@ -257,6 +257,7 @@ class PlayerViewModel(
 
     // Playback opened through the video cache proxy; if it fails, it's retried once without it. Kept
     // here so a recreated activity still knows which playback to retry.
+    @Volatile
     var videoCachePlaybackId = -1
 
     /** Whether a player view has set up [mpv]; a recreated activity only attaches to it. */
@@ -1255,6 +1256,7 @@ class PlayerViewModel(
     }
 
     override fun onCleared() {
+        VideoCacheProxy.stopPrefetching()
         if (currentEpisode.value != null) {
             saveWatchingProgress(currentEpisode.value!!)
             clearVideoCacheIfSeen(currentEpisode.value!!)
@@ -1668,9 +1670,6 @@ class PlayerViewModel(
         videoIndex: Int,
         autoPlay: Boolean = true,
     ) {
-        val requestedVideo = (hosterIndex to videoIndex).takeIf { hosterIndex != -1 }
-            ?: lastPlayedVideo(source, hosterList).takeIf { autoPlay }
-
         _hosterList.update { _ -> hosterList }
         _hosterExpandedList.update { _ ->
             List(hosterList.size) { true }
@@ -1678,6 +1677,9 @@ class PlayerViewModel(
 
         getHosterVideoLinksJob?.cancel()
         getHosterVideoLinksJob = viewModelScope.launchIO {
+            // Read here, the saved videos are on disk.
+            val requestedVideo = (hosterIndex to videoIndex).takeIf { hosterIndex != -1 }
+                ?: lastPlayedVideo(source, hosterList).takeIf { autoPlay }
             _hosterState.update { _ -> hosterList.map(::initialHosterState) }
             cachedHosterIndices.clear()
             cachedHosterIndices.addAll(
@@ -1944,7 +1946,7 @@ class PlayerViewModel(
 
     /** Called once mpv opened the current video, which is then remembered for the episode. */
     fun onFileLoaded() {
-        if (!playerPreferences.rememberLastVideo().get()) return
+        if (incognitoMode || !playerPreferences.rememberLastVideo().get()) return
         val source = currentSource.value as? AnimeHttpSource ?: return
         val episodeUrl = currentEpisode.value?.url ?: return
         val video = selectedVideo() ?: return
@@ -2246,6 +2248,8 @@ class PlayerViewModel(
     )
 
     suspend fun loadEpisode(episodeId: Long?): EpisodeLoadResult? {
+        // Segments listed for the episode being left aren't needed anymore.
+        VideoCacheProxy.stopPrefetching()
         val anime = currentAnime.value ?: return null
         val source = sourceManager.getOrStub(anime.source)
 

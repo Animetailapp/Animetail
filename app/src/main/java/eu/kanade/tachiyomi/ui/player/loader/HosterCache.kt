@@ -44,7 +44,8 @@ class HosterCache(
     private val clock: () -> Long = System::currentTimeMillis,
     private val store: HosterCacheStore? = null,
 ) {
-    private class Entry<T>(val value: T, val storedAt: Long)
+    // Lists fetched in incognito mode are kept in memory only.
+    private class Entry<T>(val value: T, val storedAt: Long, val persisted: Boolean = true)
 
     private val hosters = BoundedMap<String, Entry<List<Hoster>>>(maxEpisodes)
     private val videos = BoundedMap<String, Entry<List<Video>>>(maxHosters)
@@ -86,9 +87,9 @@ class HosterCache(
             listOf(hoster.hosterName)
         }
 
-    fun putHosters(sourceId: Long, episodeUrl: String, hosterList: List<Hoster>) {
+    fun putHosters(sourceId: Long, episodeUrl: String, hosterList: List<Hoster>, persist: Boolean = true) {
         if (hosterList.isEmpty() || hosterTtl() == Duration.ZERO) return
-        update { hosters[episodeKey(sourceId, episodeUrl)] = Entry(hosterList, clock()) }
+        update { hosters[episodeKey(sourceId, episodeUrl)] = Entry(hosterList, clock(), persist) }
     }
 
     fun getVideos(sourceId: Long, hoster: Hoster): List<Video>? = synchronized(this) {
@@ -96,9 +97,9 @@ class HosterCache(
         videos.freshValue(hosterKey(sourceId, hoster), videoTtl())
     }
 
-    fun putVideos(sourceId: Long, hoster: Hoster, videoList: List<Video>) {
+    fun putVideos(sourceId: Long, hoster: Hoster, videoList: List<Video>, persist: Boolean = true) {
         if (videoList.isEmpty() || videoTtl() == Duration.ZERO) return
-        update { videos[hosterKey(sourceId, hoster)] = Entry(videoList, clock()) }
+        update { videos[hosterKey(sourceId, hoster)] = Entry(videoList, clock(), persist) }
     }
 
     /** Drops the video list of a single [hoster], e.g. after one of its links failed to play. */
@@ -115,16 +116,18 @@ class HosterCache(
         }
     }
 
+    /** Writes to disk right away, so call it off the main thread. */
     fun clearSource(sourceId: Long) {
         val prefix = "$sourceId|"
-        update {
+        update(writeNow = true) {
             hosters.keys.removeAll { it.startsWith(prefix) }
             videos.keys.removeAll { it.startsWith(prefix) }
         }
     }
 
+    /** Writes to disk right away, so call it off the main thread. */
     fun clear() {
-        update {
+        update(writeNow = true) {
             hosters.clear()
             videos.clear()
         }
@@ -136,10 +139,12 @@ class HosterCache(
         restoreIfNeeded()
         HosterCacheSnapshot(
             hosters = hosters
-                .filterValues { entry -> entry.value.none { it.videoList.orEmpty().any(Video::isServedLocally) } }
+                .filterValues { entry ->
+                    entry.persisted && entry.value.none { it.videoList.orEmpty().any(Video::isServedLocally) }
+                }
                 .map { (key, entry) -> HosterCacheSnapshot.Entry(key, entry.value.serializeHosters(), entry.storedAt) },
             videos = videos
-                .filterValues { entry -> entry.value.none(Video::isServedLocally) }
+                .filterValues { entry -> entry.persisted && entry.value.none(Video::isServedLocally) }
                 .map { (key, entry) -> HosterCacheSnapshot.Entry(key, entry.value.serializeVideos(), entry.storedAt) },
         )
     }
@@ -179,12 +184,20 @@ class HosterCache(
         store?.read()?.let(::restore)
     }
 
-    private inline fun update(change: () -> Unit) {
+    // A clear is written at once: with the delayed write, closing the app right after it would bring
+    // the cleared lists back.
+    private inline fun update(writeNow: Boolean = false, change: () -> Unit) {
         synchronized(this) {
             restoreIfNeeded()
             change()
-            scheduleWrite()
+            if (writeNow) writeNow() else scheduleWrite()
         }
+    }
+
+    private fun writeNow() {
+        val store = store ?: return
+        writeJob?.cancel()
+        store.write(toSnapshot())
     }
 
     // Opening an episode stores one list per hoster in a burst, so they're written together.

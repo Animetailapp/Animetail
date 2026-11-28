@@ -77,9 +77,10 @@ class VideoCacheStore(
 
     private fun File.readOwner(): String? = if (exists()) runCatching { readText() }.getOrNull() else null
 
-    private fun onBlockWritten(block: File) {
+    /** @param replacedBytes size of the files the new [block] replaced, such as its partial block. */
+    private fun onBlockWritten(block: File, replacedBytes: Long) {
         synchronized(this) {
-            if (usedBytes < 0) usedBytes = dir.diskUsage() else usedBytes += block.length()
+            if (usedBytes < 0) usedBytes = dir.diskUsage() else usedBytes += block.length() - replacedBytes
             val limit = maxBytes()
             if (usedBytes <= limit) return
 
@@ -128,7 +129,12 @@ class VideoCacheStore(
             val current = readInfo()
             if (current == info) return
             if (current != null && current.length != info.length) delete()
-            writeAtomically(infoFile, json.encodeToString(CachedResourceInfo.serializer(), info).toByteArray())
+            try {
+                writeAtomically(infoFile, json.encodeToString(CachedResourceInfo.serializer(), info).toByteArray())
+            } catch (e: IOException) {
+                // Without it the blocks just aren't reused, playback goes on from the network.
+                logcat(LogPriority.WARN, e) { "Couldn't store video info" }
+            }
         }
 
         fun readPlaylist(): CachedPlaylist? {
@@ -198,9 +204,11 @@ class VideoCacheStore(
         fun writeBlock(index: Long, data: ByteArray, size: Int) {
             try {
                 val block = File(resourceDir, index.toString())
+                val partialBlock = partialBlockFile(index)
+                val replacedBytes = block.length() + partialBlock.length()
                 writeAtomically(block, data, size)
-                partialBlockFile(index).delete()
-                onBlockWritten(block)
+                partialBlock.delete()
+                onBlockWritten(block, replacedBytes)
             } catch (e: IOException) {
                 logcat(LogPriority.WARN, e) { "Couldn't store video block" }
             }
@@ -221,8 +229,10 @@ class VideoCacheStore(
         fun writePartialBlock(index: Long, data: ByteArray, size: Int) {
             if (size <= (readPartialBlock(index, Long.MAX_VALUE)?.size ?: 0)) return
             try {
-                writeAtomically(partialBlockFile(index), data, size)
-                onBlockWritten(partialBlockFile(index))
+                val partialBlock = partialBlockFile(index)
+                val replacedBytes = partialBlock.length()
+                writeAtomically(partialBlock, data, size)
+                onBlockWritten(partialBlock, replacedBytes)
             } catch (e: IOException) {
                 logcat(LogPriority.WARN, e) { "Couldn't store partial video block" }
             }
@@ -231,7 +241,10 @@ class VideoCacheStore(
         private fun partialBlockFile(index: Long) = File(resourceDir, "$index$PARTIAL_SUFFIX")
 
         fun delete() {
-            resourceDir.deleteRecursively()
+            synchronized(this@VideoCacheStore) {
+                resourceDir.deleteRecursively()
+                usedBytes = -1
+            }
         }
 
         // Concurrent connections may store the same block, each one through its own temporary file.

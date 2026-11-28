@@ -63,6 +63,13 @@ class SegmentPrefetcher(
         }
     }
 
+    /** Stops the running downloads and forgets the playlists, e.g. when the player closes. */
+    fun cancelAll() {
+        inFlight.values.forEach { it.cancel(true) }
+        inFlight.clear()
+        synchronized(positions) { positions.clear() }
+    }
+
     /** Waits for a running prefetch of [url] so the same bytes aren't downloaded twice. */
     fun awaitPrefetch(url: HttpUrl) {
         val future = inFlight[url.toString()] ?: return

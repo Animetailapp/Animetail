@@ -1,6 +1,8 @@
 package eu.kanade.tachiyomi.ui.browse.anime.extension.details
 
 import android.content.Context
+import androidx.lifecycle.ProcessLifecycleOwner
+import androidx.lifecycle.lifecycleScope
 import androidx.preference.ListPreference
 import androidx.preference.Preference
 import androidx.preference.PreferenceCategory
@@ -14,7 +16,10 @@ import eu.kanade.tachiyomi.util.formatBinarySize
 import eu.kanade.tachiyomi.util.system.toast
 import mihon.app.di.appGraph
 import tachiyomi.core.common.i18n.stringResource
+import tachiyomi.core.common.util.lang.launchIO
+import tachiyomi.core.common.util.lang.withUIContext
 import tachiyomi.i18n.aniyomi.AYMR
+import tachiyomi.i18n.tail.TLMR
 import tachiyomi.core.common.preference.Preference as AppPreference
 
 /**
@@ -48,7 +53,7 @@ fun PreferenceScreen.addHosterCachePreferences(
         Preference(context).apply {
             key = "app_hoster_priority"
             title = context.stringResource(AYMR.strings.pref_hosters_priority)
-            summary = context.stringResource(AYMR.strings.pref_hosters_priority_source_summary)
+            summary = context.stringResource(TLMR.strings.pref_hosters_priority_source_summary)
             isIconSpaceReserved = false
             setOnPreferenceClickListener {
                 onHosterPriorityClick()
@@ -80,9 +85,13 @@ fun PreferenceScreen.addHosterCachePreferences(
             summary = context.summaryWithSize(description, linkCacheBytes)
             isIconSpaceReserved = false
             setOnPreferenceClickListener {
-                HosterCache.shared(context).clearSource(sourceId)
-                summary = context.summaryWithSize(description, 0L)
-                context.toast(AYMR.strings.pref_hoster_cache_cleared)
+                ProcessLifecycleOwner.get().lifecycleScope.launchIO {
+                    HosterCache.shared(context).clearSource(sourceId)
+                    withUIContext {
+                        summary = context.summaryWithSize(description, 0L)
+                        context.toast(AYMR.strings.pref_hoster_cache_cleared)
+                    }
+                }
                 true
             }
         },
@@ -91,12 +100,12 @@ fun PreferenceScreen.addHosterCachePreferences(
     category.addPreference(
         Preference(context).apply {
             key = "app_video_cache_clear"
-            title = context.stringResource(AYMR.strings.pref_video_cache_clear)
+            title = context.stringResource(TLMR.strings.pref_video_cache_clear)
             val description = context.stringResource(
                 if (isForAnime) {
-                    AYMR.strings.pref_video_cache_clear_anime_summary
+                    TLMR.strings.pref_video_cache_clear_anime_summary
                 } else {
-                    AYMR.strings.pref_video_cache_clear_source_summary
+                    TLMR.strings.pref_video_cache_clear_source_summary
                 },
             )
             summary = context.summaryWithSize(description, videoCacheBytes)
@@ -134,4 +143,4 @@ private fun PreferenceScreen.durationPreference(
 }
 
 private fun Context.summaryWithSize(description: String, bytes: Long) =
-    "$description\n${stringResource(AYMR.strings.pref_video_cache_clear_summary, formatBinarySize(bytes))}"
+    "$description\n${stringResource(TLMR.strings.pref_video_cache_clear_summary, formatBinarySize(bytes))}"
