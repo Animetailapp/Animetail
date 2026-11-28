@@ -122,7 +122,10 @@ class VideoCacheProxy(
             } else {
                 serveRequest(session)
             }
-            return response.apply { addHeader("Access-Control-Allow-Origin", "*") }
+            return response.apply {
+                addHeader("Access-Control-Allow-Origin", "*")
+                addHeader("Access-Control-Expose-Headers", "Content-Range, Content-Length, Accept-Ranges")
+            }
         }
 
         private fun serveRequest(session: IHTTPSession): Response {
@@ -133,6 +136,7 @@ class VideoCacheProxy(
             val url = segments[1].decodeBase64()?.utf8()?.toHttpUrlOrNull()
                 ?: return newFixedLengthResponse(Response.Status.BAD_REQUEST, MIME_PLAINTEXT, "")
             val cacheKey = segments[2].takeIf { it != NO_CACHE_KEY }?.decodeBase64()?.utf8()
+            if (session.method == Method.HEAD) return headResponse(url, session.headers)
 
             return try {
                 serveResource(url, session.headers, cacheKey)
@@ -271,6 +275,19 @@ class VideoCacheProxy(
                     addHeader("Accept-Ranges", "bytes")
                     if (range != null) addHeader("Content-Range", "bytes $start-$end/${info.length}")
                 }
+        }
+
+        // Cast receivers may check a video with HEAD; answering it like GET would send the body.
+        private fun headResponse(url: HttpUrl, requestHeaders: Map<String, String>): Response {
+            val headers = withRequiredHeaders(url, forwardedHeaders(requestHeaders))
+            val request = Request.Builder().url(url).headers(headers).head().build()
+            return client.newCall(request).execute().use { upstream ->
+                newFixedLengthResponse(status(upstream.code), upstream.header("Content-Type") ?: DEFAULT_MIME_TYPE, "")
+                    .apply {
+                        upstream.header("Content-Length")?.let { addHeader("Content-Length", it) }
+                        upstream.header("Accept-Ranges")?.let { addHeader("Accept-Ranges", it) }
+                    }
+            }
         }
 
         // Forwards the request exactly as mpv sent it and returns the host's answer unchanged.
@@ -651,6 +668,13 @@ class VideoCacheProxy(
         private var sharedStoreInstance: VideoCacheStore? = null
 
         private var castInstance: VideoCacheProxy? = null
+
+        /** Closes the proxy open on the local network, once the cast session ends. */
+        @Synchronized
+        fun stopCastProxy() {
+            castInstance?.stop()
+            castInstance = null
+        }
 
         /**
          * Proxy a cast device reaches over the local network at [lanAddress]. Receivers can't send

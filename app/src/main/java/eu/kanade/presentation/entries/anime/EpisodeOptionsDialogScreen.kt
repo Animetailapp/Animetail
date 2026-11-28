@@ -611,16 +611,15 @@ private fun VideoList(
                     onCastClicked = {
                         scope.launch {
                             if (context.appGraph.playerPreferences.enableCast().get()) {
-                                val sourceHeaders =
-                                    (context.appGraph.animeSourceManager.get(anime.source) as? AnimeHttpSource)?.headers
-                                val videoUrl =
-                                    withIOContext { CastVideoUrl.proxied(context, currentVideo, sourceHeaders) }
-                                        ?: currentVideo.videoUrl
+                                val source = context.appGraph.animeSourceManager.get(anime.source) as? AnimeHttpSource
+                                val videoUrl = withIOContext { CastVideoUrl.proxied(context, currentVideo, source) }
+                                    ?: currentVideo.videoUrl
                                 castWhenConnected(context) { session ->
                                     sendChaptersToCast(
                                         context,
                                         session,
                                         episode.id,
+                                        anime.source,
                                         anime.title,
                                         episode.name,
                                         episode.lastSecondSeen,
@@ -794,6 +793,7 @@ private fun sendChaptersToCast(
     context: Context,
     castSession: CastSession,
     episodeId: Long,
+    sourceId: Long,
     title: String,
     episode: String,
     lastSecondSeen: Long,
@@ -816,7 +816,7 @@ private fun sendChaptersToCast(
             .setStreamType(MediaInfo.STREAM_TYPE_BUFFERED)
             .setContentType(contentType)
             .setMetadata(mediaMetadata)
-            .setCustomData(CastProgressSync.episodeData(episodeId))
+            .setCustomData(CastProgressSync.episodeData(episodeId, sourceId))
             .build()
         val mediaQueueItem = MediaQueueItem.Builder(mediaInfo)
             .setAutoplay(true)

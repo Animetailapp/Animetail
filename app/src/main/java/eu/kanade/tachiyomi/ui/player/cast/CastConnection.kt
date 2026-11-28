@@ -15,17 +15,19 @@ import com.google.android.gms.cast.framework.SessionManagerListener
  */
 fun castWhenConnected(context: Context, onConnected: (CastSession) -> Unit) {
     CastProgressSync.start(context)
-    val castContext = CastContext.getSharedInstance(context)
+    // Cast needs Google Play services, which some devices lack.
+    val castContext = runCatching { CastContext.getSharedInstance(context) }.getOrNull() ?: return
     val sessionManager = castContext.sessionManager
     sessionManager.currentCastSession?.takeIf { it.isConnected }?.let {
         onConnected(it)
         return
     }
+    val routeSelector = castContext.mergedSelector ?: return
 
     val listener = SessionStartListener(sessionManager, onConnected)
     sessionManager.addSessionManagerListener(listener, CastSession::class.java)
     MediaRouteChooserDialog(context).apply {
-        routeSelector = castContext.mergedSelector ?: return
+        this.routeSelector = routeSelector
         // Picking a device dismisses the dialog; only backing out of it cancels.
         setOnCancelListener { listener.remove() }
     }.show()

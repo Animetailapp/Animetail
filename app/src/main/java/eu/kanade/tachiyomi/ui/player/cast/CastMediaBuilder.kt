@@ -48,8 +48,8 @@ class CastMediaBuilder(
                 videoUrl.endsWith(".torrent") -> formatUrlForCast(torrentLinkHandler(videoUrl, video.videoTitle))
 
             else -> {
-                val sourceHeaders = (viewModel.currentSource.value as? AnimeHttpSource)?.headers
-                CastVideoUrl.proxied(activity, video, sourceHeaders) ?: formatUrlForCast(videoUrl)
+                val source = viewModel.currentSource.value as? AnimeHttpSource
+                CastVideoUrl.proxied(activity, video, source) ?: formatUrlForCast(videoUrl)
             }
         }
 
@@ -65,7 +65,9 @@ class CastMediaBuilder(
             .addMetadata(video)
             .addTracks(video)
             .setStreamDuration((viewModel.mpv.getPropertyInt("duration") ?: 0).toLong() * 1000)
-            .setCustomData(CastProgressSync.episodeData(viewModel.currentEpisode.value?.id))
+            .setCustomData(
+                CastProgressSync.episodeData(viewModel.currentEpisode.value?.id, viewModel.currentSource.value?.id),
+            )
             .build()
     }
 
