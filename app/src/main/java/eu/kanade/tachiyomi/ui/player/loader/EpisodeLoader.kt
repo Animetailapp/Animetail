@@ -114,14 +114,14 @@ class EpisodeLoader {
             val hosterCache = HosterCache.shared(context)
             val cached = if (useCache) hosterCache.getHosters(source.id, episode.url) else null
             val hosters = cached ?: fetchHosters(episode, source)
-                .also { hosterCache.putHosters(source.id, episode.url, it) }
+                .also { hosterCache.putHosters(source.id, episode.url, it, persist = !isIncognito(context, source)) }
 
             // Applied after the cache so a changed preference takes effect right away.
             val preferences = context.applicationContext.appGraph.playerPreferences
             val priority = HosterPriority(preferences.hosterPriority().get(), preferences.disabledHosters().get())
             return if (hosters.singleOrNull()?.hosterName == Hoster.NO_HOSTER_LIST) {
                 hosters.map { hoster ->
-                    hoster.copy(videoList = hoster.videoList?.let { videos -> priority.sort(videos) { it.videoTitle } })
+                    hoster.copy(videoList = hoster.videoList?.let { priority.sortVideosWithoutHosters(it) })
                 }
             } else {
                 // Disabled hosters become lazy: they are only extracted when tapped in the player.
@@ -130,6 +130,9 @@ class EpisodeLoader {
                 }
             }
         }
+
+        private suspend fun isIncognito(context: Context, source: AnimeSource): Boolean =
+            context.applicationContext.appGraph.getAnimeIncognitoState.await(source.id)
 
         fun hasCachedVideos(context: Context, hoster: Hoster, source: AnimeSource): Boolean {
             return HosterCache.shared(context).getVideos(source.id, hoster) != null
@@ -245,7 +248,7 @@ class EpisodeLoader {
             if (useCache) hosterCache.getVideos(source.id, hoster)?.let { return it }
             return source.getVideoList(hoster)
                 .parseVideoUrls(source)
-                .also { hosterCache.putVideos(source.id, hoster, it) }
+                .also { hosterCache.putVideos(source.id, hoster, it, persist = !isIncognito(context, source)) }
         }
 
         // TODO(1.6): Remove after ext lib bump

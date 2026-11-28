@@ -2,14 +2,31 @@ package eu.kanade.tachiyomi.ui.player.loader
 
 import android.content.Context
 import eu.kanade.tachiyomi.animesource.model.Hoster
+import eu.kanade.tachiyomi.animesource.model.SerializableHoster.Companion.toHosterList
+import eu.kanade.tachiyomi.animesource.model.SerializableVideo.Companion.toVideoList
 import eu.kanade.tachiyomi.animesource.model.Video
+import eu.kanade.tachiyomi.ui.player.cache.isLoopbackUrl
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import logcat.LogPriority
 import mihon.app.di.appGraph
+import tachiyomi.core.common.util.system.logcat
+import java.io.File
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+import eu.kanade.tachiyomi.animesource.model.SerializableHoster.Companion.serialize as serializeHosters
+import eu.kanade.tachiyomi.animesource.model.SerializableVideo.Companion.serialize as serializeVideos
 
 /**
- * In-memory cache for the hoster and video lists returned by online sources.
+ * Cache for the hoster and video lists returned by online sources, kept in memory and, with a
+ * [store], on disk so it survives app restarts. Entries only go away when they expire or are
+ * cleared from the settings.
  *
  * Extracting links is the slowest part of opening an episode, and the same lists are requested
  * again when reopening the player, switching back to an episode or downloading it. Hoster lists
@@ -25,56 +42,171 @@ class HosterCache(
     private val maxEpisodes: Int = DEFAULT_MAX_EPISODES,
     private val maxHosters: Int = DEFAULT_MAX_HOSTERS,
     private val clock: () -> Long = System::currentTimeMillis,
+    private val store: HosterCacheStore? = null,
 ) {
-    private class Entry<T>(val value: T, val storedAt: Long)
+    // Lists fetched in incognito mode are kept in memory only.
+    private class Entry<T>(val value: T, val storedAt: Long, val persisted: Boolean = true)
 
     private val hosters = BoundedMap<String, Entry<List<Hoster>>>(maxEpisodes)
     private val videos = BoundedMap<String, Entry<List<Video>>>(maxHosters)
 
+    private var restored = store == null
+    private val writeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var writeJob: Job? = null
+
     fun getHosters(sourceId: Long, episodeUrl: String): List<Hoster>? = synchronized(this) {
-        hosters.freshValue(episodeKey(sourceId, episodeUrl), hosterTtl())
+        restoreIfNeeded()
+        val key = episodeKey(sourceId, episodeUrl)
+        // Hosters sent with their videos, like the placeholder of extensions without hosters, hold
+        // stream links that expire like any video list.
+        val ttl = if (hosters[key]?.value.orEmpty().any { it.videoList != null }) {
+            minOf(hosterTtl(), videoTtl())
+        } else {
+            hosterTtl()
+        }
+        hosters.freshValue(key, ttl)
     }
 
-    fun putHosters(sourceId: Long, episodeUrl: String, hosterList: List<Hoster>) {
+    /**
+     * Names of the hosters cached for any episode of the source, even expired ones, or of the servers
+     * in the video titles for extensions without hosters.
+     */
+    fun hosterNames(sourceId: Long): List<String> = synchronized(this) {
+        restoreIfNeeded()
+        val prefix = "$sourceId|"
+        hosters.filterKeys { it.startsWith(prefix) }.values
+            .flatMap { entry -> entry.value.flatMap(::serverNames) }
+            .distinctBy { it.lowercase() }
+    }
+
+    // Extensions without hosters send one placeholder hoster whose videos name the servers.
+    private fun serverNames(hoster: Hoster): List<String> =
+        if (hoster.hosterName == Hoster.NO_HOSTER_LIST) {
+            hoster.videoList.orEmpty().map { HosterPriority.serverName(it.videoTitle) }
+        } else {
+            listOf(hoster.hosterName)
+        }
+
+    fun putHosters(sourceId: Long, episodeUrl: String, hosterList: List<Hoster>, persist: Boolean = true) {
         if (hosterList.isEmpty() || hosterTtl() == Duration.ZERO) return
-        synchronized(this) { hosters[episodeKey(sourceId, episodeUrl)] = Entry(hosterList, clock()) }
+        update { hosters[episodeKey(sourceId, episodeUrl)] = Entry(hosterList, clock(), persist) }
     }
 
     fun getVideos(sourceId: Long, hoster: Hoster): List<Video>? = synchronized(this) {
+        restoreIfNeeded()
         videos.freshValue(hosterKey(sourceId, hoster), videoTtl())
     }
 
-    fun putVideos(sourceId: Long, hoster: Hoster, videoList: List<Video>) {
+    fun putVideos(sourceId: Long, hoster: Hoster, videoList: List<Video>, persist: Boolean = true) {
         if (videoList.isEmpty() || videoTtl() == Duration.ZERO) return
-        synchronized(this) { videos[hosterKey(sourceId, hoster)] = Entry(videoList, clock()) }
+        update { videos[hosterKey(sourceId, hoster)] = Entry(videoList, clock(), persist) }
     }
 
     /** Drops the video list of a single [hoster], e.g. after one of its links failed to play. */
     fun invalidateVideos(sourceId: Long, hoster: Hoster) {
-        synchronized(this) { videos.remove(hosterKey(sourceId, hoster)) }
+        update { videos.remove(hosterKey(sourceId, hoster)) }
     }
 
     /** Drops the hoster list of an episode along with the video lists of every hoster in it. */
     fun invalidateEpisode(sourceId: Long, episodeUrl: String) {
-        synchronized(this) {
+        update {
             hosters.remove(episodeKey(sourceId, episodeUrl))?.value?.forEach { hoster ->
                 videos.remove(hosterKey(sourceId, hoster))
             }
         }
     }
 
+    /** Writes to disk right away, so call it off the main thread. */
     fun clearSource(sourceId: Long) {
         val prefix = "$sourceId|"
-        synchronized(this) {
+        update(writeNow = true) {
             hosters.keys.removeAll { it.startsWith(prefix) }
             videos.keys.removeAll { it.startsWith(prefix) }
         }
     }
 
+    /** Writes to disk right away, so call it off the main thread. */
     fun clear() {
-        synchronized(this) {
+        update(writeNow = true) {
             hosters.clear()
             videos.clear()
+        }
+    }
+
+    // Videos served from the device itself (e.g. Mega) point to a server that is gone after a
+    // restart, so their links would always fail.
+    fun toSnapshot(): HosterCacheSnapshot = synchronized(this) {
+        restoreIfNeeded()
+        HosterCacheSnapshot(
+            hosters = hosters
+                .filterValues { entry ->
+                    entry.persisted && entry.value.none { it.videoList.orEmpty().any(Video::isServedLocally) }
+                }
+                .map { (key, entry) -> HosterCacheSnapshot.Entry(key, entry.value.serializeHosters(), entry.storedAt) },
+            videos = videos
+                .filterValues { entry -> entry.persisted && entry.value.none(Video::isServedLocally) }
+                .map { (key, entry) -> HosterCacheSnapshot.Entry(key, entry.value.serializeVideos(), entry.storedAt) },
+        )
+    }
+
+    /** Approximate space taken by the saved links, of one source or of all when [sourceId] is null. */
+    fun sizeBytes(sourceId: Long? = null): Long {
+        val snapshot = toSnapshot()
+        return (snapshot.hosters + snapshot.videos)
+            .filter { sourceId == null || it.key.startsWith("$sourceId|") }
+            .sumOf { it.key.length + it.list.length.toLong() }
+    }
+
+    /** Adds the unexpired entries of [snapshot], skipping any list that no longer parses. */
+    fun restore(snapshot: HosterCacheSnapshot) = synchronized(this) {
+        snapshot.hosters.restoreInto(hosters, hosterTtl()) { it.toHosterList() }
+        snapshot.videos.restoreInto(videos, videoTtl()) { it.toVideoList() }
+    }
+
+    private fun <T> List<HosterCacheSnapshot.Entry>.restoreInto(
+        target: BoundedMap<String, Entry<T>>,
+        ttl: Duration,
+        parse: (String) -> T,
+    ) {
+        filter { clock() - it.storedAt < ttl.inWholeMilliseconds }.forEach { stored ->
+            try {
+                target[stored.key] = Entry(parse(stored.list), stored.storedAt)
+            } catch (e: Exception) {
+                logcat(LogPriority.WARN, e) { "Skipping unreadable cached hoster list" }
+            }
+        }
+    }
+
+    // Reading the file is deferred to the first lookup, which runs off the main thread.
+    private fun restoreIfNeeded() {
+        if (restored) return
+        restored = true
+        store?.read()?.let(::restore)
+    }
+
+    // A clear is written at once: with the delayed write, closing the app right after it would bring
+    // the cleared lists back.
+    private inline fun update(writeNow: Boolean = false, change: () -> Unit) {
+        synchronized(this) {
+            restoreIfNeeded()
+            change()
+            if (writeNow) writeNow() else scheduleWrite()
+        }
+    }
+
+    private fun writeNow() {
+        val store = store ?: return
+        writeJob?.cancel()
+        store.write(toSnapshot())
+    }
+
+    // Opening an episode stores one list per hoster in a burst, so they're written together.
+    private fun scheduleWrite() {
+        val store = store ?: return
+        writeJob?.cancel()
+        writeJob = writeScope.launch {
+            delay(WRITE_DELAY)
+            store.write(toSnapshot())
         }
     }
 
@@ -103,6 +235,7 @@ class HosterCache(
         val DEFAULT_VIDEO_TTL = 2.hours
         private const val DEFAULT_MAX_EPISODES = 50
         private const val DEFAULT_MAX_HOSTERS = 300
+        private val WRITE_DELAY = 1.seconds
 
         @Volatile
         private var sharedInstance: HosterCache? = null
@@ -120,9 +253,12 @@ class HosterCache(
                     HosterCache(
                         hosterTtl = { hosterListMinutes.get().minutes },
                         videoTtl = { videoMinutes.get().minutes },
+                        store = HosterCacheStore(File(context.applicationContext.cacheDir, "hoster_cache.json")),
                     ).also { sharedInstance = it }
                 }
             }
         }
     }
 }
+
+private fun Video.isServedLocally() = videoUrl.isLoopbackUrl()
