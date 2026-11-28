@@ -28,6 +28,7 @@ import eu.kanade.tachiyomi.animesource.model.Track
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.data.download.anime.model.AnimeDownload
+import eu.kanade.tachiyomi.data.fallback.CrossSourceFallback
 import eu.kanade.tachiyomi.data.library.anime.AnimeLibraryUpdateNotifier
 import eu.kanade.tachiyomi.data.notification.NotificationHandler
 import eu.kanade.tachiyomi.data.opdetect.OpeningEndingDetectionJob
@@ -112,6 +113,7 @@ class AnimeDownloader(
     private val notifier: AnimeDownloadNotifier,
     private val preferences: DownloadPreferences,
     private val setEpisodeSegments: SetEpisodeSegments,
+    private val crossSourceFallback: CrossSourceFallback,
 ) {
     /**
      * Queue where active downloads are kept.
@@ -475,24 +477,27 @@ class AnimeDownloader(
         }
 
         // A video chosen by the user is kept; otherwise every failed video is skipped on the
-        // next pick, so the download moves on to the next hoster. Failures are keyed by hoster
-        // too because titles like "1080p" repeat across hosters.
+        // next pick, so the download moves on to the next hoster, then to the next fallback
+        // source. Failures are keyed by source and hoster too because titles like "1080p" repeat.
         val queuedVideo = download.video
         val canSwitchVideo = queuedVideo == null
-        val failedVideos = mutableSetOf<Pair<String, String>>()
+        val failedVideos = mutableSetOf<FailedVideo>()
+        val sourceFallback = SourceFallback()
         fun failedLabels(): List<String> {
             val failedNow = if (canSwitchVideo) {
-                failedVideos.map { (hosterName, title) -> videoLabel(hosterName, title) }
+                failedVideos.map { it.label(download) }
             } else {
                 listOfNotNull(download.videoLabel ?: queuedVideo?.videoTitle)
             }
             return (download.earlierFailedVideos + failedNow).distinct()
         }
 
+        // A video picked before is picked again, from the anime's own source first
+        download.videoSource = null
         try {
             var hosterName = ""
             suspend fun pickNextVideo(): Boolean {
-                val (hoster, video) = pickBestVideo(download, failedVideos) ?: return false
+                val (hoster, video) = pickBestVideo(download, failedVideos, sourceFallback) ?: return false
                 hosterName = hoster.hosterName
                 download.video = video
                 return true
@@ -514,7 +519,7 @@ class AnimeDownloader(
             }
             var lastVideoRetried = false
             while (canSwitchVideo && !isDownloadSuccessful(download, tmpDir)) {
-                val failedVideo = hosterName to download.video!!.videoTitle
+                val failedVideo = FailedVideo(download.videoHttpSource.id, hosterName, download.video!!.videoTitle)
                 failedVideos += failedVideo
                 val switched = when (afterVideoFailure(error, lastVideoRetried) { pickNextVideo() }) {
                     AfterVideoFailure.GIVE_UP -> break
@@ -530,8 +535,9 @@ class AnimeDownloader(
                     }
                 }
                 logcat(LogPriority.WARN) {
-                    val failed = videoLabel(failedVideo.first, failedVideo.second)
-                    val next = videoLabel(hosterName, download.video!!.videoTitle)
+                    val failed = failedVideo.label(download)
+                    val next = FailedVideo(download.videoHttpSource.id, hosterName, download.video!!.videoTitle)
+                        .label(download)
                     "${download.episode.name}: $failed failed (${error?.message}), " +
                         if (switched) "trying $next" else "retrying it"
                 }
@@ -563,6 +569,9 @@ class AnimeDownloader(
                 .firstOrNull { "video" in it.type.orEmpty() }
                 ?.let { saveSourceSegments(download, it.length()) }
 
+            download.videoSource?.let {
+                logcat(LogPriority.INFO) { "${download.episode.name}: downloaded from fallback source ${it.name}" }
+            }
             download.status = AnimeDownload.State.DOWNLOADED
             VideoCacheProxy.clearFinishedEpisodes(context, download.source.id, listOf(download.episode.url))
         } catch (error: Throwable) {
@@ -580,7 +589,7 @@ class AnimeDownloader(
         } finally {
             // Failed or interrupted (paused, moved, network lost): the next attempt starts from the
             // queued video again, or picks a video with fresh links
-            if (download.status != AnimeDownload.State.DOWNLOADED) download.video = queuedVideo
+            if (download.status != AnimeDownload.State.DOWNLOADED) download.restoreQueuedVideo(queuedVideo)
         }
     }
 
@@ -632,17 +641,68 @@ class AnimeDownloader(
         }
     }
 
-    /** @return the best video that hasn't failed yet and its hoster, or null if none is left. */
+    /** A video that failed, on [sourceId], the anime's own source or a fallback source. */
+    private data class FailedVideo(val sourceId: Long, val hosterName: String, val videoTitle: String) {
+        /** See [videoLabel]; a fallback source's video is shown with that source's name. */
+        fun label(download: AnimeDownload): String {
+            val label = videoLabel(hosterName, videoTitle)
+            if (sourceId == download.source.id) return label
+            val sourceName = download.videoSource?.takeIf { it.id == sourceId }?.name ?: return label
+            return "$sourceName: $label"
+        }
+    }
+
+    /** The fallback sources tried for a download, and the hosters of the one it's on, if any. */
+    private class SourceFallback {
+        val triedSourceIds = mutableSetOf<Long>()
+        var hosters: List<Hoster>? = null
+
+        // Why the anime's own source listed no hosters, if it didn't
+        var listError: Exception? = null
+    }
+
+    /**
+     * Picks the best video that hasn't failed yet. When none is left on the anime's source, or its
+     * hosters can't be listed, the episode is looked for on the anime's fallback sources (see
+     * [CrossSourceFallback]) and its video is picked from there, setting [AnimeDownload.videoSource].
+     *
+     * @return the video and its hoster, or null if none is left on any source.
+     */
     private suspend fun pickBestVideo(
         download: AnimeDownload,
-        failedVideos: Set<Pair<String, String>>,
+        failedVideos: Set<FailedVideo>,
+        fallback: SourceFallback,
     ): Pair<Hoster, Video>? {
-        val hosters = EpisodeLoader.getHosters(context, download.episode, download.anime, download.source)
-        if (hosters.isEmpty()) {
-            throw Exception(context.stringResource(AYMR.strings.video_list_empty_error))
-        }
-        return HosterLoader.getBestHosterVideo(context, download.source, hosters) { hoster, video ->
-            (hoster.hosterName to video.videoTitle) in failedVideos
+        while (true) {
+            val source = download.videoHttpSource
+            val hosters = fallback.hosters ?: try {
+                EpisodeLoader.getHosters(context, download.episode, download.anime, source)
+                    .ifEmpty { throw Exception(context.stringResource(AYMR.strings.video_list_empty_error)) }
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                logcat(LogPriority.WARN, e) { "${download.episode.name}: no hosters on ${source.name}" }
+                fallback.listError = e
+                emptyList()
+            }
+            HosterLoader.getBestHosterVideo(context, source, hosters) { hoster, video ->
+                FailedVideo(source.id, hoster.hosterName, video.videoTitle) in failedVideos
+            }?.let { return it }
+
+            fallback.triedSourceIds += source.id
+            // Without a way to ask, a source whose entry for the anime is uncertain is skipped
+            val found = crossSourceFallback.find(download.anime, download.episode, fallback.triedSourceIds, ask = null)
+            if (found == null) {
+                // Without another source to try, why the anime's own source listed no hosters
+                if (download.videoSource == null) fallback.listError?.let { throw it }
+                return null
+            }
+            logcat(LogPriority.WARN) {
+                "${download.episode.name}: no working video on ${source.name}, trying ${found.source.name} " +
+                    "('${found.entryTitle}')"
+            }
+            fallback.triedSourceIds += found.source.id
+            fallback.hosters = found.hosters
+            download.videoSource = found.source
         }
     }
 
@@ -695,7 +755,7 @@ class AnimeDownloader(
 
                         // Start and set http server if needed
                         if (video.usesHttpServer()) {
-                            httpServer = download.source.createHttpServer()
+                            httpServer = download.videoHttpSource.createHttpServer()
                             httpServer?.start()
                             download.video = download.video?.copyHttpServer(httpServer?.listeningPort ?: 0)
                         }
@@ -703,7 +763,10 @@ class AnimeDownloader(
                         downloadVideo(download, tmpDir, filename, retryVideoFailures)
                     } else {
                         if (download.video!!.usesHttpServer()) {
-                            val (success, port) = MainActivity.startHttpServerService(context, download.source.id)
+                            val (success, port) = MainActivity.startHttpServerService(
+                                context,
+                                download.videoHttpSource.id,
+                            )
                             if (!success) throw Exception("Failed to start server")
                             download.video = download.video!!.copyHttpServer(port)
                         }
@@ -713,7 +776,7 @@ class AnimeDownloader(
                         )
                         downloadVideoExternal(
                             video = download.video!!,
-                            source = download.source,
+                            source = download.videoHttpSource,
                             tmpDir = tmpDir,
                             filename = betterFileName,
                         )
@@ -825,7 +888,8 @@ class AnimeDownloader(
         filename: String,
     ) {
         val video = download.video!!
-        val relay = DownloadStreamRelay(download.source.client, video.headers ?: download.source.headers).open()
+        val source = download.videoHttpSource
+        val relay = DownloadStreamRelay(source.client, video.headers ?: source.headers).open()
         try {
             ffmpegDownload(download, tmpDir, videoFile, filename, relay)
         } catch (e: Exception) {
@@ -1101,7 +1165,7 @@ class AnimeDownloader(
     }
 
     private fun stopHttpServer(download: AnimeDownload) {
-        val server = download.source.server ?: return
+        val server = download.videoHttpSource.server ?: return
         if (server.isRunning()) {
             server.stop()
         }

@@ -29,6 +29,28 @@ class AnimeDownload(
     val automatic: Boolean = false,
 ) : ProgressListener {
 
+    /**
+     * The fallback source [video] comes from when none of the episode's videos worked on [source]
+     * (see `CrossSourceFallback`), or null for [source] itself. The episode is still saved as the
+     * anime's own.
+     */
+    @Transient
+    var videoSource: AnimeHttpSource? = null
+
+    /** The source to load and download [video] with. */
+    val videoHttpSource: AnimeHttpSource
+        get() = videoSource ?: source
+
+    /**
+     * Puts back the video the download was queued with (null to pick one), when an attempt didn't
+     * finish. A video picked from a fallback source goes along with that source, so the next
+     * attempt doesn't load it with [source] and can still switch videos and sources.
+     */
+    fun restoreQueuedVideo(queuedVideo: Video?) {
+        video = queuedVideo
+        videoSource = null
+    }
+
     @Transient
     private val _statusFlow = MutableStateFlow(State.NOT_DOWNLOADED)
 

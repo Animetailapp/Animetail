@@ -80,6 +80,7 @@ import eu.kanade.tachiyomi.data.database.models.anime.toDomainEpisode
 import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadCache
 import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadManager
 import eu.kanade.tachiyomi.data.download.anime.model.AnimeDownload
+import eu.kanade.tachiyomi.data.fallback.CrossSourceFallback
 import eu.kanade.tachiyomi.data.saver.Image
 import eu.kanade.tachiyomi.data.saver.ImageSaver
 import eu.kanade.tachiyomi.data.saver.Location
@@ -106,6 +107,7 @@ import eu.kanade.tachiyomi.ui.player.utils.AudioLanguageTarget
 import eu.kanade.tachiyomi.ui.player.utils.ChapterSkipMode
 import eu.kanade.tachiyomi.ui.player.utils.ChapterSkipPlanner
 import eu.kanade.tachiyomi.ui.player.utils.ChapterUtils.Companion.getStringRes
+import eu.kanade.tachiyomi.ui.player.utils.FallbackSearch
 import eu.kanade.tachiyomi.ui.player.utils.LanguageTags
 import eu.kanade.tachiyomi.ui.player.utils.PlaybackStallDetector
 import eu.kanade.tachiyomi.ui.player.utils.SubtitlesForAudio
@@ -124,9 +126,11 @@ import eu.kanade.tachiyomi.util.system.toast
 import `is`.xyz.mpv.MPV
 import `is`.xyz.mpv.Utils
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -235,6 +239,7 @@ class PlayerViewModel(
     private val localEpisodeThumbnailManager: LocalEpisodeThumbnailManager,
     private val trackerManager: TrackerManager,
     private val json: Json,
+    private val crossSourceFallback: CrossSourceFallback,
 ) : ViewModel() {
 
     @AssistedFactory
@@ -1182,6 +1187,7 @@ class PlayerViewModel(
         _hosterExpandedList.update { _ -> emptyList() }
         _selectedHosterVideoIndex.update { _ -> Pair(-1, -1) }
         stopStallWatchdog()
+        fallbackSearch.cancel()
         thumbnailTileCache.clear()
         thumbnailFetchJob?.cancel()
         lastThumbnailFetch = 0L
@@ -1488,6 +1494,8 @@ class PlayerViewModel(
         val defaultResult = InitResult(currentHosterList, qualityIndex, null)
         isNetworkStreamSession = false
         if (!needsInit(animeId, initialEpisodeId)) return Pair(defaultResult, Result.success(true))
+        // A search for the previous episode, maybe waiting on the user, isn't for this one
+        fallbackSearch.cancel()
         return try {
             val anime = getAnime.await(animeId)
             if (anime != null) {
@@ -1508,6 +1516,7 @@ class PlayerViewModel(
 
                 _currentEpisode.update { _ -> episode }
                 _currentSource.update { _ -> source }
+                crossSourceTried.clear()
                 audioTarget = resolveAudioTarget(anime)
 
                 updateEpisode(episode)
@@ -1576,6 +1585,7 @@ class PlayerViewModel(
 
     suspend fun prepareNetworkStream(request: NetworkStreamRequest) {
         cancelHosterVideoLinksJob()
+        fallbackSearch.cancel()
         isNetworkStreamSession = true
         audioTarget = null
         isLoading.update { false }
@@ -1890,9 +1900,106 @@ class PlayerViewModel(
         }
     }
 
+    // No video of the episode is left to try on the current source: its fallback sources may have it.
     private fun onNoAvailableVideos() {
-        updateIsLoadingEpisode(false)
-        eventChannel.trySend(Event.ShowToast(context.stringResource(AYMR.strings.no_available_videos)))
+        fallbackSearch.start { handOff ->
+            playFromFallbackSource(handOff, Event.ShowToast(context.stringResource(AYMR.strings.no_available_videos)))
+        }
+    }
+
+    /**
+     * Looks for the current episode on the anime's fallback sources when its own hosters couldn't
+     * be listed, and plays it from the first one that has it; otherwise sends [whenUnavailable].
+     * Replaces a search still running.
+     */
+    fun playFromFallbackSource(whenUnavailable: Event) {
+        fallbackSearch.start(restart = true) { handOff -> playFromFallbackSource(handOff, whenUnavailable) }
+    }
+
+    private val fallbackSearch = FallbackSearch(viewModelScope)
+
+    // The sources tried for the current episode, its own included.
+    private val crossSourceTried = ConcurrentHashMap.newKeySet<Long>()
+
+    /**
+     * Plays the current episode from the next of the anime's fallback sources that has it (see
+     * [CrossSourceFallback]), after no video of it worked on the current source or its hosters
+     * couldn't be listed. The player stays open; the episode and its progress stay the anime's own.
+     * When no fallback source has it, [whenUnavailable] is sent.
+     */
+    private suspend fun playFromFallbackSource(handOff: () -> Unit, whenUnavailable: Event) {
+        if (!findAndPlayFallbackSource(handOff)) {
+            updateIsLoadingEpisode(false)
+            eventChannel.send(whenUnavailable)
+        }
+    }
+
+    private suspend fun findAndPlayFallbackSource(handOff: () -> Unit): Boolean {
+        if (isNetworkStreamSession) return false
+        val anime = currentAnime.value ?: return false
+        val episode = currentEpisode.value?.toDomainEpisode() ?: return false
+        val failedSource = currentSource.value ?: return false
+        crossSourceTried += anime.source
+        crossSourceTried += failedSource.id
+
+        updateIsLoadingEpisode(true)
+        // A source passed over isn't searched or asked about again for this episode
+        val found = crossSourceFallback.find(
+            anime = anime,
+            episode = episode,
+            excludedSourceIds = crossSourceTried.toSet(),
+            ask = ::askFallbackMatch,
+            onSkip = { source, _ -> crossSourceTried += source.id },
+        ) ?: return false
+        // The search can take a while and wait on the user; the player may have moved on
+        if (currentEpisode.value?.id != episode.id) throw CancellationException("The episode changed")
+        crossSourceTried += found.source.id
+
+        logcat(LogPriority.WARN) {
+            "${anime.title} - ${episode.name}: no working video on ${failedSource.name}, playing from " +
+                "${found.source.name} ('${found.entryTitle}')"
+        }
+        eventChannel.trySend(
+            Event.ShowToast(
+                context.stringResource(TLMR.strings.player_cross_source_fallback, failedSource.name, found.source.name),
+            ),
+        )
+        // The previous source's extraction may still be winding down; it must not overwrite the new list.
+        getHosterVideoLinksJob?.cancelAndJoin()
+        _currentSource.update { _ -> found.source }
+        currentHosterList = found.hosters
+        _selectedHosterVideoIndex.update { _ -> Pair(-1, -1) }
+        // From here on, failures are the fallback source's and may move on to the next one
+        handOff()
+        loadHosters(found.source, found.hosters, hosterIndex = -1, videoIndex = -1)
+        return true
+    }
+
+    // Asks the user which entry on a fallback source is the anime.
+    private suspend fun askFallbackMatch(
+        question: CrossSourceFallback.MatchQuestion,
+    ): CrossSourceFallback.MatchAnswer {
+        val answer = CompletableDeferred<CrossSourceFallback.MatchAnswer>()
+        fun reply(value: CrossSourceFallback.MatchAnswer) {
+            answer.complete(value)
+            showDialog(Dialogs.None)
+        }
+        showDialog(
+            Dialogs.CrossSourceMatch(
+                sourceName = question.source.name,
+                animeTitle = question.animeTitle,
+                candidates = question.candidates.map { Dialogs.CrossSourceMatch.Candidate(it.title, it.thumbnail_url) },
+                onPick = { index -> reply(CrossSourceFallback.MatchAnswer.Picked(question.candidates[index])) },
+                onNotOnSource = { reply(CrossSourceFallback.MatchAnswer.NotOnSource) },
+                onDismissRequest = { reply(CrossSourceFallback.MatchAnswer.Skip) },
+            ),
+        )
+        return try {
+            answer.await()
+        } finally {
+            // Cancelled (episode changed, player closed) while the dialog was up
+            if (!answer.isCompleted && dialogShown.value is Dialogs.CrossSourceMatch) showDialog(Dialogs.None)
+        }
     }
 
     /**
@@ -1966,6 +2073,8 @@ class PlayerViewModel(
     fun onFileLoaded() {
         if (incognitoMode || !playerPreferences.rememberLastVideo().get()) return
         val source = currentSource.value as? AnimeHttpSource ?: return
+        // A fallback source's video can't be picked again from the episode's own hosters
+        if (source.id != currentAnime.value?.source) return
         val episodeUrl = currentEpisode.value?.url ?: return
         val video = selectedVideo() ?: return
         LastPlayedVideoStore.shared(context).put(source.id, episodeUrl, video)
@@ -2161,7 +2270,11 @@ class PlayerViewModel(
     private fun reloadHosters(useCache: Boolean) {
         val episode = currentEpisode.value?.toDomainEpisode() ?: return
         val anime = currentAnime.value ?: return
-        val source = currentSource.value ?: return
+        // Starts over from the anime's own source when playing from a fallback source
+        fallbackSearch.cancel()
+        crossSourceTried.clear()
+        val source = sourceManager.getOrStub(anime.source)
+        _currentSource.update { _ -> source }
         val keepPlayback = currentVideo.value != null && !isLoadingEpisode.value
         selectionToRestore = if (keepPlayback) selectedVideo() else null
 
@@ -2336,6 +2449,9 @@ class PlayerViewModel(
 
         currentEpisode.value?.takeIf { it.id != chosenEpisode.id }?.let(::clearVideoCacheIfSeen)
         _currentEpisode.update { _ -> chosenEpisode }
+        // The previous episode may have played from a fallback source
+        _currentSource.update { _ -> source }
+        crossSourceTried.clear()
         updateEpisode(chosenEpisode)
 
         return withIOContext {
@@ -2343,14 +2459,14 @@ class PlayerViewModel(
                 val currentEpisode =
                     currentEpisode.value
                         ?: throw ExceptionWithStringResource("No episode loaded", AYMR.strings.no_episode_loaded)
+                // Before the hosters: a fallback source may play the episode when they can't be listed
+                this@PlayerViewModel.episodeId = currentEpisode.id!!
                 currentHosterList = EpisodeLoader.getHosters(
                     context,
                     currentEpisode.toDomainEpisode()!!,
                     anime,
                     source,
                 )
-
-                this@PlayerViewModel.episodeId = currentEpisode.id!!
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 // Keeping the previous list would play the last episode's hosters under this one.
@@ -2416,7 +2532,8 @@ class PlayerViewModel(
 
         val nextEpisode = currentPlaylist.value.firstOrNull { it.id == nextId }?.toDomainEpisode() ?: return
         val anime = currentAnime.value ?: return
-        val source = currentSource.value ?: return
+        // The anime's own source, also when this episode plays from a fallback source
+        val source = sourceManager.getOrStub(anime.source)
         viewModelScope.launchIO {
             try {
                 NextEpisodePreloader.preload(context, nextEpisode, anime, source)
@@ -2952,6 +3069,9 @@ class PlayerViewModel(
         data class SavedImage(val result: SaveImageResult) : Event()
         data class ShareImage(val uri: Uri, val seconds: String) : Event()
         data class ShowToast(val text: String) : Event()
+
+        /** The episode can't be played; the player shows [error] and closes. */
+        data class EpisodeUnavailable(val error: Throwable) : Event()
         data class ChangeEpisode(val episodeId: Long, val autoPlay: Boolean) : Event()
         data class SetVideo(val video: Video) : Event()
 

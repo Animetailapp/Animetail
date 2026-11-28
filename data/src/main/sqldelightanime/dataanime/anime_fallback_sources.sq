@@ -1,0 +1,66 @@
+import kotlin.Boolean;
+
+-- The sources an anime falls back to, in order, when every video of an episode fails on its own
+-- source. No row means the global default list; an empty list turns the fallback off for it.
+CREATE TABLE anime_fallback_sources(
+    anime_id INTEGER NOT NULL PRIMARY KEY,
+    -- Source ids, comma-separated, in priority order
+    source_ids TEXT NOT NULL,
+    FOREIGN KEY(anime_id) REFERENCES animes (_id)
+    ON DELETE CASCADE
+);
+
+-- The entry of an anime found on a fallback source, so the search runs once per source.
+CREATE TABLE anime_fallback_matches(
+    anime_id INTEGER NOT NULL,
+    source_id INTEGER NOT NULL,
+    -- The entry's url on the fallback source; null when the user said it isn't there
+    url TEXT,
+    title TEXT NOT NULL,
+    -- Whether the user picked it, rather than the title search
+    confirmed INTEGER AS Boolean NOT NULL,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY(anime_id, source_id),
+    FOREIGN KEY(anime_id) REFERENCES animes (_id)
+    ON DELETE CASCADE
+);
+
+getSources:
+SELECT source_ids
+FROM anime_fallback_sources
+WHERE anime_id = :animeId;
+
+getSourcesByAnimeIds:
+SELECT anime_id, source_ids
+FROM anime_fallback_sources
+WHERE anime_id IN :animeIds;
+
+upsertSources:
+INSERT OR REPLACE INTO anime_fallback_sources(anime_id, source_ids)
+VALUES (:animeId, :sourceIds);
+
+deleteSources:
+DELETE FROM anime_fallback_sources
+WHERE anime_id = :animeId;
+
+getMatches:
+SELECT *
+FROM anime_fallback_matches
+WHERE anime_id = :animeId;
+
+getMatch:
+SELECT *
+FROM anime_fallback_matches
+WHERE anime_id = :animeId AND source_id = :sourceId;
+
+upsertMatch:
+INSERT OR REPLACE INTO anime_fallback_matches(anime_id, source_id, url, title, confirmed, updated_at)
+VALUES (:animeId, :sourceId, :url, :title, :confirmed, :updatedAt);
+
+deleteMatch:
+DELETE FROM anime_fallback_matches
+WHERE anime_id = :animeId AND source_id = :sourceId;
+
+deleteMatches:
+DELETE FROM anime_fallback_matches
+WHERE anime_id = :animeId;

@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import tachiyomi.data.MemoColumnAdapter
 import tachiyomi.domain.category.anime.repository.AnimeCategoryRepository
+import tachiyomi.domain.entries.anime.fallback.repository.AnimeFallbackRepository
 import tachiyomi.domain.entries.anime.model.Anime
 import tachiyomi.domain.history.anime.repository.AnimeHistoryRepository
 import tachiyomi.domain.items.episode.repository.EpisodeRepository
@@ -21,6 +22,7 @@ class AnimeBackupCreator(
     private val categoryRepository: AnimeCategoryRepository,
     private val historyRepository: AnimeHistoryRepository,
     private val trackRepository: AnimeTrackRepository,
+    private val fallbackRepository: AnimeFallbackRepository,
 ) {
 
     /**
@@ -52,6 +54,7 @@ class AnimeBackupCreator(
             emptyMap()
         }
         val historyByAnimeId = if (options.history) historyRepository.getHistoryByAnimeIds(animeIds) else emptyMap()
+        val fallbackSourceIdsByAnimeId = fallbackRepository.getSourceIdsByAnimeIds(animeIds)
 
         return animes.map { anime ->
             val animeObject = anime.toBackupAnime()
@@ -59,6 +62,11 @@ class AnimeBackupCreator(
 
             if (options.chapters) {
                 animeObject.episodes = episodes.map { it.toBackupEpisode() }
+            }
+
+            fallbackSourceIdsByAnimeId[anime.id]?.let {
+                animeObject.fallbackSourceIds = it
+                animeObject.hasFallbackSources = true
             }
 
             if (options.categories) {

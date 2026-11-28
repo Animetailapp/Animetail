@@ -76,6 +76,7 @@ import mihon.core.navigation.AnimeTrackInfoDialogRoute
 import mihon.core.navigation.BrowseAnimeSourceRoute
 import mihon.core.navigation.CategoryRoute
 import mihon.core.navigation.EpisodeOptionsDialogRoute
+import mihon.core.navigation.FallbackSourcesRoute
 import mihon.core.navigation.GlobalAnimeSearchRoute
 import mihon.core.navigation.HomeRoute
 import mihon.core.navigation.LocalAssistUrl
@@ -297,6 +298,8 @@ private fun AnimeDetailContent(
         }.takeIf {
             detectOpeningsEndings && successState.episodes.count { it.isDownloaded } >= 2
         },
+        onFallbackSourcesClicked = { navigator.push(FallbackSourcesRoute(successState.anime.id)) }
+            .takeIf { !successState.source.isLocalOrStub() && successState.anime.fetchType == FetchType.Episodes },
         onMultiBookmarkClicked = viewModel::bookmarkEpisodes,
         onMultiFillermarkClicked = viewModel::fillermarkEpisodes,
         onMultiMarkAsSeenClicked = viewModel::markEpisodesSeen,

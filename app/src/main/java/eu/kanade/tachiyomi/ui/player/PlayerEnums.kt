@@ -129,6 +129,18 @@ sealed class Dialogs {
         val onChange: (Int) -> Unit,
         val onDismissRequest: () -> Unit,
     ) : Dialogs()
+
+    /** Which entry on the fallback source [sourceName] is the anime; see CrossSourceFallback. */
+    data class CrossSourceMatch(
+        val sourceName: String,
+        val animeTitle: String,
+        val candidates: List<Candidate>,
+        val onPick: (Int) -> Unit,
+        val onNotOnSource: () -> Unit,
+        val onDismissRequest: () -> Unit,
+    ) : Dialogs() {
+        data class Candidate(val title: String, val thumbnailUrl: String?)
+    }
 }
 
 sealed class PlayerUpdates {

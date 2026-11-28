@@ -48,6 +48,8 @@ import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.collections.immutable.toPersistentMap
 import kotlinx.serialization.Serializable
 import mihon.app.di.appGraph
+import mihon.core.navigation.FallbackSourcesRoute
+import mihon.core.navigation.LocalNavigator
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.core.common.util.lang.withIOContext
@@ -165,6 +167,12 @@ data object PlayerSettingsPlayerScreen : SearchableSettings {
         val priorityPref = playerPreferences.hosterPriority()
         val priority by priorityPref.collectAsState()
         val context = LocalContext.current
+        val navigator = LocalNavigator.current
+        val fallbackSources by playerPreferences.crossSourceFallbackSources().collectAsState()
+        val fallbackSourceNames = remember(fallbackSources) {
+            val sourceManager = context.appGraph.animeSourceManager
+            fallbackSources.mapNotNull { sourceManager.get(it)?.name }
+        }
         val cacheMinutes = playerPreferences.hosterCacheMinutes()
         val disabledPref = playerPreferences.disabledHosters()
         val disabled by disabledPref.collectAsState()
@@ -213,6 +221,18 @@ data object PlayerSettingsPlayerScreen : SearchableSettings {
                     preference = switchOnFailure,
                     title = stringResource(AYMR.strings.pref_hosters_switch_on_error),
                     subtitle = stringResource(AYMR.strings.pref_hosters_switch_on_error_summary),
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = playerPreferences.crossSourceFallback(),
+                    title = stringResource(TLMR.strings.pref_cross_source_fallback),
+                    subtitle = stringResource(TLMR.strings.pref_cross_source_fallback_summary),
+                ),
+                Preference.PreferenceItem.TextPreference(
+                    title = stringResource(TLMR.strings.pref_cross_source_fallback_sources),
+                    subtitle = fallbackSourceNames.joinToString().ifEmpty {
+                        stringResource(TLMR.strings.fallback_sources_none)
+                    },
+                    onClick = { navigator.push(FallbackSourcesRoute(animeId = null)) },
                 ),
                 Preference.PreferenceItem.TextPreference(
                     title = stringResource(AYMR.strings.pref_hosters_priority),

@@ -6,6 +6,8 @@ import io.mockk.mockk
 import kotlinx.coroutines.Job
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotEquals
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.entries.anime.model.Anime
@@ -27,6 +29,23 @@ class AnimeDownloadTest {
         download.video = Video(videoUrl = "https://example.com/b.m3u8", videoTitle = "Sub - b")
         assertTrue(download in jobs)
         assertEquals(1, jobs.size)
+    }
+
+    @Test
+    fun `an unfinished attempt drops a fallback video together with its source`() {
+        // A retry must not load a fallback source's video with the anime's own source, nor keep a
+        // video it can't switch away from: both go, and the next attempt picks again.
+        val source = mockk<AnimeHttpSource>()
+        val fallbackSource = mockk<AnimeHttpSource>()
+        val download = AnimeDownload(source, mockk(), mockk())
+        download.videoSource = fallbackSource
+        download.video = Video(videoUrl = "https://fallback.example/a.m3u8", videoTitle = "1080p")
+        assertSame(fallbackSource, download.videoHttpSource)
+
+        download.restoreQueuedVideo(queuedVideo = null)
+
+        assertNull(download.video)
+        assertSame(source, download.videoHttpSource)
     }
 
     @Test

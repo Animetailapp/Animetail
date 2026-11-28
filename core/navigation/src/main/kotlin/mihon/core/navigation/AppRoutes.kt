@@ -128,6 +128,10 @@ data class AnimeRoute(
 @Serializable
 data class AnimeNotesRoute(val animeId: Long) : NavKey
 
+/** The fallback sources of an anime, or the default list when [animeId] is null. */
+@Serializable
+data class FallbackSourcesRoute(val animeId: Long?) : NavKey
+
 @Serializable
 data class AnimeTrackInfoDialogRoute(
     val animeId: Long,

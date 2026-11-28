@@ -74,6 +74,7 @@ import eu.kanade.tachiyomi.ui.entries.anime.track.AnimeTrackInfoDialog
 import eu.kanade.tachiyomi.ui.entries.manga.MangaScreen
 import eu.kanade.tachiyomi.ui.entries.manga.notes.MangaNotesScreen
 import eu.kanade.tachiyomi.ui.entries.manga.track.MangaTrackInfoDialog
+import eu.kanade.tachiyomi.ui.fallback.FallbackSourcesScreen
 import eu.kanade.tachiyomi.ui.history.HistoriesTab
 import eu.kanade.tachiyomi.ui.home.HomeScreen
 import eu.kanade.tachiyomi.ui.home.TopLevelRoute
@@ -187,6 +188,9 @@ fun EntryProviderScope<NavKey>.appEntries() {
     }
     entry<AnimeNotesRoute> { route ->
         AnimeNotesScreen(route.animeId)
+    }
+    entry<FallbackSourcesRoute> { route ->
+        FallbackSourcesScreen(route.animeId)
     }
     entry<AnimeRoute> { route ->
         LocalAssistContentManager.current.Provide(route) {
