@@ -431,7 +431,9 @@ class VideoCacheProxy(
         url: HttpUrl,
         headers: Headers,
     ): Boolean {
-        val cachedStart = resource.readBlock(0, info.length) ?: return true
+        // Without the cached start there's nothing to compare, so the blocks can't be trusted.
+        val cachedStart =
+            resource.readBlock(0, info.length) ?: resource.readPartialBlock(0, info.length) ?: return false
         val sampleSize = minOf(IDENTITY_SAMPLE_BYTES, cachedStart.size)
         val freshStart = try {
             client.newCall(upstreamRequest(url, headers, 0, sampleSize - 1L)).execute().use { response ->
