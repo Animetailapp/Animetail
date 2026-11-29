@@ -3,9 +3,6 @@ package eu.kanade.tachiyomi.ui.library
 import android.content.Context
 import android.os.SystemClock
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.fragment.app.FragmentActivity
@@ -105,40 +102,42 @@ object SecretCategoryLock {
 }
 
 /**
- * The open library page while the secret categories come and go.
+ * The open library page while the secret categories come and go. Kept in the library view model's state, so it changes
+ * together with the categories it indexes.
  *
  * Without them the page is the one saved in preferences, which is also what a cold start opens, with the secret
- * categories locked again. While they're shown the page is only kept here, because it indexes the list with them and
- * can be past the end of the list without them. Locking goes back to the saved page, and every page handed out is
- * within the current categories.
+ * categories locked again. While they're shown the page is only kept here, in [unlockedPage], because it indexes the
+ * list with them and can be past the end of the list without them. Locking goes back to the saved page, and every page
+ * handed out is within the current categories.
  */
-class SecretCategoryPage {
-
+data class SecretCategoryPage(
     /** Page in the library with the secret categories, while they're shown. */
-    private var unlockedPage: Int? by mutableStateOf(null)
+    val unlockedPage: Int? = null,
+) {
 
     fun get(savedPage: Int, pageCount: Int): Int {
         return (unlockedPage ?: savedPage).coerceIn(0, (pageCount - 1).coerceAtLeast(0))
     }
 
-    /** Returns the page to save, or null when it's one of the library with the secret categories. */
-    fun set(page: Int): Int? {
-        if (unlockedPage == null) return page
-        unlockedPage = page
-        return null
+    /** Returns this with [page] open, or null when the secret categories aren't shown and [page] is to be saved. */
+    fun withPage(page: Int): SecretCategoryPage? {
+        if (unlockedPage == null) return null
+        return copy(unlockedPage = page)
     }
 
     /**
-     * Called with the library's new [categories] before they're shown: opens the first secret category when they
-     * appear, and goes back to the saved page once they're gone.
+     * Returns the page for the library's new [categories]: the first secret category when they appear, and the saved
+     * page once they're gone.
      */
-    fun onCategoriesChanged(categories: List<Category>) {
+    fun onCategoriesChanged(categories: List<Category>): SecretCategoryPage {
         val firstSecret = categories.indexOfFirst(Category::secret)
-        unlockedPage = when {
-            firstSecret < 0 -> null
-            unlockedPage == null -> firstSecret
-            else -> unlockedPage
-        }
+        return SecretCategoryPage(
+            unlockedPage = when {
+                firstSecret < 0 -> null
+                unlockedPage == null -> firstSecret
+                else -> unlockedPage
+            },
+        )
     }
 }
 
@@ -181,14 +180,17 @@ fun Modifier.secretUnlockTaps(onUnlock: () -> Unit): Modifier = pointerInput(Uni
 
 /**
  * Unlocks the secret categories after the tap sequence, asking for the screen lock first when that's turned on.
- * Does nothing when there are no secret categories, so the gesture gives nothing away. Returns whether it unlocked.
+ * Does nothing when there are no secret categories, so the gesture gives nothing away, or when they are already
+ * shown. Returns whether it unlocked.
  */
 suspend fun requestSecretCategoryUnlock(
     context: Context,
     hasSecretCategories: suspend () -> Boolean,
     unlock: () -> Unit,
+    isUnlocked: () -> Boolean = { SecretCategoryLock.unlocked.value },
 ): Boolean {
-    if (!hasSecretCategories()) return false
+    // Already shown: tapping the title again doesn't ask for the screen lock
+    if (isUnlocked() || !hasSecretCategories()) return false
     val allowed = authenticateForSecretCategories(
         context = context,
         title = context.stringResource(TLMR.strings.secret_categories_unlock_title),

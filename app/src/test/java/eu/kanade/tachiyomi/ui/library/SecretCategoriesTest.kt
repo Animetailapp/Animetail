@@ -1,6 +1,11 @@
 package eu.kanade.tachiyomi.ui.library
 
 import eu.kanade.tachiyomi.ui.home.TopLevelRoute
+import eu.kanade.tachiyomi.ui.library.anime.AnimeLibraryViewModel
+import eu.kanade.tachiyomi.ui.library.manga.MangaLibraryViewModel
+import io.mockk.mockk
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -98,18 +103,22 @@ class SecretCategoriesTest {
         assertFalse(SecretCategoryLock.unlocked.value)
     }
 
-    /** A library view model's page: [saved] stands for the preference, [categories] for its tabs. */
+    /**
+     * A library view model's page: [saved] stands for the preference, [categories] for its tabs, and the page is
+     * kept in the state along with them.
+     */
     private class LibraryPage(var saved: Int) {
-        private val page = SecretCategoryPage()
+        private var page = SecretCategoryPage()
         var categories: List<Category> = emptyList()
             set(value) {
-                page.onCategoriesChanged(value)
+                page = page.onCategoriesChanged(value)
                 field = value
             }
         var active: Int
             get() = page.get(savedPage = saved, pageCount = categories.size)
             set(value) {
-                page.set(value)?.let { saved = it }
+                val next = page.withPage(value)
+                if (next == null) saved = value else page = next
             }
     }
 
@@ -161,6 +170,46 @@ class SecretCategoriesTest {
         assertEquals(1, library.active)
         library.active = 0
         assertEquals(0, library.saved)
+    }
+
+    @Test
+    fun `tapping the title again while unlocked doesn't ask for the screen lock`() = runTest {
+        var asked = false
+        val unlocked = requestSecretCategoryUnlock(
+            context = mockk(),
+            hasSecretCategories = {
+                asked = true
+                true
+            },
+            unlock = { error("already unlocked") },
+            isUnlocked = { true },
+        )
+
+        assertFalse(unlocked)
+        assertFalse(asked)
+    }
+
+    @Test
+    fun `locking closes the selection and the dialogs about it in the anime library`() {
+        val selected = AnimeLibraryViewModel.State(
+            selection = persistentListOf(mockk()),
+            dialog = AnimeLibraryViewModel.Dialog.DeleteAnime(emptyList()),
+        ).withoutSelection()
+        assertTrue(selected.selection.isEmpty())
+        assertEquals(null, selected.dialog)
+
+        val settings = AnimeLibraryViewModel.State(dialog = AnimeLibraryViewModel.Dialog.SettingsSheet)
+        assertEquals(AnimeLibraryViewModel.Dialog.SettingsSheet, settings.withoutSelection().dialog)
+    }
+
+    @Test
+    fun `locking closes the selection and the dialogs about it in the manga library`() {
+        val selected = MangaLibraryViewModel.State(
+            selection = persistentListOf(mockk()),
+            dialog = MangaLibraryViewModel.Dialog.ChangeCategory(emptyList(), persistentListOf()),
+        ).withoutSelection()
+        assertTrue(selected.selection.isEmpty())
+        assertEquals(null, selected.dialog)
     }
 
     data class PageCase(val description: String, val saved: Int, val pageCount: Int, val expected: Int) {

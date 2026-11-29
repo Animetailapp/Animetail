@@ -54,6 +54,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -137,12 +138,20 @@ class AnimeLibraryViewModel(
     private var savedCategoryIndex: Int by libraryPreferences.lastUsedAnimeCategory.asState(
         viewModelScope,
     )
-    private val secretCategoryPage = SecretCategoryPage()
 
     var activeCategoryIndex: Int
-        get() = secretCategoryPage.get(savedPage = savedCategoryIndex, pageCount = state.value.categories.size)
+        get() {
+            val state = state.value
+            return state.secretCategoryPage.get(savedPage = savedCategoryIndex, pageCount = state.categories.size)
+        }
         set(value) {
-            secretCategoryPage.set(value)?.let { savedCategoryIndex = it }
+            var save = false
+            state.update { state ->
+                val page = state.secretCategoryPage.withPage(value)
+                save = page == null
+                if (page == null) state else state.copy(secretCategoryPage = page)
+            }
+            if (save) savedCategoryIndex = value
         }
 
     init {
@@ -187,16 +196,23 @@ class AnimeLibraryViewModel(
                     }
             }
                 .collectLatest {
-                    secretCategoryPage.onCategoriesChanged(it.keys.toList())
                     state.update { state ->
                         state.copy(
                             isLoading = false,
                             library = it,
                             secretCategoriesShown = it.keys.any(Category::secret),
+                            // Along with the categories it indexes
+                            secretCategoryPage = state.secretCategoryPage.onCategoriesChanged(it.keys.toList()),
                         )
                     }
                 }
         }
+
+        // A selection or a dialog about it would stay open over the locked library, showing secret entries
+        SecretCategoryLock.unlocked
+            .filter { !it }
+            .onEach { state.update { it.withoutSelection() } }
+            .launchIn(viewModelScope)
 
         combine(
             libraryPreferences.categoryTabs.changes(),
@@ -1093,7 +1109,14 @@ class AnimeLibraryViewModel(
         val groupType: Int = AnimeLibraryGroup.BY_DEFAULT,
         // SY <--
         val secretCategoriesShown: Boolean = false,
+        val secretCategoryPage: SecretCategoryPage = SecretCategoryPage(),
     ) {
+        /** Without the selection and the dialogs acting on it. */
+        fun withoutSelection(): State = copy(
+            selection = persistentListOf(),
+            dialog = dialog.takeIf { it == Dialog.SettingsSheet },
+        )
+
         private val libraryCount by lazy {
             library.values
                 .flatten()
