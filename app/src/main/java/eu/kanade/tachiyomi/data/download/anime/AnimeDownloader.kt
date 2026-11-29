@@ -1256,8 +1256,7 @@ class AnimeDownloader(
                 isDownloading = { it.status == AnimeDownload.State.DOWNLOADING },
             )
             // Rewritten so that a restored queue keeps the new order
-            store.clear()
-            store.addAll(newQueue)
+            store.replaceAll(newQueue)
             newQueue
         }
     }

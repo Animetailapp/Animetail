@@ -86,6 +86,18 @@ class AnimeDownloadStore(
     }
 
     /**
+     * Replaces the stored downloads with [downloads], in their order, in a single edit so the
+     * stored queue is never left empty in between.
+     */
+    fun replaceAll(downloads: List<AnimeDownload>) {
+        preferences.edit {
+            // An editor applies clear() before its puts, whatever their order
+            clear()
+            downloads.forEach { putString(getKey(it), serialize(it)) }
+        }
+    }
+
+    /**
      * Returns the preference's key for the given download.
      *
      * @param download the download.
