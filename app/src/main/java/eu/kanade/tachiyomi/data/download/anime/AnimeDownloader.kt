@@ -190,9 +190,12 @@ class AnimeDownloader(
      */
     fun stop(reason: String? = null) {
         cancelDownloaderJob()
+        // Stopped for a reason (no network, held back by the device conditions), the interrupted
+        // downloads wait in the queue to run again when the reason is gone
+        val interrupted = if (reason != null) AnimeDownload.State.QUEUE else AnimeDownload.State.ERROR
         queueState.value
             .filter { it.status == AnimeDownload.State.DOWNLOADING }
-            .forEach { it.status = AnimeDownload.State.ERROR }
+            .forEach { it.status = interrupted }
 
         if (reason != null) {
             notifier.onWarning(reason)

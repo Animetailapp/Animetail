@@ -80,6 +80,7 @@ class AnimeDownloadJob(context: Context, workerParams: WorkerParameters) : Corou
 
         // Again now that starting queued the failed downloads again
         var held = updateHolds()
+        var resumeRequirements: AnimeDownloadConditions.Requirements? = null
         try {
             // Otherwise nothing can download now: wait for the device to meet the requirements
             if (held == null) setForegroundSafely()
@@ -92,12 +93,14 @@ class AnimeDownloadJob(context: Context, workerParams: WorkerParameters) : Corou
             // Stopped by the system, e.g. because the charger was unplugged: WorkManager runs this
             // work again by itself, so the downloads only have to be held, not paused
             if (isStopped && held == null) held = updateHolds()
+            // Before stopping, while the download that was running still counts as pending
+            if (held != null) resumeRequirements = resumeRequirements()
             if (downloadManager.isRunning && (held != null || isStopped)) {
                 downloadManager.downloaderStop(held?.reason())
             }
         }
 
-        if (held != null && !isStopped) scheduleResume()
+        resumeRequirements?.takeUnless { isStopped }?.let(::scheduleResume)
         return Result.success()
     }
 
@@ -142,14 +145,17 @@ class AnimeDownloadJob(context: Context, workerParams: WorkerParameters) : Corou
         )
     }
 
+    /** What the device must offer for the first of the pending downloads to run. */
+    private fun resumeRequirements(): AnimeDownloadConditions.Requirements? {
+        return conditions().resumeRequirements(downloadManager.pendingDownloads().map { it.automatic })
+    }
+
     /**
-     * Runs the downloader again once the device meets the requirements of the first held download
-     * that could run. The new work follows this one, so pausing or starting the downloads replaces
-     * it as usual.
+     * Runs the downloader again once the device meets [requirements], those of the first held
+     * download that could run. The new work follows this one, so pausing or starting the
+     * downloads replaces it as usual.
      */
-    private fun scheduleResume() {
-        val pending = downloadManager.pendingDownloads()
-        val requirements = conditions().resumeRequirements(pending.map { it.automatic }) ?: return
+    private fun scheduleResume(requirements: AnimeDownloadConditions.Requirements) {
         val request = OneTimeWorkRequestBuilder<AnimeDownloadJob>()
             .addTag(TAG)
             .setConstraints(requirements.toConstraints())
@@ -164,6 +170,8 @@ class AnimeDownloadJob(context: Context, workerParams: WorkerParameters) : Corou
     private fun AnimeDownloadConditions.Requirements.toConstraints(): Constraints {
         val networkType = if (unmetered) NetworkType.UNMETERED else NetworkType.CONNECTED
         val networkRequest = NetworkRequest.Builder().apply {
+            // Not in a new request's capabilities on Android 9+, unlike networkType's
+            addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
             if (wifi) addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
             if (unmetered) addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
         }
