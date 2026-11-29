@@ -384,8 +384,8 @@ class AnimeDownloader(
             download.episode.url,
         )
         val tmpDir = animeDir.createDirectory(episodeDirname + TMP_DIR_SUFFIX)!!
-        tmpDir.removeDuplicateVideos(DiskUtil.buildValidFilename(download.episode.name)).forEach {
-            logcat(LogPriority.WARN) { "Removed $it, a second copy of the video of ${download.episode.name}" }
+        tmpDir.keepOneVideo(DiskUtil.buildValidFilename(download.episode.name)) { message ->
+            logcat(LogPriority.WARN) { "${download.episode.name}: $message" }
         }
 
         try {
@@ -1125,20 +1125,28 @@ internal fun UniFile.hasSingleFinishedVideo(): Boolean {
 }
 
 /**
- * Keeps one video when this episode directory holds several copies of [filename]'s video, so that
- * the episode can be finished. Two jobs downloading the same episode at once left "[filename].mkv"
- * and "[filename] (1).mkv", and every later attempt failed because the directory didn't hold a
- * single video. Each copy was renamed from `.tmp` only once complete, so any of them is the whole
- * episode: [filename].mkv is kept, else the largest.
+ * Leaves this episode directory with one copy of [filename]'s video, named [filename].mkv, so that
+ * the episode can be finished without downloading it again. Two jobs downloading the same episode at
+ * once left "[filename].mkv" and "[filename] (1).mkv", and every later attempt failed because the
+ * directory didn't hold a single video. Each copy was renamed from `.tmp` only once complete, so any
+ * of them is the whole episode: [filename].mkv is kept, else the largest, which is then renamed to
+ * [filename].mkv, the name the downloader looks for when reusing a finished video.
  *
- * @return the names of the removed copies.
+ * @param log called with what was removed or renamed.
  */
-internal fun UniFile.removeDuplicateVideos(filename: String): List<String> {
+internal fun UniFile.keepOneVideo(filename: String, log: (String) -> Unit = {}) {
+    val videoName = "$filename.mkv"
     val copyName = Regex("""${Regex.escape(filename)}( \(\d+\))?\.mkv""")
     val copies = listFiles().orEmpty().filter { it.isFile && copyName.matches(it.name.orEmpty()) }
-    if (copies.size < 2) return emptyList()
-    val kept = copies.firstOrNull { it.name == "$filename.mkv" } ?: copies.maxBy { it.length() }
-    return copies.filter { it != kept }.mapNotNull { copy -> copy.name?.takeIf { copy.delete() } }
+    val kept = copies.firstOrNull { it.name == videoName } ?: copies.maxByOrNull { it.length() } ?: return
+    copies.filter { it != kept }.forEach { copy ->
+        val name = copy.name
+        if (copy.delete()) log("removed $name, a second copy of the video")
+    }
+    if (kept.name != videoName) {
+        val name = kept.name
+        if (kept.renameToOrCopy(videoName) != null) log("renamed $name to $videoName")
+    }
 }
 
 /**
