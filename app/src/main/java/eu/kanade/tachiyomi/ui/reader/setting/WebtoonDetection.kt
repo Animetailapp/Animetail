@@ -1,5 +1,8 @@
 package eu.kanade.tachiyomi.ui.reader.setting
 
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.firstOrNull
+
 /**
  * What the reader decided about a series being a webtoon, kept in the manga's viewer flags next to the
  * reading mode so it is decided once per series. It never overrides a reading mode set on the series.
@@ -91,6 +94,25 @@ object WebtoonDetection {
         if (measured.size < needed) return WebtoonVerdict.UNDECIDED
         val tall = measured.count { it.height.toDouble() / it.width >= TALL_PAGE_RATIO }
         return if (tall * 3 >= measured.size * 2) WebtoonVerdict.WEBTOON else WebtoonVerdict.NOT_WEBTOON
+    }
+
+    /**
+     * Measures [readyPages] one at a time, in the order they finish loading, until [verdictFromPages] decides.
+     * [measure] (an image decode) never runs for more pages than needed, nor for two pages at once.
+     */
+    suspend fun <P> verdictFromLoadingPages(
+        readyPages: Flow<P>,
+        chapterPageCount: Int,
+        measure: (P) -> PageSize?,
+    ): WebtoonVerdict {
+        val sizes = mutableListOf<PageSize>()
+        var verdict = WebtoonVerdict.UNDECIDED
+        readyPages.firstOrNull { page ->
+            measure(page)?.let(sizes::add)
+            verdict = verdictFromPages(sizes, chapterPageCount)
+            verdict != WebtoonVerdict.UNDECIDED
+        }
+        return verdict
     }
 
     private fun normalize(tag: String): String = tag.lowercase().filter { it.isLetter() }

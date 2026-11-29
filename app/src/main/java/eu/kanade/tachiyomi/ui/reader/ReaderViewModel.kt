@@ -64,6 +64,7 @@ import eu.kanade.tachiyomi.util.system.activeNetworkState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -71,7 +72,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
@@ -418,7 +418,6 @@ class ReaderViewModel(
             chapterList.getOrNull(chapterPos + 1),
         )
         preloadNextChapterAfter(newChapters)
-        detectWebtoonFromPages(newChapters.currChapter)
 
         withUIContext {
             mutableState.update {
@@ -433,6 +432,8 @@ class ReaderViewModel(
                 )
             }
         }
+        // After the chapters are published, so a verdict on pages that are already loaded can remake the viewer
+        detectWebtoonFromPages(newChapters.currChapter)
         return newChapters
     }
 
@@ -869,9 +870,11 @@ class ReaderViewModel(
         return getManga.await(manga.id) ?: manga
     }
 
+    @Volatile
     private var webtoonDetectionJob: Job? = null
 
     // A stored verdict that keeps the viewer is not put in the state, so this stops measuring again
+    @Volatile
     private var webtoonVerdictSaved = false
 
     /**
@@ -884,41 +887,36 @@ class ReaderViewModel(
         if (webtoonVerdictSaved || pages.isEmpty() || !needsWebtoonDetection(manga)) return
         webtoonDetectionJob?.cancel()
         webtoonDetectionJob = viewModelScope.launchIO {
-            val sizes = mutableListOf<WebtoonDetection.PageSize>()
-            var verdict = WebtoonVerdict.UNDECIDED
-            pages
+            val readyPages = pages
                 .map { page ->
                     flow {
                         page.statusFlow.first { it == Page.State.READY }
-                        emit(readPageSize(page))
+                        emit(page)
                     }
                 }
                 .merge()
-                .firstOrNull { size ->
-                    size?.let(sizes::add)
-                    verdict = WebtoonDetection.verdictFromPages(sizes, pages.size)
-                    verdict != WebtoonVerdict.UNDECIDED
-                }
+            val verdict = WebtoonDetection.verdictFromLoadingPages(readyPages, pages.size, ::readPageSize)
             // Too few pages could be measured: left undecided, so the next chapter opened tries again
             if (verdict == WebtoonVerdict.UNDECIDED) return@launchIO
             saveWebtoonVerdict(manga.id, verdict)
-            webtoonVerdictSaved = true
         }
     }
 
     private suspend fun saveWebtoonVerdict(mangaId: Long, verdict: WebtoonVerdict) {
-        val modeBefore = resolveReadingMode(manga)
+        // The series may have been given a reading mode while the pages were measured
+        val stored = getManga.await(mangaId) ?: return
+        if (!needsWebtoonDetection(stored)) return
+        val modeBefore = resolveReadingMode(stored)
         setMangaViewerFlags.awaitSetWebtoonVerdict(mangaId, verdict)
+        webtoonVerdictSaved = true
         val updated = getManga.await(mangaId) ?: return
         // Only a verdict that changes the mode remakes the viewer
         if (resolveReadingMode(updated) == modeBefore) return
-        withUIContext {
-            val currChapters = state.value.viewerChapters ?: return@withUIContext
-            val currChapter = currChapters.currChapter
-            currChapter.requestedPage = currChapter.chapter.last_page_read
-            mutableState.update { it.copy(manga = updated) }
-            eventChannel.send(Event.ReloadViewerChapters)
-        }
+        // The new viewer opens on the chapter's requestedPage, which onPageSelected keeps on the page on screen
+        // (last_page_read isn't, in incognito mode or when re-reading a chapter)
+        if (state.value.viewerChapters == null) return
+        mutableState.update { it.copy(manga = updated) }
+        eventChannel.send(Event.ReloadViewerChapters)
     }
 
     @Suppress("TooGenericExceptionCaught")
@@ -937,6 +935,8 @@ class ReaderViewModel(
     fun setMangaReadingMode(readingMode: ReadingMode) {
         val manga = manga ?: return
         runBlocking(Dispatchers.IO) {
+            // A detection still running must neither store its verdict over this choice nor remake the viewer
+            webtoonDetectionJob?.cancelAndJoin()
             setMangaViewerFlags.awaitSetReadingMode(manga.id, readingMode.flagValue.toLong())
             val currChapters = state.value.viewerChapters
             if (currChapters != null) {

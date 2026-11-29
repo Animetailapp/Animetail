@@ -1,6 +1,8 @@
 package eu.kanade.tachiyomi.ui.reader.setting
 
 import eu.kanade.tachiyomi.ui.reader.setting.WebtoonDetection.PageSize
+import kotlinx.coroutines.flow.asFlow
+import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
@@ -47,6 +49,29 @@ class WebtoonDetectionTest {
         val flags = ReadingMode.VERTICAL.flagValue.toLong() or WebtoonVerdict.NOT_WEBTOON.flagValue.toLong()
         assertEquals(WebtoonVerdict.NOT_WEBTOON, WebtoonVerdict.fromFlags(flags))
         assertEquals(ReadingMode.VERTICAL.flagValue.toLong(), flags and ReadingMode.MASK.toLong())
+    }
+
+    @Test
+    fun `a chapter whose pages are all loaded decodes only the sample`() = runTest {
+        val measured = mutableListOf<Int>()
+        val verdict = WebtoonDetection.verdictFromLoadingPages(
+            readyPages = (0 until 200).asFlow(),
+            chapterPageCount = 200,
+        ) { index ->
+            measured += index
+            stripPage
+        }
+        assertEquals(WebtoonVerdict.WEBTOON, verdict)
+        assertEquals(List(WebtoonDetection.SAMPLE_SIZE) { it }, measured)
+    }
+
+    @Test
+    fun `pages that fail to decode don't stop the sample and leave it undecided when too few are left`() = runTest {
+        val verdict = WebtoonDetection.verdictFromLoadingPages(
+            readyPages = (0 until 5).asFlow(),
+            chapterPageCount = 5,
+        ) { index -> stripPage.takeIf { index % 2 == 0 } }
+        assertEquals(WebtoonVerdict.UNDECIDED, verdict)
     }
 
     companion object {
