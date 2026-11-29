@@ -12,7 +12,6 @@ import tachiyomi.domain.download.anime.service.CleanupEpisode
 import tachiyomi.domain.download.anime.service.CleanupPlan
 import tachiyomi.domain.download.anime.service.CleanupShow
 import tachiyomi.domain.download.anime.service.DownloadCleanupPlanner
-import tachiyomi.domain.download.anime.service.PlannedDeletion
 import tachiyomi.domain.download.service.DownloadPreferences
 import tachiyomi.domain.entries.anime.interactor.GetAnime
 import tachiyomi.domain.entries.anime.interactor.GetLibraryAnime
@@ -36,6 +35,7 @@ import tachiyomi.domain.source.anime.service.AnimeSourceManager
 class AnimeStorageCleaner(
     private val downloadManager: AnimeDownloadManager,
     private val provider: AnimeDownloadProvider,
+    private val cache: AnimeDownloadCache,
     private val sizes: AnimeDownloadSizes,
     private val getAnimeDownloadPolicy: GetAnimeDownloadPolicy,
     private val getLibraryAnime: GetLibraryAnime,
@@ -65,18 +65,24 @@ class AnimeStorageCleaner(
         }
     }
 
-    /** What the cleanup policies and storage limit would delete and download now. */
-    suspend fun preview(): CleanupPreview {
+    /**
+     * What the cleanup policies and storage limit would delete and download now.
+     *
+     * @param storageLimitOnly plan only what the storage limit deletes, without the shows' own
+     * policies, which apply when episodes are watched.
+     */
+    suspend fun preview(storageLimitOnly: Boolean = false): CleanupPreview {
         val state = sizes.await()
         val downloads = matchDownloads(state.shows).filter { it.anime != null }
         val overrides = getAnimeDownloadPolicy.awaitOverrides()
         val global = getAnimeDownloadPolicy.global()
         val contexts = downloads.map { downloaded ->
             val anime = downloaded.anime!!
+            val policy = AnimeDownloadPolicy.resolve(global, overrides[anime.id], downloaded.categoryIds)
             showContext(
                 anime = anime,
                 show = downloaded.show,
-                policy = AnimeDownloadPolicy.resolve(global, overrides[anime.id], downloaded.categoryIds),
+                policy = if (storageLimitOnly) policy.forStorageLimitOnly() else policy,
             )
         }
         val limitBytes = limitBytes()
@@ -133,13 +139,21 @@ class AnimeStorageCleaner(
         val policy = getAnimeDownloadPolicy.await(animeId)
         if (policy.keepUnseen <= 0) return
         val anime = getAnime.await(animeId) ?: return
-        val show = sizes.state.value.shows.find {
-            it.dirName == provider.getAnimeDirName(anime.title) &&
-                anime.source in it.sourceIds
-        }
+        // What is downloaded comes from the download cache, once it is loaded: the sizes aren't
+        // needed, and aren't measured yet after a cold start or while Storage is closed
+        val dirName = provider.getAnimeDirName(anime.title)
+        val downloadedEntries = cache.getDownloadedAnimeDirs()
+            .filter { it.dirName == dirName && anime.source in it.sourceIds }
+            .flatMapTo(HashSet()) { it.episodeEntries }
         // Seen episodes are deleted the way they always were (in the player, or when marked as
         // seen), not all at once here
-        val context = showContext(anime, show, policy.copy(deleteAfterSeen = false), seenEpisodeIds)
+        val context = showContext(
+            anime = anime,
+            show = null,
+            policy = policy.copy(deleteAfterSeen = false),
+            seenEpisodeIds = seenEpisodeIds,
+            downloadedEntries = downloadedEntries,
+        )
         val plan = DownloadCleanupPlanner.planShow(context.cleanupShow)
         if (plan.downloads.isEmpty()) return
         apply(CleanupPreview(plan, mapOf(animeId to context), totalBytes = 0, limitBytes = 0))
@@ -160,18 +174,12 @@ class AnimeStorageCleaner(
             return
         }
 
-        val preview = preview()
         // Only the storage limit: the shows' own policies apply when episodes are watched
-        val limitOnly = preview.copy(
-            plan = preview.plan.copy(
-                deletions = preview.plan.deletions.filter { it.reason == PlannedDeletion.Reason.StorageLimit },
-                downloads = emptyList(),
-            ),
-        )
-        if (limitOnly.plan.deletions.isNotEmpty()) apply(limitOnly)
+        val preview = preview(storageLimitOnly = true)
+        if (preview.plan.deletions.isNotEmpty()) apply(preview)
         if (preview.plan.bytesOverLimit > 0) {
             notifier.onStorageLimitExceeded(
-                state.totalSize - limitOnly.plan.bytesFreed,
+                state.totalSize - preview.plan.bytesFreed,
                 limitBytes(),
                 needsReview = false,
             )
@@ -185,6 +193,7 @@ class AnimeStorageCleaner(
         show: AnimeDownloadSizes.Show?,
         policy: AnimeDownloadPolicy,
         seenEpisodeIds: Set<Long> = emptySet(),
+        downloadedEntries: Set<String>? = null,
     ): ShowContext {
         val entries = show?.entries.orEmpty().associateBy { it.name }
         val watchedAt = getAnimeHistory.await(anime.id).associate { it.episodeId to (it.seenAt?.time ?: 0L) }
@@ -198,7 +207,12 @@ class AnimeStorageCleaner(
                 seen = episode.seen || episode.id in seenEpisodeIds,
                 bookmark = episode.bookmark,
                 fillermark = episode.fillermark,
-                downloaded = entry != null,
+                downloaded = if (downloadedEntries != null) {
+                    provider.getValidEpisodeDirNames(episode.name, episode.scanlator, episode.url)
+                        .any { it in downloadedEntries }
+                } else {
+                    entry != null
+                },
                 queued = episode.id in queued,
                 size = entry?.size?.coerceAtLeast(0) ?: 0,
                 watchedAt = watchedAt[episode.id] ?: 0L,

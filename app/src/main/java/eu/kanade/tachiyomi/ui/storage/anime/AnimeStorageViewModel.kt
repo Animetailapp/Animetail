@@ -93,8 +93,12 @@ class AnimeStorageViewModel(
             matched,
             categories,
             selectedCategory,
-            downloadPreferences.animeDownloadStorageLimitGb.changes(),
-        ) { sizeState, matches, categories, selected, limitGb ->
+            combine(
+                downloadPreferences.animeDownloadStorageLimitGb.changes(),
+                downloadPreferences.animeDownloadStorageLimitAppliedGb.changes(),
+                ::Pair,
+            ),
+        ) { sizeState, matches, categories, selected, (limitGb, appliedGb) ->
             val rows = sizeState.shows.map { show ->
                 val (anime, categoryIds) = matches[show.sourceIds to show.dirName] ?: (null to emptyList())
                 Row(show, anime, categoryIds)
@@ -114,7 +118,7 @@ class AnimeStorageViewModel(
                 measured = sizeState.measured,
                 toMeasure = sizeState.toMeasure,
                 limitBytes = limitGb * AnimeStorageCleaner.BYTES_PER_GB,
-                limitApplied = limitGb > 0 && downloadPreferences.animeDownloadStorageLimitAppliedGb.get() == limitGb,
+                limitApplied = limitGb > 0 && appliedGb == limitGb,
             )
         }
             .flowOn(Dispatchers.IO)
@@ -188,8 +192,11 @@ class AnimeStorageViewModel(
         val anime: Anime?,
         val categoryIds: List<Long>,
     ) {
-        /** Stable id for the list: the anime's, or one made up from the directory. */
-        val id: Long = anime?.id ?: -(show.dirName.hashCode().toLong() and 0x7fffffff) - 1
+        /**
+         * Stable id for the list: the anime's, or one made up from the directory and its sources,
+         * since folders of the same name can be in several source directories.
+         */
+        val id: Long = anime?.id ?: -((show.sourceIds.sorted() to show.dirName).hashCode().toLong() and 0x7fffffff) - 1
 
         val title: String
             get() = anime?.title ?: show.dirName

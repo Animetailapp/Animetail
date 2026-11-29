@@ -272,6 +272,17 @@ class DownloadCleanupPlannerTest {
                 expectedOverLimit = 0,
             ),
             LimitCase(
+                "Planned for the limit alone, a show that deletes after watching still frees enough",
+                listOf(
+                    CleanupShow(1, listOf(seen(10, watchedAt = 5)), DELETE_AFTER_SEEN.forStorageLimitOnly()),
+                    CleanupShow(2, listOf(seen(20, watchedAt = 1), seen(21, watchedAt = 2)), OFF),
+                ),
+                totalBytes = 3 * GB,
+                limitBytes = GB,
+                expectedDeleted = listOf(20L to Reason.StorageLimit, 21L to Reason.StorageLimit),
+                expectedOverLimit = 0,
+            ),
+            LimitCase(
                 "Watched without a watch time (marked as seen) counts as oldest",
                 listOf(CleanupShow(ANIME, listOf(seen(1, watchedAt = 50), seen(2, watchedAt = 0)), OFF)),
                 totalBytes = 2 * GB,

@@ -14,6 +14,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -54,19 +55,24 @@ class AnimeDownloadSizes(
     private val sizesMutex = Mutex()
     private var loadedFromDisk = false
 
+    /** The running measurement, null when none is. Guarded by `this`. */
     private var scanJob: Job? = null
+
+    /** Whether to measure again once the running measurement is done, and everything. */
+    private var refreshQueued = false
     private var forceQueued = false
 
     val state: StateFlow<State>
         field = MutableStateFlow(State())
 
     /**
-     * Measures the downloads not measured yet, or all of them when [force]. Does nothing new while
-     * a measurement is running, except remembering to measure everything again after it.
+     * Measures the downloads not measured yet, or all of them when [force]. While a measurement is
+     * running, measures again after it, so downloads added meanwhile aren't missed.
      */
     fun refresh(force: Boolean = false) {
         synchronized(this) {
-            if (scanJob?.isActive == true) {
+            if (scanJob != null) {
+                refreshQueued = true
                 forceQueued = forceQueued || force
                 return
             }
@@ -79,26 +85,37 @@ class AnimeDownloadSizes(
     /** Measures the downloads not measured yet and returns the result. */
     suspend fun await(): State {
         refresh()
-        scanJob?.join()
+        synchronized(this) { scanJob }?.join()
         return state.value
     }
 
     private suspend fun scanLoop(initialForce: Boolean) {
         var force = initialForce
-        while (true) {
-            try {
-                scan(force)
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                logcat(LogPriority.ERROR, e) { "Failed to measure anime downloads" }
-                state.update { it.copy(measuring = false, scanned = true) }
+        try {
+            while (true) {
+                try {
+                    scan(force)
+                } catch (e: Exception) {
+                    if (e is CancellationException) throw e
+                    logcat(LogPriority.ERROR, e) { "Failed to measure anime downloads" }
+                    state.update { it.copy(measuring = false, scanned = true) }
+                }
+                force = synchronized(this) {
+                    if (!refreshQueued) {
+                        // Under the lock, so a refresh() from now on starts a new measurement
+                        scanJob = null
+                        return
+                    }
+                    refreshQueued = false
+                    forceQueued.also { forceQueued = false }
+                }
             }
-            force = synchronized(this) {
-                val queued = forceQueued
-                forceQueued = false
-                queued
+        } finally {
+            // Cancelled: let the next refresh() start again
+            val job = currentCoroutineContext()[Job]
+            synchronized(this) {
+                if (scanJob === job) scanJob = null
             }
-            if (!force) break
         }
     }
 

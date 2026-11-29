@@ -67,7 +67,8 @@ fun StorageCleanupDialog(
             }
         },
         confirmButton = {
-            if (plan != null && !plan.isEmpty) {
+            // Over the limit with nothing to delete: applying still accepts the limit as reviewed
+            if (plan != null && (!plan.isEmpty || plan.bytesOverLimit > 0)) {
                 TextButton(onClick = onApply) {
                     Text(text = stringResource(MR.strings.action_apply))
                 }

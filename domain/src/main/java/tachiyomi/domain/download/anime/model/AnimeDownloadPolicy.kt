@@ -58,6 +58,12 @@ data class AnimeDownloadPolicy(
     val deleteBookmarked: Boolean,
     val downloadFillers: Boolean,
 ) {
+    /**
+     * This policy for planning the storage limit alone: the show's own deletions and downloads
+     * left out, so they don't count towards the limit when they won't be applied with it.
+     */
+    fun forStorageLimitOnly(): AnimeDownloadPolicy = copy(deleteAfterSeen = false, keepUnseen = 0)
+
     companion object {
         fun resolve(
             global: GlobalDownloadPolicy,

@@ -2484,7 +2484,7 @@ class PlayerViewModel(
      * If both conditions are satisfied enqueues episode for delete
      * @param chosenEpisode current episode, which is going to be marked as seen.
      */
-    private fun deleteEpisodeIfNeeded(chosenEpisode: Episode) {
+    private suspend fun deleteEpisodeIfNeeded(chosenEpisode: Episode) {
         if (isNetworkStreamSession) return
         // If episode is completely seen no need to download it
         episodeToDownload = null
@@ -2493,7 +2493,7 @@ class PlayerViewModel(
         // Determine which episode should be deleted and enqueue
         val playlist = currentPlaylist.value
         val currentEpisodePosition = playlist.indexOf(chosenEpisode)
-        viewModelScope.launchIO {
+        withIOContext {
             // The show's own "delete after watching", or the global one
             val removeAfterSeenSlots = getAnimeDownloadPolicy.await(anime.id).playerRemoveAfterSeenSlots
             val episodeToDelete = playlist.getOrNull(
