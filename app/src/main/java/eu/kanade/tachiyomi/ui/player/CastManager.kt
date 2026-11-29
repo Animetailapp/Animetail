@@ -25,6 +25,7 @@ import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.ui.player.cast.CastBackend
 import eu.kanade.tachiyomi.ui.player.cast.CastMediaBuilder
 import eu.kanade.tachiyomi.ui.player.cast.CastNowPlaying
+import eu.kanade.tachiyomi.ui.player.cast.CastPlaybackTracker
 import eu.kanade.tachiyomi.ui.player.cast.CastProgressSync
 import eu.kanade.tachiyomi.ui.player.cast.CastSessionListener
 import eu.kanade.tachiyomi.ui.player.cast.ExpandedControlsActivity
@@ -97,9 +98,17 @@ class CastManager(
         viewModel?.playerPreferences ?: PlayerPreferences(preferenceStore)
     }
     private val subtitlePreferences = CastSubtitlePreferences(preferenceStore)
-    private val mediaBuilder by lazy {
-        viewModel?.let { CastMediaBuilder(it, activity as PlayerActivity) }
-    }
+    private val mediaBuilder by lazy { CastMediaBuilder(context) }
+
+    /** What the receiver shows for the player's episode. */
+    private fun playerMedia(viewModel: PlayerViewModel) = CastMediaBuilder.Media(
+        title = viewModel.currentAnime.value?.title.orEmpty(),
+        subtitle = viewModel.currentEpisode.value?.name.orEmpty(),
+        imageUrl = viewModel.currentAnime.value?.thumbnailUrl,
+        durationMs = (viewModel.mpv.getPropertyInt("duration") ?: 0).toLong() * 1000,
+        episodeId = viewModel.currentEpisode.value?.id,
+        source = viewModel.currentSource.value,
+    )
     private val mediaRouter by lazy {
         androidx.mediarouter.media.MediaRouter.getInstance(context)
     }
@@ -178,6 +187,18 @@ class CastManager(
         nowPlaying.set(CastNowPlaying.Episode(animeId, episodeId))
     }
 
+    private val playbackTracker by lazy { context.appGraph.castPlaybackTracker }
+
+    /** Lets the tracker hand the end of the cast episode to this player, which loads the next itself. */
+    private val attachedPlayer = object : CastPlaybackTracker.AttachedPlayer {
+        override val castingEpisodeId: Long?
+            get() = viewModel?.takeIf { it.isCasting.value }?.currentEpisode?.value?.id
+
+        override fun onReceiverFinished(advance: Boolean) {
+            viewModel?.onCastFinished(advance)
+        }
+    }
+
     private val directController: DirectCastController? by lazy {
         if (backend == CastBackend.DIRECT) context.appGraph.directCastController else null
     }
@@ -204,6 +225,7 @@ class CastManager(
         if (backend == CastBackend.DIRECT) observeDirectSession()
         viewModel?.let { vm ->
             vm.castRemote = this
+            playbackTracker.attach(attachedPlayer)
             activity.lifecycleScope.launch { volume.collect(vm::onCastVolumeChanged) }
             // Every path that changes the cast state goes through _castState, so mirror it here.
             activity.lifecycleScope.launch {
@@ -277,6 +299,7 @@ class CastManager(
 
     fun cleanup() {
         if (viewModel?.castRemote === this) viewModel?.castRemote = null
+        playbackTracker.detach(attachedPlayer)
         directController?.stopDiscovery()
         discoveryRetryJob?.cancel()
         mediaRouterCallback?.let { mediaRouter.removeCallback(it) }
@@ -387,7 +410,7 @@ class CastManager(
         if (backend == CastBackend.DIRECT) return loadDirectMedia(video)
         if (!isCastApiAvailable || isLoadingMedia) return
         val remoteMediaClient = castSession?.remoteMediaClient ?: return
-        if (mediaBuilder == null || viewModel == null) return
+        if (viewModel == null) return
 
         activity.lifecycleScope.launch {
             try {
@@ -399,7 +422,7 @@ class CastManager(
                     return@launch
                 }
 
-                val mediaInfo = mediaBuilder!!.buildMediaInfo(castVideo)
+                val mediaInfo = mediaBuilder.buildMediaInfo(castVideo, playerMedia(viewModel!!))
                 val currentLocalPosition = (mpv?.getPropertyInt("time-pos") ?: 0).toLong()
 
                 updateQueueItems()
@@ -1178,7 +1201,6 @@ class CastManager(
     /** [loadRemoteMedia] for the direct backend: the same media, sent over our own CastV2 session. */
     private fun loadDirectMedia(video: Video?) {
         val session = directController?.session?.value ?: return
-        val builder = mediaBuilder ?: return
         val viewModel = viewModel ?: return
         if (isLoadingMedia) return
         isLoadingMedia = true
@@ -1190,7 +1212,7 @@ class CastManager(
                     showLoadErrorToast()
                     return@launch
                 }
-                val mediaInfo = builder.buildMediaInfo(castVideo)
+                val mediaInfo = mediaBuilder.buildMediaInfo(castVideo, playerMedia(viewModel))
                 val currentLocalPosition = (mpv?.getPropertyInt("time-pos") ?: 0).toLong()
                 val loadRequest = MediaLoadRequestData.Builder()
                     .setMediaInfo(mediaInfo)

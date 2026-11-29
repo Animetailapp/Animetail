@@ -1339,6 +1339,16 @@ class PlayerViewModel(
         }
     }
 
+    /**
+     * The receiver played the episode to its end: mark it seen as reaching the end locally does
+     * and, with [advance], go on to the next episode, which [CastManager] then sends to the receiver.
+     */
+    fun onCastFinished(advance: Boolean) {
+        if (advance && hasNextEpisode.value) return changeEpisode(previous = false, autoPlay = true)
+        val totalSeconds = duration.value.toInt()
+        if (totalSeconds > 0) onSecondReached(totalSeconds, totalSeconds)
+    }
+
     fun resumeFromCast() {
         val lastPosition = _pos.value
 
