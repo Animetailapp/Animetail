@@ -85,4 +85,20 @@ class AppLogReaderTest {
         RandomAccessFile(current, "rw").use { it.setLength(0) }
         assertEquals(emptyList<AppLogEntry>(), tail.poll())
     }
+
+    @Test
+    fun `tail skips a poll when a file is rotated away while it reads`() {
+        val current = File(dir, "app.log")
+        val rotated = File(dir, "app.log.1")
+        current.writeText("$error\n")
+        rotated.writeText("$info\n")
+        // Listed, then gone before it is read
+        var listing = listOf(File(dir, "app.log.2"), rotated, current)
+        val tail = AppLogTail({ listing })
+
+        assertNull(tail.poll())
+
+        listing = listOf(rotated, current)
+        assertEquals(listOf(info, error), tail.poll()!!.map { it.text })
+    }
 }

@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.util.system
 
 import java.io.File
+import java.io.IOException
 import java.io.RandomAccessFile
 
 /**
@@ -75,7 +76,15 @@ class AppLogTail(
 
     /** Returns the entries if anything changed since the last call, otherwise null. */
     @Synchronized
-    fun poll(): List<AppLogEntry>? {
+    fun poll(): List<AppLogEntry>? = try {
+        read()
+    } catch (_: IOException) {
+        // Most likely a file rotated away between listing and reading it: start over next time
+        olderFiles = null
+        null
+    }
+
+    private fun read(): List<AppLogEntry>? {
         val current = files()
         val newest = current.lastOrNull()
         val older = current.dropLast(1).map { FileState(it.path, it.length(), it.lastModified()) }
