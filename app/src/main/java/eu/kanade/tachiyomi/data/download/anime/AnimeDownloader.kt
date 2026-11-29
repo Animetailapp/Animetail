@@ -42,6 +42,7 @@ import eu.kanade.tachiyomi.util.storage.DiskUtil
 import eu.kanade.tachiyomi.util.storage.renameToOrCopy
 import eu.kanade.tachiyomi.util.storage.toFFmpegString
 import eu.kanade.tachiyomi.util.system.copyToClipboard
+import eu.kanade.tachiyomi.util.system.isCharging
 import eu.kanade.tachiyomi.util.system.networkStateFlow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -59,7 +60,6 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
@@ -181,22 +181,36 @@ class AnimeDownloader(
     }
 
     /**
-     * Resumes held downloads as soon as a network they may use is back. The download job is also
+     * Resumes held downloads as soon as the network lets one of them run. The download job is also
      * scheduled to resume with WorkManager constraints, but WorkManager can run it minutes late,
      * e.g. under battery optimizations, so a short Wi-Fi drop left the queue paused for a while.
-     * [AnimeDownloadJob.retryHeld] does nothing unless downloads are waiting and none is running.
+     * Each network change is checked against the same [AnimeDownloadConditions] the job holds
+     * downloads by, including a change from a metered to an unmetered network, and a change of the
+     * download restrictions. Charging is left to the job's WorkManager constraints.
+     * [AnimeDownloadJob.retryHeld] does nothing unless a resume is scheduled and the job isn't running.
      */
     private fun resumeWhenNetworkReturns() {
         scope.launchIO {
-            context.networkStateFlow()
-                .map { it.isOnline && (it.isWifi || !preferences.downloadOnlyOverWifi.get()) }
-                .distinctUntilChanged()
-                .collectLatest { usable ->
-                    if (!usable) return@collectLatest
-                    // A network that comes and goes is waited out: collectLatest cancels this delay
-                    delay(NETWORK_RESUME_DELAY)
-                    if (!isRunning && pendingDownloads().isNotEmpty()) AnimeDownloadJob.retryHeld(context)
-                }
+            combine(
+                context.networkStateFlow(),
+                preferences.downloadOnlyOverWifi.changes(),
+                preferences.autoDownloadDeviceRestrictions.changes(),
+                ::Triple,
+            ).collectLatest { (network, onlyOnWifi, restrictions) ->
+                if (!network.isOnline) return@collectLatest
+                // A network that comes and goes is waited out: collectLatest cancels this delay
+                delay(NETWORK_RESUME_DELAY)
+                if (isRunning) return@collectLatest
+                val holds = AnimeDownloadConditions(onlyOnWifi, restrictions).holds(
+                    AnimeDownloadConditions.DeviceState(
+                        isOnline = network.isOnline,
+                        isWifi = network.isWifi,
+                        isUnmetered = network.isUnmetered,
+                        isCharging = context.isCharging(),
+                    ),
+                )
+                if (pendingDownloads().any { holds.of(it.automatic) == null }) AnimeDownloadJob.retryHeld(context)
+            }
         }
     }
 
