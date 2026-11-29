@@ -32,6 +32,7 @@
     <string name="reset_info">Reset Info</string>
 
     <string name="pref_show_downloaded_episode_file_size">Show downloaded episode file size</string>
+    <string name="download_slots_anime_info">How many episodes download at once, each from a different source. Episodes of the same source download one at a time.</string>
 
     <string name="pref_category_fork">Fork Settings</string>
 
@@ -304,6 +305,9 @@
     <string name="cast_subtitles">Subtitles</string>
     <string name="cast_audio_tracks">Audio Tracks</string>
     <string name="cast_no_subtitles">No Subtitles</string>
+    <string name="cast_send_again">Send the video again</string>
+    <string name="pref_show_cast_bubble">Floating cast button</string>
+    <string name="pref_show_cast_bubble_summary">Shows a button to open the cast controls anywhere in the app while a device is connected</string>
     <string name="cast_close">Close</string>
     <string name="cast_subtitle_font_family">Font Family</string>
     <string name="cast_subtitle_border_style">Border Style</string>
@@ -374,6 +378,18 @@
     <string name="pref_sync_api_key_summ">Enter the API key to synchronize your library</string>
     <string name="login_error">Login error</string>
     <string name="save">Save</string>
+    <!-- Log viewer -->
+    <string name="pref_log_viewer">Log viewer</string>
+    <string name="pref_log_viewer_summary">Read the app log without leaving the app</string>
+    <string name="log_viewer_filter_errors">Errors</string>
+    <string name="log_viewer_filter_downloads">Downloads</string>
+    <string name="log_viewer_filter_cast">Cast</string>
+    <string name="log_viewer_filter_player">Player</string>
+    <string name="log_viewer_filter_network">Network</string>
+    <string name="log_viewer_empty">No log entries</string>
+    <string name="log_viewer_action_clear">Clear log</string>
+    <string name="log_viewer_clear_confirm">Delete all entries from the app log?</string>
+    <string name="log_viewer_scroll_to_bottom">Scroll to newest</string>
     <!-- Doh Custom -->
     <string name="pref_doh_custom_url">Custom DoH URL</string>
     <string name="pref_doh_custom_url_summary">Example: https://dns.example/dns-query</string>
@@ -491,4 +507,29 @@
     <string name="pref_chapter_skip_play_next">Play next episode</string>
     <string name="pref_chapter_skip_countdown_time">Countdown length</string>
     <string name="player_ending_play_next_toast">%1$s - playing next episode in %2$d seconds</string>
+    <!-- Webtoon detection -->
+    <string name="pref_detect_webtoons">Detect webtoons automatically</string>
+    <string name="pref_detect_webtoons_summary">Open series tagged as webtoon, manhwa or manhua, or with very tall pages, in long strip without gaps. A reading mode set on a series always wins.</string>
+    <!-- Download queue progress -->
+    <string name="download_state_queued">Queued</string>
+    <string name="download_state_starting">Finding a working server…</string>
+    <string name="download_state_preparing">Starting download…</string>
+    <string name="download_state_unfinished">Didn\'t finish, starts again with the queue</string>
+    <string name="download_state_stalled">Stalled, waiting for data</string>
+    <string name="download_state_finished">Finished</string>
+    <string name="download_progress_size">%1$s of %2$s</string>
+    <string name="download_progress_size_estimated">%1$s of ~%2$s</string>
+    <string name="download_time_left">%s left</string>
+    <string name="download_summary_active">Downloading %1$d of %2$d</string>
+    <string name="download_summary_queued">%d queued</string>
+    <string name="download_summary_paused">Paused, %d in queue</string>
+    <string name="download_summary_unfinished">%d didn\'t finish</string>
+    <string name="download_summary_time_left">%s left for the current downloads</string>
+    <!-- Secret categories -->
+    <string name="action_make_category_secret">Make secret</string>
+    <string name="action_make_category_not_secret">Stop keeping secret</string>
+    <string name="pref_secret_categories_require_auth">Unlock secret categories with screen lock</string>
+    <string name="pref_secret_categories_require_auth_summary">Ask for your fingerprint, face or device PIN after the unlock gesture</string>
+    <string name="secret_categories_info">Mark a category as secret with the lock button in Edit categories. Its entries stay out of the library, updates and history. Tap the library title 5 times quickly to show them, until you leave the library or the app.</string>
+    <string name="secret_categories_unlock_title">Show secret categories</string>
 </resources>
