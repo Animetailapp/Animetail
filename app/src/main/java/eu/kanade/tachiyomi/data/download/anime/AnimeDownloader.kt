@@ -272,6 +272,8 @@ class AnimeDownloader(
         internalClearQueue()
         episodeIds.forEach(ffmpegOutputCache::delete)
         notifier.dismissProgress()
+        // The new episodes that did download before the rest were cancelled
+        notifyAutomaticDownloadsIfDone()
     }
 
     /**
