@@ -5,18 +5,30 @@ import com.google.android.gms.cast.framework.CastContext
 import com.google.android.gms.cast.framework.CastSession
 import com.google.android.gms.cast.framework.SessionManagerListener
 import com.google.android.gms.cast.framework.media.RemoteMediaClient
+import eu.kanade.tachiyomi.ui.player.cast.direct.DirectCastState
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.longOrNull
+import logcat.LogPriority
 import mihon.app.di.appGraph
 import org.json.JSONObject
+import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.items.episode.model.EpisodeUpdate
 
 /**
  * Saves the progress of the episode playing on a cast device into the library, whichever screen
  * sent it and even after the player is closed, and marks it seen past the player's progress
- * setting. Episodes are recognized by the id put in the media with [episodeData].
+ * setting. Episodes are recognized by the id put in the media with [episodeData]. It follows Google
+ * Cast sessions and the direct backend's session alike.
  */
 object CastProgressSync {
 
@@ -37,16 +49,52 @@ object CastProgressSync {
     fun episodeId(client: RemoteMediaClient): Long? =
         client.mediaInfo?.customData?.optLong(EPISODE_ID, -1L)?.takeIf { it > 0 }
 
+    /** [episodeId] from the custom data a direct cast receiver reports. */
+    fun episodeId(customData: JsonObject?): Long? = customData.long(EPISODE_ID)?.takeIf { it > 0 }
+
+    private fun JsonObject?.long(key: String): Long? = (this?.get(key) as? JsonPrimitive)?.longOrNull
+
     /** Starts following cast sessions; later calls do nothing. */
+    @Synchronized
     fun start(context: Context) {
         if (started) return
+        started = true
         val appContext = context.applicationContext
-        // Cast needs Google Play services, which some devices lack.
+        followDirectSession(appContext)
+        // Google Cast needs Google Play services, which some devices lack.
         val sessionManager = runCatching { CastContext.getSharedInstance(appContext).sessionManager }.getOrNull()
             ?: return
-        started = true
         sessionManager.addSessionManagerListener(SessionListener(appContext), CastSession::class.java)
         sessionManager.currentCastSession?.let { track(appContext, it) }
+    }
+
+    /** The direct backend reports its position with every status; save it at the same pace as Google Cast. */
+    private fun followDirectSession(context: Context) {
+        val controller = context.appGraph.directCastController
+        scope.launch {
+            controller.state
+                .map { it?.phase == DirectCastState.Phase.CONNECTED }
+                .distinctUntilChanged()
+                .collectLatest { connected ->
+                    if (!connected) return@collectLatest
+                    while (true) {
+                        delay(INTERVAL_MS)
+                        val state = controller.state.value ?: continue
+                        val media = state.media?.takeIf { state.isPlaying } ?: continue
+                        val episodeId = episodeId(media.customData) ?: continue
+                        val durationMs = media.durationSeconds?.takeIf { it > 0 }?.let { (it * 1000).toLong() }
+                            ?: continue
+                        val progressMs = (state.estimatedPositionSeconds(System.currentTimeMillis()) * 1000).toLong()
+                        try {
+                            save(context, episodeId, media.customData.long(SOURCE_ID), progressMs, durationMs)
+                        } catch (e: Exception) {
+                            if (e is CancellationException) throw e
+                            // One failed write must not stop following the session.
+                            logcat(LogPriority.ERROR, e) { "Cast: could not save the progress of episode $episodeId" }
+                        }
+                    }
+                }
+        }
     }
 
     @Synchronized

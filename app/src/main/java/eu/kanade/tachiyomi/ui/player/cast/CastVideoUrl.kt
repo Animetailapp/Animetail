@@ -59,8 +59,11 @@ object CastVideoUrl {
         }
     }
 
-    // A VPN or mobile data can also hold an IPv4 address, which the cast device can't reach.
-    private fun localIpAddress(context: Context): String? {
+    /**
+     * The phone's address on the local network a cast device can reach. A VPN or mobile data can
+     * also hold an IPv4 address, which the cast device can't reach.
+     */
+    fun localIpAddress(context: Context): String? {
         val connectivity = context.getSystemService(ConnectivityManager::class.java)
         val localNetworkAddress = connectivity?.allNetworks.orEmpty()
             .filter { network ->

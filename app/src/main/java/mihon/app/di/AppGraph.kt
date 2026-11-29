@@ -106,6 +106,7 @@ import eu.kanade.tachiyomi.network.NetworkPreferences
 import eu.kanade.tachiyomi.ui.base.delegate.SecureActivityDelegateImpl
 import eu.kanade.tachiyomi.ui.main.MainActivity
 import eu.kanade.tachiyomi.ui.player.PlayerActivity
+import eu.kanade.tachiyomi.ui.player.cast.direct.DirectCastController
 import eu.kanade.tachiyomi.ui.player.settings.AdvancedPlayerPreferences
 import eu.kanade.tachiyomi.ui.player.settings.AudioPreferences
 import eu.kanade.tachiyomi.ui.player.settings.DecoderPreferences
@@ -295,6 +296,7 @@ interface AppGraph : ViewModelGraph {
     val downloadPreferences: DownloadPreferences
     val storageManager: StorageManager
     val localHttpServerHolder: LocalHttpServerHolder
+    val directCastController: DirectCastController
     val torrentServerApi: TorrentServerApi
     val torrentServerUtils: TorrentServerUtils
 
