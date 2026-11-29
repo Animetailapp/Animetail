@@ -384,6 +384,9 @@ class AnimeDownloader(
             download.episode.url,
         )
         val tmpDir = animeDir.createDirectory(episodeDirname + TMP_DIR_SUFFIX)!!
+        tmpDir.keepOneVideo(DiskUtil.buildValidFilename(download.episode.name)) { message ->
+            logcat(LogPriority.WARN) { "${download.episode.name}: $message" }
+        }
 
         try {
             // A video chosen by the user is kept; otherwise every failed video is skipped on the
@@ -1119,6 +1122,31 @@ private const val MIN_DURATION_RATIO = 0.9f
  */
 internal fun UniFile.hasSingleFinishedVideo(): Boolean {
     return listFiles().orEmpty().count { it.extension != "tmp" } == 1
+}
+
+/**
+ * Leaves this episode directory with one copy of [filename]'s video, named [filename].mkv, so that
+ * the episode can be finished without downloading it again. Two jobs downloading the same episode at
+ * once left "[filename].mkv" and "[filename] (1).mkv", and every later attempt failed because the
+ * directory didn't hold a single video. Each copy was renamed from `.tmp` only once complete, so any
+ * of them is the whole episode: [filename].mkv is kept, else the largest, which is then renamed to
+ * [filename].mkv, the name the downloader looks for when reusing a finished video.
+ *
+ * @param log called with what was removed or renamed.
+ */
+internal fun UniFile.keepOneVideo(filename: String, log: (String) -> Unit = {}) {
+    val videoName = "$filename.mkv"
+    val copyName = Regex("""${Regex.escape(filename)}( \(\d+\))?\.mkv""")
+    val copies = listFiles().orEmpty().filter { it.isFile && copyName.matches(it.name.orEmpty()) }
+    val kept = copies.firstOrNull { it.name == videoName } ?: copies.maxByOrNull { it.length() } ?: return
+    copies.filter { it != kept }.forEach { copy ->
+        val name = copy.name
+        if (copy.delete()) log("removed $name, a second copy of the video")
+    }
+    if (kept.name != videoName) {
+        val name = kept.name
+        if (kept.renameToOrCopy(videoName) != null) log("renamed $name to $videoName")
+    }
 }
 
 /**
