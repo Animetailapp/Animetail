@@ -63,6 +63,7 @@ import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.ui.browse.BrowseShowExtensionsEvent
 import eu.kanade.tachiyomi.ui.browse.BrowseTab
 import eu.kanade.tachiyomi.ui.history.HistoriesTab
+import eu.kanade.tachiyomi.ui.library.SecretCategoryLock
 import eu.kanade.tachiyomi.ui.library.anime.AnimeLibrarySearchEvent
 import eu.kanade.tachiyomi.ui.library.anime.AnimeLibraryTab
 import eu.kanade.tachiyomi.ui.library.manga.MangaLibrarySearchEvent
@@ -348,6 +349,11 @@ fun HomeScreen() {
                 )
             }
         }
+    }
+
+    // Leaving the library for another tab locks its secret categories again
+    LaunchedEffect(tabNavigator.current) {
+        SecretCategoryLock.onHomeTabShown(tabNavigator.current)
     }
 
     ResultEffect<TabEvent> {
