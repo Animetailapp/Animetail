@@ -102,7 +102,8 @@ class OpeningEndingDetectionJob(private val context: Context, workerParams: Work
                 logcat(LogPriority.WARN, e) { "OP/ED detection: no file for episode ${episode.id}" }
                 null
             }
-            file?.let {
+            // Results are tied to the file by its size; a provider that reports none (-1) can't be used
+            file?.takeIf { it.length() > 0 }?.let {
                 files[episode.id] = it.length()
                 audioReader.read(animeId, episode.id, it)
             }
