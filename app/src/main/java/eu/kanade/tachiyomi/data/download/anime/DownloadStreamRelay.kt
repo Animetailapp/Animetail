@@ -31,8 +31,17 @@ import java.util.concurrent.atomic.AtomicReference
  */
 class DownloadStreamRelay(
     client: OkHttpClient,
-    private val headers: Headers,
+    headers: Headers,
 ) : NanoHTTPD(LOOPBACK, 0) {
+
+    // Sources often copy browser headers. OkHttp only decompresses responses itself when the request
+    // has no Accept-Encoding, a fixed Host breaks segments served from another domain, and the relay
+    // sets Range itself.
+    private val headers = headers.newBuilder()
+        .removeAll("Accept-Encoding")
+        .removeAll("Host")
+        .removeAll("Range")
+        .build()
 
     private val client = client.newBuilder()
         .connectTimeout(CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
@@ -49,6 +58,18 @@ class DownloadStreamRelay(
 
     /** The first response the relay gave up on, if any. */
     val failure: StreamRelayException? get() = _failure.get()
+
+    /** Called on the first response the relay gives up on, e.g. to stop FFmpeg right away. */
+    @Volatile
+    var onFailure: ((StreamRelayException) -> Unit)? = null
+
+    /**
+     * Forgets earlier failures. ffprobe opens the variants of a master playlist that FFmpeg may not
+     * download, so a failure while probing must not fail the download.
+     */
+    fun clearFailure() {
+        _failure.set(null)
+    }
 
     fun open(): DownloadStreamRelay = apply { start(SOCKET_READ_TIMEOUT, true) }
 
@@ -136,8 +157,10 @@ class DownloadStreamRelay(
     }
 
     private fun fail(url: HttpUrl, e: IOException) {
-        if (_failure.compareAndSet(null, StreamRelayException("Couldn't fetch ${url.redacted()}: ${e.message}", e))) {
+        val failure = StreamRelayException("Couldn't fetch ${url.redacted()}: ${e.message}", e)
+        if (_failure.compareAndSet(null, failure)) {
             logcat(LogPriority.WARN, e) { "Download relay gave up on ${url.redacted()}" }
+            onFailure?.invoke(failure)
         }
     }
 

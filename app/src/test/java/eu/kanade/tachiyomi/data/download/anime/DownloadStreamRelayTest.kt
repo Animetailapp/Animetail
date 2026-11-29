@@ -25,7 +25,17 @@ class DownloadStreamRelayTest {
 
     private val segment = Random(1).nextBytes(256 * 1024)
     private val host = FakeHost(segment)
-    private val relay = DownloadStreamRelay(OkHttpClient(), Headers.headersOf("Referer", "https://example.org/"))
+    private val relay = DownloadStreamRelay(
+        OkHttpClient(),
+        Headers.headersOf(
+            "Referer",
+            "https://example.org/",
+            "Accept-Encoding",
+            "gzip, deflate, br",
+            "Host",
+            "playlist.example.org",
+        ),
+    )
     private val ffmpeg = OkHttpClient()
 
     @AfterEach
@@ -63,6 +73,37 @@ class DownloadStreamRelayTest {
         assertThrows<IOException> { get("${host.url}/seg005.ts").use { it.body.bytes() } }
 
         relay.failure.shouldNotBeNull()
+    }
+
+    @Test
+    fun `browser headers that break relaying are not sent to the host`() {
+        startAll()
+
+        get("${host.url}/seg005.ts").use { it.body.bytes() }
+
+        val request = host.requests.single()
+        request.referer shouldBe "https://example.org/"
+        // OkHttp's own value, so it decompresses the response itself
+        request.acceptEncoding shouldBe "gzip"
+        request.host shouldBe "127.0.0.1:${host.listeningPort}"
+    }
+
+    @Test
+    fun `a failure can be forgotten, and the first failure after that is reported`() {
+        startAll()
+        var reported: StreamRelayException? = null
+        relay.onFailure = { reported = it }
+
+        // ffprobe opening a variant FFmpeg won't download
+        get("${host.url}/missing.ts").use { it.code shouldBe 404 }
+        reported.shouldNotBeNull()
+        relay.clearFailure()
+        relay.failure.shouldBeNull()
+
+        reported = null
+        get("${host.url}/missing.ts").use { it.code shouldBe 404 }
+        reported.shouldNotBeNull()
+        relay.failure shouldBe reported
     }
 
     @Test
@@ -116,7 +157,7 @@ class DownloadStreamRelayTest {
     }
 
     private class FakeHost(private val segment: ByteArray) : NanoHTTPD("127.0.0.1", 0) {
-        data class Received(val range: String?, val referer: String?)
+        data class Received(val range: String?, val referer: String?, val acceptEncoding: String?, val host: String?)
 
         val requests: MutableList<Received> = Collections.synchronizedList(mutableListOf())
 
@@ -141,7 +182,8 @@ class DownloadStreamRelayTest {
             }
 
             val range = session.headers["range"]
-            requests += Received(range, session.headers["referer"])
+            requests +=
+                Received(range, session.headers["referer"], session.headers["accept-encoding"], session.headers["host"])
             val start =
                 range?.takeUnless { ignoreRanges }?.substringAfter("bytes=")?.substringBefore('-')?.toLong() ?: 0L
             val bytes = segment.copyOfRange(start.toInt(), segment.size)

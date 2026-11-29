@@ -673,6 +673,7 @@ class AnimeDownloader(
         val probeCommand = "${SourceProbe.FFPROBE_ARGS} \"${relay.relayUrl(video.videoUrl)}\""
         val probe = SourceProbe.parse(runFFprobe(FFmpegKitConfig.parseArguments(probeCommand)))
         duration = probe.durationSeconds?.toLong() ?: 0L
+        relay.clearFailure()
         val frameRate = probe.videoFrameRate
         val ffmpegOptions = getFFmpegOptions(video, relay, ffmpegFilename(), probe.variantProgramId)
 
@@ -704,7 +705,12 @@ class AnimeDownloader(
                 val session = FFmpegKit.executeWithArgumentsAsync(
                     ffmpegOptions,
                     {
-                        if (it.returnCode.isValueSuccess) {
+                        val relayFailure = relay.failure
+                        if (relayFailure != null) {
+                            // The file has a gap where the relay gave up; don't copy or keep it.
+                            localTmpFile?.delete()
+                            continuation.resumeWithException(relayFailure)
+                        } else if (it.returnCode.isValueSuccess) {
                             if (localTmpFile != null && isSaf) {
                                 localTmpFile.inputStream().buffered().use { input ->
                                     videoFile.openOutputStream().buffered().use { output ->
@@ -722,6 +728,9 @@ class AnimeDownloader(
                     logCallback,
                     statCallback,
                 )
+                // FFmpeg skips a segment the relay gave up on and keeps going, so stop it instead of
+                // downloading the rest of an episode that will be thrown away.
+                relay.onFailure = { session.cancel() }
                 continuation.invokeOnCancellation {
                     session.cancel()
                     localTmpFile?.delete()
