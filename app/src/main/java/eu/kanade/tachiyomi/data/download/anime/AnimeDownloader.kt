@@ -486,8 +486,9 @@ class AnimeDownloader(
     private suspend fun saveSourceSegments(download: AnimeDownload, fileSize: Long) {
         val video = download.video ?: return
         val now = System.currentTimeMillis()
+        // Without the file's size the segments couldn't be matched to it; still clear the old ones
         val segments = video.timestamps
-            .filter { it.end > it.start }
+            .filter { fileSize > 0 && it.end > it.start }
             .mapNotNull { stamp ->
                 EpisodeSegment(
                     episodeId = download.episode.id,

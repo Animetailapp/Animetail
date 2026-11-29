@@ -88,6 +88,13 @@ class DownloadSegmentStampsTest {
                 fileSize = FILE_SIZE + 1,
                 expectedTypes = emptyList(),
             ),
+            Case(
+                "a provider that doesn't report sizes: a replaced file can't be told apart",
+                existingTypes = emptySet(),
+                fileSize = -1,
+                segments = defaultSegments.map { it.copy(fileSize = -1) },
+                expectedTypes = emptyList(),
+            ),
         )
     }
 }

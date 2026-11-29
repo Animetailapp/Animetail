@@ -1548,6 +1548,14 @@ class PlayerActivity : BaseActivity() {
             .map { it.copy(name = it.type.getStringRes()?.let(::stringResource) ?: "") }
             .takeIf { it.isNotEmpty() }
             ?: return
+        // The player may have closed or moved on to another video while the segments were read
+        if (
+            player.isExiting ||
+            viewModel.currentEpisode.value?.id != episodeId ||
+            viewModel.currentVideo.value != video
+        ) {
+            return
+        }
         viewModel.updateChapters(
             ChapterUtils.mergeChapters(
                 currentChapters = viewModel.chapters.value,

@@ -35,7 +35,9 @@ class DownloadSegmentStamps(
         if (!video.videoTitle.startsWith(AnimeDownloadManager.DOWNLOADED_VIDEO_TITLE_PREFIX)) return emptyList()
         val segments = getEpisodeSegments.await(episodeId)
         if (segments.isEmpty()) return emptyList()
+        // length() is -1 when the provider doesn't report a size
         val fileSize = withIOContext { UniFile.fromUri(context, video.videoUrl.toUri())?.length() }
+            ?.takeIf { it > 0 }
             ?: return emptyList()
         return missingStamps(segments, existingTypes, fileSize)
     }
@@ -43,13 +45,14 @@ class DownloadSegmentStamps(
     companion object {
         /**
          * The [segments] stored for the file of size [fileSize] whose type isn't covered by
-         * [existingTypes]; timestamps added earlier win.
+         * [existingTypes]; timestamps added earlier win. None for an unknown size (0 or less).
          */
         fun missingStamps(
             segments: List<EpisodeSegment>,
             existingTypes: Set<ChapterType>,
             fileSize: Long,
         ): List<TimeStamp> {
+            if (fileSize <= 0) return emptyList()
             return segments
                 .filter { it.fileSize == fileSize }
                 .mapNotNull { segment ->
