@@ -23,6 +23,7 @@ import tachiyomi.core.common.util.lang.withNonCancellableContext
 import tachiyomi.core.common.util.lang.withUIContext
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import kotlin.time.Clock
 
 @Inject
@@ -42,7 +43,7 @@ class CrashLogUtil(
             getMangaExtensionsInfo()?.let { file.appendText("$it\n\n") }
             getAnimeExtensionsInfo()?.let { file.appendText("$it\n\n") }
             exception?.let { file.appendText("$it\n\n") }
-            appendAppLogFiles(file)
+            appendAppLog(file)
 
             val logPriority = if (networkPreferences.verboseLogging.get()) "V" else "E"
             Runtime.getRuntime().exec("logcat *:$logPriority -d -v year -v zone -f ${file.absolutePath}").waitFor()
@@ -54,11 +55,13 @@ class CrashLogUtil(
         }
     }
 
-    private fun appendAppLogFiles(file: File) {
-        val logFiles = FileLogcatLogger.logFiles(context)
-        file.appendText("--- App log (${logFiles.joinToString { it.name }.ifEmpty { "empty" }})\n")
-        logFiles.forEach { logFile ->
-            logFile.inputStream().use { input -> FileOutputStream(file, true).use { input.copyTo(it) } }
+    private fun appendAppLog(file: File) {
+        file.appendText("--- App log\n")
+        try {
+            FileOutputStream(file, true).use { FileLogcatLogger.copyForSharing(context, it) }
+        } catch (e: IOException) {
+            // Still share the rest
+            file.appendText("Could not read the app log: $e\n")
         }
         file.appendText("\n--- logcat\n")
     }
