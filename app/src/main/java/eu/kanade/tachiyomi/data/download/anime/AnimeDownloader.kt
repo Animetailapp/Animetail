@@ -279,7 +279,9 @@ class AnimeDownloader(
                 try {
                     downloadEpisode(download)
                 } finally {
+                    // Also when cancelled (paused, reordered): the next run reports from the start
                     download.active = false
+                    download.transfer = null
                 }
             }
 
@@ -497,6 +499,7 @@ class AnimeDownloader(
 
                     download.status = AnimeDownload.State.DOWNLOADING
                     download.progress = 0
+                    download.transfer = null
 
                     // If videoFile is not existing then download it
                     if (preferences.useExternalDownloader.get() == download.changeDownloader) {
@@ -705,22 +708,17 @@ class AnimeDownloader(
                 lastTime = maxOf(lastTime, s.time)
                 lastSize = maxOf(lastSize, s.size)
 
-                // FFmpeg's time is that of the output stream that got furthest, and a subtitle track
-                // whose first cue is late in the episode gets there right away. The video frames
-                // written tell how far the video is.
-                val outTime = if (frameRate != null && s.videoFrameNumber > 0) {
-                    (s.videoFrameNumber / frameRate).toLong()
-                } else {
-                    (s.time / 1000.0).toLong()
-                }
+                val mediaMs = downloadedMediaMs(s.videoFrameNumber, frameRate, s.time)
+                val outTime = mediaMs / 1000
                 if (duration != 0L && outTime > 0) {
                     download.progress = (100 * outTime / duration).toInt().coerceAtMost(100)
                 }
                 download.transfer = AnimeDownload.Transfer(
                     atMs = SystemClock.elapsedRealtime(),
-                    bytes = s.size,
+                    // Negative before the first output packet is written
+                    bytes = s.size.coerceAtLeast(0),
                     totalBytes = null,
-                    mediaMs = s.time.toLong(),
+                    mediaMs = mediaMs,
                     durationMs = duration.takeIf { it > 0 }?.let { it * 1000 },
                 )
             }
@@ -1128,6 +1126,19 @@ internal fun <T> selectConcurrentDownloads(
 private const val MIN_DISK_SPACE = 200L * 1024 * 1024
 private const val MIN_VIDEO_SIZE = 512L * 1024
 private const val MIN_DURATION_RATIO = 0.9f
+
+/**
+ * How far an FFmpeg download got, in milliseconds of video.
+ *
+ * FFmpeg's [ffmpegTimeMs] is that of the output stream that got furthest, and a subtitle track whose
+ * first cue is late in the episode gets there right away. With the video's [frameRate] known, the
+ * [videoFrames] written tell how far the video is. FFmpegKit reports negative values before the
+ * first output packet is written.
+ */
+internal fun downloadedMediaMs(videoFrames: Int, frameRate: Double?, ffmpegTimeMs: Double): Long {
+    val ms = if (frameRate != null && videoFrames > 0) videoFrames * 1000 / frameRate else ffmpegTimeMs
+    return ms.toLong().coerceAtLeast(0)
+}
 
 /**
  * Whether this episode directory holds exactly one finished video. A `.tmp` file is a download that

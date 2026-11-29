@@ -183,6 +183,16 @@ class AnimeDownloadProgressTest {
                     timeLeft = 143.seconds,
                 ),
                 Case(
+                    "HLS past its probed duration (a truncated probe): done, and the size estimate is what " +
+                        "was downloaded, never less",
+                    samples = (0..10).map { hls(it * 1000L, it * 30 * MB, it * 150_000L) },
+                    fraction = 1f,
+                    totalBytes = 300 * MB,
+                    totalBytesEstimated = true,
+                    bytesPerSecond = 30.0 * MB,
+                    timeLeft = Duration.ZERO,
+                ),
+                Case(
                     "zero speed (reports keep coming but nothing is written): no time left, not infinity",
                     samples = listOf(direct(0, 10 * MB, 100 * MB), direct(1000, 10 * MB, 100 * MB)),
                     fraction = 0.1f,

@@ -82,30 +82,33 @@ object TransferEstimator {
         val bytesPerSecond = if (stalled) 0.0 else estimate.bytesPerSecond
         val mediaRate = if (stalled) 0.0 else estimate.mediaRate
 
-        val fraction: Double?
+        val rawFraction: Double?
         val timeLeft: Duration?
         when {
             totalBytes != null -> {
-                fraction = sample.bytes.toDouble() / totalBytes
+                rawFraction = sample.bytes.toDouble() / totalBytes
                 timeLeft = bytesPerSecond?.takeIf { it >= MIN_BYTES_PER_SECOND }
                     ?.let { ((totalBytes - sample.bytes).coerceAtLeast(0) / it).seconds }
             }
 
             durationMs != null -> {
-                fraction = sample.mediaMs.toDouble() / durationMs
+                rawFraction = sample.mediaMs.toDouble() / durationMs
                 timeLeft = mediaRate?.takeIf { it >= MIN_MEDIA_RATE }
                     ?.let { ((durationMs - sample.mediaMs).coerceAtLeast(0) / it).milliseconds }
             }
 
             else -> {
-                fraction = null
+                rawFraction = null
                 timeLeft = null
             }
         }
+        // Past the end when the probed duration is shorter than the video (common for HLS), which
+        // would extrapolate a total below what is already downloaded
+        val fraction = rawFraction?.coerceIn(0.0, 1.0)
         val estimatedTotal = totalBytes == null && fraction != null &&
             fraction >= MIN_FRACTION_FOR_SIZE_ESTIMATE && sample.bytes > 0
         return DownloadProgress(
-            fraction = fraction?.coerceIn(0.0, 1.0)?.toFloat(),
+            fraction = fraction?.toFloat(),
             downloadedBytes = sample.bytes,
             totalBytes = totalBytes ?: if (estimatedTotal) (sample.bytes / fraction).roundToLong() else null,
             totalBytesEstimated = estimatedTotal,
