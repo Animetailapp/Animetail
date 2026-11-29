@@ -17,7 +17,7 @@ class IncompleteVideoException(message: String) : IOException(message)
  */
 fun Throwable.isVideoFailure(): Boolean {
     return when (this) {
-        is HttpException, is DownloadStalledException, is IncompleteVideoException -> true
+        is HttpException, is DownloadStalledException, is IncompleteVideoException, is StreamRelayException -> true
         is FFmpegFailedException -> LOCAL_FFMPEG_ERRORS.none { reason.contains(it, ignoreCase = true) }
         else -> false
     }
@@ -27,6 +27,27 @@ fun Throwable.isVideoFailure(): Boolean {
 fun Throwable.failureReason(): String = when (this) {
     is FFmpegFailedException -> reason
     else -> message?.takeIf { it.isNotBlank() } ?: javaClass.simpleName
+}
+
+/** What a download does after its video failed and more than one video can be tried. */
+enum class AfterVideoFailure { NEXT_VIDEO, RETRY_VIDEO, GIVE_UP }
+
+/**
+ * Decides what to do after a video failed with [error] (null when the attempt failed without
+ * one). A local failure ends the download: another video wouldn't fix a full disk. Otherwise the
+ * next video is tried, picked by [pickNextVideo]; when none is left, the last one is retried once
+ * if it failed on its server, in case that was temporary.
+ *
+ * @param pickNextVideo picks the next video that hasn't failed, returning false if none is left.
+ */
+suspend fun afterVideoFailure(
+    error: Throwable?,
+    lastVideoRetried: Boolean,
+    pickNextVideo: suspend () -> Boolean,
+): AfterVideoFailure {
+    if (error != null && !error.isVideoFailure()) return AfterVideoFailure.GIVE_UP
+    if (pickNextVideo()) return AfterVideoFailure.NEXT_VIDEO
+    return if (error != null && !lastVideoRetried) AfterVideoFailure.RETRY_VIDEO else AfterVideoFailure.GIVE_UP
 }
 
 // FFmpeg errors about writing the output rather than reading the video

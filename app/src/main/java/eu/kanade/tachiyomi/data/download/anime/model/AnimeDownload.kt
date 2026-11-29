@@ -40,6 +40,17 @@ class AnimeDownload(
             _statusFlow.value = status
         }
 
+    /** How [video] is shown in the queue when it was picked from the episode's videos. */
+    @Transient
+    var videoLabel: String? = null
+
+    /**
+     * The videos that failed before the user picked another one to retry with, so they stay
+     * listed as failed and aren't offered again.
+     */
+    @Transient
+    var earlierFailedVideos: List<String> = emptyList()
+
     @Transient
     private val _failureFlow = MutableStateFlow<Failure?>(null)
 
@@ -55,6 +66,24 @@ class AnimeDownload(
         set(value) {
             _failureFlow.value = value
         }
+
+    /**
+     * Queues the failed download again. With [video], one of the episode's other videos picked by
+     * the user, the videos that failed so far stay listed as failed; without it, the download
+     * starts over.
+     *
+     * @param videoLabel how [video] is shown in the queue.
+     */
+    fun resetForRetry(video: Video? = null, videoLabel: String? = null) {
+        earlierFailedVideos = if (video != null) failure?.failedVideos.orEmpty() else emptyList()
+        if (video != null) {
+            this.video = video
+            this.videoLabel = videoLabel
+        }
+        failure = null
+        progress = 0
+        status = State.QUEUE
+    }
 
     /**
      * @property reason the last error.

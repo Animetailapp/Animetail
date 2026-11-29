@@ -177,7 +177,7 @@ class AnimeDownloadQueueViewModel(
         val download = _otherVideos.value?.download ?: return
         dismissOtherVideos()
         // A copy: the download updates its video, which is shared with the hoster cache
-        downloadManager.retryDownloads(listOf(download), video.video.copy())
+        downloadManager.retryDownloads(listOf(download), video.video.copy(), video.label)
     }
 
     fun dismissOtherVideos() {

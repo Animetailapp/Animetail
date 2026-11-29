@@ -203,7 +203,10 @@ data class AnimeDownloadQueueSummary(
             return AnimeDownloadQueueSummary(
                 total = states.size,
                 active = active,
-                unfinished = states.count { it == AnimeDownloadItemState.Unfinished || it is AnimeDownloadItemState.Failed },
+                unfinished = states.count {
+                    it == AnimeDownloadItemState.Unfinished ||
+                        it is AnimeDownloadItemState.Failed
+                },
                 bytesPerSecond = speeds.takeIf { it.isNotEmpty() }?.sum(),
                 // Current downloads run side by side, so they are all done when the slowest one is
                 timeLeft = timesLeft.takeIf { it.isNotEmpty() && null !in it }?.maxOf { it!! },
