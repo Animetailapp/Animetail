@@ -21,13 +21,21 @@ internal class FFmpegOutputCache(private val dir: File) {
     }
 
     /** The episode's video FFmpeg finished, if it exists. */
-    fun finishedFile(episodeId: Long): File? = File(dir, "$EPISODE_PREFIX$episodeId.mkv").takeIf(File::isFile)
+    fun finishedFile(
+        episodeId: Long,
+    ): File? = File(dir, "$EPISODE_PREFIX$episodeId$FINISHED_EXTENSION").takeIf(File::isFile)
 
     /** Marks the episode's [partialFile] as finished. */
     fun finish(episodeId: Long): File {
-        val finished = File(dir, "$EPISODE_PREFIX$episodeId.mkv")
+        val finished = File(dir, "$EPISODE_PREFIX$episodeId$FINISHED_EXTENSION")
         if (!partialFile(episodeId).renameTo(finished)) throw IOException("Could not keep the downloaded video")
         return finished
+    }
+
+    /** Deletes the episode's files, finished or not. */
+    fun delete(episodeId: Long) {
+        partialFile(episodeId).delete()
+        finishedFile(episodeId)?.delete()
     }
 
     /**
@@ -36,8 +44,12 @@ internal class FFmpegOutputCache(private val dir: File) {
      */
     fun clean(keepEpisodeIds: Set<Long>) {
         dir.listFiles().orEmpty().forEach { file ->
-            val episodeId = file.name.removePrefix(EPISODE_PREFIX).removeSuffix(".mkv").toLongOrNull()
-            val keep = file.name.startsWith(EPISODE_PREFIX) && episodeId != null && episodeId in keepEpisodeIds
+            val episodeId = file.name
+                .takeIf { it.startsWith(EPISODE_PREFIX) && it.endsWith(FINISHED_EXTENSION) }
+                ?.removePrefix(EPISODE_PREFIX)
+                ?.removeSuffix(FINISHED_EXTENSION)
+                ?.toLongOrNull()
+            val keep = episodeId != null && episodeId in keepEpisodeIds
             if (!keep) file.deleteRecursively()
         }
     }
@@ -45,5 +57,6 @@ internal class FFmpegOutputCache(private val dir: File) {
     private companion object {
         const val EPISODE_PREFIX = "episode_"
         const val PARTIAL_EXTENSION = ".part"
+        const val FINISHED_EXTENSION = ".mkv"
     }
 }

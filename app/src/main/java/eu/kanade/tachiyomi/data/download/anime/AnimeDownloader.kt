@@ -208,7 +208,9 @@ class AnimeDownloader(
     fun clearQueue() {
         cancelDownloaderJob()
 
+        val episodeIds = queueState.value.map { it.episode.id }
         internalClearQueue()
+        episodeIds.forEach(ffmpegOutputCache::delete)
         notifier.dismissProgress()
     }
 
@@ -1051,8 +1053,10 @@ class AnimeDownloader(
     }
 
     private inline fun removeFromQueueIf(predicate: (AnimeDownload) -> Boolean) {
+        var removed = emptyList<AnimeDownload>()
         _queueState.update { queue ->
             val downloads = queue.filter { predicate(it) }
+            removed = downloads
             store.removeAll(downloads)
             downloads.forEach { download ->
                 if (download.status == AnimeDownload.State.DOWNLOADING ||
@@ -1063,6 +1067,9 @@ class AnimeDownloader(
             }
             queue - downloads.toSet()
         }
+        // A video kept for the next attempt is not wanted any more, and must not be used if the
+        // episode is queued again, e.g. with another video
+        removed.forEach { ffmpegOutputCache.delete(it.episode.id) }
     }
 
     fun removeFromQueue(episodes: List<Episode>) {
