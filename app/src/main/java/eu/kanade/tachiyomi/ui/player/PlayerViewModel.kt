@@ -2313,6 +2313,9 @@ class PlayerViewModel(
         val progress = playerPreferences.progressPreference().get()
         val shouldTrack = !incognitoMode || hasTrackers
         if (seconds >= totalSeconds * progress && shouldTrack) {
+            // Mark it seen now: saveWatchingProgress() below persists the flag from its own
+            // coroutine, which can run before updateEpisodeProgressOnComplete() sets it
+            if (!isNetworkStreamSession) currentEp.seen = true
             viewModelScope.launchNonCancellable {
                 updateEpisodeProgressOnComplete(currentEp)
             }
@@ -2819,10 +2822,10 @@ class PlayerViewModel(
             }
 
             is ChapterSkipPlanner.Action.EndOfEpisode -> {
-                updateSkipIntroButton(action.chapter.type)
                 if (playerPreferences.autoplayEnabled().get() && hasNextEpisode.value) {
                     playNextEpisodeAfterEnding()
                 } else {
+                    updateSkipIntroButton(action.chapter.type)
                     // Let the video end; mpv keeps the last frame (keep-open)
                     seekToWithText(
                         seekValue = duration.value.toInt(),
@@ -2831,10 +2834,7 @@ class PlayerViewModel(
                 }
             }
 
-            is ChapterSkipPlanner.Action.PlayNext -> {
-                updateSkipIntroButton(action.chapter.type)
-                playNextEpisodeAfterEnding()
-            }
+            is ChapterSkipPlanner.Action.PlayNext -> playNextEpisodeAfterEnding()
         }
     }
 
@@ -2843,6 +2843,8 @@ class PlayerViewModel(
      * episode seen with the usual progress threshold) and start the next one, as autoplay does.
      */
     private fun playNextEpisodeAfterEnding() {
+        // Don't leave "Skip Ending" up while the next episode loads
+        _skipIntroText.update { _ -> null }
         val totalSeconds = duration.value.toInt()
         if (totalSeconds > 0) onSecondReached(totalSeconds, totalSeconds)
         changeEpisode(previous = false, autoPlay = true)

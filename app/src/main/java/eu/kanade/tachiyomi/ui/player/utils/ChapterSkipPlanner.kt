@@ -30,11 +30,11 @@ enum class ChapterSkipMode(val titleRes: StringResource) {
  * Other chapters are never skipped.
  *
  * Each chapter is acted on automatically at most once per episode: after it was skipped, its
- * countdown was cancelled, or the user seeked backwards into it, re-entering it only shows the
- * skip button.
+ * countdown was cancelled (with the button or by seeking forward during it), or the user seeked
+ * backwards into it, re-entering it only shows the skip button.
  *
  * Driven by the player: [onPosition] on every position update, [onButtonPressed] when the skip
- * button is pressed.
+ * button is pressed. The player calls it from more than one thread, so both are synchronized.
  */
 class ChapterSkipPlanner {
 
@@ -79,6 +79,7 @@ class ChapterSkipPlanner {
     private val handledChapterStarts = mutableSetOf<Float>()
     private var countdown: Countdown? = null
 
+    @Synchronized
     fun onPosition(
         episodeKey: Any?,
         position: Float,
@@ -93,6 +94,7 @@ class ChapterSkipPlanner {
             countdown = null
         }
         val seekedBackwards = lastPosition?.let { position < it - BACKWARD_SEEK_TOLERANCE } == true
+        val seekedForwards = lastPosition?.let { position > it + FORWARD_SEEK_TOLERANCE } == true
         lastPosition = position
 
         val (chapter, end) = chapterAt(position, duration, chapters)
@@ -101,6 +103,9 @@ class ChapterSkipPlanner {
         if (mode == null || mode == ChapterSkipMode.Off) return none()
 
         if (seekedBackwards) handledChapterStarts += chapter.start
+        // Seeking ahead during a countdown (e.g. to look for a scene after the credits) cancels it
+        // instead of running it out at once
+        if (seekedForwards && countdown?.chapterStart == chapter.start) handledChapterStarts += chapter.start
         if (chapter.start in handledChapterStarts) {
             countdown = null
             return Action.ShowSkipButton(chapter)
@@ -136,6 +141,7 @@ class ChapterSkipPlanner {
     }
 
     /** Cancels a running countdown, or skips the current chapter. */
+    @Synchronized
     fun onButtonPressed(position: Float, duration: Float, chapters: List<Chapter>): Action {
         val (chapter, end) = chapterAt(position, duration, chapters)
             ?: return none()
@@ -184,6 +190,12 @@ class ChapterSkipPlanner {
     companion object {
         /** Position updates arrive about once a second; a bigger jump backwards is a seek. */
         const val BACKWARD_SEEK_TOLERANCE = 1.5f
+
+        /**
+         * A bigger jump forwards is a seek. Looser than [BACKWARD_SEEK_TOLERANCE] since an update
+         * can be missed while playing.
+         */
+        const val FORWARD_SEEK_TOLERANCE = 3f
 
         /** A chapter ending this close to the end of the video runs to the end. */
         const val END_TOLERANCE = 1f

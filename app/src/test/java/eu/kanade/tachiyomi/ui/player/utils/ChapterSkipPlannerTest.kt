@@ -206,6 +206,28 @@ class ChapterSkipPlannerTest {
                 ),
             ),
             Case(
+                description = "seeking forward during the play next countdown cancels it instead of starting " +
+                    "the next episode",
+                ending = ChapterSkipMode.PlayNext,
+                steps = listOf(Step.At(1350f), Step.At(1351f), Step.At(1400f), Step.At(1401f)),
+                expected = listOf(
+                    Action.CountingDown(ENDING, 3, started = true, playNext = true),
+                    Action.CountingDown(ENDING, 2, started = false, playNext = true),
+                    Action.ShowSkipButton(ENDING),
+                    Action.ShowSkipButton(ENDING),
+                ),
+            ),
+            Case(
+                description = "seeking forward during an opening countdown cancels it too",
+                opening = ChapterSkipMode.Countdown,
+                steps = listOf(Step.At(90f), Step.At(120f), Step.At(121f)),
+                expected = listOf(
+                    Action.CountingDown(OPENING, 3, started = true, playNext = false),
+                    Action.ShowSkipButton(OPENING),
+                    Action.ShowSkipButton(OPENING),
+                ),
+            ),
+            Case(
                 description = "play next on the last episode only offers the skip button",
                 ending = ChapterSkipMode.PlayNext,
                 hasNextEpisode = false,
