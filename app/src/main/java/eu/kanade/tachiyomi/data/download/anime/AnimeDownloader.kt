@@ -248,6 +248,10 @@ class AnimeDownloader(
                     downloadJobsToStop.forEach { (download, job) ->
                         job.cancel()
                         downloadJobs.remove(download)
+                        // Still queued (moved down, or fewer downloads allowed at once), as in pause()
+                        if (download.status == AnimeDownload.State.DOWNLOADING) {
+                            download.status = AnimeDownload.State.QUEUE
+                        }
                     }
 
                     val downloadsToStart = activeDownloads.filter { it !in downloadJobs }
@@ -527,13 +531,13 @@ class AnimeDownloader(
             video.videoUrl = file.uri.path ?: ""
             download.progress = 100
             video.status = Video.State.READY
-            httpServer?.stop()
-            progressJob?.cancel()
         } catch (e: Exception) {
-            httpServer?.stop()
             if (e is CancellationException) throw e
             video.status = Video.State.ERROR
             notifier.onError(e.message, download.episode.name, download.anime.title, download.anime.id)
+        } finally {
+            // Also when the download is cancelled, or the progress loop would keep notifying for it
+            httpServer?.stop()
             progressJob?.cancel()
         }
     }
@@ -1089,10 +1093,9 @@ internal fun <T> selectConcurrentDownloads(
 ): List<T> =
     queue.asSequence()
         .filter(isRunnable)
-        .groupBy(source)
-        .toList()
+        .distinctBy(source)
         .take(slots.coerceAtLeast(1))
-        .map { (_, downloads) -> downloads.first() }
+        .toList()
 
 // Arbitrary minimum required space to start a download: 200 MB
 private const val MIN_DISK_SPACE = 200L * 1024 * 1024
