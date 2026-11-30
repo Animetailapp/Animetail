@@ -535,6 +535,11 @@
     <string name="pref_secret_categories_require_auth_summary">Ask for your fingerprint, face or device PIN after the unlock gesture</string>
     <string name="secret_categories_info">Mark a category as secret with the lock button in Edit categories. Its entries stay out of the library, updates and history. Tap the library title 5 times quickly to show them, until you leave the library or the app.</string>
     <string name="secret_categories_unlock_title">Show secret categories</string>
+    <!-- New episode downloads -->
+    <string name="pref_auto_download_restrictions">New episode downloads device restrictions</string>
+    <string name="pref_auto_download_restrictions_info">New episodes the library update queues wait in the download queue until the device meets these restrictions, besides Only on Wi-Fi. Episodes you download yourself don\'t wait.</string>
+    <string name="download_held_metered">New episodes will download on an unmetered network</string>
+    <string name="download_held_not_charging">New episodes will download when the device is charging</string>
     <!-- Download storage -->
     <string name="download_low_storage_title">Downloads paused: storage almost full</string>
     <string name="download_low_storage">Only %1$s left on the download storage. Free up space, then resume the downloads.</string>
