@@ -540,4 +540,7 @@
     <string name="pref_auto_download_restrictions_info">New episodes the library update queues wait in the download queue until the device meets these restrictions, besides Only on Wi-Fi. Episodes you download yourself don\'t wait.</string>
     <string name="download_held_metered">New episodes will download on an unmetered network</string>
     <string name="download_held_not_charging">New episodes will download when the device is charging</string>
+
+    <string name="pref_keep_orientation_near_square">Don\'t rotate on near-square screens</string>
+    <string name="pref_keep_orientation_near_square_summary">On an unfolded foldable or other almost square screen, keep the screen as you hold it instead of forcing the orientation above</string>
 </resources>
