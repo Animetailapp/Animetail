@@ -32,9 +32,10 @@ class EpisodeAudioReader(
     private val cacheDir get() = File(context.cacheDir, CACHE_DIR)
 
     suspend fun read(animeId: Long, episodeId: Long, file: UniFile): EpisodeAudio? {
+        // The cache is keyed by the file's size; without one (-1) a replaced file would hit it
         val size = file.length()
-        val cached = cacheFile(animeId, episodeId, size)
-        readCached(cached)?.let { return it }
+        val cached = cacheFile(animeId, episodeId, size).takeIf { size > 0 }
+        cached?.let(::readCached)?.let { return it }
 
         val duration = probeDuration(file) ?: return null
         val headRange = OpeningEndingDetection.headWindow(duration)
@@ -42,7 +43,7 @@ class EpisodeAudioReader(
         val head = fingerprintWindow(file, headRange)?.let { WindowFingerprint(headRange.start, it) }
         val tail = fingerprintWindow(file, tailRange)?.let { WindowFingerprint(tailRange.start, it) }
         val audio = EpisodeAudio(duration, head, tail)
-        if (head != null && tail != null) writeCached(cached, audio)
+        if (cached != null && head != null && tail != null) writeCached(cached, audio)
         return audio
     }
 

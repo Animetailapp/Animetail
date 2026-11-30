@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.data.opdetect
 
 import java.io.DataInput
 import java.io.DataOutput
+import java.io.IOException
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.pow
@@ -29,8 +30,13 @@ class AudioFingerprint(val hashes: IntArray, val silent: BooleanArray) {
     }
 
     companion object {
+        /** More frames than any window has; a larger size means the data is corrupt. */
+        private const val MAX_SIZE = 1_000_000
+
+        /** Reads a fingerprint written by [writeTo]; throws [IOException] for corrupt data. */
         fun readFrom(input: DataInput): AudioFingerprint {
             val size = input.readInt()
+            if (size !in 0..MAX_SIZE) throw IOException("Invalid fingerprint size $size")
             val hashes = IntArray(size) { input.readInt() }
             val silent = BooleanArray(size) { input.readBoolean() }
             return AudioFingerprint(hashes, silent)

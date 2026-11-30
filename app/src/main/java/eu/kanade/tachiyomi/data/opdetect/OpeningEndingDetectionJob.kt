@@ -102,10 +102,12 @@ class OpeningEndingDetectionJob(private val context: Context, workerParams: Work
                 logcat(LogPriority.WARN, e) { "OP/ED detection: no file for episode ${episode.id}" }
                 null
             }
-            // Results are tied to the file by its size; a provider that reports none (-1) can't be used
-            file?.takeIf { it.length() > 0 }?.let {
-                files[episode.id] = it.length()
-                audioReader.read(animeId, episode.id, it)
+            file?.let {
+                val size = it.length()
+                files[episode.id] = size
+                // Results are tied to the file by its size; a provider that reports none (-1) can't
+                // be told apart from a replaced file
+                if (size > 0) audioReader.read(animeId, episode.id, it) else null
             }
         }
         audioReader.prune(animeId, files)
@@ -117,6 +119,11 @@ class OpeningEndingDetectionJob(private val context: Context, workerParams: Work
         val now = System.currentTimeMillis()
         episodes.forEachIndexed { i, episode ->
             val fileSize = files[episode.id] ?: return@forEachIndexed
+            if (fileSize <= 0) {
+                // Old segments may belong to a file that was replaced since; there's nothing to tie new ones to
+                setEpisodeSegments.await(episode.id, EpisodeSegment.Source.Detected, emptyList())
+                return@forEachIndexed
+            }
             if (audio[i] == null) return@forEachIndexed
             val segments = detected[i].map {
                 EpisodeSegment(
