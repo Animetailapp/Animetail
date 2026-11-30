@@ -107,6 +107,7 @@ import eu.kanade.tachiyomi.ui.player.utils.ChapterSkipMode
 import eu.kanade.tachiyomi.ui.player.utils.ChapterSkipPlanner
 import eu.kanade.tachiyomi.ui.player.utils.ChapterUtils.Companion.getStringRes
 import eu.kanade.tachiyomi.ui.player.utils.LanguageTags
+import eu.kanade.tachiyomi.ui.player.utils.PlaybackStallDetector
 import eu.kanade.tachiyomi.ui.player.utils.SubtitlesForAudio
 import eu.kanade.tachiyomi.ui.player.utils.TrackSelect
 import eu.kanade.tachiyomi.ui.player.utils.applyVideoAspect
@@ -193,6 +194,9 @@ private const val REMEMBERED_VIDEO = -2
 
 // Leaves several minutes of a regular episode to get the next one ready.
 private const val PRELOAD_NEXT_EPISODE_PROGRESS = 0.75
+
+// A video with no playback progress for this long counts as failed.
+private const val STALL_TIMEOUT_SECONDS = 30
 
 @AssistedInject
 class PlayerViewModel(
@@ -731,6 +735,7 @@ class PlayerViewModel(
     }
 
     fun updatePlayBackPos(pos: Float) {
+        stallDetector.onPosition(pos)
         onSecondReached(pos.toInt(), duration.value.toInt())
         _pos.update { pos }
     }
@@ -1176,6 +1181,7 @@ class PlayerViewModel(
         _hosterList.update { _ -> emptyList() }
         _hosterExpandedList.update { _ -> emptyList() }
         _selectedHosterVideoIndex.update { _ -> Pair(-1, -1) }
+        stopStallWatchdog()
         thumbnailTileCache.clear()
         thumbnailFetchJob?.cancel()
         lastThumbnailFetch = 0L
@@ -1989,9 +1995,69 @@ class PlayerViewModel(
     /**
      * Called by the activity right before it hands a video to mpv, so errors reported for the
      * previous file can be told apart from the new one.
+     *
+     * @return the [playbackId] of the new video.
      */
-    fun onVideoHandedToPlayer() {
-        playbackId++
+    fun onVideoHandedToPlayer(): Int = synchronized(stallDetector) {
+        stallWatchdogJob?.cancel()
+        // Before mpv gets the file, so its first playback restart is never missed
+        stallDetector.start()
+        ++playbackId
+    }
+
+    // Guarded by stallDetector: videos are handed to mpv from the main and IO threads.
+    private var stallWatchdogJob: Job? = null
+    private val stallDetector = PlaybackStallDetector(STALL_TIMEOUT_SECONDS)
+
+    /**
+     * Watches the video handed to mpv as [playbackId]. A dead stream doesn't always end with an
+     * error: mpv can keep waiting for data while the player sits at the start. A video that shows
+     * no playback progress for [STALL_TIMEOUT_SECONDS] is stopped and handled like a playback
+     * error.
+     */
+    fun startStallWatchdog(playbackId: Int) {
+        if (!playerPreferences.switchOnFailure().get()) return
+        synchronized(stallDetector) {
+            // A newer video was handed to mpv in the meantime
+            if (playbackId != this.playbackId) return
+            stallWatchdogJob?.cancel()
+            stallWatchdogJob = viewModelScope.launch {
+                while (stallDetector.isActive) {
+                    delay(1.seconds)
+                    // The player pauses itself while a video loads; only a pause after that is the user's
+                    val pausedByUser = (paused.value && !isLoadingEpisode.value) || isCasting.value
+                    if (stallDetector.tick(pausedByUser)) {
+                        eventChannel.trySend(Event.StopPlayback(playbackId))
+                        onPlaybackError(
+                            playbackId,
+                            context.stringResource(TLMR.strings.player_video_stalled, STALL_TIMEOUT_SECONDS),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun stopStallWatchdog() {
+        synchronized(stallDetector) {
+            stallWatchdogJob?.cancel()
+            stallDetector.stop()
+        }
+    }
+
+    /** The player went to the background (not picture-in-picture), where mpv is paused. */
+    fun suspendStallWatchdog() {
+        stallDetector.suspend()
+    }
+
+    fun resumeStallWatchdog() {
+        stallDetector.resume()
+    }
+
+    /** mpv is ready to play the video handed to it as [playbackId] from [position], after loading it or a seek. */
+    fun onPlaybackRestart(playbackId: Int, position: Float) {
+        if (playbackId != this.playbackId) return
+        stallDetector.onPlaybackRestart(position)
     }
 
     /**
@@ -2002,6 +2068,7 @@ class PlayerViewModel(
     fun onPlaybackError(playbackId: Int, message: String) {
         if (playbackId != this.playbackId || playbackId == failedPlaybackId) return
         failedPlaybackId = playbackId
+        stopStallWatchdog()
         eventChannel.trySend(Event.ShowToast(message))
 
         val (hosterIdx, videoIdx) = _selectedHosterVideoIndex.value
@@ -2887,6 +2954,9 @@ class PlayerViewModel(
         data class ShowToast(val text: String) : Event()
         data class ChangeEpisode(val episodeId: Long, val autoPlay: Boolean) : Event()
         data class SetVideo(val video: Video) : Event()
+
+        /** Stops the video handed to mpv as [playbackId], unless another one replaced it already. */
+        data class StopPlayback(val playbackId: Int) : Event()
         data class SetKeyboardVisibility(val visible: Boolean?) : Event()
     }
 }

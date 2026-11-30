@@ -510,6 +510,9 @@
     <!-- Webtoon detection -->
     <string name="pref_detect_webtoons">Detect webtoons automatically</string>
     <string name="pref_detect_webtoons_summary">Open series tagged as webtoon, manhwa or manhua, or with very tall pages, in long strip without gaps. A reading mode set on a series always wins.</string>
+
+    <!-- Video fallback -->
+    <string name="player_video_stalled">No playback progress for %d seconds</string>
     <!-- Download queue progress -->
     <string name="download_state_queued">Queued</string>
     <string name="download_state_starting">Finding a working server…</string>
