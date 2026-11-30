@@ -68,6 +68,7 @@ import mihon.core.navigation.ClearAnimeDatabaseRoute
 import mihon.core.navigation.ClearDatabaseRoute
 import mihon.core.navigation.DebugInfoRoute
 import mihon.core.navigation.LocalNavigator
+import mihon.core.navigation.LogViewerRoute
 import mihon.core.navigation.OnboardingRoute
 import okhttp3.Headers
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -116,6 +117,11 @@ data object SettingsAdvancedScreen : SearchableSettings {
                         crashLogUtil.dumpLogs()
                     }
                 },
+            ),
+            Preference.PreferenceItem.TextPreference(
+                title = stringResource(TLMR.strings.pref_log_viewer),
+                subtitle = stringResource(TLMR.strings.pref_log_viewer_summary),
+                onClick = { navigator.push(LogViewerRoute) },
             ),
             Preference.PreferenceItem.SwitchPreference(
                 preference = networkPreferences.verboseLogging(),

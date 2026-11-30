@@ -29,6 +29,7 @@ import tachiyomi.domain.category.anime.interactor.GetVisibleAnimeCategories
 import tachiyomi.domain.category.anime.interactor.HideAnimeCategory
 import tachiyomi.domain.category.anime.interactor.RenameAnimeCategory
 import tachiyomi.domain.category.anime.interactor.ReorderAnimeCategory
+import tachiyomi.domain.category.anime.interactor.ToggleSecretAnimeCategory
 import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.i18n.MR
@@ -42,6 +43,7 @@ class AnimeCategoryScreenModel(
     private val getVisibleCategories: GetVisibleAnimeCategories,
     private val createCategoryWithName: CreateAnimeCategoryWithName,
     private val hideCategory: HideAnimeCategory,
+    private val toggleSecretCategory: ToggleSecretAnimeCategory,
     private val deleteCategory: DeleteAnimeCategory,
     private val reorderCategory: ReorderAnimeCategory,
     private val renameCategory: RenameAnimeCategory,
@@ -86,6 +88,18 @@ class AnimeCategoryScreenModel(
         viewModelScope.launch {
             when (hideCategory.await(category)) {
                 is HideAnimeCategory.Result.InternalError -> _events.send(
+                    AnimeCategoryEvent.InternalError,
+                )
+
+                else -> {}
+            }
+        }
+    }
+
+    fun toggleSecretCategory(category: Category) {
+        viewModelScope.launch {
+            when (toggleSecretCategory.await(category)) {
+                is ToggleSecretAnimeCategory.Result.InternalError -> _events.send(
                     AnimeCategoryEvent.InternalError,
                 )
 

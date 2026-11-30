@@ -30,6 +30,7 @@ import eu.kanade.presentation.more.settings.screen.data.SyncSettingsSelector
 import eu.kanade.presentation.more.settings.screen.data.SyncTriggerOptionsScreen
 import eu.kanade.presentation.more.settings.screen.debug.BackupSchemaScreen
 import eu.kanade.presentation.more.settings.screen.debug.DebugInfoScreen
+import eu.kanade.presentation.more.settings.screen.debug.LogViewerScreen
 import eu.kanade.presentation.more.settings.screen.debug.WorkerInfoScreen
 import eu.kanade.presentation.more.settings.screen.player.PlayerSettingsAdvancedScreen
 import eu.kanade.presentation.more.settings.screen.player.PlayerSettingsAudioScreen
@@ -326,6 +327,9 @@ fun EntryProviderScope<NavKey>.appEntries() {
     }
     entry<DebugInfoRoute> {
         DebugInfoScreen()
+    }
+    entry<LogViewerRoute> {
+        LogViewerScreen()
     }
     entry<ExtensionStoresRoute> { route ->
         ExtensionStoresScreen(route.isManga)
