@@ -886,17 +886,22 @@ class AnimeDownloader(
         // until the app restarts. The file that -o writes doesn't depend on that callback.
         val outputFile = File.createTempFile("ffprobe", ".txt", context.cacheDir)
         try {
-            suspendCancellableCoroutine { continuation ->
-                val session = FFprobeKit.executeWithArgumentsAsync(
-                    arrayOf("-o", outputFile.absolutePath) + ffprobeCommand,
-                ) {
-                    if (it.returnCode.isValueSuccess) {
-                        continuation.resume(it)
-                    } else {
-                        continuation.resumeWithException(Exception(it.output))
-                    }
+            // A thread can run ffprobe with -o only once (see withSingleUseExecutor).
+            withSingleUseExecutor { executor ->
+                suspendCancellableCoroutine { continuation ->
+                    val session = FFprobeKit.executeWithArgumentsAsync(
+                        arrayOf("-o", outputFile.absolutePath) + ffprobeCommand,
+                        {
+                            if (it.returnCode.isValueSuccess) {
+                                continuation.resume(it)
+                            } else {
+                                continuation.resumeWithException(Exception(it.output))
+                            }
+                        },
+                        executor,
+                    )
+                    continuation.invokeOnCancellation { session.cancel() }
                 }
-                continuation.invokeOnCancellation { session.cancel() }
             }
             return outputFile.readText()
         } finally {
