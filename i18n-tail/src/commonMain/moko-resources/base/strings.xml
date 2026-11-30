@@ -535,6 +535,9 @@
     <string name="pref_secret_categories_require_auth_summary">Ask for your fingerprint, face or device PIN after the unlock gesture</string>
     <string name="secret_categories_info">Mark a category as secret with the lock button in Edit categories. Its entries stay out of the library, updates and history. Tap the library title 5 times quickly to show them, until you leave the library or the app.</string>
     <string name="secret_categories_unlock_title">Show secret categories</string>
+    <!-- Download storage -->
+    <string name="download_low_storage_title">Downloads paused: storage almost full</string>
+    <string name="download_low_storage">Only %1$s left on the download storage. Free up space, then resume the downloads.</string>
 
     <string name="pref_keep_orientation_near_square">Don\'t rotate on near-square screens</string>
     <string name="pref_keep_orientation_near_square_summary">On an unfolded foldable or other almost square screen, keep the screen as you hold it instead of forcing the orientation above</string>
