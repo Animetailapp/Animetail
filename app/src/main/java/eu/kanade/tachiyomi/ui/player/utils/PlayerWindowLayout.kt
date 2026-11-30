@@ -14,7 +14,29 @@ data class PlayerFold(
     val isHorizontal: Boolean,
     val start: Int,
     val end: Int,
-)
+) {
+    companion object {
+        /**
+         * The fold with window bounds [left], [top], [right] and [bottom], relative to the player's
+         * root view at ([rootLeft], [rootTop]) in the window.
+         */
+        fun inRootView(
+            isHalfOpened: Boolean,
+            isHorizontal: Boolean,
+            left: Int,
+            top: Int,
+            right: Int,
+            bottom: Int,
+            rootLeft: Int,
+            rootTop: Int,
+        ) = PlayerFold(
+            isHalfOpened = isHalfOpened,
+            isHorizontal = isHorizontal,
+            start = if (isHorizontal) top - rootTop else left - rootLeft,
+            end = if (isHorizontal) bottom - rootTop else right - rootLeft,
+        )
+    }
+}
 
 /**
  * How the player arranges video and controls in its window.

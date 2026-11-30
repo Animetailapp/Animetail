@@ -62,7 +62,42 @@ class PlayerWindowLayoutTest {
         )
     }
 
+    data class FoldCase(
+        val description: String,
+        val isHorizontal: Boolean,
+        val rootLeft: Int,
+        val rootTop: Int,
+        val expectedStart: Int,
+        val expectedEnd: Int,
+    ) {
+        override fun toString() = description
+    }
+
+    @ParameterizedTest
+    @MethodSource("foldCases")
+    fun `fold bounds relative to the player's root view`(case: FoldCase) {
+        // A hinge 20 px thick at x = 1000..1020 (vertical) or y = 1000..1020 (horizontal) in the window
+        val fold = PlayerFold.inRootView(
+            isHalfOpened = true,
+            isHorizontal = case.isHorizontal,
+            left = if (case.isHorizontal) 0 else 1000,
+            top = if (case.isHorizontal) 1000 else 0,
+            right = if (case.isHorizontal) 2000 else 1020,
+            bottom = if (case.isHorizontal) 1020 else 2000,
+            rootLeft = case.rootLeft,
+            rootTop = case.rootTop,
+        )
+        assertEquals(PlayerFold(true, case.isHorizontal, case.expectedStart, case.expectedEnd), fold)
+    }
+
     companion object {
+        @JvmStatic
+        fun foldCases() = listOf(
+            FoldCase("a horizontal fold with the root at the window's corner", true, 0, 0, 1000, 1020),
+            FoldCase("a horizontal fold below a root moved down by an inset", true, 0, 80, 920, 940),
+            FoldCase("a vertical fold next to a root moved right, e.g. in split screen", false, 300, 80, 700, 720),
+        )
+
         // Pixel Fold-like inner screen held in tabletop: 1840x2208 px at 2.625 density, hinge at y = 1104.
         private val tabletopHinge = PlayerFold(isHalfOpened = true, isHorizontal = true, start = 1104, end = 1104)
 

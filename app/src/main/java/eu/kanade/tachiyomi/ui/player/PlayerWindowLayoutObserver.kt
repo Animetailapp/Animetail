@@ -34,14 +34,16 @@ class PlayerWindowLayoutObserver(
     private val _layout = MutableStateFlow(PlayerWindowLayout.Full)
     val layout: StateFlow<PlayerWindowLayout> = _layout.asStateFlow()
 
-    private var folds: List<PlayerFold> = emptyList()
+    /** As reported, in window coordinates; translated to the root view on every [update]. */
+    private var windowLayoutInfo: WindowLayoutInfo? = null
     private val rootLocation = IntArray(2)
 
     fun start() {
         // In tabletop the pane below the hinge has no video; keep it black, not the app theme's background.
         root.setBackgroundColor(Color.BLACK)
         root.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
-            if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) {
+            // A move matters too: the folds are translated from window to root view coordinates
+            if (left != oldLeft || top != oldTop || right != oldRight || bottom != oldBottom) {
                 // Re-laying out the video view from inside a layout pass would be dropped.
                 root.post { update() }
             }
@@ -56,7 +58,7 @@ class PlayerWindowLayoutObserver(
     private fun onWindowLayoutInfo(info: WindowLayoutInfo) {
         // Logged so the features a device reports (none at all on some foldables) show up in bug reports.
         logcat(LogPriority.INFO) { "Window layout info: ${info.displayFeatures}" }
-        folds = info.toPlayerFolds()
+        windowLayoutInfo = info
         update()
     }
 
@@ -66,7 +68,7 @@ class PlayerWindowLayoutObserver(
             widthPx = root.width,
             heightPx = root.height,
             density = root.resources.displayMetrics.density,
-            folds = folds,
+            folds = windowLayoutInfo?.toPlayerFolds().orEmpty(),
             isInPictureInPicture = activity.isInPictureInPictureMode,
         )
         _layout.value = layout
@@ -77,12 +79,15 @@ class PlayerWindowLayoutObserver(
         root.getLocationInWindow(rootLocation)
         val (rootLeft, rootTop) = rootLocation
         return displayFeatures.filterIsInstance<FoldingFeature>().map { fold ->
-            val isHorizontal = fold.orientation == FoldingFeature.Orientation.HORIZONTAL
-            PlayerFold(
+            PlayerFold.inRootView(
                 isHalfOpened = fold.state == FoldingFeature.State.HALF_OPENED,
-                isHorizontal = isHorizontal,
-                start = if (isHorizontal) fold.bounds.top - rootTop else fold.bounds.left - rootLeft,
-                end = if (isHorizontal) fold.bounds.bottom - rootTop else fold.bounds.right - rootLeft,
+                isHorizontal = fold.orientation == FoldingFeature.Orientation.HORIZONTAL,
+                left = fold.bounds.left,
+                top = fold.bounds.top,
+                right = fold.bounds.right,
+                bottom = fold.bounds.bottom,
+                rootLeft = rootLeft,
+                rootTop = rootTop,
             )
         }
     }

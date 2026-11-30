@@ -734,6 +734,8 @@ class PlayerActivity : BaseActivity() {
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
+        // First, so the screen shape read below is the new one
+        super.onConfigurationChanged(newConfig)
         // Folding, unfolding and rotating land here instead of recreating the activity. mpv follows its
         // surface size on its own (see AniyomiMPVView.surfaceChanged); only the orientation request
         // depends on the screen shape.
@@ -742,7 +744,6 @@ class PlayerActivity : BaseActivity() {
         } else {
             setupPlayerOrientation()
         }
-        super.onConfigurationChanged(newConfig)
     }
 
     // Player messages replace each other: Android queues toasts, so a quick run of failing videos
