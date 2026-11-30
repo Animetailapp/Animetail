@@ -228,10 +228,19 @@ class AnimeDownloadNotifier(
                 NotificationReceiver.resumeAnimeDownloadsPendingBroadcast(context),
             )
 
-            show(Notifications.ID_DOWNLOAD_EPISODE_ERROR)
+            // Its own id, so that it can be dismissed once the downloads start again: tapping
+            // Resume doesn't dismiss it like tapping the notification does
+            show(Notifications.ID_DOWNLOAD_EPISODE_LOW_STORAGE)
         }
 
         isDownloading = false
+    }
+
+    /**
+     * Dismisses the notification of [onLowStorage].
+     */
+    fun dismissLowStorage() {
+        context.notificationManager.cancel(Notifications.ID_DOWNLOAD_EPISODE_LOW_STORAGE)
     }
 
     /**

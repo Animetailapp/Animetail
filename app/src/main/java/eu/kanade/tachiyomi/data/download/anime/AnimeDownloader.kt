@@ -165,11 +165,15 @@ class AnimeDownloader(
         val pending = queueState.value.filter { it.status != AnimeDownload.State.DOWNLOADED }
         pending.forEach { if (it.status != AnimeDownload.State.QUEUE) it.status = AnimeDownload.State.QUEUE }
 
-        val availableSpace = provider.getAvailableSpace()
-        if (availableSpace in 0..<MIN_DISK_SPACE) {
-            logcat(LogPriority.WARN) { "Not starting the downloader: only $availableSpace bytes free" }
-            notifier.onLowStorage(availableSpace)
-            return false
+        // Nothing to download needs no space
+        if (pending.isNotEmpty()) {
+            val availableSpace = provider.getAvailableSpace()
+            if (isTooLowToDownload(availableSpace)) {
+                logcat(LogPriority.WARN) { "Not starting the downloader: only $availableSpace bytes free" }
+                notifier.onLowStorage(availableSpace)
+                return false
+            }
+            notifier.dismissLowStorage()
         }
 
         launchDownloaderJob()
@@ -410,7 +414,7 @@ class AnimeDownloader(
         val animeDir = provider.getAnimeDir(download.anime.title, download.source)
 
         val availSpace = DiskUtil.getAvailableStorageSpace(animeDir)
-        if (availSpace != -1L && availSpace < MIN_DISK_SPACE) {
+        if (isTooLowToDownload(availSpace)) {
             pauseForLowStorage(download, availSpace)
             return
         }
@@ -1175,8 +1179,14 @@ internal fun <T> selectConcurrentDownloads(
         .take(slots.coerceAtLeast(1))
         .toList()
 
+/**
+ * Whether [availableSpace] bytes free are too few to start a download. An unknown free space (-1)
+ * doesn't stop the downloads.
+ */
+internal fun isTooLowToDownload(availableSpace: Long): Boolean = availableSpace in 0..<MIN_DISK_SPACE
+
 // Arbitrary minimum required space to start a download: 200 MB
-private const val MIN_DISK_SPACE = 200L * 1024 * 1024
+internal const val MIN_DISK_SPACE = 200L * 1024 * 1024
 private const val MIN_VIDEO_SIZE = 512L * 1024
 private const val MIN_DURATION_RATIO = 0.9f
 
