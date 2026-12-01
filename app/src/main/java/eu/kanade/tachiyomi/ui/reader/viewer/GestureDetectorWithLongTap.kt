@@ -28,13 +28,22 @@ open class GestureDetectorWithLongTap(
     private var lastDownEvent: MotionEvent? = null
 
     /**
+     * Whether a long tap was confirmed for the current gesture.
+     */
+    private var isLongTapConfirmed = false
+
+    /**
      * Runnable to execute when a long tap is confirmed.
      */
-    private val longTapFn = Runnable { listener.onLongTapConfirmed(lastDownEvent!!) }
+    private val longTapFn = Runnable {
+        isLongTapConfirmed = true
+        listener.onLongTapConfirmed(lastDownEvent!!)
+    }
 
     override fun onTouchEvent(ev: MotionEvent): Boolean {
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                isLongTapConfirmed = false
                 lastDownEvent?.recycle()
                 lastDownEvent = MotionEvent.obtain(ev)
 
@@ -61,6 +70,12 @@ open class GestureDetectorWithLongTap(
             MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> {
                 handler.removeCallbacks(longTapFn)
             }
+        }
+        if (isLongTapConfirmed) {
+            // The built-in detector times its own long press, which can come later than ours (it waits longer on
+            // an ambiguous gesture), so it would read the release of a long tap as a tap. Cancel the gesture for it.
+            val cancel = MotionEvent.obtain(ev).apply { action = MotionEvent.ACTION_CANCEL }
+            return super.onTouchEvent(cancel).also { cancel.recycle() }
         }
         return super.onTouchEvent(ev)
     }
