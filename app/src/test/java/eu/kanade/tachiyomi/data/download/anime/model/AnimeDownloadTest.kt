@@ -37,4 +37,34 @@ class AnimeDownloadTest {
 
         assertNotEquals(AnimeDownload(source, anime, episode), AnimeDownload(source, anime, episode))
     }
+
+    @Test
+    fun `retrying with another video keeps the videos that already failed`() {
+        // They stay listed as failed, and "Retry with another video" doesn't offer them again
+        val download = AnimeDownload(mockk(), mockk(), mockk())
+        download.failure = AnimeDownload.Failure("HTTP error 403", listOf("Server A - 720p"))
+        download.status = AnimeDownload.State.ERROR
+        val other = Video(videoUrl = "https://example.com/b.mp4", videoTitle = "720p")
+
+        download.resetForRetry(other, "Server B - 720p")
+
+        assertEquals(AnimeDownload.State.QUEUE, download.status)
+        assertEquals(null, download.failure)
+        assertEquals(other, download.video)
+        assertEquals("Server B - 720p", download.videoLabel)
+        assertEquals(listOf("Server A - 720p"), download.earlierFailedVideos)
+    }
+
+    @Test
+    fun `a plain retry starts over`() {
+        val download = AnimeDownload(mockk(), mockk(), mockk())
+        download.earlierFailedVideos = listOf("Server A - 720p")
+        download.failure = AnimeDownload.Failure("HTTP error 403", listOf("Server A - 720p", "Server B - 720p"))
+        download.status = AnimeDownload.State.ERROR
+
+        download.resetForRetry()
+
+        assertEquals(AnimeDownload.State.QUEUE, download.status)
+        assertEquals(emptyList<String>(), download.earlierFailedVideos)
+    }
 }

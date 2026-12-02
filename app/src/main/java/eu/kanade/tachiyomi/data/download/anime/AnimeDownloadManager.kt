@@ -91,6 +91,29 @@ class AnimeDownloadManager(
     }
 
     /**
+     * Retries failed [downloads] and starts the downloader if needed.
+     *
+     * @param video one of the episode's other videos, as its hoster listed it, to retry with.
+     * @param videoLabel how [video] is shown in the queue.
+     */
+    fun retryDownloads(downloads: List<AnimeDownload>, video: Video? = null, videoLabel: String? = null) {
+        // A download can be removed from the queue while the user picks a video for it
+        val queue = queueState.value
+        val failed = downloads.filter { it.failure != null && it in queue }
+        if (failed.isEmpty()) return
+        downloader.retry(failed, video, videoLabel)
+        startDownloads()
+    }
+
+    /**
+     * Retries every failed download in the queue and starts the downloader.
+     */
+    fun retryFailedAndStartDownloads() {
+        downloader.retry(queueState.value.filter { it.failure != null })
+        startDownloads()
+    }
+
+    /**
      * Tells the downloader to pause downloads.
      */
     fun pauseDownloads() {
@@ -119,6 +142,7 @@ class AnimeDownloadManager(
         val existingDownload = getQueuedDownloadOrNull(episodeId)
         // If not in queue try to start a new download
         val toAdd = existingDownload ?: downloadFromEpisodeId(episodeId) ?: return
+        if (existingDownload?.failure != null) downloader.retry(listOf(existingDownload))
         queueState.value.toMutableList().apply {
             existingDownload?.let { remove(it) }
             add(0, toAdd)
