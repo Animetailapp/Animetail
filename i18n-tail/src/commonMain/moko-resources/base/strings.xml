@@ -548,4 +548,21 @@
     <string name="pref_keep_orientation_near_square_summary">On an unfolded foldable or other almost square screen, keep the screen as you hold it instead of forcing the orientation above</string>
     <string name="pref_auto_portrait_short_dramas">Portrait orientation for short dramas</string>
     <string name="pref_auto_portrait_short_dramas_summary">Follow vertical video orientation for DramaDünyam and Narto Drama</string>
+
+    <!-- Download failures -->
+    <string name="download_failed_videos">Failed: %s</string>
+    <string name="download_no_video_file">The download didn\'t produce a video file</string>
+    <string name="download_video_unreadable">Couldn\'t open the video</string>
+    <string name="download_video_unresolved">Couldn\'t get the video link</string>
+    <string name="action_retry_with_other_video">Retry with another video</string>
+    <string name="download_no_other_videos">No other videos are left for this episode</string>
+    <!-- Opening/ending detection -->
+    <string name="pref_detect_op_ed">Detect openings/endings in downloads (experimental)</string>
+    <string name="pref_detect_op_ed_summary">Finds the opening and ending of downloaded episodes from the audio they share with the other downloaded episodes of the show, so they can be skipped. Needs at least 2 downloaded episodes, and is only used when the source and AniSkip have no opening or ending for the episode.</string>
+    <string name="action_detect_op_ed">Detect openings/endings</string>
+    <string name="op_ed_detection_started">Detecting openings and endings in the downloaded episodes</string>
+    <string name="op_ed_detection_not_enough">Needs at least 2 downloaded episodes</string>
+    <string name="op_ed_detection_result">Found openings in %1$d and endings in %2$d of %3$d downloaded episodes</string>
+    <string name="op_ed_detection_result_some_unreadable">Found openings in %1$d and endings in %2$d of %3$d downloaded episodes; couldn\'t read %4$d of them</string>
+    <string name="op_ed_detection_unreadable">Couldn\'t read %1$d of %2$d downloaded episodes, needs at least 2 readable ones</string>
 </resources>

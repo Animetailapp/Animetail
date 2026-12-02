@@ -8,32 +8,40 @@ import eu.kanade.tachiyomi.animesource.model.ChapterType
 import eu.kanade.tachiyomi.animesource.model.TimeStamp
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadManager
+import eu.kanade.tachiyomi.ui.player.settings.AdvancedPlayerPreferences
 import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.domain.items.episode.segment.interactor.GetEpisodeSegments
 import tachiyomi.domain.items.episode.segment.model.EpisodeSegment
 
 /**
- * The stored openings/endings of a downloaded episode as player timestamps, e.g. the source's
- * timestamps saved when it was downloaded ([EpisodeSegment.Source.Source]).
+ * The stored openings/endings of a downloaded episode as player timestamps: the source's
+ * timestamps saved when it was downloaded ([EpisodeSegment.Source.Source]), and those found by
+ * opening/ending detection ([EpisodeSegment.Source.Detected], see
+ * [eu.kanade.tachiyomi.data.opdetect.OpeningEndingDetectionJob]).
  */
 @Inject
 class DownloadSegmentStamps(
     private val context: Context,
+    private val preferences: AdvancedPlayerPreferences,
     private val getEpisodeSegments: GetEpisodeSegments,
 ) {
 
     /**
-     * Timestamps to add for [video] of [episodeId], given the chapter types it already has (from
-     * the source's timestamps, AniSkip or the file). Empty unless the video is the downloaded file
-     * the segments were stored for.
+     * Timestamps of [source] to add for [video] of [episodeId], given the chapter types it already
+     * has (from the source's timestamps, AniSkip or the file). Empty unless the video is the
+     * downloaded file the segments were stored for; detected ones only with detection enabled.
      */
     suspend fun forVideo(
         episodeId: Long,
         video: Video,
         existingTypes: Set<ChapterType>,
+        source: EpisodeSegment.Source,
     ): List<TimeStamp> {
+        if (source == EpisodeSegment.Source.Detected && !preferences.detectOpeningsEndings().get()) {
+            return emptyList()
+        }
         if (!video.videoTitle.startsWith(AnimeDownloadManager.DOWNLOADED_VIDEO_TITLE_PREFIX)) return emptyList()
-        val segments = getEpisodeSegments.await(episodeId)
+        val segments = getEpisodeSegments.await(episodeId).filter { it.source == source }
         if (segments.isEmpty()) return emptyList()
         // length() is -1 when the provider doesn't report a size
         val fileSize = withIOContext { UniFile.fromUri(context, video.videoUrl.toUri())?.length() }
@@ -45,7 +53,8 @@ class DownloadSegmentStamps(
     companion object {
         /**
          * The [segments] stored for the file of size [fileSize] whose type isn't covered by
-         * [existingTypes]; timestamps added earlier win. None for an unknown size (0 or less).
+         * [existingTypes]; timestamps added earlier (the video's own, then the stored source ones,
+         * then AniSkip) win. None for an unknown size (0 or less).
          */
         fun missingStamps(
             segments: List<EpisodeSegment>,
