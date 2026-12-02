@@ -70,6 +70,18 @@ class DirectCastSession private constructor(
         channel.isOpen.filter { !it }.onEach {
             _state.update { it.ended(channel.closeCause?.message ?: "Connection to the receiver lost") }
         }.launchIn(scope)
+
+        // However the session ends (the TV closed the app, another sender took over, the connection
+        // dropped), let go of the socket and stop the heartbeat and polling with it.
+        scope.launch {
+            awaitEnd()
+            release()
+        }
+    }
+
+    private fun release() {
+        channel.close()
+        scope.cancel()
     }
 
     private suspend fun start() {
@@ -187,14 +199,18 @@ class DirectCastSession private constructor(
 
     /** Leaves the receiver app running and closes our connection. */
     suspend fun disconnect(reason: String = "Disconnected") {
-        _state.update { it.ended(reason) }
         // Say goodbye even when the caller is being cancelled, so the receiver drops our connection now.
-        withContext(NonCancellable) {
-            _state.value.transportId?.let { runCatching { channel.send(it, NS_CONNECTION, CastV2Protocol.close()) } }
-            runCatching { channel.send(RECEIVER_ID, NS_CONNECTION, CastV2Protocol.close()) }
+        // This comes before marking the session ended, which releases the socket.
+        if (_state.value.phase != DirectCastState.Phase.ENDED) {
+            withContext(NonCancellable) {
+                _state.value.transportId?.let {
+                    runCatching { channel.send(it, NS_CONNECTION, CastV2Protocol.close()) }
+                }
+                runCatching { channel.send(RECEIVER_ID, NS_CONNECTION, CastV2Protocol.close()) }
+            }
         }
-        channel.close()
-        scope.cancel()
+        _state.update { it.ended(reason) }
+        release()
     }
 
     companion object {
