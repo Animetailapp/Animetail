@@ -417,7 +417,7 @@ class PlayerActivity : BaseActivity() {
             }
             .launchIn(lifecycleScope)
 
-        playerPreferences.autoPortraitShortDramas().changes()
+        playerPreferences.autoPortraitVerticalVideos().changes()
             .drop(1)
             .onEach { setupPlayerOrientation() }
             .launchIn(lifecycleScope)
@@ -1012,16 +1012,19 @@ class PlayerActivity : BaseActivity() {
 
     private fun setupPlayerOrientation() {
         if (player.isExiting) return
-        val sourceName = viewModel.currentSource.value?.name
-        val isShortDramaSource = sourceName?.equals("DramaDünyam", ignoreCase = true) == true ||
-            sourceName?.equals("Narto Drama", ignoreCase = true) == true
-        val orientationType = if (playerPreferences.autoPortraitShortDramas().get() && isShortDramaSource) {
+        val videoAspect = player.getVideoOutAspect()
+        val isVerticalVideo = videoAspect != null && videoAspect < 1.0
+        val orientationType = if (
+            isVerticalVideo &&
+            !orientationChosenInPlayer &&
+            playerPreferences.autoPortraitVerticalVideos().get()
+        ) {
             PlayerOrientation.Video
         } else {
             playerPreferences.defaultPlayerOrientationType().get()
         }
         val orientation = orientationType.toRequestedOrientation(
-            videoAspect = player.getVideoOutAspect(),
+            videoAspect = videoAspect,
             keepScreenOrientation = !orientationChosenInPlayer &&
                 playerPreferences.keepOrientationOnNearSquareScreens().get() &&
                 isNearSquareScreen(),
