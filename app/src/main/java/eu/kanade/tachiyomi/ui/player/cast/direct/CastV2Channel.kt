@@ -2,9 +2,14 @@ package eu.kanade.tachiyomi.ui.player.cast.direct
 
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -13,6 +18,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import java.io.BufferedOutputStream
@@ -25,6 +31,7 @@ import java.net.Socket
 import java.security.SecureRandom
 import java.security.cert.X509Certificate
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLSocket
@@ -164,6 +171,7 @@ class CastV2Channel private constructor(
         private const val REQUEST_TIMEOUT_MS = 10_000L
         private const val HEARTBEAT_INTERVAL_MS = 5_000L
         private const val HEARTBEAT_TIMEOUT_MS = 20_000L
+        private const val HANDSHAKE_TIMEOUT_MS = 10_000
 
         /**
          * Opens the TLS socket. Cast receivers present self-signed certificates and the Default Media
@@ -175,18 +183,53 @@ class CastV2Channel private constructor(
             port: Int,
             scope: CoroutineScope,
             senderId: String = "sender-${SecureRandom().nextInt(1_000_000)}",
-        ): CastV2Channel = withContext(Dispatchers.IO) {
+        ): CastV2Channel {
             val sslContext = SSLContext.getInstance("TLS").apply {
                 init(null, arrayOf(AcceptAnyCertificate), SecureRandom())
             }
-            val plain = Socket().apply {
-                tcpNoDelay = true
-                connect(InetSocketAddress(host, port), CONNECT_TIMEOUT_MS)
+            val plain = Socket().apply { tcpNoDelay = true }
+            var channel: CastV2Channel? = null
+            try {
+                // Connecting and the handshake block a thread; closing the socket is what interrupts them.
+                return closingOnCancellation(plain) {
+                    plain.connect(InetSocketAddress(host, port), CONNECT_TIMEOUT_MS)
+                    val tls = sslContext.socketFactory.createSocket(plain, host, port, true) as SSLSocket
+                    // A device that accepts the connection but never answers TLS must not hang the connect.
+                    tls.soTimeout = HANDSHAKE_TIMEOUT_MS
+                    tls.startHandshake()
+                    tls.soTimeout = 0
+                    CastV2Channel(tls, scope, senderId).also {
+                        channel = it
+                        it.start()
+                    }
+                }
+            } catch (e: Throwable) {
+                // Failed, timed out, or cancelled (possibly just after it succeeded): nothing may keep the socket.
+                channel?.close()
+                runCatching { plain.close() }
+                // Closing the socket on cancellation makes the blocking call fail with a socket error;
+                // report the cancellation, not that error.
+                currentCoroutineContext().ensureActive()
+                throw e
             }
-            val tls = sslContext.socketFactory.createSocket(plain, host, port, true) as SSLSocket
-            tls.soTimeout = 0
-            tls.startHandshake()
-            CastV2Channel(tls, scope, senderId).also { it.start() }
+        }
+
+        /** Runs the blocking [block] on [Dispatchers.IO], closing [socket] if the caller is cancelled meanwhile. */
+        private suspend fun <T> closingOnCancellation(socket: Socket, block: () -> T): T = coroutineScope {
+            val done = AtomicBoolean(false)
+            val watcher = launch(start = CoroutineStart.UNDISPATCHED) {
+                try {
+                    awaitCancellation()
+                } finally {
+                    if (!done.get()) runCatching { socket.close() }
+                }
+            }
+            try {
+                runInterruptible(Dispatchers.IO) { block() }
+            } finally {
+                done.set(true)
+                watcher.cancel()
+            }
         }
     }
 

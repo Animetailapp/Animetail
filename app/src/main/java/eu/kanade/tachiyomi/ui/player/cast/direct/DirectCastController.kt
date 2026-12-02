@@ -5,6 +5,7 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import eu.kanade.tachiyomi.ui.player.cast.CastVideoUrl
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -19,6 +20,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Owns the direct (Play-services-free) cast session for the whole app, so casting survives leaving
@@ -41,6 +43,9 @@ class DirectCastController(
 
     private val _device = MutableStateFlow<DirectCastDevice?>(null)
 
+    /** Increments with every [connect]; only the latest attempt may change [device] or [session]. */
+    private val connectAttempt = AtomicInteger()
+
     /** The device of the current or connecting session. */
     val device: StateFlow<DirectCastDevice?> = _device.asStateFlow()
 
@@ -57,11 +62,17 @@ class DirectCastController(
 
     /** Connects to [device], replacing any current session. Throws when the receiver cannot be reached. */
     suspend fun connect(device: DirectCastDevice): DirectCastSession {
+        val attempt = connectAttempt.incrementAndGet()
         _session.value?.disconnect("Switched device")
         _session.value = null
         _device.value = device
         return try {
             DirectCastSession.connect(device.host, device.port).also { session ->
+                if (attempt != connectAttempt.get()) {
+                    // A newer connect started while this one was finishing.
+                    session.disconnect("Switched device")
+                    throw CancellationException("Superseded by another connect")
+                }
                 _session.value = session
                 discovery.stop()
                 scope.launch {
@@ -76,7 +87,8 @@ class DirectCastController(
                 }
             }
         } catch (e: Throwable) {
-            _device.value = null
+            // A failed or cancelled attempt must not clear the device of the attempt that replaced it.
+            if (attempt == connectAttempt.get()) _device.value = null
             throw e
         }
     }
