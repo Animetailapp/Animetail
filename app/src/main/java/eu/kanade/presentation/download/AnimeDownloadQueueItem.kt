@@ -22,6 +22,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.theme.TachiyomiPreviewTheme
+import eu.kanade.tachiyomi.data.download.anime.model.AnimeDownload
 import eu.kanade.tachiyomi.ui.download.anime.AnimeDownloadItemState
 import eu.kanade.tachiyomi.ui.download.anime.AnimeDownloadQueueSummary
 import eu.kanade.tachiyomi.ui.download.anime.DownloadFormat
@@ -123,6 +124,8 @@ private fun StatusText(state: AnimeDownloadItemState) {
         AnimeDownloadItemState.Unfinished ->
             stringResource(TLMR.strings.download_state_unfinished) to MaterialTheme.colorScheme.tertiary
 
+        is AnimeDownloadItemState.Failed -> return FailureText(state.failure)
+
         AnimeDownloadItemState.Finished ->
             stringResource(TLMR.strings.download_state_finished) to MaterialTheme.colorScheme.primary
     }
@@ -133,6 +136,27 @@ private fun StatusText(state: AnimeDownloadItemState) {
         overflow = TextOverflow.Ellipsis,
         style = tabularBodySmall(),
     )
+}
+
+/** Why the download failed, and the videos that failed. */
+@Composable
+private fun FailureText(failure: AnimeDownload.Failure) {
+    Text(
+        text = failure.reason,
+        color = MaterialTheme.colorScheme.error,
+        maxLines = 3,
+        overflow = TextOverflow.Ellipsis,
+        style = MaterialTheme.typography.bodySmall,
+    )
+    if (failure.failedVideos.isNotEmpty()) {
+        Text(
+            text = stringResource(TLMR.strings.download_failed_videos, failure.failedVideos.joinToString()),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
 }
 
 /** "123 MB of ~456 MB · 2.10 MB/s · 3m 05s left", leaving out what isn't known. */
@@ -282,6 +306,9 @@ private val previewStates: List<Pair<String, AnimeDownloadItemState>> = listOf(
     ),
     "Episode 11 - Paused" to AnimeDownloadItemState.Paused,
     "Episode 12 - Stopped" to AnimeDownloadItemState.Unfinished,
+    "Episode 14 - Failed" to AnimeDownloadItemState.Failed(
+        AnimeDownload.Failure("Server returned 403 Forbidden", listOf("Server A - 1080p", "Server B - 720p")),
+    ),
     "Episode 13 - Finished" to AnimeDownloadItemState.Finished,
 )
 

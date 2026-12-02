@@ -547,6 +547,13 @@
     <string name="pref_keep_orientation_near_square">Don\'t rotate on near-square screens</string>
     <string name="pref_keep_orientation_near_square_summary">On an unfolded foldable or other almost square screen, keep the screen as you hold it instead of forcing the orientation above</string>
 
+    <!-- Download failures -->
+    <string name="download_failed_videos">Failed: %s</string>
+    <string name="download_no_video_file">The download didn\'t produce a video file</string>
+    <string name="download_video_unreadable">Couldn\'t open the video</string>
+    <string name="download_video_unresolved">Couldn\'t get the video link</string>
+    <string name="action_retry_with_other_video">Retry with another video</string>
+    <string name="download_no_other_videos">No other videos are left for this episode</string>
     <!-- Opening/ending detection -->
     <string name="pref_detect_op_ed">Detect openings/endings in downloads (experimental)</string>
     <string name="pref_detect_op_ed_summary">Finds the opening and ending of downloaded episodes from the audio they share with the other downloaded episodes of the show, so they can be skipped. Needs at least 2 downloaded episodes, and is only used when the source and AniSkip have no opening or ending for the episode.</string>
