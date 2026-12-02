@@ -1095,6 +1095,8 @@ class CastManager(
             try {
                 controller.connect(device)
             } catch (e: Exception) {
+                // Cancelled because another device was picked: that attempt owns the state now.
+                if (e is CancellationException) throw e
                 logcat(LogPriority.ERROR, e) { "Direct cast: could not connect to ${device.name} (${device.host})" }
                 _castState.value = CastState.DISCONNECTED
                 showConnectionErrorToast()
@@ -1145,6 +1147,7 @@ class CastManager(
             try {
                 command(session)
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 logcat(LogPriority.WARN, e) { "Direct cast command failed" }
             }
         }
