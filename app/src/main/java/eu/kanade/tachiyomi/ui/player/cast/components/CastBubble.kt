@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.ui.player.cast.components
 
 import android.content.Context
 import android.content.Intent
+import androidx.activity.ComponentActivity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.scaleIn
@@ -18,6 +19,7 @@ import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,7 +37,9 @@ import androidx.compose.ui.unit.dp
 import com.google.android.gms.cast.framework.CastContext
 import com.google.android.gms.cast.framework.CastSession
 import com.google.android.gms.cast.framework.SessionManagerListener
+import eu.kanade.tachiyomi.ui.player.CastManager
 import eu.kanade.tachiyomi.ui.player.cast.ExpandedControlsActivity
+import eu.kanade.tachiyomi.ui.player.cast.direct.DirectCastState
 import kotlinx.coroutines.launch
 import mihon.app.di.appGraph
 import tachiyomi.i18n.tail.TLMR
@@ -56,7 +60,21 @@ fun CastBubble(modifier: Modifier = Modifier) {
     val bubbleEnabled by preferences.showCastBubble().collectAsState()
     if (!castEnabled || !bubbleEnabled) return
 
-    val connected = rememberCastConnected(context)
+    val googleCastConnected = rememberCastConnected(context)
+    val directState by remember { context.appGraph.directCastController.state }.collectAsState()
+    val directConnected = directState?.phase == DirectCastState.Phase.CONNECTED
+    val connected = googleCastConnected || directConnected
+    // The Google Cast controls screen needs the Cast SDK; the direct backend has its own dialog.
+    var showDirectControls by remember { mutableStateOf(false) }
+    // Created on first use and kept, so opening the dialog again does not start another observer.
+    val directCastManager = remember(context) {
+        lazy { (context as? ComponentActivity)?.let { CastManager(it, context.appGraph.preferenceStore) } }
+    }
+    if (showDirectControls && directConnected) {
+        directCastManager.value?.let { castManager ->
+            CastPlayerDialog(castManager = castManager, onDismiss = { showDirectControls = false })
+        }
+    }
     val scope = rememberCoroutineScope()
     val offsetX = remember { Animatable(0f) }
     val offsetY = remember { Animatable(0f) }
@@ -109,7 +127,13 @@ fun CastBubble(modifier: Modifier = Modifier) {
                 },
         ) {
             SmallFloatingActionButton(
-                onClick = { context.startActivity(Intent(context, ExpandedControlsActivity::class.java)) },
+                onClick = {
+                    if (directConnected) {
+                        showDirectControls = true
+                    } else {
+                        context.startActivity(Intent(context, ExpandedControlsActivity::class.java))
+                    }
+                },
                 modifier = Modifier
                     .size(48.dp)
                     .alpha(0.85f),

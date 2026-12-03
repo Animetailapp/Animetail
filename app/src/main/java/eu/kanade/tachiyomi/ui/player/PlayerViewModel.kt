@@ -132,6 +132,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
@@ -182,6 +183,7 @@ import java.util.Date
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.ceil
+import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.seconds
 private const val NETWORK_STREAM_ANIME_ID = Long.MIN_VALUE + 101
 private const val NETWORK_STREAM_EPISODE_ID = Long.MIN_VALUE + 102
@@ -329,6 +331,50 @@ class PlayerViewModel(
 
     val isLoadingTracks = MutableStateFlow(true)
     val isCasting = MutableStateFlow(false)
+
+    /** Drives the cast receiver; while casting, playback controls go here instead of to mpv. */
+    interface CastRemote {
+        fun play()
+        fun pause()
+        fun seekTo(positionSeconds: Double)
+        fun seekBy(offsetSeconds: Int)
+        fun stepVolume(delta: Float)
+
+        /** Receiver volume, 0 to 1. */
+        val volume: StateFlow<Float>
+        fun setVolume(volume: Float)
+        fun setSpeed(speed: Float)
+    }
+
+    var castRemote: CastRemote? = null
+
+    private val activeCastRemote: CastRemote? get() = castRemote?.takeIf { isCasting.value }
+
+    /** Mirrors the receiver's play state so the play/pause button shows what the TV is doing. */
+    fun onCastPlayingChanged(playing: Boolean) {
+        _paused.update { !playing }
+    }
+
+    /** While casting, the volume slider and gestures show and change the receiver's volume. */
+    fun onCastVolumeChanged(level: Float) {
+        if (isCasting.value) currentVolume.update { (level * maxVolume).roundToInt() }
+    }
+
+    /** Sets and remembers the playback speed; while casting the receiver follows mpv's speed. */
+    fun changeSpeed(speed: Float) {
+        mpv.setPropertyDouble("speed", speed.toDouble())
+        playerPreferences.playerSpeed().set(speed)
+    }
+
+    /**
+     * Hands playback back to the phone. The local player was held paused while casting and the
+     * button mirrored the receiver, so it stays paused at the receiver's position and the button
+     * shows that, instead of claiming to play over a paused player.
+     */
+    fun onCastEnded() {
+        pause()
+        currentVolume.update { audioManager.getStreamVolume(AudioManager.STREAM_MUSIC) }
+    }
 
     private val _hosterList = MutableStateFlow<List<Hoster>>(emptyList())
     val hosterList = _hosterList.asStateFlow()
@@ -812,7 +858,13 @@ class PlayerViewModel(
         }
     }
 
+    /** The user's play/pause toggle. Lifecycle pauses call [pause] directly and stay local. */
     fun pauseUnpause() {
+        activeCastRemote?.let {
+            if (paused.value) it.play() else it.pause()
+            _paused.update { paused -> !paused }
+            return
+        }
         if (paused.value) {
             unpause()
         } else {
@@ -906,10 +958,16 @@ class PlayerViewModel(
     }
 
     fun seekBy(offset: Int, precise: Boolean = false) {
+        activeCastRemote?.let { return it.seekBy(offset) }
         mpv.command("seek", offset.toString(), if (precise) "relative+exact" else "relative")
     }
 
     fun seekTo(position: Int, precise: Boolean = true) {
+        activeCastRemote?.let { return it.seekTo(position.coerceAtLeast(0).toDouble()) }
+        seekLocally(position, precise)
+    }
+
+    private fun seekLocally(position: Int, precise: Boolean = true) {
         if (position !in 0..(mpv.getPropertyInt("duration") ?: 0)) return
         mpv.command("seek", position.toString(), if (precise) "absolute" else "absolute+keyframes")
     }
@@ -926,6 +984,7 @@ class PlayerViewModel(
 
     val maxVolume: Int get() = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
     fun changeVolumeBy(change: Int) {
+        activeCastRemote?.let { return it.stepVolume(change.toFloat() / maxVolume) }
         val mpvVolume = mpv.getPropertyInt("volume") ?: 100
         if (volumeBoostCap > 0 && currentVolume.value == maxVolume) {
             if (mpvVolume == 100 && change < 0) changeVolumeTo(currentVolume.value + change)
@@ -940,6 +999,11 @@ class PlayerViewModel(
 
     fun changeVolumeTo(volume: Int) {
         val newVolume = volume.coerceIn(0..maxVolume)
+        activeCastRemote?.let {
+            it.setVolume(newVolume.toFloat() / maxVolume)
+            currentVolume.update { newVolume }
+            return
+        }
         audioManager.setStreamVolume(
             AudioManager.STREAM_MUSIC,
             newVolume,
@@ -1303,7 +1367,8 @@ class PlayerViewModel(
         logcat { "Reanudando el video local desde: $lastPosition segundos" }
 
         if (lastPosition > 0) {
-            seekTo(lastPosition.toInt()) // Mueve el reproductor local a la última posición
+            // The local player, not the receiver: the cast is ending while this runs.
+            seekLocally(lastPosition.toInt())
         }
     }
     fun stopHttpServer() {
