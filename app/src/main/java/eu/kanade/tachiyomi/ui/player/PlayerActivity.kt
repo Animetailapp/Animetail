@@ -1107,11 +1107,9 @@ class PlayerActivity : BaseActivity() {
 
                     override fun onPause() {
                         // Cast -->
+                        // Connecting to a cast device pauses the player, which lands here; removing the
+                        // session listener then lost the "connected" event, so nothing was sent.
                         castManager.apply {
-                            if (!isInPictureInPictureMode) {
-                                unregisterSessionListener()
-                            }
-
                             // Si está transmitiendo, mantener sesión activa
                             if (castState.value == CastManager.CastState.CONNECTED) {
                                 maintainCastSessionBackground()
