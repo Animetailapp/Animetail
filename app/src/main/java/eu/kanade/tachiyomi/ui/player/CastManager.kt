@@ -17,6 +17,7 @@ import com.google.android.gms.cast.MediaLoadRequestData
 import com.google.android.gms.cast.MediaMetadata
 import com.google.android.gms.cast.MediaQueueItem
 import com.google.android.gms.cast.MediaSeekOptions
+import com.google.android.gms.cast.MediaStatus
 import com.google.android.gms.cast.TextTrackStyle
 import com.google.android.gms.cast.framework.CastContext
 import com.google.android.gms.cast.framework.CastSession
@@ -65,6 +66,11 @@ import kotlin.time.Duration.Companion.seconds
 // Half-second checks; a receiver app may take this long to start on the device.
 private const val CONNECT_ATTEMPTS = 60
 private val VIDEO_WAIT = 20.seconds
+
+// Shared by every manager: the player and the cast controls each have one, and the player is
+// recreated while casting.
+@Volatile
+private var autoSentSessionId: String? = null
 
 class CastManager(
     val activity: ComponentActivity,
@@ -274,7 +280,7 @@ class CastManager(
         startTrackingCastProgress()
         updateCurrentMedia()
         updateQueueItems()
-        if (session.remoteMediaClient?.hasMediaSession() != true) loadRemoteMedia()
+        sendOncePerSession(session)
 
         session.remoteMediaClient?.registerCallback(object : RemoteMediaClient.Callback() {
             override fun onStatusUpdated() {
@@ -411,6 +417,20 @@ class CastManager(
         }
     }
 
+    /**
+     * Sends the phone's video when [session] has nothing loaded, only once per session: some
+     * devices (and microG) never report the media status, and resending on every return to the
+     * player reopened the cast controls in a loop.
+     */
+    private fun sendOncePerSession(session: CastSession) {
+        if (viewModel == null || mediaBuilder == null) return
+        if (session.remoteMediaClient?.hasMediaSession() == true) return
+        val sessionId = session.sessionId ?: System.identityHashCode(session).toString()
+        if (sessionId == autoSentSessionId) return
+        autoSentSessionId = sessionId
+        loadRemoteMedia()
+    }
+
     // The device answers asynchronously; without this a rejected video failed silently and the
     // receiver kept showing that no media was selected.
     private fun onLoadResult(result: RemoteMediaClient.MediaChannelResult) {
@@ -465,9 +485,15 @@ class CastManager(
         else -> castSession?.remoteMediaClient?.approximateStreamPosition ?: 0
     }
 
+    // A video the device failed to load (or finished) stays as an idle session at position 0;
+    // following it reset the phone's position, which playback then resumed from.
     private fun hasRemoteMedia(): Boolean = when (backend) {
         CastBackend.DIRECT -> directController?.state?.value?.media != null
-        else -> castSession?.remoteMediaClient?.hasMediaSession() == true
+
+        else -> castSession?.remoteMediaClient?.let { client ->
+            client.hasMediaSession() && client.playerState != MediaStatus.PLAYER_STATE_IDLE &&
+                client.playerState != MediaStatus.PLAYER_STATE_UNKNOWN
+        } == true
     }
 
     /** The library episode the device plays, from the custom data it was loaded with. */
@@ -479,17 +505,6 @@ class CastManager(
     private fun getCastDuration(): Long = when (backend) {
         CastBackend.DIRECT -> directController?.state?.value?.media?.durationSeconds?.let { (it * 1000).toLong() } ?: 0
         else -> castSession?.remoteMediaClient?.mediaInfo?.streamDuration ?: 0
-    }
-
-    fun maintainCastSessionBackground() {
-        // The direct session keeps playing on the TV while the phone is locked or the player is closed.
-        if (backend == CastBackend.DIRECT) return
-        castSession?.let { session ->
-            if (session.isConnected) {
-                session.remoteMediaClient?.pause()
-                _isPlaying.value = false
-            }
-        }
     }
 
     fun updateQueueItems(items: List<MediaQueueItem>? = null) {
@@ -533,7 +548,7 @@ class CastManager(
                 startTrackingCastProgress()
                 updateQueueItems()
                 updateCurrentMedia()
-                if (castSession?.remoteMediaClient?.hasMediaSession() != true) loadRemoteMedia()
+                castSession?.let(::sendOncePerSession)
 
                 castSession?.remoteMediaClient?.registerCallback(
                     object : RemoteMediaClient.Callback() {

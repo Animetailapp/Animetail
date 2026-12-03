@@ -505,8 +505,8 @@ class PlayerActivity : BaseActivity() {
     }
 
     override fun onPause() {
-        // Mantener sesión Cast activa
-        castManager.maintainCastSessionBackground()
+        // The cast device keeps its state when the player leaves the screen: pausing it here
+        // stopped the TV every time the cast controls opened.
         viewModel.saveCurrentEpisodeWatchingProgress()
 
         updateDiscordRPC(exitingPlayer = false)
@@ -904,6 +904,9 @@ class PlayerActivity : BaseActivity() {
 
             MPV.mpvEvent.MPV_EVENT_PLAYBACK_RESTART -> {
                 player.isExiting = false
+                // A seek served from the demuxer cache can finish before "seeking" is observed
+                // as true, so its change never arrives and the spinner from the seek event stayed.
+                viewModel.isLoading.update { false }
                 // Read from mpv: the observed position can still be the previous file's
                 viewModel.onPlaybackRestart(playbackId, mpv.getPropertyDouble("time-pos")?.toFloat() ?: 0f)
             }
@@ -1106,16 +1109,9 @@ class PlayerActivity : BaseActivity() {
                     }
 
                     override fun onPause() {
-                        // Cast -->
-                        // Connecting to a cast device pauses the player, which lands here; removing the
-                        // session listener then lost the "connected" event, so nothing was sent.
-                        castManager.apply {
-                            // Si está transmitiendo, mantener sesión activa
-                            if (castState.value == CastManager.CastState.CONNECTED) {
-                                maintainCastSessionBackground()
-                            }
-                        }
-                        //
+                        // Connecting to a cast device pauses the player, which lands here. Neither the
+                        // cast session listener nor the device's playback may be touched: removing the
+                        // listener lost the "connected" event, and pausing the device stopped the TV.
                         when (playAction) {
                             SingleActionGesture.None -> {}
 
