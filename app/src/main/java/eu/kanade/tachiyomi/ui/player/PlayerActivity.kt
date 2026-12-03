@@ -1014,7 +1014,7 @@ class PlayerActivity : BaseActivity() {
     private fun setupPlayerOrientation() {
         if (player.isExiting) return
         val videoAspect = player.getVideoOutAspect()
-        val isVerticalVideo = videoAspect != null && videoAspect < 1.0
+        val isVerticalVideo = videoAspect != null && videoAspect > 0.0 && videoAspect < 1.0
         val orientationType = if (
             isVerticalVideo &&
             !orientationChosenInPlayer &&
