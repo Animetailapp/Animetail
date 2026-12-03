@@ -40,7 +40,9 @@ class CastMediaBuilder(
         logcat(LogPriority.DEBUG) { "Video URL: $videoUrl" }
 
         videoUrl = when {
-            videoUrl.startsWith("content://") -> formatUrlForCast(getLocalServerUrl(videoUrl))
+            // Downloads are content:// or file:// URIs, which the receiver cannot open.
+            videoUrl.startsWith("content://") || videoUrl.startsWith("file:") ->
+                formatUrlForCast(getLocalServerUrl(videoUrl))
 
             videoUrl.startsWith(
                 "magnet",
