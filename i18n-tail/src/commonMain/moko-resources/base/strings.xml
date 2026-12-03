@@ -283,6 +283,9 @@
     <string name="cast_forward_30s">Forward 30s</string>
     <string name="playback_speed">Playback Speed</string>
     <string name="cast_volume">Volume</string>
+    <string name="cast_casting_to">Casting to %1$s</string>
+    <string name="cast_casting">Casting</string>
+    <string name="cast_stop_casting">Stop casting</string>
     <string name="cast_end_session">End Cast Session</string>
 
 
@@ -318,6 +321,20 @@
     <string name="cast_subtitle_border_raised">Raised</string>
     <string name="cast_subtitle_border_depressed">Depressed</string>
     <string name="cast_connection_error">Connection Error</string>
+    <string name="pref_cast_backend">Casting backend</string>
+    <string name="pref_cast_backend_summary">Direct casting talks to Chromecasts without Google Play services, for devices where Google Cast does not work</string>
+    <string name="cast_backend_auto">Automatic</string>
+    <string name="cast_backend_google">Google Cast (Play services)</string>
+    <string name="cast_backend_direct">Direct (no Play services)</string>
+    <string name="cast_searching_devices">Searching for cast devices…</string>
+    <string name="cast_no_devices_found">No cast devices found. The phone and the TV must be on the same Wi-Fi.</string>
+    <string name="cast_add_device_by_ip">Add device by IP</string>
+    <string name="cast_device_ip_hint">IP address, e.g. 192.168.1.20</string>
+    <string name="cast_device_not_found">No cast device answered at %1$s</string>
+    <string name="cast_google_failed_try_direct">Google Cast could not connect. Try Settings > Player > Casting backend > Direct.</string>
+    <string name="cast_receiver_error">The TV could not play this video: %1$s</string>
+    <string name="cast_next_episode_failed">Could not play the next episode on the TV</string>
+    <string name="cast_speed_limited">The TV plays at most %1$sx, so it uses that speed</string>
     <string name="login_failed">Failed to login</string>
     <string name="action_move_up">Move Up</string>
     <string name="action_move_down">Move Down</string>

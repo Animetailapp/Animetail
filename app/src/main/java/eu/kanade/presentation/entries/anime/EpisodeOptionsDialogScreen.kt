@@ -75,10 +75,12 @@ import eu.kanade.tachiyomi.animesource.model.Hoster
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.ui.main.MainActivity
+import eu.kanade.tachiyomi.ui.player.cast.CastBackend
 import eu.kanade.tachiyomi.ui.player.cast.CastProgressSync
 import eu.kanade.tachiyomi.ui.player.cast.CastVideoUrl
 import eu.kanade.tachiyomi.ui.player.cast.ExpandedControlsActivity
 import eu.kanade.tachiyomi.ui.player.cast.castWhenConnected
+import eu.kanade.tachiyomi.ui.player.cast.isPlayServicesAvailable
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.HosterState
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.QualitySheetHosterContent
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.QualitySheetVideoContent
@@ -614,18 +616,20 @@ private fun VideoList(
                                 val source = context.appGraph.animeSourceManager.get(anime.source) as? AnimeHttpSource
                                 val videoUrl = withIOContext { CastVideoUrl.proxied(context, currentVideo, source) }
                                     ?: currentVideo.videoUrl
-                                castWhenConnected(context) { session ->
-                                    sendChaptersToCast(
-                                        context,
-                                        session,
-                                        episode.id,
-                                        anime.source,
-                                        anime.title,
-                                        episode.name,
-                                        episode.lastSecondSeen,
-                                        anime.thumbnailUrl.orEmpty(),
-                                        videoUrl,
-                                    )
+                                val mediaInfo = episodeMediaInfo(
+                                    episode.id,
+                                    anime.source,
+                                    anime.title,
+                                    episode.name,
+                                    anime.thumbnailUrl.orEmpty(),
+                                    videoUrl,
+                                )
+                                if (usesDirectCast(context)) {
+                                    sendToDirectCast(context, mediaInfo, episode.lastSecondSeen)
+                                } else {
+                                    castWhenConnected(context) { session ->
+                                        sendChaptersToCast(context, session, mediaInfo, episode.lastSecondSeen)
+                                    }
                                 }
                             } else {
                                 context.toast("Cast is disabled")
@@ -789,35 +793,74 @@ private fun ClickableRow(
 
 // Start tail cast
 
-private fun sendChaptersToCast(
-    context: Context,
-    castSession: CastSession,
+private fun episodeMediaInfo(
     episodeId: Long,
     sourceId: Long,
     title: String,
     episode: String,
-    lastSecondSeen: Long,
     image: String,
     videoUrl: String,
+): MediaInfo {
+    val mediaMetadata = MediaMetadata(MediaMetadata.MEDIA_TYPE_MOVIE).apply {
+        putString(MediaMetadata.KEY_TITLE, title)
+        putString(MediaMetadata.KEY_SUBTITLE, episode)
+        addImage(WebImage(Uri.parse(image)))
+    }
+    val contentType = when {
+        videoUrl.contains(".m3u8") -> "application/x-mpegURL"
+        videoUrl.contains(".mpd") -> "application/dash+xml"
+        else -> "video/mp4"
+    }
+    return MediaInfo.Builder(videoUrl)
+        .setStreamType(MediaInfo.STREAM_TYPE_BUFFERED)
+        .setContentType(contentType)
+        .setMetadata(mediaMetadata)
+        .setCustomData(CastProgressSync.episodeData(episodeId, sourceId))
+        .build()
+}
+
+/** Whether casting goes through the direct backend: its session is connected, or it is the one in use. */
+private fun usesDirectCast(context: Context): Boolean {
+    if (context.appGraph.directCastController.session.value != null) return true
+    val preference = context.appGraph.playerPreferences.castBackend().get()
+    return CastBackend.resolve(
+        preference = preference,
+        playServicesAvailable = preference != CastBackend.DIRECT && isPlayServicesAvailable(context),
+    ) == CastBackend.DIRECT
+}
+
+/**
+ * Loads the episode on the direct session. Devices are picked from the player's cast button with
+ * this backend, so without a connected device it only says so.
+ */
+private suspend fun sendToDirectCast(context: Context, mediaInfo: MediaInfo, lastSecondSeen: Long) {
+    val session = context.appGraph.directCastController.session.value
+    if (session == null) {
+        context.toast(TLMR.strings.cast_not_connected)
+        return
+    }
+    val loadRequest = MediaLoadRequestData.Builder()
+        .setMediaInfo(mediaInfo)
+        .setAutoplay(true)
+        .setCurrentTime(lastSecondSeen)
+        .build()
+    try {
+        session.load(loadRequest.toJson().toString())
+    } catch (e: Exception) {
+        if (e is CancellationException) throw e
+        context.logcat(LogPriority.ERROR, e) { "Direct cast: couldn't load the episode" }
+        context.toast(TLMR.strings.cast_error_loading)
+    }
+}
+
+private fun sendChaptersToCast(
+    context: Context,
+    castSession: CastSession,
+    mediaInfo: MediaInfo,
+    lastSecondSeen: Long,
 ) {
     val remoteMediaClient = castSession.remoteMediaClient
     if (remoteMediaClient != null) {
-        val mediaMetadata = MediaMetadata(MediaMetadata.MEDIA_TYPE_MOVIE).apply {
-            putString(MediaMetadata.KEY_TITLE, title)
-            putString(MediaMetadata.KEY_SUBTITLE, episode)
-            addImage(WebImage(Uri.parse(image)))
-        }
-        val contentType = when {
-            videoUrl.contains(".m3u8") -> "application/x-mpegURL"
-            videoUrl.contains(".mpd") -> "application/dash+xml"
-            else -> "video/mp4"
-        }
-        val mediaInfo = MediaInfo.Builder(videoUrl)
-            .setStreamType(MediaInfo.STREAM_TYPE_BUFFERED)
-            .setContentType(contentType)
-            .setMetadata(mediaMetadata)
-            .setCustomData(CastProgressSync.episodeData(episodeId, sourceId))
-            .build()
         val mediaQueueItem = MediaQueueItem.Builder(mediaInfo)
             .setAutoplay(true)
             .setStartTime(lastSecondSeen.toDouble() / 1000)

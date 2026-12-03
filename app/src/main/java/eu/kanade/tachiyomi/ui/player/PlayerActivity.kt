@@ -500,8 +500,8 @@ class PlayerActivity : BaseActivity() {
     }
 
     override fun onPause() {
-        // Mantener sesión Cast activa
-        castManager.maintainCastSessionBackground()
+        // A cast keeps playing on the receiver while the player is in the background or closed;
+        // CastPlaybackTracker follows it from there.
         viewModel.saveCurrentEpisodeWatchingProgress()
 
         updateDiscordRPC(exitingPlayer = false)
@@ -779,6 +779,8 @@ class PlayerActivity : BaseActivity() {
         if (player.isExiting) return
         when (property) {
             "time-pos" -> {
+                // While casting, the receiver's position drives the seek bar (see CastManager).
+                if (viewModel.isCasting.value) return
                 viewModel.updatePlayBackPos(value.toFloat())
                 viewModel.setChapter(value.toFloat())
             }
@@ -812,6 +814,11 @@ class PlayerActivity : BaseActivity() {
         if (player.isExiting) return
         when (property) {
             "pause" -> {
+                // While casting the local player stays paused and the button mirrors the receiver.
+                if (viewModel.isCasting.value) {
+                    if (!value) mpv.setPropertyBoolean("pause", true)
+                    return
+                }
                 if (value) {
                     viewModel.pause()
                     window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -869,7 +876,11 @@ class PlayerActivity : BaseActivity() {
     internal fun onObserverEvent(property: String, value: Double) {
         if (player.isExiting) return
         when (property) {
-            "speed" -> viewModel.playbackSpeed.update { value.toFloat() }
+            "speed" -> {
+                viewModel.playbackSpeed.update { value.toFloat() }
+                // Every speed control sets mpv's speed; while casting the receiver follows it.
+                if (viewModel.isCasting.value) castManager.setSpeed(value.toFloat())
+            }
 
             "video-params/aspect" -> if (isPipSupportedAndEnabled) {
                 runCatching {
@@ -1025,14 +1036,15 @@ class PlayerActivity : BaseActivity() {
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
         when (keyCode) {
+            // While casting these step the TV's volume, so the phone's slider would be misleading.
             KeyEvent.KEYCODE_VOLUME_UP -> {
                 viewModel.changeVolumeBy(1)
-                viewModel.displayVolumeSlider()
+                if (!viewModel.isCasting.value) viewModel.displayVolumeSlider()
             }
 
             KeyEvent.KEYCODE_VOLUME_DOWN -> {
                 viewModel.changeVolumeBy(-1)
-                viewModel.displayVolumeSlider()
+                if (!viewModel.isCasting.value) viewModel.displayVolumeSlider()
             }
 
             KeyEvent.KEYCODE_DPAD_LEFT -> viewModel.handleLeftDoubleTap()
@@ -1094,11 +1106,6 @@ class PlayerActivity : BaseActivity() {
                         castManager.apply {
                             if (!isInPictureInPictureMode) {
                                 unregisterSessionListener()
-                            }
-
-                            // Si está transmitiendo, mantener sesión activa
-                            if (castState.value == CastManager.CastState.CONNECTED) {
-                                maintainCastSessionBackground()
                             }
                         }
                         //
@@ -1284,12 +1291,7 @@ class PlayerActivity : BaseActivity() {
         if (viewModel.isLoadingEpisode.value) {
             viewModel.currentEpisode.value?.let { episode ->
                 val preservePos = playerPreferences.preserveWatchingPosition().get()
-                val resumePosition = position
-                    ?: if (episode.seen && !preservePos) {
-                        0L
-                    } else {
-                        episode.last_second_seen
-                    }
+                val resumePosition = position ?: WatchProgressRecorder.resumePositionMs(episode, preservePos)
                 mpv.command("set", "start", "${resumePosition / 1000F}")
             }
         } else {
@@ -1528,6 +1530,15 @@ class PlayerActivity : BaseActivity() {
         // A downloaded file has none of the source's timestamps; use the ones saved at download
         setupDownloadSegments(EpisodeSegment.Source.Source)
         setupTracks()
+
+        // A new episode while casting goes to the receiver; the local player stays paused. Reopening
+        // the player on the episode the receiver already plays (from the cast notification) leaves it be.
+        if (viewModel.isCasting.value) {
+            runOnUiThread {
+                mpv.setPropertyBoolean("pause", true)
+                if (!castManager.isCastingEpisode(viewModel.currentEpisode.value?.id)) castManager.loadRemoteMedia()
+            }
+        }
 
         // aniSkip stuff
         if (
