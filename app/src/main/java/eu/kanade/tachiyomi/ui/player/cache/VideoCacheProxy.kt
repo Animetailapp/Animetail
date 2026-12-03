@@ -36,6 +36,7 @@ class VideoCacheProxy(
     val store: VideoCacheStore,
     private val prefetchEnabled: () -> Boolean = { true },
     private val cachingEnabled: () -> Boolean = { true },
+    private val retryFailedParts: () -> Boolean = { false },
     private val host: String = LOCALHOST,
 ) {
     // Only URLs carrying this token are served, other apps can't use the proxy as a relay.
@@ -175,6 +176,7 @@ class VideoCacheProxy(
                         openUpstream(url, forwardedHeaders, offset, cachedInfo.length, resource)
                     },
                     onEndReached = onEndReached,
+                    retryDelaysMillis = retryDelays(),
                 )
                 return rangeResponse(stream, cachedInfo, start, range)
             }
@@ -246,6 +248,7 @@ class VideoCacheProxy(
                 openUpstream = { offset -> openUpstream(url, forwardedHeaders, offset, length, resource) },
                 upstream = UpstreamBody(upstream.body.byteStream(), blockStart),
                 onEndReached = onEndReached,
+                retryDelaysMillis = retryDelays(),
             )
             return rangeResponse(stream, info, start, range)
         }
@@ -366,6 +369,9 @@ class VideoCacheProxy(
     }
 
     // Only remembered here: a playlist lists many segments that may never be cached.
+    // Short enough that the player, which gives up on a silent connection after 10 s, is still waiting.
+    private fun retryDelays(): List<Long> = if (retryFailedParts()) RETRY_DELAYS_MILLIS else emptyList()
+
     private fun registerOwner(url: HttpUrl, owner: String) {
         synchronized(resourceOwners) { resourceOwners[url.toString()] = owner }
     }
@@ -404,6 +410,7 @@ class VideoCacheProxy(
             end,
             { openUpstream(url, headers, it, length, resource, httpClient) },
             upstream,
+            retryDelaysMillis = retryDelays(),
         )
             .use { stream ->
                 val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
@@ -691,6 +698,7 @@ class VideoCacheProxy(
                 shared.store,
                 shared.prefetchEnabled,
                 shared.cachingEnabled,
+                shared.retryFailedParts,
                 host = lanAddress,
             )
                 .also { castInstance = it }
@@ -716,18 +724,22 @@ class VideoCacheProxy(
             val client = OkHttpClient.Builder()
                 .dns(graph.networkHelper.client.dns)
                 .connectTimeout(30, TimeUnit.SECONDS)
-                .readTimeout(30, TimeUnit.SECONDS)
+                // Under the player's 10 s network timeout, so a stalled download is resumed by the
+                // proxy before the player drops the segment.
+                .readTimeout(8, TimeUnit.SECONDS)
                 .build()
             return VideoCacheProxy(
                 client = client,
                 store = sharedStore(context),
                 prefetchEnabled = { preferences.prefetchVideoSegments().get() },
                 cachingEnabled = { preferences.videoCacheEnabled() && !graph.basePreferences.incognitoMode.get() },
+                retryFailedParts = { preferences.retryFailedVideoParts().get() },
             )
         }
 
         private fun PlayerPreferences.videoCacheEnabled() = videoCacheMaxMegabytes().get() > 0
 
         private const val BYTES_PER_MEGABYTE = 1024L * 1024
+        private val RETRY_DELAYS_MILLIS = listOf(500L, 1_000L, 2_000L)
     }
 }

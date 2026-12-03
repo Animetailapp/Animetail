@@ -508,6 +508,8 @@
     <string name="pref_prefetch_video_segments_summary">While watching HLS videos, downloads the next 40 seconds or so in parallel to avoid pauses on slow servers. Uses more data if you stop watching early</string>
     <string name="pref_fast_video_start">Fast video start</string>
     <string name="pref_fast_video_start_summary">Analyzes less of the video before playing it so it starts sooner. If a video plays without audio, without picture or with the wrong size, turn this option off. Applies the next time the player opens</string>
+    <string name="pref_retry_failed_video_parts">Retry parts of the video that fail</string>
+    <string name="pref_retry_failed_video_parts_summary">When the connection or the server fails, waits and downloads that part again instead of skipping it, so playback doesn\'t jump ahead or show a broken picture. Applies the next time the player opens</string>
     <string name="opening_external_player">Opening in external player…</string>
     <!-- Opening and ending skip -->
     <string name="pref_opening_skip_mode">Openings and recaps</string>

@@ -131,7 +131,15 @@ class AniyomiMPVView(context: Context, attributes: AttributeSet?) : BaseMPVView(
         setSafeOptionString("network-timeout", "10")
         setSafeOptionString(
             "demuxer-lavf-o",
-            "reconnect=1,reconnect_on_network_error=1,reconnect_delay_max=5",
+            if (playerPreferences.retryFailedVideoParts().get()) {
+                // The HLS demuxer skips a segment it can't open (seg_max_retry defaults to 0), and a
+                // segment cut short leaves the decoder without reference frames until the next
+                // keyframe: playback jumps and the picture breaks up. Waiting longer is better.
+                "reconnect=1,reconnect_on_network_error=1,reconnect_on_http_error=5xx," +
+                    "reconnect_delay_max=15,seg_max_retry=10"
+            } else {
+                "reconnect=1,reconnect_on_network_error=1,reconnect_delay_max=5"
+            },
         )
 
         // By default ffmpeg analyzes up to 5 MB or 5 seconds before playing. On HLS that downloads
