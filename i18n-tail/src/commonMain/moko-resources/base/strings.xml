@@ -563,4 +563,11 @@
     <string name="op_ed_detection_result">Found openings in %1$d and endings in %2$d of %3$d downloaded episodes</string>
     <string name="op_ed_detection_result_some_unreadable">Found openings in %1$d and endings in %2$d of %3$d downloaded episodes; couldn\'t read %4$d of them</string>
     <string name="op_ed_detection_unreadable">Couldn\'t read %1$d of %2$d downloaded episodes, needs at least 2 readable ones</string>
+    <!-- Auto-download new episodes -->
+    <string name="action_auto_download_new_episodes">Auto-download new episodes</string>
+    <string name="auto_download_dialog_message">Whether the library update downloads this show\'s new episodes. Default follows Settings > Downloads > Download new episodes and its categories.</string>
+    <string name="auto_download_dialog_message_season">Whether the library update downloads this season\'s new episodes. Default follows the show, then Settings > Downloads > Download new episodes and its categories.</string>
+    <string name="auto_download_default">Default</string>
+    <string name="auto_download_always">Always</string>
+    <string name="auto_download_never">Never</string>
 </resources>
