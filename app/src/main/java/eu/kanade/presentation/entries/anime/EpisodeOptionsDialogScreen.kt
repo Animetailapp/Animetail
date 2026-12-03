@@ -90,10 +90,12 @@ import eu.kanade.tachiyomi.ui.player.loader.HosterLoader
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import logcat.LogPriority
 import mihon.app.di.appGraph
 import tachiyomi.core.common.util.lang.launchIO
@@ -114,6 +116,7 @@ import tachiyomi.presentation.core.screens.LoadingScreen
 import tachiyomi.presentation.core.util.collectAsState
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.Duration.Companion.seconds
 
 @Composable
 fun EpisodeOptionsDialogScreen(
@@ -159,6 +162,9 @@ fun EpisodeOptionsDialogScreen(
         )
     }
 }
+
+// A hoster that never answers (a stuck extractor, an unsolved challenge) kept the sheet loading.
+private val HOSTER_TIMEOUT = 30.seconds
 
 @AssistedInject
 class EpisodeOptionsDialogScreenModel(
@@ -254,7 +260,16 @@ class EpisodeOptionsDialogScreenModel(
             try {
                 hosterList.mapIndexed { hosterIdx, hoster ->
                     async {
-                        val hosterState = EpisodeLoader.loadHosterVideos(context, source, hoster)
+                        val hosterState = withTimeoutOrNull(HOSTER_TIMEOUT) {
+                            try {
+                                EpisodeLoader.loadHosterVideos(context, source, hoster)
+                            } catch (e: CancellationException) {
+                                // A source's own timeout surfaces as a cancellation; only the sheet
+                                // closing should stop the other hosters.
+                                ensureActive()
+                                HosterState.Error(hoster.hosterName)
+                            }
+                        } ?: HosterState.Error(hoster.hosterName)
 
                         _hosterState.updateAt(hosterIdx, hosterState)
 
@@ -311,7 +326,7 @@ class EpisodeOptionsDialogScreenModel(
         )
 
         val resolvedVideo = if (selectedHosterState.videoState[videoIndex] != Video.State.READY) {
-            HosterLoader.getResolvedVideo(source, video)
+            withTimeoutOrNull(HOSTER_TIMEOUT) { HosterLoader.getResolvedVideo(source, video) }
         } else {
             video
         }
