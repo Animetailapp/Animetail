@@ -108,6 +108,7 @@ fun PlayerControls(
     val layout by windowLayout.collectAsState()
     var showCastSheet by remember { mutableStateOf(false) }
     val castState by castManager.castState.collectAsState()
+    val isSendingToCast by castManager.isLoading.collectAsState()
 
     val context = androidx.compose.ui.platform.LocalContext.current
     val appGraph = remember(context) { context.appGraph }
@@ -509,6 +510,8 @@ fun PlayerControls(
                         onCastClick = { showCastSheet = true },
                         isCastEnabled = { playerPreferences.enableCast().get() },
                         useGoogleCastButton = castManager.backend == CastBackend.GOOGLE_CAST,
+                        onSendToCastClick = { castManager.loadRemoteMedia() },
+                        isSendingToCast = isSendingToCast,
                     )
                 }
                 // Bottom right controls
