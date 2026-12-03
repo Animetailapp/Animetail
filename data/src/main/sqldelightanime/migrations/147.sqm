@@ -1,0 +1,22 @@
+import kotlin.Boolean;
+
+-- Cross-source fallback: per-anime fallback sources and their matched entries (see
+-- anime_fallback_sources.sq).
+CREATE TABLE anime_fallback_sources(
+    anime_id INTEGER NOT NULL PRIMARY KEY,
+    source_ids TEXT NOT NULL,
+    FOREIGN KEY(anime_id) REFERENCES animes (_id)
+    ON DELETE CASCADE
+);
+
+CREATE TABLE anime_fallback_matches(
+    anime_id INTEGER NOT NULL,
+    source_id INTEGER NOT NULL,
+    url TEXT,
+    title TEXT NOT NULL,
+    confirmed INTEGER AS Boolean NOT NULL,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY(anime_id, source_id),
+    FOREIGN KEY(anime_id) REFERENCES animes (_id)
+    ON DELETE CASCADE
+);

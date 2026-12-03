@@ -5,6 +5,7 @@ import eu.kanade.domain.items.episode.model.toSEpisode
 import eu.kanade.tachiyomi.animesource.AnimeSource
 import eu.kanade.tachiyomi.animesource.model.Hoster
 import eu.kanade.tachiyomi.animesource.model.Hoster.Companion.toHosterList
+import eu.kanade.tachiyomi.animesource.model.SEpisode
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.animesource.online.ParsedAnimeHttpSource
@@ -40,10 +41,24 @@ class EpisodeLoader {
             val isDownloaded = isDownload(context, episode, anime)
             return when {
                 isDownloaded -> getHostersOnDownloaded(context, episode, anime, source)
-                source is AnimeHttpSource -> getHostersOnHttp(context, episode, source, useCache)
+                source is AnimeHttpSource -> getHostersOnHttp(context, episode.toSEpisode(), source, useCache)
                 source is LocalAnimeSource -> getHostersOnLocal(context, episode)
                 else -> error("source not supported")
             }
+        }
+
+        /**
+         * Returns the hosters of an online [episode] of [source]. The episode can be from another
+         * source than its anime's own, as with the cross-source fallback, which plays an anime's
+         * episode from another source.
+         */
+        suspend fun getHosters(
+            context: Context,
+            episode: SEpisode,
+            source: AnimeHttpSource,
+            useCache: Boolean = true,
+        ): List<Hoster> {
+            return getHostersOnHttp(context, episode, source, useCache)
         }
 
         /**
@@ -107,7 +122,7 @@ class EpisodeLoader {
          */
         private suspend fun getHostersOnHttp(
             context: Context,
-            episode: Episode,
+            episode: SEpisode,
             source: AnimeHttpSource,
             useCache: Boolean,
         ): List<Hoster> {
@@ -138,13 +153,13 @@ class EpisodeLoader {
             return HosterCache.shared(context).getVideos(source.id, hoster) != null
         }
 
-        private suspend fun fetchHosters(episode: Episode, source: AnimeHttpSource): List<Hoster> {
+        private suspend fun fetchHosters(episode: SEpisode, source: AnimeHttpSource): List<Hoster> {
             // TODO(1.6): Remove else block when dropping support for ext lib <1.6
             return if (checkHasHosters(source)) {
-                source.getHosterList(episode.toSEpisode())
+                source.getHosterList(episode)
                     .let { source.run { it.sortHosters() } }
             } else {
-                source.getVideoList(episode.toSEpisode())
+                source.getVideoList(episode)
                     .let { source.run { it.sortVideos() } }
                     .toHosterList()
             }

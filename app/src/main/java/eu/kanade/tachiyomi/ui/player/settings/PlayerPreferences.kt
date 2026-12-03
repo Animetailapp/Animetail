@@ -8,6 +8,7 @@ import eu.kanade.tachiyomi.ui.player.VideoAspect
 import eu.kanade.tachiyomi.ui.player.utils.ChapterSkipMode
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.preference.getEnum
+import tachiyomi.core.common.preference.getLongArray
 
 @Inject
 @SingleIn(AppScope::class)
@@ -130,4 +131,10 @@ class PlayerPreferences(
     fun autoplayEnabled() = preferenceStore.getBoolean("pref_auto_play_enabled", false)
 
     fun switchOnFailure() = preferenceStore.getBoolean("pref_switch_on_failure", true)
+
+    /** Whether episodes whose videos all fail are played or downloaded from another source. */
+    fun crossSourceFallback() = preferenceStore.getBoolean("pref_cross_source_fallback", false)
+
+    /** The default fallback sources, in order, for anime without their own list. */
+    fun crossSourceFallbackSources() = preferenceStore.getLongArray("pref_cross_source_fallback_sources", emptyList())
 }

@@ -168,6 +168,7 @@ fun AnimeScreen(
     changeAnimeSkipIntro: (() -> Unit)?,
     changeAnimeAudioLanguage: (() -> Unit)?,
     onDetectOpeningsEndingsClicked: (() -> Unit)?,
+    onFallbackSourcesClicked: (() -> Unit)?,
 
     // For bottom action menu
     onMultiBookmarkClicked: (List<Episode>, bookmarked: Boolean) -> Unit,
@@ -251,6 +252,7 @@ fun AnimeScreen(
             changeAnimeSkipIntro = changeAnimeSkipIntro,
             changeAnimeAudioLanguage = changeAnimeAudioLanguage,
             onDetectOpeningsEndingsClicked = onDetectOpeningsEndingsClicked,
+            onFallbackSourcesClicked = onFallbackSourcesClicked,
             onMultiBookmarkClicked = onMultiBookmarkClicked,
             onMultiFillermarkClicked = onMultiFillermarkClicked,
             onMultiMarkAsSeenClicked = onMultiMarkAsSeenClicked,
@@ -308,6 +310,7 @@ fun AnimeScreen(
             changeAnimeSkipIntro = changeAnimeSkipIntro,
             changeAnimeAudioLanguage = changeAnimeAudioLanguage,
             onDetectOpeningsEndingsClicked = onDetectOpeningsEndingsClicked,
+            onFallbackSourcesClicked = onFallbackSourcesClicked,
             onMigrateClicked = onMigrateClicked,
             onEditNotesClicked = onEditNotesClicked,
             // SY -->
@@ -386,6 +389,7 @@ private fun AnimeScreenSmallImpl(
     changeAnimeSkipIntro: (() -> Unit)?,
     changeAnimeAudioLanguage: (() -> Unit)?,
     onDetectOpeningsEndingsClicked: (() -> Unit)?,
+    onFallbackSourcesClicked: (() -> Unit)?,
     onSettingsClicked: (() -> Unit)?,
 
     // For bottom action menu
@@ -508,6 +512,7 @@ private fun AnimeScreenSmallImpl(
                     changeAnimeSkipIntro = changeAnimeSkipIntro,
                     changeAnimeAudioLanguage = changeAnimeAudioLanguage,
                     onClickDetectOpeningsEndings = onDetectOpeningsEndingsClicked,
+                    onClickFallbackSources = onFallbackSourcesClicked,
                     actionModeCounter = selectedEpisodeCount,
                     onCancelActionMode = { onAllEpisodeSelected(false) },
                     onSelectAll = { onAllEpisodeSelected(true) },
@@ -874,6 +879,7 @@ fun AnimeScreenLargeImpl(
     changeAnimeSkipIntro: (() -> Unit)?,
     changeAnimeAudioLanguage: (() -> Unit)?,
     onDetectOpeningsEndingsClicked: (() -> Unit)?,
+    onFallbackSourcesClicked: (() -> Unit)?,
     onSettingsClicked: (() -> Unit)?,
 
     // For bottom action menu
@@ -985,6 +991,7 @@ fun AnimeScreenLargeImpl(
                     changeAnimeSkipIntro = changeAnimeSkipIntro,
                     changeAnimeAudioLanguage = changeAnimeAudioLanguage,
                     onClickDetectOpeningsEndings = onDetectOpeningsEndingsClicked,
+                    onClickFallbackSources = onFallbackSourcesClicked,
                     actionModeCounter = selectedChapterCount,
                     onSelectAll = { onAllEpisodeSelected(true) },
                     onInvertSelection = { onInvertSelection() },
