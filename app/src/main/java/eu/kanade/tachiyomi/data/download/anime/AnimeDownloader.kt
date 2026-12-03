@@ -42,6 +42,8 @@ import eu.kanade.tachiyomi.util.storage.DiskUtil
 import eu.kanade.tachiyomi.util.storage.renameToOrCopy
 import eu.kanade.tachiyomi.util.storage.toFFmpegString
 import eu.kanade.tachiyomi.util.system.copyToClipboard
+import eu.kanade.tachiyomi.util.system.isCharging
+import eu.kanade.tachiyomi.util.system.networkStateFlow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -88,6 +90,7 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.math.roundToLong
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * This class is the one in charge of downloading episodes.
@@ -174,6 +177,44 @@ class AnimeDownloader(
      */
     suspend fun awaitQueueRestored() {
         restoreJob.join()
+    }
+
+    init {
+        resumeWhenNetworkReturns()
+    }
+
+    /**
+     * Resumes held downloads as soon as the network lets one of them run. The download job is also
+     * scheduled to resume with WorkManager constraints, but WorkManager can run it minutes late,
+     * e.g. under battery optimizations, so a short Wi-Fi drop left the queue paused for a while.
+     * Each network change is checked against the same [AnimeDownloadConditions] the job holds
+     * downloads by, including a change from a metered to an unmetered network, and a change of the
+     * download restrictions. Charging is left to the job's WorkManager constraints.
+     * [AnimeDownloadJob.retryHeld] does nothing unless a resume is scheduled and the job isn't running.
+     */
+    private fun resumeWhenNetworkReturns() {
+        scope.launchIO {
+            combine(
+                context.networkStateFlow(),
+                preferences.downloadOnlyOverWifi.changes(),
+                preferences.autoDownloadDeviceRestrictions.changes(),
+                ::Triple,
+            ).collectLatest { (network, onlyOnWifi, restrictions) ->
+                if (!network.isOnline) return@collectLatest
+                // A network that comes and goes is waited out: collectLatest cancels this delay
+                delay(NETWORK_RESUME_DELAY)
+                if (isRunning) return@collectLatest
+                val holds = AnimeDownloadConditions(onlyOnWifi, restrictions).holds(
+                    AnimeDownloadConditions.DeviceState(
+                        isOnline = network.isOnline,
+                        isWifi = network.isWifi,
+                        isUnmetered = network.isUnmetered,
+                        isCharging = context.isCharging(),
+                    ),
+                )
+                if (pendingDownloads().any { holds.of(it.automatic) == null }) AnimeDownloadJob.retryHeld(context)
+            }
+        }
     }
 
     /**
@@ -1360,6 +1401,9 @@ class AnimeDownloader(
         const val WARNING_NOTIF_TIMEOUT_MS = 30_000L
         const val EPISODES_PER_SOURCE_QUEUE_WARNING_THRESHOLD = 10
         private const val DOWNLOADS_QUEUED_WARNING_THRESHOLD = 20
+
+        /** How long a usable network must stay before held downloads are resumed. */
+        private val NETWORK_RESUME_DELAY = 5.seconds
     }
 }
 
