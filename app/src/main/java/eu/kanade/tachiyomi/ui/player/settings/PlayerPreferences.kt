@@ -24,6 +24,7 @@ class PlayerPreferences(
         "pref_default_player_orientation_type_key",
         PlayerOrientation.SensorLandscape,
     )
+    fun autoPortraitVerticalVideos() = preferenceStore.getBoolean("pref_auto_portrait_vertical_videos", true)
 
     /** Skip the forced rotation on near-square screens, like an unfolded foldable. */
     fun keepOrientationOnNearSquareScreens() = preferenceStore.getBoolean(

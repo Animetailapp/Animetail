@@ -373,4 +373,6 @@
   <string name="pref_prefetch_video_segments_summary">En videos HLS descarga en paralelo los siguientes ~40 segundos para evitar pausas en servidores lentos. Usa más datos si dejas de ver antes</string>
   <string name="pref_fast_video_start">Inicio rápido de video</string>
   <string name="pref_fast_video_start_summary">Analiza menos el video antes de reproducirlo para que empiece antes. Si un video sale sin audio, sin imagen o con el tamaño incorrecto, desactiva esta opción. Se aplica la próxima vez que abras el reproductor</string>
+  <string name="pref_auto_portrait_vertical_videos">Girar a vertical con videos verticales</string>
+  <string name="pref_auto_portrait_vertical_videos_summary">Gira a vertical cuando el video es más alto que ancho, como los dramas cortos</string>
 </resources>

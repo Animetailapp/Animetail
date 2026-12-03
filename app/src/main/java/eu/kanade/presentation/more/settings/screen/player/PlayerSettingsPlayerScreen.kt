@@ -108,6 +108,11 @@ data object PlayerSettingsPlayerScreen : SearchableSettings {
                 title = stringResource(TLMR.strings.pref_keep_orientation_near_square),
                 subtitle = stringResource(TLMR.strings.pref_keep_orientation_near_square_summary),
             ),
+            Preference.PreferenceItem.SwitchPreference(
+                preference = playerPreferences.autoPortraitVerticalVideos(),
+                title = stringResource(TLMR.strings.pref_auto_portrait_vertical_videos),
+                subtitle = stringResource(TLMR.strings.pref_auto_portrait_vertical_videos_summary),
+            ),
             getControlsGroup(playerPreferences = playerPreferences),
             getHosterGroup(playerPreferences = playerPreferences),
             getVideoCacheGroup(playerPreferences = playerPreferences),

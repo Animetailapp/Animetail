@@ -418,6 +418,11 @@ class PlayerActivity : BaseActivity() {
             }
             .launchIn(lifecycleScope)
 
+        playerPreferences.autoPortraitVerticalVideos().changes()
+            .drop(1)
+            .onEach { setupPlayerOrientation() }
+            .launchIn(lifecycleScope)
+
         viewModel.viewModelScope.launchIO {
             // AM (DISCORD) -->
             updateDiscordRPC(exitingPlayer = false)
@@ -1008,8 +1013,19 @@ class PlayerActivity : BaseActivity() {
 
     private fun setupPlayerOrientation() {
         if (player.isExiting) return
-        val orientation = playerPreferences.defaultPlayerOrientationType().get().toRequestedOrientation(
-            videoAspect = player.getVideoOutAspect(),
+        val videoAspect = player.getVideoOutAspect()
+        val isVerticalVideo = videoAspect != null && videoAspect > 0.0 && videoAspect < 1.0
+        val orientationType = if (
+            isVerticalVideo &&
+            !orientationChosenInPlayer &&
+            playerPreferences.autoPortraitVerticalVideos().get()
+        ) {
+            PlayerOrientation.Video
+        } else {
+            playerPreferences.defaultPlayerOrientationType().get()
+        }
+        val orientation = orientationType.toRequestedOrientation(
+            videoAspect = videoAspect,
             keepScreenOrientation = !orientationChosenInPlayer &&
                 playerPreferences.keepOrientationOnNearSquareScreens().get() &&
                 isNearSquareScreen(),
