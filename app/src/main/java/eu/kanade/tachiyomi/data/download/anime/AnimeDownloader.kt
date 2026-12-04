@@ -115,6 +115,7 @@ class AnimeDownloader(
     private val notifier: AnimeDownloadNotifier,
     private val preferences: DownloadPreferences,
     private val setEpisodeSegments: SetEpisodeSegments,
+    private val issueLog: AnimeDownloadIssueLog,
 ) {
     /**
      * Queue where active downloads are kept.
@@ -579,8 +580,13 @@ class AnimeDownloader(
                         false
                     }
                 }
+                val failed = videoLabel(failedVideo.first, failedVideo.second)
+                issueLog.add(
+                    download,
+                    AnimeDownload.Failure(videoFailureReason(error), listOf(failed)),
+                    if (switched) AnimeDownloadIssue.Outcome.NEXT_VIDEO else AnimeDownloadIssue.Outcome.RETRIED,
+                )
                 logcat(LogPriority.WARN) {
-                    val failed = videoLabel(failedVideo.first, failedVideo.second)
                     val next = videoLabel(hosterName, download.video!!.videoTitle)
                     "${download.episode.name}: $failed failed (${error?.message}), " +
                         if (switched) "trying $next" else "retrying it"
@@ -592,11 +598,7 @@ class AnimeDownloader(
 
             if (!isDownloadSuccessful(download, tmpDir)) {
                 EpisodeLoader.invalidateCache(context, download.episode, download.source)
-                fail(
-                    download,
-                    error?.failureReason() ?: context.stringResource(TLMR.strings.download_no_video_file),
-                    failedLabels(),
-                )
+                fail(download, videoFailureReason(error), failedLabels())
                 return
             }
 
@@ -664,9 +666,16 @@ class AnimeDownloader(
         }
     }
 
+    /** Why a video failed with [error], or without one when it left no video file. */
+    private fun videoFailureReason(error: Throwable?): String {
+        return error?.failureReason() ?: context.stringResource(TLMR.strings.download_no_video_file)
+    }
+
     private fun fail(download: AnimeDownload, reason: String, failedVideos: List<String>) {
-        download.failure = AnimeDownload.Failure(reason, failedVideos)
+        val failure = AnimeDownload.Failure(reason, failedVideos)
+        download.failure = failure
         download.status = AnimeDownload.State.ERROR
+        issueLog.add(download, failure, AnimeDownloadIssue.Outcome.FAILED)
     }
 
     /**

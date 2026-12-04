@@ -5,6 +5,7 @@ import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.network.ProgressListener
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.serialization.Serializable
 import tachiyomi.domain.entries.anime.interactor.GetAnime
 import tachiyomi.domain.entries.anime.model.Anime
 import tachiyomi.domain.items.episode.interactor.GetEpisode
@@ -89,6 +90,7 @@ class AnimeDownload(
      * @property reason the last error.
      * @property failedVideos the videos that failed, in the order they were tried.
      */
+    @Serializable
     data class Failure(val reason: String, val failedVideos: List<String>)
 
     @Transient
