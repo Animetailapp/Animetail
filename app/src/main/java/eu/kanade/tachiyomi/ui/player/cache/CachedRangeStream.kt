@@ -15,6 +15,8 @@ class UpstreamBody(val stream: InputStream, val offset: Long) : AutoCloseable by
  * a body of a different size or one starting elsewhere.
  * @param upstream a body already opened by the caller at the start of a block.
  * @param onEndReached called once the last byte of the resource was read.
+ * @param retryDelaysMillis waits before reopening the resource where a failed connection left off;
+ * empty to fail right away.
  */
 class CachedRangeStream(
     private val resource: VideoCacheStore.Resource,
@@ -24,6 +26,7 @@ class CachedRangeStream(
     private val openUpstream: (offset: Long) -> UpstreamBody,
     private var upstream: UpstreamBody? = null,
     private val onEndReached: () -> Unit = {},
+    private val retryDelaysMillis: List<Long> = emptyList(),
 ) : InputStream() {
 
     private val blockSize = resource.blockSize
@@ -90,7 +93,7 @@ class CachedRangeStream(
             partial.copyInto(block)
             blockFilled = partial.size
         }
-        openUpstreamAt(blockStart + blockFilled)
+        retrying { openUpstreamAt(blockStart + blockFilled) }
     }
 
     private fun openUpstreamAt(offset: Long) {
@@ -105,11 +108,31 @@ class CachedRangeStream(
         upstreamPosition = offset
     }
 
+    // A connection that drops mid-resource would otherwise hand the player a cut-short HLS segment,
+    // which it can only play by jumping ahead with a broken picture until the next keyframe.
+    private fun <T> retrying(action: () -> T): T {
+        var attempt = 0
+        while (true) {
+            try {
+                return action()
+            } catch (e: IOException) {
+                val delay = retryDelaysMillis.getOrNull(attempt++) ?: throw e
+                upstream?.close()
+                upstream = null
+                Thread.sleep(delay)
+            }
+        }
+    }
+
     private fun fillBlock(minFilled: Int) {
-        val stream = upstream?.stream ?: throw IOException("Block $blockIndex is not cached")
+        if (upstream == null) throw IOException("Block $blockIndex is not cached")
         while (blockFilled < minFilled) {
-            val read = stream.read(block, blockFilled, block.size - blockFilled)
-            if (read == -1) throw IOException("Resource ended before byte ${upstreamPosition + 1}")
+            val read = retrying {
+                if (upstream == null) openUpstreamAt(upstreamPosition)
+                upstream!!.stream.read(block, blockFilled, block.size - blockFilled)
+                    .takeIf { it != -1 }
+                    ?: throw IOException("Resource ended before byte ${upstreamPosition + 1}")
+            }
             blockFilled += read
             upstreamPosition += read
         }

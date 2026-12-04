@@ -77,6 +77,35 @@ class CachedRangeStreamTest {
     }
 
     @Test
+    fun `a connection cut mid-resource is resumed where it stopped`() {
+        val resource = store().resource("https://cdn.example/seg-1.ts")
+        var cuts = 1
+        val cutOnce = { offset: Long ->
+            val body = upstream(offset)
+            if (cuts-- > 0) UpstreamBody(body.stream.readNBytes(7).inputStream(), offset) else body
+        }
+
+        val stream = CachedRangeStream(resource, 25, 0, 24, cutOnce, retryDelaysMillis = listOf(0))
+
+        assertArrayEquals(content, stream.use { it.readBytes() })
+        assertEquals(listOf(0L, 7L), openedAt)
+    }
+
+    @Test
+    fun `a connection that keeps failing gives up after the last retry`() {
+        val resource = store().resource("https://cdn.example/seg-1.ts")
+        val failing = { offset: Long ->
+            openedAt += offset
+            throw IOException("Connection reset")
+        }
+
+        val stream = CachedRangeStream(resource, 25, 0, 24, failing, retryDelaysMillis = listOf(0, 0))
+
+        assertThrows<IOException> { stream.use { it.readBytes() } }
+        assertEquals(listOf(0L, 0L, 0L), openedAt)
+    }
+
+    @Test
     fun `changing the size of a resource drops its blocks`() {
         val resource = store().resource("https://cdn.example/video.mp4")
         resource.writeInfo(CachedResourceInfo(25, "video/mp4"))
