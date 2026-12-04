@@ -41,6 +41,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -56,6 +57,7 @@ import androidx.compose.ui.unit.sp
 import eu.kanade.presentation.player.components.LeftSideOvalShape
 import eu.kanade.presentation.player.components.RightSideOvalShape
 import eu.kanade.presentation.theme.playerRippleConfiguration
+import eu.kanade.tachiyomi.ui.player.HorizontalSwipeGesture
 import eu.kanade.tachiyomi.ui.player.Panels
 import eu.kanade.tachiyomi.ui.player.PlayerUpdates
 import eu.kanade.tachiyomi.ui.player.PlayerViewModel
@@ -102,10 +104,11 @@ fun GestureHandler(
 
     val gestureVolumeBrightness = gesturePreferences.gestureVolumeBrightness().get()
     val swapVolumeBrightness by gesturePreferences.swapVolumeBrightness().collectAsState()
-    val seekGesture by gesturePreferences.gestureHorizontalSeek().collectAsState()
+    val horizontalSwipeGesture by gesturePreferences.horizontalSwipeGesture().collectAsState()
     val preciseSeeking by gesturePreferences.playerSmoothSeek().collectAsState()
     val showSeekbar by gesturePreferences.showSeekBar().collectAsState()
     var isLongPressing by remember { mutableStateOf(false) }
+    var speedBeforeLongPress by remember { mutableFloatStateOf(1f) }
     val currentVolume by viewModel.currentVolume.collectAsState()
     val currentMPVVolume by viewModel.currentMPVVolume.collectAsState()
     val currentBrightness by viewModel.currentBrightness.collectAsState()
@@ -117,7 +120,6 @@ fun GestureHandler(
             .fillMaxSize()
             .windowInsetsPadding(WindowInsets.safeGestures)
             .pointerInput(Unit) {
-                val originalSpeed = viewModel.playbackSpeed.value
                 detectTapGestures(
                     onTap = {
                         if (controlsShown) viewModel.hideControls() else viewModel.showControls()
@@ -160,7 +162,7 @@ fun GestureHandler(
                         tryAwaitRelease()
                         if (isLongPressing) {
                             isLongPressing = false
-                            viewModel.mpv.setPropertyDouble("speed", originalSpeed.toDouble())
+                            viewModel.mpv.setPropertyDouble("speed", speedBeforeLongPress.toDouble())
                             viewModel.playerUpdate.update { PlayerUpdates.None }
                         }
                         interactionSource.emit(PressInteraction.Release(press))
@@ -169,6 +171,8 @@ fun GestureHandler(
                         if (areControlsLocked) return@detectTapGestures
                         if (!isLongPressing) {
                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            // Read now, as the speed may have changed since the gesture detector started.
+                            speedBeforeLongPress = viewModel.playbackSpeed.value
                             isLongPressing = true
                             viewModel.pause()
                             viewModel.sheetShown.update { Sheets.Screenshot }
@@ -176,8 +180,8 @@ fun GestureHandler(
                     },
                 )
             }
-            .pointerInput(areControlsLocked) {
-                if (!seekGesture || areControlsLocked) return@pointerInput
+            .pointerInput(areControlsLocked, horizontalSwipeGesture) {
+                if (horizontalSwipeGesture != HorizontalSwipeGesture.Seek || areControlsLocked) return@pointerInput
                 var startingPosition = position.toInt()
                 var startingX = 0f
                 var wasPlayerAlreadyPause = false
@@ -211,6 +215,38 @@ fun GestureHandler(
                     }
 
                     if (showSeekbar) viewModel.showSeekBar()
+                }
+            }
+            .pointerInput(areControlsLocked, horizontalSwipeGesture) {
+                if (horizontalSwipeGesture != HorizontalSwipeGesture.Speed || areControlsLocked) return@pointerInput
+                var startingSpeed = viewModel.playbackSpeed.value
+                var swipeSpeed = startingSpeed
+                var startingX = 0f
+                var stepWidthPx = 1f
+                // Applied live while swiping and kept afterwards, saved like a speed picked on the speed button.
+                val saveSwipeSpeed = {
+                    if (swipeSpeed != startingSpeed) playerPreferences.playerSpeed().set(swipeSpeed)
+                }
+                detectHorizontalDragGestures(
+                    onDragStart = {
+                        startingSpeed = viewModel.playbackSpeed.value
+                        swipeSpeed = startingSpeed
+                        startingX = it.x
+                        stepWidthPx = size.width.toFloat() / SPEED_SWIPE_STEPS_PER_WIDTH
+                        viewModel.displaySpeedSlider()
+                    },
+                    onDragEnd = saveSwipeSpeed,
+                    onDragCancel = saveSwipeSpeed,
+                ) { change, _ ->
+                    val speed = speedForSwipe(startingSpeed, change.position.x - startingX, stepWidthPx)
+                    if (speed != swipeSpeed) {
+                        swipeSpeed = speed
+                        // A swipe that follows a long press keeps its speed when the press is released.
+                        if (isLongPressing) speedBeforeLongPress = speed
+                        viewModel.mpv.setPropertyDouble("speed", speed.toDouble())
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
+                    viewModel.displaySpeedSlider()
                 }
             }
             .pointerInput(areControlsLocked) {

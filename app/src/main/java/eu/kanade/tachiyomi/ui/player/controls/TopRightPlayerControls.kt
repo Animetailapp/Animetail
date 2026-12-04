@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Audiotrack
 import androidx.compose.material.icons.filled.HighQuality
 import androidx.compose.material.icons.filled.MoreVert
@@ -69,6 +70,8 @@ fun TopRightPlayerControls(
     isCastEnabled: () -> Boolean,
     /** The Google Cast SDK's own route button; the direct backend uses [CastButton] and the cast sheet. */
     useGoogleCastButton: Boolean,
+    onSendToCastClick: () -> Unit,
+    isSendingToCast: Boolean,
 
     modifier: Modifier = Modifier,
 ) {
@@ -101,6 +104,15 @@ fun TopRightPlayerControls(
                 modifier = Modifier
                     .padding(vertical = MaterialTheme.padding.medium, horizontal = MaterialTheme.padding.mediumSmall),
             )
+            // The SDK's dialog has no way to resend, and the cast sheet only opens for the direct backend.
+            if (castState == CastManager.CastState.CONNECTED) {
+                ControlsButton(
+                    icon = Icons.AutoMirrored.Filled.Send,
+                    onClick = onSendToCastClick,
+                    horizontalSpacing = MaterialTheme.padding.mediumSmall,
+                    enabled = !isSendingToCast,
+                )
+            }
         }
         ControlsButton(
             icon = Icons.Default.Subtitles,

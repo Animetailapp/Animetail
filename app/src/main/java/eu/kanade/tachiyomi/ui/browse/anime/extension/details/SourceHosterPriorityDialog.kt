@@ -9,13 +9,14 @@ import androidx.compose.ui.platform.LocalContext
 import eu.kanade.presentation.more.settings.screen.player.HosterPriorityDialog
 import eu.kanade.tachiyomi.ui.player.loader.HosterCache
 import eu.kanade.tachiyomi.ui.player.loader.HosterPriority
+import eu.kanade.tachiyomi.ui.player.loader.SourceServerNames
 import eu.kanade.tachiyomi.util.system.toast
 import mihon.app.di.appGraph
 import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.i18n.aniyomi.AYMR
 
 /**
- * Edits the app-wide hoster priority showing only the hosters cached for [sourceId], so the order
+ * Edits the app-wide hoster priority showing only the servers [sourceId] has offered, so the order
  * saved for other extensions is kept.
  */
 @Composable
@@ -23,7 +24,10 @@ fun SourceHosterPriorityDialog(sourceId: Long, onDismissRequest: () -> Unit) {
     val context = LocalContext.current
     val preferences = remember { context.appGraph.playerPreferences }
     val sourceHosters by produceState<List<String>?>(null, sourceId) {
-        value = withIOContext { HosterCache.shared(context).hosterNames(sourceId) }
+        value = withIOContext {
+            (SourceServerNames.shared(context).names(sourceId) + HosterCache.shared(context).hosterNames(sourceId))
+                .distinctBy { it.lowercase() }
+        }
     }
     val hosterNames = sourceHosters ?: return
 

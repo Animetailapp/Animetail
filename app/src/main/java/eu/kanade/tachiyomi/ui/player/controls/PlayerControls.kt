@@ -76,7 +76,10 @@ import eu.kanade.tachiyomi.ui.player.cast.components.CastSheet
 import eu.kanade.tachiyomi.ui.player.controls.components.BrightnessOverlay
 import eu.kanade.tachiyomi.ui.player.controls.components.BrightnessSlider
 import eu.kanade.tachiyomi.ui.player.controls.components.ControlsButton
+import eu.kanade.tachiyomi.ui.player.controls.components.MAX_SPEED
+import eu.kanade.tachiyomi.ui.player.controls.components.MIN_SPEED
 import eu.kanade.tachiyomi.ui.player.controls.components.SeekbarWithTimers
+import eu.kanade.tachiyomi.ui.player.controls.components.SpeedSlider
 import eu.kanade.tachiyomi.ui.player.controls.components.TextPlayerUpdate
 import eu.kanade.tachiyomi.ui.player.controls.components.ThumbnailPreview
 import eu.kanade.tachiyomi.ui.player.controls.components.VolumeSlider
@@ -108,6 +111,7 @@ fun PlayerControls(
     val layout by windowLayout.collectAsState()
     var showCastSheet by remember { mutableStateOf(false) }
     val castState by castManager.castState.collectAsState()
+    val isSendingToCast by castManager.isLoading.collectAsState()
 
     val context = androidx.compose.ui.platform.LocalContext.current
     val appGraph = remember(context) { context.appGraph }
@@ -207,7 +211,7 @@ fun PlayerControls(
             ) {
                 val (
                     topLeftControls, topRightControls, castButton,
-                    volumeSlider, brightnessSlider,
+                    volumeSlider, brightnessSlider, speedSlider,
                     unlockControlsButton,
                     bottomRightControls, bottomLeftControls,
                     centerControls, thumbnail, seekbar, playerUpdates,
@@ -217,6 +221,8 @@ fun PlayerControls(
                 val hasNextEpisode by viewModel.hasNextEpisode.collectAsState()
                 val isBrightnessSliderShown by viewModel.isBrightnessSliderShown.collectAsState()
                 val isVolumeSliderShown by viewModel.isVolumeSliderShown.collectAsState()
+                val isSpeedSliderShown by viewModel.isSpeedSliderShown.collectAsState()
+                val swipeSpeed by viewModel.playbackSpeed.collectAsState()
                 val brightness by viewModel.currentBrightness.collectAsState()
                 val volume by viewModel.currentVolume.collectAsState()
                 val mpvVolume by viewModel.currentMPVVolume.collectAsState()
@@ -230,6 +236,10 @@ fun PlayerControls(
                 LaunchedEffect(brightness, isBrightnessSliderShown) {
                     delay(2000)
                     if (isBrightnessSliderShown) viewModel.isBrightnessSliderShown.update { false }
+                }
+                LaunchedEffect(swipeSpeed, isSpeedSliderShown) {
+                    delay(2000)
+                    if (isSpeedSliderShown) viewModel.isSpeedSliderShown.update { false }
                 }
                 AnimatedVisibility(
                     isBrightnessSliderShown,
@@ -314,6 +324,23 @@ fun PlayerControls(
                         range = 0..viewModel.maxVolume,
                         boostRange = if (boostCap > 0) 0..audioPreferences.volumeBoostCap().get() else null,
                         displayAsPercentage = displayVolumeAsPercentage,
+                    )
+                }
+
+                AnimatedVisibility(
+                    isSpeedSliderShown,
+                    enter = fadeIn(playerControlsEnterAnimationSpec()),
+                    exit = fadeOut(playerControlsExitAnimationSpec()),
+                    // Beside the play/pause row rather than over it, as controls may be shown while swiping.
+                    modifier = Modifier.constrainAs(speedSlider) {
+                        linkTo(centerControls.end, parent.end)
+                        top.linkTo(parent.top)
+                        bottom.linkTo(parent.bottom)
+                    },
+                ) {
+                    SpeedSlider(
+                        speed = swipeSpeed,
+                        range = MIN_SPEED..MAX_SPEED,
                     )
                 }
 
@@ -509,6 +536,8 @@ fun PlayerControls(
                         onCastClick = { showCastSheet = true },
                         isCastEnabled = { playerPreferences.enableCast().get() },
                         useGoogleCastButton = castManager.backend == CastBackend.GOOGLE_CAST,
+                        onSendToCastClick = { castManager.loadRemoteMedia() },
+                        isSendingToCast = isSendingToCast,
                     )
                 }
                 // Bottom right controls

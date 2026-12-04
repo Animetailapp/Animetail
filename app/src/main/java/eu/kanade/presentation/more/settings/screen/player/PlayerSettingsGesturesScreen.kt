@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.screen.SearchableSettings
+import eu.kanade.tachiyomi.ui.player.HorizontalSwipeGesture
 import eu.kanade.tachiyomi.ui.player.SingleActionGesture
 import eu.kanade.tachiyomi.ui.player.settings.GesturePreferences
 import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
@@ -76,7 +77,7 @@ data object PlayerSettingsGesturesScreen : SearchableSettings {
     @Composable
     private fun getSeekingGroup(gesturePreferences: GesturePreferences): Preference.PreferenceGroup {
         val scope = rememberCoroutineScope()
-        val enableHorizontalSeekGesture = gesturePreferences.gestureHorizontalSeek()
+        val horizontalSwipeGesture = gesturePreferences.horizontalSwipeGesture()
         val showSeekbar = gesturePreferences.showSeekBar()
         val defaultSkipIntroLength by gesturePreferences.defaultIntroLength().stateIn(scope).collectAsState()
         val skipLengthPreference = gesturePreferences.skipLengthPreference()
@@ -97,10 +98,12 @@ data object PlayerSettingsGesturesScreen : SearchableSettings {
         return Preference.PreferenceGroup(
             title = stringResource(AYMR.strings.pref_category_player_seeking),
             preferenceItems = persistentListOf(
-                Preference.PreferenceItem.SwitchPreference(
-                    preference = enableHorizontalSeekGesture,
-                    title = stringResource(AYMR.strings.enable_horizontal_seek_gesture),
-                    subtitle = stringResource(AYMR.strings.enable_horizontal_seek_gesture_summary),
+                Preference.PreferenceItem.ListPreference(
+                    preference = horizontalSwipeGesture,
+                    entries = HorizontalSwipeGesture.entries
+                        .associateWith { stringResource(it.stringRes) }
+                        .toPersistentMap(),
+                    title = stringResource(TLMR.strings.pref_horizontal_swipe_gesture),
                 ),
                 Preference.PreferenceItem.SwitchPreference(
                     preference = showSeekbar,

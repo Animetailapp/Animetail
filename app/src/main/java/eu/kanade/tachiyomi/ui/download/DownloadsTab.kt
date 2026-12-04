@@ -60,9 +60,11 @@ import eu.kanade.tachiyomi.ui.download.manga.MangaDownloadQueueViewModel
 import eu.kanade.tachiyomi.ui.download.manga.mangaDownloadTab
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.launch
+import mihon.core.navigation.AnimeDownloadIssuesRoute
 import mihon.core.navigation.LocalNavigator
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
+import tachiyomi.i18n.tail.TLMR
 import tachiyomi.presentation.core.components.Pill
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.components.material.TabText
@@ -280,7 +282,14 @@ private fun AnimeActions(
     animeViewModel: AnimeDownloadQueueViewModel,
     animeDownloadList: List<DownloadQueueSection>,
 ) {
-    if (animeDownloadList.isNotEmpty()) {
+    val navigator = LocalNavigator.current
+    val issuesAction = AppBar.OverflowAction(
+        title = stringResource(TLMR.strings.label_recent_download_issues),
+        onClick = { navigator.push(AnimeDownloadIssuesRoute) },
+    )
+    if (animeDownloadList.isEmpty()) {
+        AppBarActions(persistentListOf(issuesAction))
+    } else {
         var sortExpanded by remember { mutableStateOf(false) }
         val onDismissRequest = { sortExpanded = false }
         DropdownMenu(
@@ -364,6 +373,7 @@ private fun AnimeActions(
                     title = stringResource(MR.strings.action_cancel_all),
                     onClick = { animeViewModel.clearQueue() },
                 ),
+                issuesAction,
             ),
         )
     }

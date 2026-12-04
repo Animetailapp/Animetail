@@ -22,6 +22,7 @@ import eu.kanade.tachiyomi.ui.player.settings.DecoderPreferences
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
+import tachiyomi.i18n.tail.TLMR
 
 /**
  * Results of the set as art feature.
@@ -53,6 +54,15 @@ enum class VideoAspect(val titleRes: StringResource) {
     Crop(AYMR.strings.video_crop_screen),
     Fit(AYMR.strings.video_fit_screen),
     Stretch(AYMR.strings.video_stretch_screen),
+}
+
+/**
+ * What a horizontal swipe on the player does.
+ */
+enum class HorizontalSwipeGesture(val stringRes: StringResource) {
+    Seek(stringRes = AYMR.strings.single_action_seek),
+    Speed(stringRes = TLMR.strings.horizontal_swipe_speed),
+    Off(stringRes = TLMR.strings.horizontal_swipe_off),
 }
 
 /**

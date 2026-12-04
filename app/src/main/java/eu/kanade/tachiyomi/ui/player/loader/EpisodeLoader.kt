@@ -113,8 +113,11 @@ class EpisodeLoader {
         ): List<Hoster> {
             val hosterCache = HosterCache.shared(context)
             val cached = if (useCache) hosterCache.getHosters(source.id, episode.url) else null
-            val hosters = cached ?: fetchHosters(episode, source)
-                .also { hosterCache.putHosters(source.id, episode.url, it, persist = !isIncognito(context, source)) }
+            val hosters = cached ?: fetchHosters(episode, source).also {
+                val incognito = isIncognito(context, source)
+                hosterCache.putHosters(source.id, episode.url, it, persist = !incognito)
+                if (!incognito) SourceServerNames.shared(context).record(source.id, it)
+            }
 
             // Applied after the cache so a changed preference takes effect right away.
             val preferences = context.applicationContext.appGraph.playerPreferences

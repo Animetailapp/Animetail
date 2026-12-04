@@ -20,6 +20,9 @@ data object CategoryRoute : NavKey
 data object DownloadQueueRoute : NavKey
 
 @Serializable
+data object AnimeDownloadIssuesRoute : NavKey
+
+@Serializable
 data object StatsRoute : NavKey
 
 @Serializable

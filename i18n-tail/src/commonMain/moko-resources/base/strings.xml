@@ -570,6 +570,12 @@
     <string name="download_video_unresolved">Couldn\'t get the video link</string>
     <string name="action_retry_with_other_video">Retry with another video</string>
     <string name="download_no_other_videos">No other videos are left for this episode</string>
+    <string name="label_recent_download_issues">Recent download issues</string>
+    <string name="download_issues_empty">No download issues</string>
+    <string name="action_clear_download_issues">Clear</string>
+    <string name="download_issue_next_video">Moved on to the next video</string>
+    <string name="download_issue_retried">Retried the last video left</string>
+    <string name="download_issue_failed">Download failed</string>
     <!-- Opening/ending detection -->
     <string name="pref_detect_op_ed">Detect openings/endings in downloads (experimental)</string>
     <string name="pref_detect_op_ed_summary">Finds the opening and ending of downloaded episodes from the audio they share with the other downloaded episodes of the show, so they can be skipped. Needs at least 2 downloaded episodes, and is only used when the source and AniSkip have no opening or ending for the episode.</string>
@@ -586,4 +592,8 @@
     <string name="auto_download_default">Default</string>
     <string name="auto_download_always">Always</string>
     <string name="auto_download_never">Never</string>
+    <!-- Player horizontal swipe -->
+    <string name="pref_horizontal_swipe_gesture">Horizontal swipe</string>
+    <string name="horizontal_swipe_speed">Speed</string>
+    <string name="horizontal_swipe_off">Off</string>
 </resources>
