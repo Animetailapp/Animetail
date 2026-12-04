@@ -403,6 +403,7 @@ class PlayerViewModel(
     val playerUpdate = MutableStateFlow<PlayerUpdates>(PlayerUpdates.None)
     val isBrightnessSliderShown = MutableStateFlow(false)
     val isVolumeSliderShown = MutableStateFlow(false)
+    val isSpeedSliderShown = MutableStateFlow(false)
     val currentBrightness = MutableStateFlow(
         runCatching {
             Settings.System.getFloat(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS)
@@ -959,6 +960,10 @@ class PlayerViewModel(
 
     fun displayVolumeSlider() {
         isVolumeSliderShown.update { true }
+    }
+
+    fun displaySpeedSlider() {
+        isSpeedSliderShown.update { true }
     }
 
     fun setAutoPlay(value: Boolean) {

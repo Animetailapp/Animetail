@@ -590,4 +590,8 @@
     <string name="auto_download_default">Default</string>
     <string name="auto_download_always">Always</string>
     <string name="auto_download_never">Never</string>
+    <!-- Player horizontal swipe -->
+    <string name="pref_horizontal_swipe_gesture">Horizontal swipe</string>
+    <string name="horizontal_swipe_speed">Speed</string>
+    <string name="horizontal_swipe_off">Off</string>
 </resources>
