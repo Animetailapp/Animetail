@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.ui.player.cache
 
 import android.content.Context
+import eu.kanade.tachiyomi.network.interceptor.UserAgentInterceptor
 import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
 import fi.iki.elonen.NanoHTTPD
 import logcat.LogPriority
@@ -525,7 +526,10 @@ class VideoCacheProxy(
     private fun forwardedHeaders(requestHeaders: Map<String, String>): Headers {
         val builder = Headers.Builder()
         requestHeaders.forEach { (name, value) ->
-            if (name.lowercase() !in NOT_FORWARDED_HEADERS) builder.add(name, value)
+            val lowercaseName = name.lowercase()
+            val dropped = lowercaseName in NOT_FORWARDED_HEADERS ||
+                (host != LOCALHOST && lowercaseName in CAST_DEVICE_HEADERS)
+            if (!dropped) builder.add(name, value)
         }
         // Compressed bodies don't map to byte ranges.
         builder["Accept-Encoding"] = "identity"
@@ -561,6 +565,10 @@ class VideoCacheProxy(
         private const val HLS_MIME_TYPE = "application/vnd.apple.mpegurl"
         private const val DEFAULT_MIME_TYPE = "application/octet-stream"
         private val UNSAFE_FILE_NAME_CHARS = Regex("[^A-Za-z0-9._-]")
+
+        // Hosts like Voe answer 403 to a cast device's user agent (CrKey), so the receiver's own
+        // identity is never passed on; the source's headers or the app's user agent go instead.
+        private val CAST_DEVICE_HEADERS = setOf("user-agent", "origin", "referer", "cookie")
 
         // NanoHTTPD adds remote-addr and http-client-ip; the rest are about the local connection.
         private val NOT_FORWARDED_HEADERS = setOf(
@@ -717,6 +725,7 @@ class VideoCacheProxy(
                 .dns(graph.networkHelper.client.dns)
                 .connectTimeout(30, TimeUnit.SECONDS)
                 .readTimeout(30, TimeUnit.SECONDS)
+                .addInterceptor(UserAgentInterceptor(graph.networkHelper::defaultUserAgentProvider))
                 .build()
             return VideoCacheProxy(
                 client = client,

@@ -17,6 +17,7 @@ import com.google.android.gms.cast.MediaLoadRequestData
 import com.google.android.gms.cast.MediaMetadata
 import com.google.android.gms.cast.MediaQueueItem
 import com.google.android.gms.cast.MediaSeekOptions
+import com.google.android.gms.cast.MediaStatus
 import com.google.android.gms.cast.TextTrackStyle
 import com.google.android.gms.cast.framework.CastContext
 import com.google.android.gms.cast.framework.CastSession
@@ -44,10 +45,14 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import logcat.LogPriority
 import mihon.app.di.appGraph
 import tachiyomi.core.common.i18n.stringResource
@@ -56,6 +61,16 @@ import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.tail.TLMR
 import java.util.LinkedList
 import kotlin.coroutines.resume
+import kotlin.time.Duration.Companion.seconds
+
+// Half-second checks; a receiver app may take this long to start on the device.
+private const val CONNECT_ATTEMPTS = 60
+private val VIDEO_WAIT = 20.seconds
+
+// Shared by every manager: the player and the cast controls each have one, and the player is
+// recreated while casting.
+@Volatile
+private var autoSentSessionId: String? = null
 
 class CastManager(
     val activity: ComponentActivity,
@@ -125,6 +140,7 @@ class CastManager(
 
     private val mediaQueue = LinkedList<MediaQueueItem>()
     private var isLoadingMedia = false
+    private var qualitySelectionJob: Job? = null
 
     private val _queueItems = MutableStateFlow<List<MediaQueueItem>>(emptyList())
     val queueItems: StateFlow<List<MediaQueueItem>> = _queueItems.asStateFlow()
@@ -264,7 +280,7 @@ class CastManager(
         startTrackingCastProgress()
         updateCurrentMedia()
         updateQueueItems()
-        if (session.remoteMediaClient?.hasMediaSession() != true) loadRemoteMedia()
+        sendOncePerSession(session)
 
         session.remoteMediaClient?.registerCallback(object : RemoteMediaClient.Callback() {
             override fun onStatusUpdated() {
@@ -318,7 +334,9 @@ class CastManager(
 
     // Quality Selection
     fun handleQualitySelection() {
-        viewModel?.hosterList?.filter { it.isNotEmpty() }
+        // Every session used to add another collector, and each one sent the video again.
+        qualitySelectionJob?.cancel()
+        qualitySelectionJob = viewModel?.hosterList?.filter { it.isNotEmpty() }
             ?.onEach { videos ->
                 val hasQueueItems = (castSession?.remoteMediaClient?.mediaQueue?.itemCount ?: 0) > 0
                 val hasMultipleQualities = videos.size > 1
@@ -362,13 +380,18 @@ class CastManager(
             try {
                 isLoadingMedia = true
                 _isLoading.value = true
-                val castVideo = video ?: viewModel!!.currentVideo.value
+                // Right after connecting the phone may still be resolving the video.
+                val castVideo = video ?: withTimeoutOrNull(VIDEO_WAIT) {
+                    viewModel!!.currentVideo.filterNotNull().first()
+                }
                 if (castVideo == null) {
                     showLoadErrorToast()
                     return@launch
                 }
 
-                val mediaInfo = mediaBuilder!!.buildMediaInfo(castVideo)
+                // A request that never answers would keep isLoadingMedia set, and with it every
+                // later send, including "send again", would be ignored until reconnecting.
+                val mediaInfo = withTimeout(VIDEO_WAIT) { mediaBuilder!!.buildMediaInfo(castVideo) }
                 val currentLocalPosition = (mpv?.getPropertyInt("time-pos") ?: 0).toLong()
 
                 updateQueueItems()
@@ -392,6 +415,20 @@ class CastManager(
                 _isLoading.value = false
             }
         }
+    }
+
+    /**
+     * Sends the phone's video when [session] has nothing loaded, only once per session: some
+     * devices (and microG) never report the media status, and resending on every return to the
+     * player reopened the cast controls in a loop.
+     */
+    private fun sendOncePerSession(session: CastSession) {
+        if (viewModel == null || mediaBuilder == null) return
+        if (session.remoteMediaClient?.hasMediaSession() == true) return
+        val sessionId = session.sessionId ?: System.identityHashCode(session).toString()
+        if (sessionId == autoSentSessionId) return
+        autoSentSessionId = sessionId
+        loadRemoteMedia()
     }
 
     // The device answers asynchronously; without this a rejected video failed silently and the
@@ -448,9 +485,15 @@ class CastManager(
         else -> castSession?.remoteMediaClient?.approximateStreamPosition ?: 0
     }
 
+    // A video the device failed to load (or finished) stays as an idle session at position 0;
+    // following it reset the phone's position, which playback then resumed from.
     private fun hasRemoteMedia(): Boolean = when (backend) {
         CastBackend.DIRECT -> directController?.state?.value?.media != null
-        else -> castSession?.remoteMediaClient?.hasMediaSession() == true
+
+        else -> castSession?.remoteMediaClient?.let { client ->
+            client.hasMediaSession() && client.playerState != MediaStatus.PLAYER_STATE_IDLE &&
+                client.playerState != MediaStatus.PLAYER_STATE_UNKNOWN
+        } == true
     }
 
     /** The library episode the device plays, from the custom data it was loaded with. */
@@ -462,17 +505,6 @@ class CastManager(
     private fun getCastDuration(): Long = when (backend) {
         CastBackend.DIRECT -> directController?.state?.value?.media?.durationSeconds?.let { (it * 1000).toLong() } ?: 0
         else -> castSession?.remoteMediaClient?.mediaInfo?.streamDuration ?: 0
-    }
-
-    fun maintainCastSessionBackground() {
-        // The direct session keeps playing on the TV while the phone is locked or the player is closed.
-        if (backend == CastBackend.DIRECT) return
-        castSession?.let { session ->
-            if (session.isConnected) {
-                session.remoteMediaClient?.pause()
-                _isPlaying.value = false
-            }
-        }
     }
 
     fun updateQueueItems(items: List<MediaQueueItem>? = null) {
@@ -516,6 +548,7 @@ class CastManager(
                 startTrackingCastProgress()
                 updateQueueItems()
                 updateCurrentMedia()
+                castSession?.let(::sendOncePerSession)
 
                 castSession?.remoteMediaClient?.registerCallback(
                     object : RemoteMediaClient.Callback() {
@@ -711,9 +744,12 @@ class CastManager(
                     mediaRouter.selectRoute(route)
 
                     var attempts = 0
-                    while (attempts < 20) {
+                    while (attempts < CONNECT_ATTEMPTS) {
                         delay(500)
-                        if (castSession?.isConnected == true) {
+                        val session = castContext?.sessionManager?.currentCastSession
+                        if (session?.isConnected == true) {
+                            // The session listener may have missed it; this also sends the video.
+                            if (castSession !== session) onSessionConnected(session)
                             _castState.value = CastState.CONNECTED
                             return@launch
                         }
@@ -723,7 +759,9 @@ class CastManager(
                         attempts++
                     }
 
-                    if (castSession?.isConnected != true) {
+                    // A receiver app that is slow to start still finishes connecting; the listener
+                    // then marks the session as connected.
+                    if (castContext?.sessionManager?.currentCastSession?.isConnecting != true) {
                         _castState.value = CastState.DISCONNECTED
                         showConnectionErrorToast()
                     }
@@ -1117,12 +1155,18 @@ class CastManager(
         _isLoading.value = true
         activity.lifecycleScope.launch {
             try {
-                val castVideo = video ?: viewModel.currentVideo.value
+                val castVideo = video ?: withTimeoutOrNull(VIDEO_WAIT) {
+                    viewModel.currentVideo.filterNotNull().first()
+                }
                 if (castVideo == null) {
                     showLoadErrorToast()
                     return@launch
                 }
-                val mediaInfo = builder.buildMediaInfo(castVideo)
+                val mediaInfo = withTimeoutOrNull(VIDEO_WAIT) { builder.buildMediaInfo(castVideo) }
+                if (mediaInfo == null) {
+                    showLoadErrorToast()
+                    return@launch
+                }
                 val currentLocalPosition = (mpv?.getPropertyInt("time-pos") ?: 0).toLong()
                 val loadRequest = MediaLoadRequestData.Builder()
                     .setMediaInfo(mediaInfo)
