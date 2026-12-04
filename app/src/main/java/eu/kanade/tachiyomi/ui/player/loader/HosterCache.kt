@@ -75,17 +75,9 @@ class HosterCache(
         restoreIfNeeded()
         val prefix = "$sourceId|"
         hosters.filterKeys { it.startsWith(prefix) }.values
-            .flatMap { entry -> entry.value.flatMap(::serverNames) }
-            .distinctBy { it.lowercase() }
+            .flatMap { entry -> entry.value }
+            .serverNames()
     }
-
-    // Extensions without hosters send one placeholder hoster whose videos name the servers.
-    private fun serverNames(hoster: Hoster): List<String> =
-        if (hoster.hosterName == Hoster.NO_HOSTER_LIST) {
-            hoster.videoList.orEmpty().map { HosterPriority.serverName(it.videoTitle) }
-        } else {
-            listOf(hoster.hosterName)
-        }
 
     fun putHosters(sourceId: Long, episodeUrl: String, hosterList: List<Hoster>, persist: Boolean = true) {
         if (hosterList.isEmpty() || hosterTtl() == Duration.ZERO) return
