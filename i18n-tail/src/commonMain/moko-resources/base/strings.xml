@@ -488,6 +488,8 @@
     <string name="pref_hosters_priority_source_summary">Shared by every extension, only the servers seen in this one are listed</string>
     <string name="pref_remember_last_video">Remember the last server of each episode</string>
     <string name="pref_remember_last_video_summary">Reopening an episode starts on the server and quality you were watching, so its cached video is reused</string>
+    <string name="pref_remember_track_choices">Remember subtitles and audio</string>
+    <string name="pref_remember_track_choices_summary">Starts other episodes and anime of the same extension with the subtitles and audio you last picked, when they offer them</string>
     <string name="pref_video_cache">Video loading and cache</string>
     <string name="pref_video_cache_size">Video cache size</string>
     <string name="pref_video_cache_size_summary">Keeps what you watched on the device so it starts instantly next time. If it fails, the video is played without it. Current: %s</string>
