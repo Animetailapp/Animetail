@@ -293,9 +293,8 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
 
-                <!-- Comick requires native reverse-domain schemes  -->
-                <data android:scheme="app.mihon" />
-                <data android:host="comick-auth" />
+                <!-- Comick requires native reverse-domain schemes without an authority -->
+                <data android:scheme="app.animetail" />
             </intent-filter>
         </activity>
         <activity

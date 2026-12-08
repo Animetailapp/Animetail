@@ -3,11 +3,14 @@ package eu.kanade.tachiyomi.data.track.comick
 import android.net.Uri
 import androidx.core.net.toUri
 import eu.kanade.tachiyomi.BuildConfig
+import eu.kanade.tachiyomi.data.database.models.anime.AnimeTrack
 import eu.kanade.tachiyomi.data.track.comick.dto.ComickLibraryEntry
 import eu.kanade.tachiyomi.data.track.comick.dto.ComickOAuth
+import eu.kanade.tachiyomi.data.track.comick.dto.ComickSearchItem
 import eu.kanade.tachiyomi.data.track.comick.dto.ComickSearchResult
 import eu.kanade.tachiyomi.data.track.comick.dto.ComickTitleLookupResult
 import eu.kanade.tachiyomi.data.track.comick.dto.ComickUser
+import eu.kanade.tachiyomi.data.track.model.AnimeTrackSearch
 import eu.kanade.tachiyomi.network.DELETE
 import eu.kanade.tachiyomi.network.GET
 import eu.kanade.tachiyomi.network.HttpException
@@ -26,6 +29,7 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import okhttp3.FormBody
 import okhttp3.Headers.Companion.headersOf
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody
@@ -36,6 +40,7 @@ import java.util.Base64
 import kotlin.time.Duration.Companion.minutes
 import eu.kanade.tachiyomi.data.database.models.manga.MangaTrack as Track
 import eu.kanade.tachiyomi.data.track.model.MangaTrackSearch as TrackSearch
+import tachiyomi.domain.track.anime.model.AnimeTrack as DomainAnimeTrack
 import tachiyomi.domain.track.manga.model.MangaTrack as DomainTrack
 
 class ComickApi(
@@ -49,14 +54,7 @@ class ComickApi(
         .rateLimit(permits = 55, period = 1.minutes)
         .addInterceptor {
             it.request().newBuilder()
-                .header(
-                    "User-Agent",
-                    buildString {
-                        append("Mihon/v${BuildConfig.VERSION_NAME} ")
-                        append("(${BuildConfig.APPLICATION_ID}) ${BuildConfig.COMMIT_SHA}) ")
-                        append("(Android) (https://github.com/mihonapp/mihon)")
-                    },
-                )
+                .header("User-Agent", userAgent())
                 .header("Accept", jsonMime.toString())
                 .build()
                 .let(it::proceed)
@@ -67,23 +65,93 @@ class ComickApi(
         .build()
 
     suspend fun addLibManga(track: Track): Track {
-        return withContext(Dispatchers.IO) {
-            val url = "$RESOURCE_URL/me/library".toUri().buildUpon()
-                .appendPath(track.remote_id.toHid())
-                .build()
+        addLibraryEntry(
+            remoteId = track.remote_id,
+            status = track.status,
+            progress = track.last_chapter_read,
+        )
+        return track
+    }
 
+    suspend fun addLibAnime(track: AnimeTrack): AnimeTrack {
+        addLibraryEntry(
+            remoteId = track.remote_id,
+            status = track.status,
+            progress = track.last_episode_seen,
+        )
+        return track
+    }
+
+    suspend fun deleteLibManga(track: DomainTrack) {
+        deleteLibraryEntry(track.remoteId)
+    }
+
+    suspend fun deleteLibAnime(track: DomainAnimeTrack) {
+        deleteLibraryEntry(track.remoteId)
+    }
+
+    suspend fun findLibManga(track: Track): Track? {
+        return findLibraryEntry(track.remote_id)?.toTrack(trackerId)
+    }
+
+    suspend fun findLibAnime(track: AnimeTrack): AnimeTrack? {
+        return findLibraryEntry(track.remote_id)?.toAnimeTrack(trackerId)
+    }
+
+    suspend fun updateLibManga(track: Track, clearProgress: Boolean = false): Track {
+        updateLibraryEntry(
+            remoteId = track.remote_id,
+            status = track.status,
+            score = track.score,
+            progress = track.last_chapter_read,
+            clearProgress = clearProgress,
+        )
+        return track
+    }
+
+    suspend fun updateLibAnime(track: AnimeTrack, clearProgress: Boolean = false): AnimeTrack {
+        updateLibraryEntry(
+            remoteId = track.remote_id,
+            status = track.status,
+            score = track.score,
+            progress = track.last_episode_seen,
+            clearProgress = clearProgress,
+        )
+        return track
+    }
+
+    suspend fun search(search: String): List<TrackSearch> {
+        return searchTitles(search, MEDIA_TYPE_MANGA)
+            .map { it.toTrackSearch(trackerId) }
+    }
+
+    suspend fun searchAnime(search: String): List<AnimeTrackSearch> {
+        return searchTitles(search, MEDIA_TYPE_ANIME)
+            .map { it.toAnimeTrackSearch(trackerId) }
+    }
+
+    suspend fun getMangaDetails(hid: String): TrackSearch? {
+        return getTitleDetails(hid, MEDIA_TYPE_MANGA)
+            ?.toTrackSearch(trackerId)
+    }
+
+    suspend fun getAnimeDetails(hid: String): AnimeTrackSearch? {
+        return getTitleDetails(hid, MEDIA_TYPE_ANIME)
+            ?.toAnimeTrackSearch(trackerId)
+    }
+
+    private suspend fun addLibraryEntry(
+        remoteId: Long,
+        status: Long,
+        progress: Double,
+    ) {
+        withContext(Dispatchers.IO) {
+            val url = libraryUrl(remoteId)
             val body = buildJsonObject {
-                put("status", track.status.toApiListStatus())
-                if (track.last_chapter_read > 0) {
+                put("status", status.toApiListStatus())
+                if (progress > 0) {
                     putJsonObject("progress") {
-                        put(
-                            "number",
-                            track.last_chapter_read
-                                .toBigDecimal()
-                                .setScale(2, RoundingMode.HALF_UP)
-                                .stripTrailingZeros()
-                                .toPlainString(),
-                        )
+                        put("number", formatProgress(progress))
                     }
                 } else {
                     put("progress", null)
@@ -93,118 +161,70 @@ class ComickApi(
                 .toRequestBody(jsonMime)
 
             authClient
-                .newCall(PUT(url.toString(), body = body))
+                .newCall(PUT(url, body = body))
                 .awaitSuccess()
                 .close()
-
-            // only returns the same data back with nothing additionally useful
-            track
         }
     }
 
-    suspend fun deleteLibManga(track: DomainTrack) {
+    private suspend fun updateLibraryEntry(
+        remoteId: Long,
+        status: Long,
+        score: Double,
+        progress: Double,
+        clearProgress: Boolean = false,
+    ) {
         withContext(Dispatchers.IO) {
-            val url = "$RESOURCE_URL/me/library".toUri().buildUpon()
-                .appendPath(track.remoteId.toHid())
-                .build()
-
-            authClient
-                .newCall(DELETE(url.toString(), body = RequestBody.EMPTY))
-                .awaitSuccess()
-                .close()
-        }
-    }
-
-    suspend fun findLibManga(track: Track): Track? {
-        return withContext(Dispatchers.IO) {
-            val url = "$RESOURCE_URL/me/library".toUri().buildUpon()
-                .appendPath(track.remote_id.toHid())
-                .build()
-            with(json) {
-                try {
-                    authClient.newCall(GET(url.toString()))
-                        .awaitSuccess()
-                        .parseAs<ComickLibraryEntry>()
-                        .toTrack(trackerId)
-                } catch (e: HttpException) {
-                    if (e.code == 404) {
-                        return@with null
-                    }
-                    throw e
-                }
-            }
-        }
-    }
-
-    suspend fun updateLibManga(track: Track): Track {
-        return withContext(Dispatchers.IO) {
-            val url = "$RESOURCE_URL/me/library".toUri().buildUpon()
-                .appendPath(track.remote_id.toHid())
-                .build()
-
+            val url = libraryUrl(remoteId)
             val body = buildJsonObject {
-                put("rating", track.score.toInt().takeIf { it > 0 })
-                put("status", track.status.toApiListStatus())
-                putJsonObject("progress") {
-                    put(
-                        "number",
-                        track.last_chapter_read
-                            .toBigDecimal()
-                            .setScale(2, RoundingMode.HALF_UP)
-                            .stripTrailingZeros()
-                            .toPlainString(),
-                    )
+                // Comick writes accept integer 1..10 or null; omit fractional imported ratings to preserve them.
+                if (score == 0.0) {
+                    put("rating", null)
+                } else if (score > 0.0 && score % 1.0 == 0.0) {
+                    put("rating", score.toInt())
+                }
+                put("status", status.toApiListStatus())
+                // Only clear progress on deliberate resets so unrepresentable remote values (e.g. "SP1") are preserved.
+                if (progress > 0) {
+                    putJsonObject("progress") {
+                        put("number", formatProgress(progress))
+                    }
+                } else if (clearProgress) {
+                    put("progress", null)
                 }
             }
                 .toString()
                 .toRequestBody(jsonMime)
 
             val request = Request.Builder()
-                .url(url.toString())
+                .url(url)
                 .patch(body)
                 .build()
 
             authClient.newCall(request)
                 .awaitSuccess()
                 .close()
-
-            // only returns the same data back with nothing additionally useful
-            track
         }
     }
 
-    suspend fun search(search: String): List<TrackSearch> {
-        return withContext(Dispatchers.IO) {
-            val url = "$RESOURCE_URL/titles".toUri().buildUpon()
-                // Comick throws a 400 when the query is over 100 characters
-                .appendQueryParameter("q", search.take(100))
-                .appendQueryParameter("media_type", "manga")
-                .appendQueryParameter("limit", "20")
-                .build()
-
-            with(json) {
-                authClient.newCall(GET(url.toString()))
-                    .awaitSuccess()
-                    .parseAs<ComickSearchResult>()
-                    .data
-                    .map { it.toTrackSearch(trackerId) }
-            }
+    private suspend fun deleteLibraryEntry(remoteId: Long) {
+        withContext(Dispatchers.IO) {
+            val url = libraryUrl(remoteId)
+            authClient
+                .newCall(DELETE(url, body = RequestBody.EMPTY))
+                .awaitSuccess()
+                .close()
         }
     }
 
-    suspend fun getMangaDetails(hid: String): TrackSearch? {
+    private suspend fun findLibraryEntry(remoteId: Long): ComickLibraryEntry? {
         return withContext(Dispatchers.IO) {
-            val url = "$RESOURCE_URL/titles".toUri().buildUpon()
-                .appendPath(hid)
-                .build()
-
+            val url = libraryUrl(remoteId)
             with(json) {
                 try {
-                    authClient.newCall(GET(url.toString()))
+                    authClient.newCall(GET(url))
                         .awaitSuccess()
-                        .parseAs<ComickTitleLookupResult>()
-                        .data
-                        .toTrackSearch(trackerId)
+                        .parseAs<ComickLibraryEntry>()
                 } catch (e: HttpException) {
                     if (e.code == 404) {
                         return@with null
@@ -214,6 +234,60 @@ class ComickApi(
             }
         }
     }
+
+    private suspend fun searchTitles(search: String, mediaType: String): List<ComickSearchItem> {
+        return withContext(Dispatchers.IO) {
+            val url = "$RESOURCE_URL/titles".toHttpUrl().newBuilder()
+                // Comick throws a 400 when the query is over 100 characters
+                .addQueryParameter("q", search.take(100))
+                .addQueryParameter("media_type", mediaType)
+                .addQueryParameter("limit", "20")
+                .build()
+                .toString()
+
+            with(json) {
+                authClient.newCall(GET(url))
+                    .awaitSuccess()
+                    .parseAs<ComickSearchResult>()
+                    .data
+            }
+        }
+    }
+
+    private suspend fun getTitleDetails(hid: String, expectedMediaType: String): ComickSearchItem? {
+        return withContext(Dispatchers.IO) {
+            val url = titleUrl(hid)
+            with(json) {
+                try {
+                    val item = authClient.newCall(GET(url))
+                        .awaitSuccess()
+                        .parseAs<ComickTitleLookupResult>()
+                        .data
+                    item.takeIf { it.mediaType == null || it.mediaType == expectedMediaType }
+                } catch (e: HttpException) {
+                    if (e.code == 404) {
+                        return@with null
+                    }
+                    throw e
+                }
+            }
+        }
+    }
+
+    private fun libraryUrl(remoteId: Long): String = "$RESOURCE_URL/me/library".toHttpUrl().newBuilder()
+        .addPathSegment(remoteId.toHid())
+        .build()
+        .toString()
+
+    private fun titleUrl(hid: String): String = "$RESOURCE_URL/titles".toHttpUrl().newBuilder()
+        .addPathSegment(hid)
+        .build()
+        .toString()
+
+    private fun formatProgress(value: Double): String = value.toBigDecimal()
+        .setScale(2, RoundingMode.HALF_UP)
+        .stripTrailingZeros()
+        .toPlainString()
 
     suspend fun getCurrentUser(): ComickUser {
         return withContext(Dispatchers.IO) {
@@ -255,7 +329,9 @@ class ComickApi(
                 val oauth = json.decodeFromString<ComickOAuth>(body)
                 if (!oauth.scope.contains(LIBRARY_WRITE_SCOPE)) {
                     // Users may forget to enable this since it's off by default
-                    throw ComickMissingScopesException("Permission to add/remove manga from your library is required.")
+                    throw ComickMissingScopesException(
+                        "Permission to add/remove entries from your library is required.",
+                    )
                 }
 
                 oauth
@@ -266,11 +342,25 @@ class ComickApi(
     fun verifyOAuthState(state: String): Boolean = state == oauthStateParam
 
     companion object {
-        private const val CLIENT_ID = "SGrUojDvbgqfhSCQbwfCjUPIccYMJdBH"
-        private const val REDIRECT_URI = "app.mihon://comick-auth"
+        internal const val CLIENT_ID = "ShrpogAUbwPIYroNDRnCazEHNZpxoRPT"
+        internal const val REDIRECT_SCHEME = "app.animetail"
+        internal const val REDIRECT_PATH = "/comick-auth"
+        internal const val REDIRECT_URI = "$REDIRECT_SCHEME:$REDIRECT_PATH"
+
+        internal fun isComickCallback(scheme: String?, path: String?): Boolean =
+            scheme == REDIRECT_SCHEME && path == REDIRECT_PATH
+
+        internal fun userAgent(): String = buildString {
+            append("Animetail/v${BuildConfig.VERSION_NAME} ")
+            append("(${BuildConfig.APPLICATION_ID}) (${BuildConfig.COMMIT_SHA}) ")
+            append("(Android) (https://github.com/Animetailapp/Animetail)")
+        }
 
         private const val LIBRARY_WRITE_SCOPE = "library:write"
         private const val SCOPES = "library:read $LIBRARY_WRITE_SCOPE offline_access"
+
+        private const val MEDIA_TYPE_MANGA = "manga"
+        private const val MEDIA_TYPE_ANIME = "anime"
 
         private const val OAUTH_URL = "https://comick.dev/api/auth/oauth2"
         private const val API_BASE_URL = "https://api.comick.dev"
