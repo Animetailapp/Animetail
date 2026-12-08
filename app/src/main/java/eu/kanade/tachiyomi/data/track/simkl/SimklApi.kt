@@ -24,6 +24,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.RequestBody.Companion.toRequestBody
 import tachiyomi.core.common.util.lang.withIOContext
@@ -88,40 +89,18 @@ class SimklApi(
         }
     }
 
-    private suspend fun updateProgress(track: AnimeTrack) {
-        // first remove
-        authClient.newCall(
-            POST("$API_URL/sync/history/remove", body = buildProgressObject(track, false)),
-        ).awaitSuccess()
-        // then add again
-        authClient.newCall(
-            POST("$API_URL/sync/history", body = buildProgressObject(track, true)),
-        ).awaitSuccess()
-    }
-
-    private fun buildProgressObject(track: AnimeTrack, add: Boolean = true) = buildJsonObject {
-        putJsonArray("shows") {
-            addJsonObject {
-                putJsonObject("ids") {
-                    put("simkl", track.remote_id)
-                }
-                putJsonArray("seasons") {
-                    addJsonObject {
-                        put("number", 1)
-                        if (add) {
-                            putJsonArray("episodes") {
-                                for (epNum in 1..track.last_episode_seen.toInt()) {
-                                    addJsonObject {
-                                        put("number", epNum)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+    private suspend fun updateProgress(track: AnimeTrack, currentSeen: Int) {
+        val update = computeProgressUpdate(
+            currentSeen = currentSeen,
+            targetSeen = track.last_episode_seen.toInt(),
+        ) ?: return
+        val endpoint = when (update) {
+            is ProgressUpdate.Add -> "$API_URL/sync/history"
+            is ProgressUpdate.Remove -> "$API_URL/sync/history/remove"
         }
-    }.toString().toRequestBody(jsonMime)
+        val body = buildProgressJson(track.remote_id, update.episodes).toRequestBody(jsonMime)
+        authClient.newCall(POST(endpoint, body = body)).awaitSuccess()
+    }
 
     suspend fun updateLibAnime(track: AnimeTrack): AnimeTrack {
         return withIOContext {
@@ -132,7 +111,8 @@ class SimklApi(
             val mediaType = if (type == "movies") "movies" else "shows"
             // update progress only for shows
             if (type != "movies") {
-                updateProgress(track)
+                val currentSeen = findLibAnime(track)?.last_episode_seen?.toInt() ?: 0
+                updateProgress(track, currentSeen)
             }
             // add to correct list
             addToList(track, mediaType)
@@ -207,8 +187,8 @@ class SimklApi(
                 .substringAfter("/")
                 .substringBefore("/")
             val queryType = if (type == "tv") "shows" else type
-            val url = "$API_URL/sync/all-items/$queryType/$status".toUri().buildUpon()
-                .appendQueryParameter("date_from", lastWatched)
+            val url = "$API_URL/sync/all-items/$queryType/$status".toHttpUrl().newBuilder()
+                .addQueryParameter("date_from", lastWatched)
                 .build()
 
             val typeName = if (type == "movies") "movie" else "show"
@@ -301,3 +281,42 @@ class SimklApi(
                 .build()
     }
 }
+
+internal sealed interface ProgressUpdate {
+    val episodes: IntRange
+
+    data class Add(override val episodes: IntRange) : ProgressUpdate
+    data class Remove(override val episodes: IntRange) : ProgressUpdate
+}
+
+internal fun computeProgressUpdate(currentSeen: Int, targetSeen: Int): ProgressUpdate? {
+    val current = currentSeen.coerceAtLeast(0)
+    val target = targetSeen.coerceAtLeast(0)
+    return when {
+        target > current -> ProgressUpdate.Add((current + 1)..target)
+        target < current -> ProgressUpdate.Remove((target + 1)..current)
+        else -> null
+    }
+}
+
+internal fun buildProgressJson(remoteId: Long, episodes: IntRange): String = buildJsonObject {
+    putJsonArray("shows") {
+        addJsonObject {
+            putJsonObject("ids") {
+                put("simkl", remoteId)
+            }
+            putJsonArray("seasons") {
+                addJsonObject {
+                    put("number", 1)
+                    putJsonArray("episodes") {
+                        for (epNum in episodes) {
+                            addJsonObject {
+                                put("number", epNum)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}.toString()
