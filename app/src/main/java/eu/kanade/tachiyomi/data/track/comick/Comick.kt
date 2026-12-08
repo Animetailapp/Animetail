@@ -87,11 +87,43 @@ class Comick(
 
     override fun getScoreList(): List<String> = IntRange(0, 10).map(Int::toString).toList()
 
-    override fun indexToScore(index: Int): Double = index.toDouble()
+    override fun indexToScore(index: Int): Double = if (index < 0) 0.0 else index.toDouble()
 
-    override fun displayScore(track: DomainTrack): String = track.score.toInt().toString()
+    override fun displayScore(track: DomainTrack): String = formatScore(track.score)
 
-    override fun displayScore(track: DomainAnimeTrack): String = track.score.toInt().toString()
+    override fun displayScore(track: DomainAnimeTrack): String = formatScore(track.score)
+
+    override suspend fun setRemoteScore(track: MangaTrack, scoreString: String) {
+        if (getScoreList().indexOf(scoreString) < 0) return
+        super<MangaTracker>.setRemoteScore(track, scoreString)
+    }
+
+    override suspend fun setRemoteScore(track: AnimeTrack, scoreString: String) {
+        if (getScoreList().indexOf(scoreString) < 0) return
+        super<AnimeTracker>.setRemoteScore(track, scoreString)
+    }
+
+    private fun formatScore(score: Double): String =
+        if (score % 1.0 == 0.0) {
+            score.toInt().toString()
+        } else {
+            score.toBigDecimal().stripTrailingZeros().toPlainString()
+        }
+
+    private fun copyRemoteFields(target: MangaTrack, remote: MangaTrack) {
+        target.last_chapter_read = remote.last_chapter_read
+        target.score = remote.score
+        target.status = remote.status
+    }
+
+    private fun copyRemoteFields(target: AnimeTrack, remote: AnimeTrack) {
+        target.last_episode_seen = remote.last_episode_seen
+        target.score = remote.score
+        target.status = remote.status
+        if (remote.total_episodes > 0) {
+            target.total_episodes = remote.total_episodes
+        }
+    }
 
     override suspend fun update(
         track: MangaTrack,
@@ -132,9 +164,8 @@ class Comick(
     ): MangaTrack {
         val remoteTrack = api.findLibManga(track)
         return if (remoteTrack != null) {
-            track.copyPersonalFrom(remoteTrack)
-
-            update(track)
+            copyRemoteFields(track, remoteTrack)
+            track
         } else {
             track.status = if (hasReadChapters) READING else PLAN_TO_READ
             track.score = 0.0
@@ -149,12 +180,8 @@ class Comick(
     ): AnimeTrack {
         val remoteTrack = api.findLibAnime(track)
         return if (remoteTrack != null) {
-            track.copyPersonalFrom(remoteTrack)
-            if (remoteTrack.total_episodes > 0) {
-                track.total_episodes = remoteTrack.total_episodes
-            }
-
-            update(track)
+            copyRemoteFields(track, remoteTrack)
+            track
         } else {
             track.status = if (hasSeenEpisodes) WATCHING else PLAN_TO_WATCH
             track.score = 0.0
@@ -185,16 +212,13 @@ class Comick(
 
     override suspend fun refresh(track: MangaTrack): MangaTrack {
         val remoteTrack = api.findLibManga(track) ?: throw Exception("Could not find manga")
-        track.copyPersonalFrom(remoteTrack)
+        copyRemoteFields(track, remoteTrack)
         return track
     }
 
     override suspend fun refresh(track: AnimeTrack): AnimeTrack {
         val remoteTrack = api.findLibAnime(track) ?: throw Exception("Could not find anime")
-        track.copyPersonalFrom(remoteTrack)
-        if (remoteTrack.total_episodes > 0) {
-            track.total_episodes = remoteTrack.total_episodes
-        }
+        copyRemoteFields(track, remoteTrack)
         return track
     }
 

@@ -174,14 +174,18 @@ class ComickApi(
         withContext(Dispatchers.IO) {
             val url = libraryUrl(remoteId)
             val body = buildJsonObject {
-                put("rating", score.toInt().takeIf { it > 0 })
+                // Comick writes accept integer 1..10 or null; omit fractional imported ratings to preserve them.
+                if (score == 0.0) {
+                    put("rating", null)
+                } else if (score > 0.0 && score % 1.0 == 0.0) {
+                    put("rating", score.toInt())
+                }
                 put("status", status.toApiListStatus())
+                // Omit progress when non-positive so unrepresentable remote values (e.g. "SP1") are not cleared.
                 if (progress > 0) {
                     putJsonObject("progress") {
                         put("number", formatProgress(progress))
                     }
-                } else {
-                    put("progress", null)
                 }
             }
                 .toString()
