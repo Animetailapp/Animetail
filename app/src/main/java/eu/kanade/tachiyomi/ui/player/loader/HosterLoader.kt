@@ -14,7 +14,7 @@ class HosterLoader {
          * Check for the best video from the current hosterState.
          *
          * The first video with the `preferred` attribute is selected, however
-         * if no such video is selected the first video with a non-empty url is selected.
+         * if no such video is selected the first video with a url, or one still to be resolved, is selected.
          * If there are no viable videos at all, an error is thrown.
          *
          * @return the indices of the hoster & video
@@ -40,9 +40,9 @@ class HosterLoader {
                 return availableHosters[prefHosterIdx].index to prefVideoIdx
             }
 
-            // Check for first video with non-empty url
+            // Check for first video that has a url or gets one when resolved
             val firstValid: (Pair<Video, Video.State>) -> Boolean = { (v, s) ->
-                v.videoUrl.isNotEmpty() && (s == Video.State.READY || s == Video.State.QUEUE)
+                v.canPlay() && (s == Video.State.READY || s == Video.State.QUEUE)
             }
             val firstAvailableHosterIdx = availableHosters.indexOfFirst {
                 (it.value as HosterState.Ready).let { hoster ->
@@ -83,7 +83,7 @@ class HosterLoader {
                     is HosterState.Loading -> return null
 
                     is HosterState.Ready -> {
-                        val videoIdx = state.indexOfFirstPlayable { it.videoUrl.isNotEmpty() }
+                        val videoIdx = state.indexOfFirstPlayable { it.canPlay() }
                         if (videoIdx != -1) return hosterIdx to videoIdx
                     }
 
@@ -92,6 +92,9 @@ class HosterLoader {
             }
             return -1 to -1
         }
+
+        // Links such as file downloads only get their url from resolveVideo, right before playing
+        private fun Video.canPlay(): Boolean = videoUrl.isNotEmpty() || !initialized
 
         private fun HosterState.Ready.indexOfFirstPlayable(predicate: (Video) -> Boolean): Int {
             return videoList.indices.firstOrNull { idx ->

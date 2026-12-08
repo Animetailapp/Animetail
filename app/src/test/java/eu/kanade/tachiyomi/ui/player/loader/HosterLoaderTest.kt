@@ -50,6 +50,18 @@ class HosterLoaderTest {
     }
 
     @Test
+    fun `a video that gets its url when resolved is playable`() {
+        val download = Video(videoUrl = "", videoTitle = "1080p MKV", initialized = false)
+        val states = listOf(
+            ready("HD-1", Video(videoUrl = "", videoTitle = "broken", initialized = true)),
+            ready("HD-1 Download", download),
+        )
+
+        assertEquals(1 to 0, HosterLoader.selectNextInOrder(states))
+        assertEquals(1 to 0, HosterLoader.selectBestVideo(states))
+    }
+
+    @Test
     fun `reports no video once every hoster settled without a playable one`() {
         val states = listOf(
             HosterState.Error("HLS"),
