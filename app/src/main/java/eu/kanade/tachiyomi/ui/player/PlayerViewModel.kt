@@ -2060,6 +2060,11 @@ class PlayerViewModel(
         stallDetector.resume()
     }
 
+    /** mpv is still opening the current video and received part of it, such as an HLS playlist. */
+    fun onLoadingProgress() {
+        stallDetector.onLoadingProgress()
+    }
+
     /** mpv is ready to play the video handed to it as [playbackId] from [position], after loading it or a seek. */
     fun onPlaybackRestart(playbackId: Int, position: Float) {
         if (playbackId != this.playbackId) return

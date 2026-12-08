@@ -13,6 +13,7 @@ class PlaybackStallDetector(private val timeoutSeconds: Int) {
 
     private var active = false
     private var stalledSeconds = 0
+    private var loadingSeconds = 0
     private var restartPosition: Float? = null
     private var suspended = false
 
@@ -25,6 +26,7 @@ class PlaybackStallDetector(private val timeoutSeconds: Int) {
     fun start() {
         active = true
         stalledSeconds = 0
+        loadingSeconds = 0
         restartPosition = null
     }
 
@@ -58,6 +60,18 @@ class PlaybackStallDetector(private val timeoutSeconds: Int) {
         if (active) restartPosition = position
     }
 
+    /**
+     * mpv received part of the video it is still opening, such as one of the playlists of an HLS
+     * stream. Streams that go through a slow extension server can need longer than the timeout to
+     * open, so this restarts the count, up to [MAX_LOADING_TIMEOUTS] timeouts in total.
+     */
+    @Synchronized
+    fun onLoadingProgress() {
+        if (active && restartPosition == null && loadingSeconds < timeoutSeconds * MAX_LOADING_TIMEOUTS) {
+            stalledSeconds = 0
+        }
+    }
+
     @Synchronized
     fun onPosition(position: Float) {
         val from = restartPosition ?: return
@@ -72,6 +86,7 @@ class PlaybackStallDetector(private val timeoutSeconds: Int) {
     @Synchronized
     fun tick(pausedByUser: Boolean): Boolean {
         if (!active || suspended || pausedByUser) return false
+        if (restartPosition == null) loadingSeconds++
         stalledSeconds++
         if (stalledSeconds < timeoutSeconds) return false
         active = false
@@ -81,5 +96,7 @@ class PlaybackStallDetector(private val timeoutSeconds: Int) {
     private companion object {
         /** Playback that advanced this far has really started. */
         const val PROGRESS_SECONDS = 1f
+
+        const val MAX_LOADING_TIMEOUTS = 4
     }
 }

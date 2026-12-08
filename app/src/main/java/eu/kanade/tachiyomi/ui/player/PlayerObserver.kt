@@ -58,6 +58,7 @@ class PlayerObserver(val activity: PlayerActivity, private val viewModel: Player
             else -> LogPriority.VERBOSE
         }
         if (text.contains("HTTP error")) httpError = text.removePrefix("http: ")
+        if (prefix == "ffmpeg/demuxer" && text.startsWith("hls: ")) viewModel.onLoadingProgress()
         logcat.logcat("mpv/$prefix", logPriority) { text }
     }
 

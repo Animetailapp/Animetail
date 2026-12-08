@@ -52,6 +52,7 @@ import androidx.core.net.toUri
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewModelScope
 import androidx.media.AudioAttributesCompat
@@ -1308,7 +1309,7 @@ class PlayerActivity : BaseActivity() {
             }
         }
 
-        val videoOptions = video.mpvArgs.joinToString(",") { (option, value) ->
+        val videoOptions = (video.mpvArgs + extensionServerOptions(video)).joinToString(",") { (option, value) ->
             "$option=\"$value\""
         }
 
@@ -1365,6 +1366,11 @@ class PlayerActivity : BaseActivity() {
         }
         updateDiscordRPC(exitingPlayer = false)
     }
+
+    // An extension's own server fetches (and often decrypts) every part before answering, so its
+    // first bytes can take longer than the player's usual 10 seconds.
+    private fun extensionServerOptions(video: Video): List<Pair<String, String>> =
+        if (video.usesHttpServer()) listOf("network-timeout" to "30") else emptyList()
 
     /**
      * Called from the presenter if the initial load couldn't load the videos of the episode. In
@@ -1631,12 +1637,16 @@ class PlayerActivity : BaseActivity() {
             return
         }
 
+        // Each track is downloaded before the next one and the video waits paused meanwhile, which
+        // takes a while when a source offers dozens of subtitles: that time isn't a stall.
+        viewModel.suspendStallWatchdog()
         audioTracks?.forEach { audio ->
             executeMPVCommand(arrayOf("audio-add", audio.url, "auto", audio.lang))
         }
         subtitleTracks?.forEach { sub ->
             executeMPVCommand(arrayOf("sub-add", sub.url, "auto", sub.lang))
         }
+        if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) viewModel.resumeStallWatchdog()
 
         viewModel.isLoadingTracks.update { _ -> false }
     }

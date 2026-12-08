@@ -14,6 +14,7 @@ class PlaybackStallDetectorTest {
         data class Second(val pausedByUser: Boolean = false) : Step
         data class Restart(val position: Float) : Step
         data class Position(val position: Float) : Step
+        data object LoadingProgress : Step
         data object Suspend : Step
         data object Resume : Step
     }
@@ -48,6 +49,8 @@ class PlaybackStallDetectorTest {
                 is Step.Restart -> detector.onPlaybackRestart(step.position)
 
                 is Step.Position -> detector.onPosition(step.position)
+
+                Step.LoadingProgress -> detector.onLoadingProgress()
 
                 Step.Suspend -> detector.suspend()
 
@@ -85,9 +88,31 @@ class PlaybackStallDetectorTest {
 
     companion object {
         private val second = Step.Second()
+        private val loading = Step.LoadingProgress
 
         @JvmStatic
         fun cases() = listOf(
+            Case(
+                "A slow stream that keeps loading its playlists is not a stall",
+                listOf(
+                    second, second, loading, second, second, loading, second, second,
+                    Step.Restart(
+                        0f,
+                    ),
+                    Step.Position(1f), second,
+                ),
+                expectedStallAt = null,
+            ),
+            Case(
+                "Loading progress after the video is ready doesn't hide a stall",
+                listOf(Step.Restart(0f), second, loading, second, second),
+                expectedStallAt = 3,
+            ),
+            Case(
+                "A stream that loads forever still stalls after four timeouts",
+                List(14) { listOf(second, loading) }.flatten(),
+                expectedStallAt = 14,
+            ),
             Case(
                 "File never loads: stalls after the timeout",
                 listOf(second, second, second, second, second),
