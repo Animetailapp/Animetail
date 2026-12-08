@@ -98,22 +98,24 @@ class ComickApi(
         return findLibraryEntry(track.remote_id)?.toAnimeTrack(trackerId)
     }
 
-    suspend fun updateLibManga(track: Track): Track {
+    suspend fun updateLibManga(track: Track, clearProgress: Boolean = false): Track {
         updateLibraryEntry(
             remoteId = track.remote_id,
             status = track.status,
             score = track.score,
             progress = track.last_chapter_read,
+            clearProgress = clearProgress,
         )
         return track
     }
 
-    suspend fun updateLibAnime(track: AnimeTrack): AnimeTrack {
+    suspend fun updateLibAnime(track: AnimeTrack, clearProgress: Boolean = false): AnimeTrack {
         updateLibraryEntry(
             remoteId = track.remote_id,
             status = track.status,
             score = track.score,
             progress = track.last_episode_seen,
+            clearProgress = clearProgress,
         )
         return track
     }
@@ -170,6 +172,7 @@ class ComickApi(
         status: Long,
         score: Double,
         progress: Double,
+        clearProgress: Boolean = false,
     ) {
         withContext(Dispatchers.IO) {
             val url = libraryUrl(remoteId)
@@ -181,11 +184,13 @@ class ComickApi(
                     put("rating", score.toInt())
                 }
                 put("status", status.toApiListStatus())
-                // Omit progress when non-positive so unrepresentable remote values (e.g. "SP1") are not cleared.
+                // Only clear progress on deliberate resets so unrepresentable remote values (e.g. "SP1") are preserved.
                 if (progress > 0) {
                     putJsonObject("progress") {
                         put("number", formatProgress(progress))
                     }
+                } else if (clearProgress) {
+                    put("progress", null)
                 }
             }
                 .toString()

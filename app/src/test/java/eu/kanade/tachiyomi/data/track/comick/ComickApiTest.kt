@@ -2,12 +2,14 @@ package eu.kanade.tachiyomi.data.track.comick
 
 import android.content.Context
 import eu.kanade.domain.track.service.TrackPreferences
+import eu.kanade.presentation.track.buildScoreSelections
 import eu.kanade.tachiyomi.data.database.models.anime.AnimeTrack
 import eu.kanade.tachiyomi.data.database.models.manga.MangaTrack
 import eu.kanade.tachiyomi.data.track.TrackerDependencies
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.data.track.comick.dto.ComickOAuth
 import eu.kanade.tachiyomi.network.NetworkHelper
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CoroutineScope
@@ -38,6 +40,8 @@ import org.junit.jupiter.api.Test
 import tachiyomi.core.common.preference.InMemoryPreferenceStore
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
+import tachiyomi.domain.track.anime.interactor.UpsertAnimeTrack
+import tachiyomi.domain.track.manga.interactor.UpsertMangaTrack
 import tachiyomi.domain.track.anime.model.AnimeTrack as DomainAnimeTrack
 import tachiyomi.domain.track.manga.model.MangaTrack as DomainMangaTrack
 
@@ -581,7 +585,89 @@ class ComickApiTest {
         assertEquals(listOf("GET", "GET"), methods)
     }
 
-    private fun createComickTracker(handler: (okhttp3.Request) -> Response): Comick {
+    @Test
+    fun `buildScoreSelections preserves unlisted fractional selection without midpoint reset`() {
+        val baseScores = (0..10).map(Int::toString)
+
+        val (withFractional, fractionalIndex) = buildScoreSelections(baseScores, "8.5")
+        assertEquals("8.5", withFractional[fractionalIndex])
+        assertEquals(9, fractionalIndex)
+        assertEquals("8", withFractional[fractionalIndex - 1])
+        assertEquals("9", withFractional[fractionalIndex + 1])
+
+        val (unchangedZero, zeroIndex) = buildScoreSelections(baseScores, "0")
+        assertEquals(baseScores, unchangedZero)
+        assertEquals(5, zeroIndex)
+
+        val (unchangedSeven, sevenIndex) = buildScoreSelections(baseScores, "7")
+        assertEquals(baseScores, unchangedSeven)
+        assertEquals(7, sevenIndex)
+    }
+
+    @Test
+    fun `setRemoteLastEpisodeSeen and ChapterRead send explicit null progress on deliberate reset`() = runTest {
+        val payloads = mutableListOf<String>()
+        val upsertAnimeTrack = mockk<UpsertAnimeTrack>(relaxed = true)
+        val upsertMangaTrack = mockk<UpsertMangaTrack>(relaxed = true)
+        val comick = createComickTracker(
+            upsertMangaTrack = upsertMangaTrack,
+            upsertAnimeTrack = upsertAnimeTrack,
+        ) { request ->
+            assertEquals("PATCH", request.method)
+            payloads += readBodyText(request)
+            jsonResponse(request, 200, """{"data":{}}""")
+        }
+
+        val animeResetTrack = AnimeTrack.create(TrackerManager.COMICK).apply {
+            anime_id = 1L
+            remote_id = "aB7kP2xQ".asHidToLong()
+            title = "Example Anime"
+            tracking_url = "https://comick.dev/anime/example"
+            status = Comick.WATCHING
+            last_episode_seen = 3.0
+        }
+        comick.setRemoteLastEpisodeSeen(animeResetTrack, 0)
+        assertEquals(0.0, animeResetTrack.last_episode_seen)
+
+        val mangaResetTrack = MangaTrack.create(TrackerManager.COMICK).apply {
+            manga_id = 2L
+            remote_id = "aB7kP2xQ".asHidToLong()
+            title = "Example Manga"
+            tracking_url = "https://comick.dev/comic/example"
+            status = Comick.READING
+            last_chapter_read = 5.0
+        }
+        comick.setRemoteLastChapterRead(mangaResetTrack, 0)
+        assertEquals(0.0, mangaResetTrack.last_chapter_read)
+
+        // Setting 0 when local progress is already 0 (e.g., remote "SP1") must omit progress
+        val spAnimeTrack = AnimeTrack.create(TrackerManager.COMICK).apply {
+            anime_id = 3L
+            remote_id = "aB7kP2xQ".asHidToLong()
+            title = "Special Anime"
+            tracking_url = "https://comick.dev/anime/special"
+            status = Comick.WATCHING
+            last_episode_seen = 0.0
+        }
+        comick.setRemoteLastEpisodeSeen(spAnimeTrack, 0)
+
+        assertEquals(3, payloads.size)
+        val firstPayload = json.parseToJsonElement(payloads[0]).jsonObject
+        val secondPayload = json.parseToJsonElement(payloads[1]).jsonObject
+        val thirdPayload = json.parseToJsonElement(payloads[2]).jsonObject
+
+        assertEquals(JsonNull, firstPayload["progress"])
+        assertEquals(JsonNull, secondPayload["progress"])
+        assertFalse("progress" in thirdPayload)
+        coVerify(exactly = 2) { upsertAnimeTrack.await(any()) }
+        coVerify(exactly = 1) { upsertMangaTrack.await(any()) }
+    }
+
+    private fun createComickTracker(
+        upsertMangaTrack: UpsertMangaTrack = mockk(relaxed = true),
+        upsertAnimeTrack: UpsertAnimeTrack = mockk(relaxed = true),
+        handler: (okhttp3.Request) -> Response,
+    ): Comick {
         val backingPrefs = mutableMapOf(
             Preference.privateKey("track_token_${TrackerManager.COMICK}") to json.encodeToString(
                 ComickOAuth(
@@ -605,9 +691,9 @@ class ComickApiTest {
                 }
             },
             addMangaTracks = lazy { mockk(relaxed = true) },
-            upsertMangaTrack = lazy { mockk(relaxed = true) },
+            upsertMangaTrack = lazy { upsertMangaTrack },
             addAnimeTracks = lazy { mockk(relaxed = true) },
-            upsertAnimeTrack = lazy { mockk(relaxed = true) },
+            upsertAnimeTrack = lazy { upsertAnimeTrack },
         )
         return Comick(deps, json)
     }

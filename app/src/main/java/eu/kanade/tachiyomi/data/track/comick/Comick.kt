@@ -5,6 +5,8 @@ import dev.icerock.moko.resources.StringResource
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
+import eu.kanade.domain.track.anime.model.toDomainTrack
+import eu.kanade.domain.track.manga.model.toDomainTrack
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.database.models.anime.AnimeTrack
 import eu.kanade.tachiyomi.data.database.models.manga.MangaTrack
@@ -20,7 +22,12 @@ import eu.kanade.tachiyomi.data.track.model.AnimeTrackSearch
 import eu.kanade.tachiyomi.data.track.model.MangaTrackSearch
 import eu.kanade.tachiyomi.data.track.model.TrackAnimeMetadata
 import eu.kanade.tachiyomi.data.track.model.TrackMangaMetadata
+import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.serialization.json.Json
+import logcat.LogPriority
+import tachiyomi.core.common.util.lang.withIOContext
+import tachiyomi.core.common.util.lang.withUIContext
+import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
 import kotlin.time.Clock
@@ -101,6 +108,44 @@ class Comick(
     override suspend fun setRemoteScore(track: AnimeTrack, scoreString: String) {
         if (getScoreList().indexOf(scoreString) < 0) return
         super<AnimeTracker>.setRemoteScore(track, scoreString)
+    }
+
+    override suspend fun setRemoteLastChapterRead(track: MangaTrack, chapterNumber: Int) {
+        if (chapterNumber == 0 && track.last_chapter_read > 0.0) {
+            track.last_chapter_read = 0.0
+            withIOContext {
+                try {
+                    api.updateLibManga(track, clearProgress = true)
+                    track.toDomainTrack(idRequired = false)?.let {
+                        dependencies.upsertMangaTrack.value.await(it)
+                    }
+                } catch (e: Exception) {
+                    logcat(LogPriority.ERROR, e) { "Failed to clear remote Comick progress id=${track.id}" }
+                    withUIContext { dependencies.context.toast(e.message) }
+                }
+            }
+            return
+        }
+        super<MangaTracker>.setRemoteLastChapterRead(track, chapterNumber)
+    }
+
+    override suspend fun setRemoteLastEpisodeSeen(track: AnimeTrack, episodeNumber: Int) {
+        if (episodeNumber == 0 && track.last_episode_seen > 0.0) {
+            track.last_episode_seen = 0.0
+            withIOContext {
+                try {
+                    api.updateLibAnime(track, clearProgress = true)
+                    track.toDomainTrack(idRequired = false)?.let {
+                        dependencies.upsertAnimeTrack.value.await(it)
+                    }
+                } catch (e: Exception) {
+                    logcat(LogPriority.ERROR, e) { "Failed to clear remote Comick progress id=${track.id}" }
+                    withUIContext { dependencies.context.toast(e.message) }
+                }
+            }
+            return
+        }
+        super<AnimeTracker>.setRemoteLastEpisodeSeen(track, episodeNumber)
     }
 
     private fun formatScore(score: Double): String =
