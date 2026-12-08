@@ -37,6 +37,15 @@ class HosterPriorityTest {
     }
 
     @Test
+    fun `a saved full name wins over a shorter name contained in it`() {
+        val hosters = listOf("HD-1", "HD-2", "HD-1 Download", "HD-2 Download")
+
+        val sorted = HosterPriority("HD-2, HD-1, HD-2 Download, HD-1 Download").sort(hosters) { it }
+
+        assertEquals(listOf("HD-2", "HD-1", "HD-2 Download", "HD-1 Download"), sorted)
+    }
+
+    @Test
     fun `disabled servers go last even when they have priority`() {
         val priority = HosterPriority("HLS, Voe", rawDisabled = "sub hls")
 

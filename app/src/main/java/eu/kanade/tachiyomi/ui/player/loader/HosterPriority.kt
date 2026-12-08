@@ -37,6 +37,9 @@ class HosterPriority(rawKeywords: String, rawDisabled: String = "") {
     fun isDisabled(name: String): Boolean = disabled.any { it.equals(name, ignoreCase = true) }
 
     private fun rank(name: String): Int {
+        // The priority dialog saves full names, and one can contain another ("HD-1" in "HD-1 Download")
+        val exact = keywords.indexOfFirst { it.equals(name, ignoreCase = true) }
+        if (exact != -1) return exact
         val index = keywords.indexOfFirst { name.contains(it, ignoreCase = true) }
         return if (index == -1) keywords.size else index
     }
