@@ -129,21 +129,20 @@ class TrackLoginActivity : BaseOAuthLoginActivity() {
     }
 
     private fun handleSimkl(data: Uri?) {
-        val code = data?.getQueryParameter("code")
         val state = data?.getQueryParameter("state")
-        if (code != null && state != null) {
-            if (!trackerManager.simkl.verifyOAuthState(state)) {
-                logcat(LogPriority.WARN) { "Received wrong OAuth state back from Simkl" }
-                trackerManager.simkl.clearPendingOAuth()
-                returnToSettings()
-                return
-            }
+        if (state == null || !trackerManager.simkl.verifyOAuthState(state)) {
+            logcat(LogPriority.WARN) { "Received missing or invalid OAuth state back from Simkl" }
+            returnToSettings()
+            return
+        }
+        val code = data.getQueryParameter("code")
+        if (code != null) {
             lifecycleScope.launchIO {
                 trackerManager.simkl.login(code)
                 returnToSettings()
             }
         } else {
-            trackerManager.simkl.logout()
+            trackerManager.simkl.clearPendingOAuth()
             returnToSettings()
         }
     }
