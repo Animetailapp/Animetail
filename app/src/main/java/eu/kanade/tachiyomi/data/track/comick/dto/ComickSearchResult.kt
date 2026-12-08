@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.data.track.comick.dto
 
 import eu.kanade.tachiyomi.data.track.comick.asHidToLong
+import eu.kanade.tachiyomi.data.track.model.AnimeTrackSearch
 import eu.kanade.tachiyomi.data.track.model.MangaTrackSearch
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -19,9 +20,13 @@ data class ComickTitleLookupResult(
 data class ComickSearchItem(
     val hid: String,
     val title: String,
+    @SerialName("media_type")
+    val mediaType: String? = null,
     val year: Int?,
     val description: String?,
     val status: Int?,
+    @SerialName("total_units")
+    val totalUnits: Long? = null,
     @SerialName("bayesian_rating")
     val bayesianRating: Double?,
     @SerialName("cover_url")
@@ -44,7 +49,7 @@ data class ComickSearchItem(
                 2 -> "Completed"
                 3 -> "Cancelled"
                 4 -> "Hiatus"
-                else -> throw NotImplementedError("Unknown publishing status: ${this@ComickSearchItem.status}")
+                else -> ""
             }
             publishing_type = when (country) {
                 "kr" -> "Manhwa"
@@ -52,6 +57,28 @@ data class ComickSearchItem(
                 "fr" -> "Manfra"
                 else -> "Manga"
             }
+        }
+    }
+
+    fun toAnimeTrackSearch(trackerId: Long): AnimeTrackSearch {
+        return AnimeTrackSearch.create(trackerId).apply {
+            remote_id = hid.asHidToLong()
+            title = this@ComickSearchItem.title
+            tracking_url = url
+            summary = description.orEmpty()
+            start_date = year?.toString().orEmpty()
+            total_episodes = totalUnits ?: 0L
+            score = bayesianRating ?: -1.0
+            cover_url = coverUrl.orEmpty()
+            publishing_status = when (this@ComickSearchItem.status) {
+                null -> ""
+                1 -> "Airing"
+                2 -> "Finished"
+                3 -> "Cancelled"
+                4 -> "Hiatus"
+                else -> ""
+            }
+            publishing_type = "Anime"
         }
     }
 }
