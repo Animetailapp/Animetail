@@ -194,8 +194,12 @@ class SimklApiTest {
             )
             .build()
         val simkl = mockk<Simkl> {
-            every { restoreToken() } returns SimklOAuth("test-token")
+            every { restoreToken() } returns SimklOAuth(
+                accessToken = "test-token",
+                expiresIn = 604_800L,
+                refreshToken = "test-refresh",
+            )
         }
-        return SimklApi(client, SimklInterceptor(simkl), json)
+        return SimklApi(client, SimklInterceptor(simkl, json), json)
     }
 }
