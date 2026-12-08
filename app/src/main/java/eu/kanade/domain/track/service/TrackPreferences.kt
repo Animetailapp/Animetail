@@ -46,6 +46,16 @@ class TrackPreferences(
 
     fun trackToken(tracker: Tracker) = preferenceStore.getString(Preference.privateKey("track_token_${tracker.id}"), "")
 
+    fun trackOAuthCodeVerifier(tracker: Tracker) = preferenceStore.getString(
+        Preference.privateKey("track_oauth_code_verifier_${tracker.id}"),
+        "",
+    )
+
+    fun trackOAuthState(tracker: Tracker) = preferenceStore.getString(
+        Preference.privateKey("track_oauth_state_${tracker.id}"),
+        "",
+    )
+
     fun trackApiKey(tracker: Tracker) = preferenceStore.getString(
         Preference.privateKey("track_api_key_${tracker.id}"),
         "",

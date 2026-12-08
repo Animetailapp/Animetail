@@ -134,7 +134,7 @@ class TrackLoginActivity : BaseOAuthLoginActivity() {
         if (code != null && state != null) {
             if (!trackerManager.simkl.verifyOAuthState(state)) {
                 logcat(LogPriority.WARN) { "Received wrong OAuth state back from Simkl" }
-                trackerManager.simkl.logout()
+                trackerManager.simkl.clearPendingOAuth()
                 returnToSettings()
                 return
             }

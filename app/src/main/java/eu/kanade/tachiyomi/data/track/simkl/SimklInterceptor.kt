@@ -14,18 +14,26 @@ class SimklInterceptor(
     private val json: Json,
 ) : Interceptor {
 
+    // Acquire refreshLock before stateLock if both are needed to avoid deadlocks.
+    private val stateLock = Any()
+    private val refreshLock = Any()
+
     /**
-     * OAuth object used for authenticated requests.
+     * OAuth object used for authenticated requests. Guarded by [stateLock].
      */
     @Volatile
     private var oauth: SimklOAuth? = simkl.restoreToken()
+    private var sessionGeneration: Long = 0L
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val originalRequest = chain.request()
-        val initialAuth = oauth ?: throw IOException("Simkl: User is not authenticated")
+        val (initialAuth, initialGeneration) = synchronized(stateLock) {
+            val auth = oauth ?: throw IOException("Simkl: User is not authenticated")
+            auth to sessionGeneration
+        }
 
         val currentAuth = if (initialAuth.isExpired()) {
-            refreshToken(chain, failedAccessToken = initialAuth.accessToken)
+            refreshToken(chain, failedAccessToken = initialAuth.accessToken, expectedGeneration = initialGeneration)
         } else {
             initialAuth
         }
@@ -36,7 +44,11 @@ class SimklInterceptor(
         }
 
         response.close()
-        val refreshed = refreshToken(chain, failedAccessToken = currentAuth.accessToken)
+        val refreshed = refreshToken(
+            chain,
+            failedAccessToken = currentAuth.accessToken,
+            expectedGeneration = initialGeneration,
+        )
         return chain.proceed(authorizedRequest(originalRequest, refreshed.accessToken))
     }
 
@@ -61,19 +73,35 @@ class SimklInterceptor(
     }
 
     fun newAuth(oauth: SimklOAuth?) {
-        this.oauth = oauth
-        simkl.saveToken(oauth)
+        synchronized(stateLock) {
+            this.oauth = oauth
+            sessionGeneration++
+            simkl.saveToken(oauth)
+        }
     }
 
-    private fun refreshToken(chain: Interceptor.Chain, failedAccessToken: String): SimklOAuth = synchronized(this) {
-        val latest = oauth ?: throw IOException("Simkl: User is not authenticated")
-        if (latest.accessToken != failedAccessToken && !latest.isExpired()) {
-            return@synchronized latest
-        }
+    private fun refreshToken(
+        chain: Interceptor.Chain,
+        failedAccessToken: String,
+        expectedGeneration: Long,
+    ): SimklOAuth = synchronized(refreshLock) refresh@{
+        val refreshToken = synchronized(stateLock) {
+            if (sessionGeneration != expectedGeneration) {
+                throw IOException("Simkl: Authentication session changed")
+            }
+            val latest = oauth ?: throw IOException("Simkl: User is not authenticated")
+            if (latest.accessToken != failedAccessToken && !latest.isExpired()) {
+                return@refresh latest
+            }
 
-        val refreshToken = latest.refreshToken?.takeIf { it.isNotBlank() } ?: run {
-            simkl.logout()
-            throw SimklTokenExpired()
+            latest.refreshToken?.takeIf { it.isNotBlank() } ?: run {
+                if (sessionGeneration == expectedGeneration) {
+                    oauth = null
+                    sessionGeneration++
+                    simkl.logout()
+                }
+                throw SimklTokenExpired()
+            }
         }
 
         val response = try {
@@ -84,7 +112,13 @@ class SimklInterceptor(
 
         if (response.code == 400 || response.code == 401) {
             response.close()
-            simkl.logout()
+            synchronized(stateLock) {
+                if (sessionGeneration == expectedGeneration) {
+                    oauth = null
+                    sessionGeneration++
+                    simkl.logout()
+                }
+            }
             throw SimklTokenExpired()
         }
 
@@ -101,8 +135,14 @@ class SimklInterceptor(
             refreshToken = parsed.refreshToken?.takeIf { it.isNotBlank() } ?: refreshToken,
             createdAt = System.currentTimeMillis(),
         )
-        newAuth(updated)
-        return@synchronized updated
+        synchronized(stateLock) {
+            if (sessionGeneration != expectedGeneration) {
+                throw IOException("Simkl: Authentication session changed during token refresh")
+            }
+            oauth = updated
+            simkl.saveToken(updated)
+        }
+        updated
     }
 }
 

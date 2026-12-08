@@ -17,7 +17,6 @@ import eu.kanade.tachiyomi.network.POST
 import eu.kanade.tachiyomi.network.awaitSuccess
 import eu.kanade.tachiyomi.network.jsonMime
 import eu.kanade.tachiyomi.network.parseAs
-import eu.kanade.tachiyomi.util.PkceUtil
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.addJsonObject
@@ -250,17 +249,12 @@ class SimklApi internal constructor(
         }
     }
 
-    suspend fun accessToken(code: String): SimklOAuth {
+    suspend fun accessToken(code: String, codeVerifier: String): SimklOAuth {
         return withIOContext {
-            try {
-                with(json) {
-                    client.newCall(accessTokenRequest(code))
-                        .awaitSuccess()
-                        .parseAs()
-                }
-            } finally {
-                codeVerifier = ""
-                oauthState = ""
+            with(json) {
+                client.newCall(accessTokenRequest(code, codeVerifier))
+                    .awaitSuccess()
+                    .parseAs()
             }
         }
     }
@@ -280,32 +274,19 @@ class SimklApi internal constructor(
         val APP_VERSION: String = BuildConfig.VERSION_NAME
         val USER_AGENT = "Animetail/${BuildConfig.VERSION_NAME}"
 
-        @Volatile
-        private var codeVerifier: String = ""
-
-        @Volatile
-        private var oauthState: String = ""
-
-        fun authUrl(): Uri {
-            val pkce = PkceUtil.generateS256Codes()
-            val state = PkceUtil.generateCodeVerifier()
-            codeVerifier = pkce.codeVerifier
-            oauthState = state
-
+        fun authUrl(codeChallenge: String, state: String): Uri {
             return LOGIN_URL.toUri().buildUpon()
                 .appendQueryParameter("response_type", "code")
                 .appendQueryParameter("client_id", CLIENT_ID)
                 .appendQueryParameter("redirect_uri", REDIRECT_URL)
                 .appendQueryParameter("scope", SCOPES)
                 .appendQueryParameter("state", state)
-                .appendQueryParameter("code_challenge", pkce.codeChallenge)
+                .appendQueryParameter("code_challenge", codeChallenge)
                 .appendQueryParameter("code_challenge_method", "S256")
                 .build()
         }
 
-        fun verifyOAuthState(state: String): Boolean = oauthState.isNotEmpty() && state == oauthState
-
-        internal fun accessTokenRequest(code: String, verifier: String = codeVerifier) = POST(
+        internal fun accessTokenRequest(code: String, verifier: String) = POST(
             OAUTH_URL,
             headers = Headers.Builder()
                 .add("User-Agent", USER_AGENT)

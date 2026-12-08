@@ -1,12 +1,21 @@
 package eu.kanade.tachiyomi.data.track.simkl
 
+import android.content.Context
+import eu.kanade.domain.track.service.TrackPreferences
+import eu.kanade.tachiyomi.data.track.TrackerDependencies
 import eu.kanade.tachiyomi.data.track.simkl.dto.SimklOAuth
+import eu.kanade.tachiyomi.network.NetworkHelper
 import fi.iki.elonen.NanoHTTPD
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
 import io.mockk.runs
 import io.mockk.verify
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -24,7 +33,12 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import tachiyomi.core.common.preference.InMemoryPreferenceStore
+import tachiyomi.core.common.preference.Preference
+import tachiyomi.core.common.preference.PreferenceStore
 import java.io.IOException
+import java.security.MessageDigest
+import java.util.Base64
 import java.util.concurrent.Callable
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -395,6 +409,267 @@ class SimklAuthTest {
             clientIo.newCall(Request.Builder().url("https://api.simkl.com/users/settings").build()).execute()
         }
         verify(exactly = 0) { simklIo.logout() }
+    }
+
+    @Test
+    fun `stale refresh completion after logout via newAuth(null) does not resurrect session`() {
+        val expired = expiredOAuth("old-access", "old-refresh")
+        val simkl = mockSimkl(expired)
+        val saved = mutableListOf<SimklOAuth?>()
+        every { simkl.saveToken(captureNullable(saved)) } just runs
+
+        val interceptor = SimklInterceptor(simkl, json)
+        val refreshStarted = CountDownLatch(1)
+        val releaseRefresh = CountDownLatch(1)
+
+        val client = OkHttpClient.Builder()
+            .addInterceptor(interceptor)
+            .addInterceptor(
+                Interceptor { chain ->
+                    val req = chain.request()
+                    if (req.url.encodedPath == "/oauth2/token") {
+                        refreshStarted.countDown()
+                        assertTrue(releaseRefresh.await(5, TimeUnit.SECONDS))
+                        return@Interceptor okJson(
+                            req,
+                            """{"access_token":"resurrected-access","expires_in":604800,"refresh_token":"old-refresh"}""",
+                        )
+                    }
+                    okJson(req, "{}")
+                },
+            )
+            .build()
+
+        val pool = Executors.newSingleThreadExecutor()
+        try {
+            val future = pool.submit {
+                client.newCall(Request.Builder().url("https://api.simkl.com/users/settings").build())
+                    .execute()
+                    .close()
+            }
+            assertTrue(refreshStarted.await(5, TimeUnit.SECONDS))
+
+            interceptor.newAuth(null)
+            releaseRefresh.countDown()
+
+            val thrown = assertThrows<java.util.concurrent.ExecutionException> {
+                future.get(5, TimeUnit.SECONDS)
+            }
+            assertTrue(thrown.cause is IOException)
+            assertEquals(listOf<SimklOAuth?>(null), saved)
+
+            assertThrows<IOException> {
+                client.newCall(Request.Builder().url("https://api.simkl.com/users/settings").build()).execute()
+            }
+        } finally {
+            pool.shutdownNow()
+        }
+    }
+
+    @Test
+    fun `stale refresh completion after replacement login does not overwrite replacement session`() {
+        val expired = expiredOAuth("old-access", "old-refresh")
+        val replacement = validOAuth("replacement-access", "replacement-refresh")
+        val simkl = mockSimkl(expired)
+        val saved = mutableListOf<SimklOAuth?>()
+        every { simkl.saveToken(captureNullable(saved)) } just runs
+
+        val interceptor = SimklInterceptor(simkl, json)
+        val refreshStarted = CountDownLatch(1)
+        val releaseRefresh = CountDownLatch(1)
+        val apiAuthHeaders = mutableListOf<String?>()
+
+        val client = OkHttpClient.Builder()
+            .addInterceptor(interceptor)
+            .addInterceptor(
+                Interceptor { chain ->
+                    val req = chain.request()
+                    if (req.url.encodedPath == "/oauth2/token") {
+                        refreshStarted.countDown()
+                        assertTrue(releaseRefresh.await(5, TimeUnit.SECONDS))
+                        return@Interceptor okJson(
+                            req,
+                            """{"access_token":"stale-access","expires_in":604800,"refresh_token":"old-refresh"}""",
+                        )
+                    }
+                    apiAuthHeaders += req.header("Authorization")
+                    okJson(req, "{}")
+                },
+            )
+            .build()
+
+        val pool = Executors.newSingleThreadExecutor()
+        try {
+            val future = pool.submit {
+                client.newCall(Request.Builder().url("https://api.simkl.com/users/settings").build())
+                    .execute()
+                    .close()
+            }
+            assertTrue(refreshStarted.await(5, TimeUnit.SECONDS))
+
+            interceptor.newAuth(replacement)
+            releaseRefresh.countDown()
+
+            val thrown = assertThrows<java.util.concurrent.ExecutionException> {
+                future.get(5, TimeUnit.SECONDS)
+            }
+            assertTrue(thrown.cause is IOException)
+            assertEquals(listOf<SimklOAuth?>(replacement), saved)
+
+            client.newCall(Request.Builder().url("https://api.simkl.com/users/settings").build())
+                .execute()
+                .close()
+            assertEquals(listOf("Bearer replacement-access"), apiAuthHeaders)
+        } finally {
+            pool.shutdownNow()
+        }
+    }
+
+    @Test
+    fun `stale refresh 401 failure after replacement login does not log out replacement session`() {
+        val expired = expiredOAuth("old-access", "old-refresh")
+        val replacement = validOAuth("replacement-access", "replacement-refresh")
+        val simkl = mockSimkl(expired)
+        val interceptor = SimklInterceptor(simkl, json)
+        val refreshStarted = CountDownLatch(1)
+        val releaseRefresh = CountDownLatch(1)
+        val apiAuthHeaders = mutableListOf<String?>()
+
+        val client = OkHttpClient.Builder()
+            .addInterceptor(interceptor)
+            .addInterceptor(
+                Interceptor { chain ->
+                    val req = chain.request()
+                    if (req.url.encodedPath == "/oauth2/token") {
+                        refreshStarted.countDown()
+                        assertTrue(releaseRefresh.await(5, TimeUnit.SECONDS))
+                        return@Interceptor jsonResponse(req, 401, "{}")
+                    }
+                    apiAuthHeaders += req.header("Authorization")
+                    okJson(req, "{}")
+                },
+            )
+            .build()
+
+        val pool = Executors.newSingleThreadExecutor()
+        try {
+            val future = pool.submit {
+                client.newCall(Request.Builder().url("https://api.simkl.com/users/settings").build())
+                    .execute()
+                    .close()
+            }
+            assertTrue(refreshStarted.await(5, TimeUnit.SECONDS))
+
+            interceptor.newAuth(replacement)
+            releaseRefresh.countDown()
+
+            val thrown = assertThrows<java.util.concurrent.ExecutionException> {
+                future.get(5, TimeUnit.SECONDS)
+            }
+            assertTrue(thrown.cause is SimklTokenExpired)
+            verify(exactly = 0) { simkl.logout() }
+
+            client.newCall(Request.Builder().url("https://api.simkl.com/users/settings").build())
+                .execute()
+                .close()
+            assertEquals(listOf("Bearer replacement-access"), apiAuthHeaders)
+        } finally {
+            pool.shutdownNow()
+        }
+    }
+
+    @Test
+    fun `persisted PKCE verifier and state survive Simkl process restart and clear after login`() = runTest {
+        val backingPrefs = mutableMapOf<String, String>()
+        var tokenCodeVerifier: String? = null
+
+        val mockHttpClient = OkHttpClient.Builder()
+            .addInterceptor(
+                Interceptor { chain ->
+                    val req = chain.request()
+                    when (req.url.encodedPath) {
+                        "/oauth2/token" -> {
+                            tokenCodeVerifier = formParams(req.body as FormBody)["code_verifier"]
+                            okJson(
+                                req,
+                                """{"access_token":"sample-access","token_type":"Bearer","expires_in":604800,"refresh_token":"sample-refresh"}""",
+                            )
+                        }
+
+                        "/users/settings" -> okJson(req, """{"account":{"id":4242}}""")
+
+                        else -> error("Unexpected path: ${req.url.encodedPath}")
+                    }
+                },
+            )
+            .build()
+
+        fun newSimklInstance(): Simkl {
+            val deps = TrackerDependencies(
+                context = mockk<Context>(relaxed = true),
+                trackPreferences = createTrackPreferences(backingPrefs),
+                networkHelper = lazy {
+                    mockk<NetworkHelper> {
+                        every { client } returns mockHttpClient
+                    }
+                },
+                addMangaTracks = lazy { mockk(relaxed = true) },
+                upsertMangaTrack = lazy { mockk(relaxed = true) },
+                addAnimeTracks = lazy { mockk(relaxed = true) },
+                upsertAnimeTrack = lazy { mockk(relaxed = true) },
+            )
+            return Simkl(deps, json)
+        }
+
+        val beforeRestart = newSimklInstance()
+        val (challenge, state) = beforeRestart.createPendingOAuth()
+        assertTrue(beforeRestart.verifyOAuthState(state))
+
+        // Simulate Android killing and recreating the app process
+        val afterRestart = newSimklInstance()
+        assertTrue(afterRestart.verifyOAuthState(state))
+        assertFalse(afterRestart.verifyOAuthState("wrong-state"))
+
+        afterRestart.login("auth-code-xyz")
+
+        assertFalse(tokenCodeVerifier.isNullOrBlank())
+        val expectedChallenge = Base64.getUrlEncoder().withoutPadding().encodeToString(
+            MessageDigest.getInstance("SHA-256").digest(tokenCodeVerifier!!.toByteArray()),
+        )
+        assertEquals(challenge, expectedChallenge)
+        assertTrue(afterRestart.isLoggedIn)
+        assertEquals("4242", afterRestart.getUsername())
+        assertEquals("sample-access", afterRestart.getPassword())
+        assertFalse(afterRestart.verifyOAuthState(state))
+        assertTrue(backingPrefs.keys.none { it.contains("track_oauth_") })
+    }
+
+    private fun createTrackPreferences(backingMap: MutableMap<String, String>): TrackPreferences {
+        val store = mockk<PreferenceStore>(relaxed = true)
+        every { store.getString(any(), any()) } answers {
+            val key = firstArg<String>()
+            val default = secondArg<String>()
+            object : Preference<String> {
+                override fun key(): String = key
+                override fun get(): String = backingMap[key] ?: default
+                override fun isSet(): Boolean = key in backingMap
+                override fun delete() {
+                    backingMap.remove(key)
+                }
+                override fun defaultValue(): String = default
+                override fun changes(): Flow<String> = flow { emit(get()) }
+                override fun stateIn(scope: CoroutineScope): StateFlow<String> = MutableStateFlow(get())
+                override fun set(value: String) {
+                    backingMap[key] = value
+                }
+            }
+        }
+        every { store.getBoolean(any(), any()) } answers {
+            val key = firstArg<String>()
+            val default = secondArg<Boolean>()
+            InMemoryPreferenceStore.InMemoryPreference(key, null, default)
+        }
+        return TrackPreferences(store)
     }
 
     private fun mockSimkl(oauth: SimklOAuth?): Simkl = mockk {
