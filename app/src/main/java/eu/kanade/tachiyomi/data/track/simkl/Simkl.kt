@@ -46,7 +46,7 @@ class Simkl(
         private const val SEARCH_ID_PREFIX = "id:"
     }
 
-    private val interceptor by lazy { SimklInterceptor(this) }
+    private val interceptor by lazy { SimklInterceptor(this, json) }
 
     private val api by lazy { SimklApi(client, interceptor, json) }
 
@@ -154,8 +154,14 @@ class Simkl(
         saveDisplayUsername(user.toString())
     }
 
+    fun verifyOAuthState(state: String): Boolean = SimklApi.verifyOAuthState(state)
+
     fun saveToken(oauth: SimklOAuth?) {
-        trackPreferences.trackToken(this).set(json.encodeToString(oauth))
+        if (oauth == null) {
+            trackPreferences.trackToken(this).delete()
+        } else {
+            trackPreferences.trackToken(this).set(json.encodeToString(oauth))
+        }
     }
 
     override suspend fun getAnimeMetadata(track: DomainAnimeTrack): TrackAnimeMetadata? {

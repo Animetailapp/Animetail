@@ -130,7 +130,14 @@ class TrackLoginActivity : BaseOAuthLoginActivity() {
 
     private fun handleSimkl(data: Uri?) {
         val code = data?.getQueryParameter("code")
-        if (code != null) {
+        val state = data?.getQueryParameter("state")
+        if (code != null && state != null) {
+            if (!trackerManager.simkl.verifyOAuthState(state)) {
+                logcat(LogPriority.WARN) { "Received wrong OAuth state back from Simkl" }
+                trackerManager.simkl.logout()
+                returnToSettings()
+                return
+            }
             lifecycleScope.launchIO {
                 trackerManager.simkl.login(code)
                 returnToSettings()
