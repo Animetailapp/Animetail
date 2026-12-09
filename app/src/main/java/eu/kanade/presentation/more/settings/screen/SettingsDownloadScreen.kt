@@ -109,6 +109,9 @@ data object SettingsDownloadScreen : SearchableSettings {
                 preference = downloadPreferences.numberOfDownloads,
                 entries = (1..5).associateWith { it.toString() }.toMap(),
                 title = stringResource(AYMR.strings.pref_download_slots),
+                subtitleProvider = { value, _ ->
+                    pluralStringResource(TLMR.plurals.pref_download_slots_summary, value, value)
+                },
             ),
             Preference.PreferenceItem.SwitchPreference(
                 preference = downloadPreferences.parallelDownloadsAnySource,

@@ -9,4 +9,8 @@
         <item quantity="one">%1$d new episode downloaded</item>
         <item quantity="other">%1$d new episodes downloaded</item>
     </plurals>
+    <plurals name="pref_download_slots_summary">
+        <item quantity="one">%1$d episode downloads at a time</item>
+        <item quantity="other">%1$d episodes download at the same time</item>
+    </plurals>
 </resources>

@@ -4,4 +4,8 @@
     <item quantity="one">Reintentando %1$d página fallida…</item>
     <item quantity="other">Reintentando %1$d páginas fallidas…</item>
   </plurals>
+  <plurals name="pref_download_slots_summary">
+    <item quantity="one">Se descarga %1$d episodio a la vez</item>
+    <item quantity="other">Se descargan %1$d episodios al mismo tiempo</item>
+  </plurals>
 </resources>
