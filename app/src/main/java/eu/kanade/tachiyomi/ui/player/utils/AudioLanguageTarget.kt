@@ -13,12 +13,14 @@ import java.util.Locale
  * @property originalLanguage the show's resolved original language, if known.
  * @property dubLanguage the language a bare "Dub" track name stands for: the extension's language,
  *   when it is a single language.
+ * @property setForAnime the show, or the show a season belongs to, has its own audio setting.
  */
 data class AudioLanguageTarget(
     val languages: List<String>,
     val preferOriginal: Boolean,
     val originalLanguage: String?,
     val dubLanguage: String?,
+    val setForAnime: Boolean = false,
 ) {
 
     /**
@@ -77,6 +79,7 @@ data class AudioLanguageTarget(
                 preferOriginal = preferOriginal,
                 originalLanguage = originalLanguage,
                 dubLanguage = LanguageTags.normalize(sourceLanguage),
+                setForAnime = animeSetting != Anime.AUDIO_LANGUAGE_DEFAULT,
             )
         }
 

@@ -97,6 +97,8 @@ import eu.kanade.tachiyomi.ui.player.loader.HosterPriority
 import eu.kanade.tachiyomi.ui.player.loader.LastPlayedVideo
 import eu.kanade.tachiyomi.ui.player.loader.LastPlayedVideoStore
 import eu.kanade.tachiyomi.ui.player.loader.NextEpisodePreloader
+import eu.kanade.tachiyomi.ui.player.loader.RememberedTracks
+import eu.kanade.tachiyomi.ui.player.loader.RememberedTracksStore
 import eu.kanade.tachiyomi.ui.player.network.NetworkStreamRequest
 import eu.kanade.tachiyomi.ui.player.network.NetworkStreamSource
 import eu.kanade.tachiyomi.ui.player.settings.GesturePreferences
@@ -108,7 +110,9 @@ import eu.kanade.tachiyomi.ui.player.utils.ChapterSkipPlanner
 import eu.kanade.tachiyomi.ui.player.utils.ChapterUtils.Companion.getStringRes
 import eu.kanade.tachiyomi.ui.player.utils.EpisodeProgressSaver
 import eu.kanade.tachiyomi.ui.player.utils.LanguageTags
+import eu.kanade.tachiyomi.ui.player.utils.PartialSubtitles
 import eu.kanade.tachiyomi.ui.player.utils.PlaybackStallDetector
+import eu.kanade.tachiyomi.ui.player.utils.RememberedTrack
 import eu.kanade.tachiyomi.ui.player.utils.SubtitlesForAudio
 import eu.kanade.tachiyomi.ui.player.utils.TrackSelect
 import eu.kanade.tachiyomi.ui.player.utils.applyVideoAspect
@@ -275,6 +279,10 @@ class PlayerViewModel(
 
     private val eventChannel = Channel<Event>(Channel.UNLIMITED)
     val eventFlow = eventChannel.receiveAsFlow()
+
+    private val trackChoiceWrites = Channel<() -> Unit>(Channel.UNLIMITED).also { writes ->
+        ProcessLifecycleOwner.get().lifecycleScope.launchIO { for (write in writes) write() }
+    }
 
     private val audioManager by lazy { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
 
@@ -575,17 +583,34 @@ class PlayerViewModel(
     fun onFinishLoadingTracks() {
         if (!populateTracks()) return
 
-        val preferredSubtitle = trackSelect.getPreferredTrackIndex(subtitleTracks.value)
-        (preferredSubtitle ?: subtitleTracks.value.firstOrNull())?.let {
-            if (mpv.getPropertyInt("sid") != it.id) {
-                mpv.setPropertyInt("sid", it.id)
-            } else {
-                updateSubtitle(it.id, selectedSubtitles.value.second)
-            }
+        val remembered = rememberedTracks()
+        if (remembered.subtitle?.off == true && subtitleTracks.value.isNotEmpty()) {
+            mpv.setPropertyBoolean("sid", false)
             mpv.setPropertyBoolean("secondary-sid", false)
+            updateSubtitle(-1, -1)
+        } else {
+            val subtitles = if (playerPreferences.rememberTrackChoices().get()) {
+                PartialSubtitles.completeFirst(subtitleTracks.value)
+            } else {
+                subtitleTracks.value
+            }
+            val preferredSubtitle = remembered.subtitle?.findIn(subtitles)
+                ?: trackSelect.getPreferredTrackIndex(subtitles)
+            (preferredSubtitle ?: subtitles.firstOrNull())?.let {
+                if (mpv.getPropertyInt("sid") != it.id) {
+                    mpv.setPropertyInt("sid", it.id)
+                } else {
+                    updateSubtitle(it.id, selectedSubtitles.value.second)
+                }
+                mpv.setPropertyBoolean("secondary-sid", false)
+            }
         }
 
-        val preferredAudio = trackSelect.getPreferredTrackIndex(
+        // The audio set for this anime or its show, if any, comes first through audioTarget
+        val rememberedAudio = remembered.audio
+            ?.takeIf { audioTarget?.setForAnime != true }
+            ?.findIn(audioTracks.value.filter { it.id != -1 })
+        val preferredAudio = rememberedAudio ?: trackSelect.getPreferredTrackIndex(
             audioTracks.value,
             subtitle = false,
             audioLanguages = audioTarget?.languages,
@@ -660,6 +685,7 @@ class PlayerViewModel(
         mpv.setPropertyInt("aid", id)
         followAudioWithSubtitles(id)
         val track = audioTracks.value.firstOrNull { it.id == id }?.takeIf { it.id != -1 } ?: return
+        rememberTracks { it.copy(audio = RememberedTrack.of(track)) }
         val target = audioTarget ?: return
         val setting = LanguageTags.normalize(track.language)?.let(target::settingForLanguage)
             ?: target.settingForLabel(track.name)
@@ -731,6 +757,22 @@ class PlayerViewModel(
         } else {
             mpv.setPropertyInt("sid", primary)
         }
+        val subtitle = subtitleTracks.value.firstOrNull { it.id == primary }
+        rememberTracks { it.copy(subtitle = subtitle?.let(RememberedTrack::of) ?: RememberedTrack.OFF) }
+    }
+
+    /** The tracks last picked in the current source, unless remembering them is turned off. */
+    private fun rememberedTracks(): RememberedTracks {
+        val sourceId = currentSource.value?.id
+        if (sourceId == null || !playerPreferences.rememberTrackChoices().get()) return RememberedTracks()
+        return RememberedTracksStore.shared(context).get(sourceId)
+    }
+
+    private fun rememberTracks(change: (RememberedTracks) -> RememberedTracks) {
+        val sourceId = currentSource.value?.id ?: return
+        if (!playerPreferences.rememberTrackChoices().get()) return
+        // One writer in pick order, and not cancelled when the player closes right after a pick
+        trackChoiceWrites.trySend { RememberedTracksStore.shared(context).update(sourceId, change) }
     }
 
     fun updateSubtitle(sid: Int, secondarySid: Int) {
@@ -1274,6 +1316,7 @@ class PlayerViewModel(
 
     override fun onCleared() {
         VideoCacheProxy.stopPrefetching()
+        trackChoiceWrites.close()
         if (currentEpisode.value != null) {
             saveWatchingProgress(currentEpisode.value!!)
             clearVideoCacheIfSeen(currentEpisode.value!!)
