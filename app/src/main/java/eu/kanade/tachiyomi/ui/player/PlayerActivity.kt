@@ -83,6 +83,7 @@ import eu.kanade.tachiyomi.source.anime.isNsfw
 import eu.kanade.tachiyomi.ui.base.activity.BaseActivity
 import eu.kanade.tachiyomi.ui.player.cache.VideoCacheProxy
 import eu.kanade.tachiyomi.ui.player.controls.PlayerControls
+import eu.kanade.tachiyomi.ui.player.loader.HosterLoader
 import eu.kanade.tachiyomi.ui.player.network.NetworkStreamRequest
 import eu.kanade.tachiyomi.ui.player.settings.AdvancedPlayerPreferences
 import eu.kanade.tachiyomi.ui.player.settings.AudioPreferences
@@ -923,7 +924,11 @@ class PlayerActivity : BaseActivity() {
                 }
 
                 logcat(LogPriority.ERROR) { errorMessage }
-                if (playbackId == viewModel.videoCachePlaybackId && playbackId == viewModel.playbackId) {
+                // A rate-limited host isn't the cache's fault, and asking it again keeps the limit going.
+                val cacheMayBeAtFault = !HosterLoader.isRateLimited(errorMessage)
+                if (playbackId == viewModel.videoCachePlaybackId && playbackId == viewModel.playbackId &&
+                    cacheMayBeAtFault
+                ) {
                     viewModel.videoCachePlaybackId = -1
                     retryWithoutVideoCache()
                     return

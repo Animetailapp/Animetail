@@ -1934,8 +1934,12 @@ class PlayerViewModel(
 
         qualityIndex = Pair(hosterIndex, videoIndex)
 
-        viewModelScope.launchIO {
-            loadThumbnails(resolvedVideo, source)
+        thumbnailJob?.cancel()
+        thumbnailJob = viewModelScope.launchIO {
+            // Seek previews often come from the video's host, which may rate limit the video itself
+            // if both are asked for while it opens.
+            isLoadingEpisode.first { !it }
+            if (currentVideo.value === resolvedVideo) loadThumbnails(resolvedVideo, source)
         }
 
         eventChannel.trySend(Event.SetVideo(resolvedVideo))
@@ -1993,6 +1997,8 @@ class PlayerViewModel(
      * segment as a separate file, so a single failure arrives as a burst of errors that may still
      * be delivered after the next video was loaded.
      */
+    private var thumbnailJob: Job? = null
+
     @Volatile
     var playbackId = 0
         private set
