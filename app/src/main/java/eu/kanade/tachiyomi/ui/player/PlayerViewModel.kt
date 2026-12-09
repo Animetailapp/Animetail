@@ -1884,6 +1884,14 @@ class PlayerViewModel(
      * when the next candidate depends on a hoster still loading; that hoster resumes the search
      * once it finishes.
      */
+    private suspend fun returnToVideoBeforeManualPick(source: AnimeSource): Boolean {
+        val (hosterIdx, videoIdx) = videoBeforeManualPick ?: return false
+        videoBeforeManualPick = null
+        val state = _hosterState.value.getOrNull(hosterIdx) as? HosterState.Ready ?: return false
+        if (state.videoState.getOrNull(videoIdx) != Video.State.READY) return false
+        return loadVideo(source, hosterIdx, videoIdx)
+    }
+
     private suspend fun playInOrder(source: AnimeSource, start: Pair<Int, Int>) {
         var next: Pair<Int, Int>? = start
         while (next != null) {
@@ -1974,6 +1982,7 @@ class PlayerViewModel(
 
     /** Called once mpv opened the current video, which is then remembered for the episode. */
     fun onFileLoaded() {
+        videoBeforeManualPick = null
         if (incognitoMode || !playerPreferences.rememberLastVideo().get()) return
         val source = currentSource.value as? AnimeHttpSource ?: return
         val episodeUrl = currentEpisode.value?.url ?: return
@@ -1992,13 +2001,17 @@ class PlayerViewModel(
         }
     }
 
+    private var thumbnailJob: Job? = null
+
+    // The video that was playing when the user picked another one, to go back to if the pick fails
+    @Volatile
+    private var videoBeforeManualPick: Pair<Int, Int>? = null
+
     /**
      * Identifies the video currently handed to mpv. A broken HLS playlist makes mpv retry every
      * segment as a separate file, so a single failure arrives as a burst of errors that may still
      * be delivered after the next video was loaded.
      */
-    private var thumbnailJob: Job? = null
-
     @Volatile
     var playbackId = 0
         private set
@@ -2117,6 +2130,7 @@ class PlayerViewModel(
                 if (failedVideo != null && cachedHosterIndices.remove(hosterIdx) && freshLinksMayHelp) {
                     if (retryWithFreshLinks(source, hosterIdx, failedVideo)) return@launchIO
                 }
+                if (returnToVideoBeforeManualPick(source)) return@launchIO
                 val next = HosterLoader.selectNextInOrder(_hosterState.value) ?: return@launchIO
                 if (next.first != -1) {
                     val nextName = _hosterState.value[next.first].name
@@ -2217,6 +2231,11 @@ class PlayerViewModel(
     fun onVideoClicked(hosterIndex: Int, videoIndex: Int) {
         val hosterState = _hosterState.value.getOrNull(hosterIndex) as? HosterState.Ready ?: return
         if (videoIndex !in hosterState.videoList.indices) return
+
+        val playing = _selectedHosterVideoIndex.value
+        videoBeforeManualPick = playing.takeIf {
+            it.first != -1 && it != hosterIndex to videoIndex && !isLoadingEpisode.value
+        }
 
         // Failed videos stay clickable so they can be retried.
         viewModelScope.launchIO {
@@ -2350,6 +2369,7 @@ class PlayerViewModel(
     )
 
     suspend fun loadEpisode(episodeId: Long?): EpisodeLoadResult? {
+        videoBeforeManualPick = null
         // Segments listed for the episode being left aren't needed anymore.
         VideoCacheProxy.stopPrefetching()
         val anime = currentAnime.value ?: return null
