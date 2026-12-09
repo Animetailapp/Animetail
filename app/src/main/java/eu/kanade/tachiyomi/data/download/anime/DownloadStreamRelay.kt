@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.data.download.anime
 
 import fi.iki.elonen.NanoHTTPD
 import logcat.LogPriority
+import okhttp3.Dns
 import okhttp3.Headers
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -11,6 +12,7 @@ import okhttp3.Response
 import tachiyomi.core.common.util.system.logcat
 import java.io.IOException
 import java.io.InputStream
+import java.net.InetAddress
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -48,6 +50,15 @@ class DownloadStreamRelay(
         .readTimeout(READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
         .callTimeout(0, TimeUnit.SECONDS)
         .cache(null)
+        .build()
+
+    // Videos an extension serves from the device itself (a local HLS proxy). A DNS-over-HTTPS
+    // client won't look up "localhost", and such a server often fetches and decrypts a whole
+    // segment before it answers, so it gets no read timeout: the download's stall timeout still
+    // stops a server that hangs.
+    private val loopbackClient = this.client.newBuilder()
+        .dns(LOOPBACK_DNS)
+        .readTimeout(0, TimeUnit.SECONDS)
         .build()
 
     private val nextId = AtomicInteger()
@@ -141,6 +152,7 @@ class DownloadStreamRelay(
             .headers(headers)
             .apply { range?.let { header("Range", it) } }
             .build()
+        val client = clientFor(url)
         var lastError: IOException? = null
         repeat(MAX_ATTEMPTS) { attempt ->
             if (attempt > 0) Thread.sleep(retryDelayMillis(attempt))
@@ -155,6 +167,8 @@ class DownloadStreamRelay(
         }
         throw lastError!!
     }
+
+    internal fun clientFor(url: HttpUrl): OkHttpClient = if (url.host in LOOPBACK_HOSTS) loopbackClient else client
 
     private fun fail(url: HttpUrl, e: IOException) {
         val failure = StreamRelayException("Couldn't fetch ${url.redacted()}: ${e.message}", e)
@@ -242,6 +256,15 @@ class DownloadStreamRelay(
     companion object {
         private const val LOOPBACK = "127.0.0.1"
         private const val HLS_MIME = "application/vnd.apple.mpegurl"
+        private val LOOPBACK_HOSTS = setOf(LOOPBACK, "localhost", "[::1]", "::1")
+
+        internal val LOOPBACK_DNS = Dns { host ->
+            if (host.equals("localhost", ignoreCase = true)) {
+                listOf(InetAddress.getByAddress("localhost", byteArrayOf(127, 0, 0, 1)))
+            } else {
+                Dns.SYSTEM.lookup(host)
+            }
+        }
 
         private const val CONNECT_TIMEOUT_SECONDS = 15L
 
