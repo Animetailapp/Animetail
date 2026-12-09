@@ -601,6 +601,7 @@
     <string name="pref_horizontal_swipe_gesture">Horizontal swipe</string>
     <string name="horizontal_swipe_speed">Speed</string>
     <string name="horizontal_swipe_off">Off</string>
+    <string name="player_video_option_priority">Audio and quality</string>
     <string name="pref_parallel_downloads_any_source">Download in parallel from any source</string>
     <string name="pref_parallel_downloads_any_source_summary">Fills the maximum downloads with any queued episodes, whatever their source or anime. Some servers allow only one download at a time and make the rest wait</string>
     <string name="pref_play_finished_download">Play downloads once finished</string>

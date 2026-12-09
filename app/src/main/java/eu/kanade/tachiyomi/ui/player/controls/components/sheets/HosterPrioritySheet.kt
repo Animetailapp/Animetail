@@ -17,28 +17,42 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import eu.kanade.presentation.player.components.HosterPriorityList
 import eu.kanade.presentation.player.components.PlayerSheet
+import eu.kanade.tachiyomi.ui.player.loader.VideoOptionPriority
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
+import tachiyomi.i18n.tail.TLMR
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
 
 /**
- * Lets the user reorder the hosters of the current episode and turn some of them off.
+ * The order the priority sheet edits, highest priority first, with what is turned off.
  *
- * @param hosterNames the hosters in their current order.
- * @param onSave receives every hoster name, highest priority first, and the disabled ones.
+ * @property options the audio and quality options read from the video titles, see [VideoOptionPriority].
+ *   Empty when the user left them as they were, so they aren't saved.
+ */
+data class PriorityChoice(
+    val hosters: List<String>,
+    val disabledHosters: Set<String>,
+    val options: List<String>,
+    val disabledOptions: Set<String>,
+)
+
+/**
+ * Lets the user reorder the hosters of the current episode and the audio and quality options of
+ * their videos, and turn some of them off.
  */
 @Composable
 fun HosterPrioritySheet(
-    hosterNames: List<String>,
-    disabledNames: Set<String>,
-    onSave: (List<String>, Set<String>) -> Unit,
+    initial: PriorityChoice,
+    onSave: (PriorityChoice) -> Unit,
     onDismissRequest: () -> Unit,
     dismissSheet: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    var order by remember { mutableStateOf(hosterNames) }
-    var disabled by remember { mutableStateOf(disabledNames) }
+    var order by remember { mutableStateOf(initial.hosters) }
+    var disabled by remember { mutableStateOf(initial.disabledHosters) }
+    var options by remember { mutableStateOf(initial.options) }
+    var disabledOptions by remember { mutableStateOf(initial.disabledOptions) }
 
     PlayerSheet(
         onDismissRequest = onDismissRequest,
@@ -61,7 +75,19 @@ fun HosterPrioritySheet(
                     style = MaterialTheme.typography.headlineMedium,
                     modifier = Modifier.weight(1f),
                 )
-                TextButton(onClick = { onSave(order, disabled) }) {
+                TextButton(
+                    onClick = {
+                        val optionsChanged = options != initial.options || disabledOptions != initial.disabledOptions
+                        onSave(
+                            PriorityChoice(
+                                hosters = order,
+                                disabledHosters = disabled,
+                                options = if (optionsChanged) options else emptyList(),
+                                disabledOptions = if (optionsChanged) disabledOptions else emptySet(),
+                            ),
+                        )
+                    },
+                ) {
                     Text(text = stringResource(MR.strings.action_save))
                 }
             }
@@ -80,7 +106,27 @@ fun HosterPrioritySheet(
                     horizontal = MaterialTheme.padding.small,
                     vertical = MaterialTheme.padding.small,
                 ),
+                // Each list gets room in proportion to its rows when both don't fit
+                modifier = Modifier.weight(order.size.coerceAtLeast(1).toFloat(), fill = false),
             )
+            if (options.isNotEmpty()) {
+                Text(
+                    text = stringResource(TLMR.strings.player_video_option_priority),
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(horizontal = MaterialTheme.padding.medium),
+                )
+                HosterPriorityList(
+                    order = options,
+                    disabled = disabledOptions,
+                    onOrderChange = { options = it },
+                    onDisabledChange = { disabledOptions = it },
+                    contentPadding = PaddingValues(
+                        horizontal = MaterialTheme.padding.small,
+                        vertical = MaterialTheme.padding.small,
+                    ),
+                    modifier = Modifier.weight(options.size.toFloat(), fill = false),
+                )
+            }
         }
     }
 }

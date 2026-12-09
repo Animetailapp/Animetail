@@ -646,6 +646,8 @@ fun PlayerControls(
         val videoDownload by viewModel.videoDownload.collectAsState()
         val disabledHostersPref by playerPreferences.disabledHosters().collectAsState()
         val disabledHosters = remember(disabledHostersPref) { HosterPriority.parseNames(disabledHostersPref).toSet() }
+        val videoOptionOrderPref by playerPreferences.videoOptionPriority().collectAsState()
+        val disabledVideoOptionsPref by playerPreferences.disabledVideoOptions().collectAsState()
         val expandedState by viewModel.hosterExpandedList.collectAsState()
         val selectedHosterVideoIndex by viewModel.selectedHosterVideoIndex.collectAsState()
         val decoder by viewModel.currentDecoder.collectAsState()
@@ -681,8 +683,12 @@ fun PlayerControls(
             onReloadHosters = viewModel::reloadHostersWithoutCache,
             onEditHosterPriority = { viewModel.showSheet(Sheets.HosterPriority) },
             disabledHosters = disabledHosters,
-            onSaveHosterPriority = { order, disabled ->
-                viewModel.updateHosterPriority(order, disabled)
+            videoOptionOrder = remember(videoOptionOrderPref) { HosterPriority.parseNames(videoOptionOrderPref) },
+            disabledVideoOptions = remember(disabledVideoOptionsPref) {
+                HosterPriority.parseNames(disabledVideoOptionsPref).toSet()
+            },
+            onSaveHosterPriority = { choice ->
+                viewModel.updateHosterPriority(choice)
                 viewModel.showSheet(Sheets.QualityTracks)
             },
             displayHosters = Pair(showFailedHosters, emptyHosters),

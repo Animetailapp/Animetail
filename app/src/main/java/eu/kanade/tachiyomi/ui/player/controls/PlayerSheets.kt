@@ -33,11 +33,13 @@ import eu.kanade.tachiyomi.ui.player.controls.components.sheets.HosterPrioritySh
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.HosterState
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.MoreSheet
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.PlaybackSpeedSheet
+import eu.kanade.tachiyomi.ui.player.controls.components.sheets.PriorityChoice
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.QualitySheet
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.ScreenshotSheet
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.SubtitlesSheet
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.VideoDownloadState
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.priorityNames
+import eu.kanade.tachiyomi.ui.player.controls.components.sheets.videoOptionNames
 import `is`.xyz.mpv.MPV
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
@@ -74,7 +76,9 @@ fun PlayerSheets(
     onReloadHosters: () -> Unit,
     onEditHosterPriority: () -> Unit,
     disabledHosters: Set<String>,
-    onSaveHosterPriority: (List<String>, Set<String>) -> Unit,
+    videoOptionOrder: List<String>,
+    disabledVideoOptions: Set<String>,
+    onSaveHosterPriority: (PriorityChoice) -> Unit,
     displayHosters: Pair<Boolean, Boolean>,
 
     // chapters sheet
@@ -169,8 +173,12 @@ fun PlayerSheets(
 
         Sheets.HosterPriority -> {
             HosterPrioritySheet(
-                hosterNames = hosterState.priorityNames(),
-                disabledNames = disabledHosters,
+                initial = PriorityChoice(
+                    hosters = hosterState.priorityNames(),
+                    disabledHosters = disabledHosters,
+                    options = hosterState.videoOptionNames(videoOptionOrder),
+                    disabledOptions = disabledVideoOptions,
+                ),
                 onSave = onSaveHosterPriority,
                 onDismissRequest = onDismissRequest,
                 dismissSheet = dismissSheet,

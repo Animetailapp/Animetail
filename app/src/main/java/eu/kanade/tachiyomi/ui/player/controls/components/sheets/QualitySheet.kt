@@ -43,6 +43,7 @@ import eu.kanade.presentation.player.components.PlayerSheet
 import eu.kanade.tachiyomi.animesource.model.Hoster
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.ui.player.loader.HosterPriority
+import eu.kanade.tachiyomi.ui.player.loader.VideoOptionPriority
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.presentation.core.components.material.padding
@@ -73,6 +74,14 @@ fun List<HosterState>.priorityNames(): List<String> {
     return (placeholder as? HosterState.Ready)?.videoList.orEmpty()
         .map { HosterPriority.serverName(it.videoTitle) }
         .distinctBy { it.lowercase() }
+}
+
+/** Audio and quality options of every loaded video, in the [savedOrder] first. */
+fun List<HosterState>.videoOptionNames(savedOrder: List<String>): List<String> {
+    val titles = filterIsInstance<HosterState.Ready>().flatMap { hoster -> hoster.videoList.map { it.videoTitle } }
+    return VideoOptionPriority.optionsOf(titles).sortedBy { option ->
+        savedOrder.indexOfFirst { it.equals(option, ignoreCase = true) }.takeIf { it != -1 } ?: savedOrder.size
+    }
 }
 
 fun HosterState.Ready.getChangedAt(index: Int, newVideo: Video, newState: Video.State): HosterState.Ready {
