@@ -384,6 +384,10 @@
     <string name="pref_show_cast_summary">Show cast information on anime details page</string>
     <string name="pref_source_related_animes">Suggestions</string>
     <string name="pref_source_related_animes_summary">Show source-website's Suggestions while viewing entry</string>
+    <string name="pref_source_relations">Relations</string>
+    <string name="pref_source_relations_summary">Show the source\'s related entries, such as sequels, at the end of the expanded description</string>
+    <string name="pref_source_recommendations">Recommendations</string>
+    <string name="pref_source_recommendations_summary">Show the entries the source recommends at the end of the expanded description</string>
     <string name="pref_source_navigation">Replace latest button</string>
     <string name="pref_source_navigation_summery">Replace latest button with a custom browse view that includes both latest and browse</string>
     <string name="pref_sync_api_key">API key</string>
