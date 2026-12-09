@@ -4,6 +4,7 @@ import fi.iki.elonen.NanoHTTPD
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
+import okhttp3.Dns
 import okhttp3.Headers
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
@@ -13,6 +14,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import java.io.IOException
 import java.io.InputStream
+import java.net.UnknownHostException
 import java.util.Collections
 import kotlin.random.Random
 
@@ -155,6 +157,34 @@ class DownloadStreamRelayTest {
 
         """.trimIndent()
     }
+
+    @Test
+    fun `a server on the device is reached by name even when the source's DNS refuses localhost`() {
+        // DNS-over-HTTPS doesn't resolve private hosts like localhost.
+        val dohLike = Dns { throw UnknownHostException("private hosts not resolved: $it") }
+        val localRelay = DownloadStreamRelay(OkHttpClient.Builder().dns(dohLike).build(), Headers.headersOf())
+        host.start(NanoHTTPD.SOCKET_READ_TIMEOUT, true)
+        localRelay.open()
+        try {
+            val url = relayGet(localRelay, "http://localhost:${host.listeningPort}/seg005.ts")
+
+            url.contentEquals(segment) shouldBe true
+            localRelay.failure.shouldBeNull()
+        } finally {
+            localRelay.stop()
+        }
+    }
+
+    @Test
+    fun `a server on the device gets no read timeout, other hosts keep theirs`() {
+        relay.clientFor("http://localhost:8080/m3u8?url=x".toHttpUrl()).readTimeoutMillis shouldBe 0
+        relay.clientFor("http://127.0.0.1:8080/m3u8".toHttpUrl()).readTimeoutMillis shouldBe 0
+        relay.clientFor("http://[::1]:8080/m3u8".toHttpUrl()).readTimeoutMillis shouldBe 0
+        relay.clientFor("https://cdn.example.org/seg.ts".toHttpUrl()).readTimeoutMillis shouldBe 20_000
+    }
+
+    private fun relayGet(relay: DownloadStreamRelay, url: String) =
+        ffmpeg.newCall(Request.Builder().url(relay.relayUrl(url)).build()).execute().use { it.body.bytes() }
 
     private class FakeHost(private val segment: ByteArray) : NanoHTTPD("127.0.0.1", 0) {
         data class Received(val range: String?, val referer: String?, val acceptEncoding: String?, val host: String?)
