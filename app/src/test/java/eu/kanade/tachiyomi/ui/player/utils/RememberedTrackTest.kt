@@ -47,6 +47,20 @@ class RememberedTrackTest {
     }
 
     @Test
+    fun `a name shared by tracks in other languages matches only the remembered language`() {
+        val tracks = listOf(track(1, "Full", "eng"), track(2, "Full", "spa"))
+
+        assertEquals(2, remembered("Full", "es").findIn(tracks)?.id)
+    }
+
+    @Test
+    fun `an untitled track doesn't match by its empty name`() {
+        val tracks = listOf(track(1, "", "eng"), track(2, "Spanish", "spa"))
+
+        assertEquals(2, remembered("", "es").findIn(tracks)?.id)
+    }
+
+    @Test
     fun `turned off matches nothing`() {
         assertNull(RememberedTrack.OFF.findIn(listOf(track(1, "English"))))
     }

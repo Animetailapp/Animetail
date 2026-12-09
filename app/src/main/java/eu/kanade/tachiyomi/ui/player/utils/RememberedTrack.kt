@@ -19,18 +19,27 @@ data class RememberedTrack(
 
     /**
      * The track in [tracks] that is the one remembered: same name, else the same name once
-     * numbering is ignored, else the closest name among the tracks in the same language.
+     * numbering is ignored, else the closest name among the tracks in the same language. A track
+     * in another language never matches, whatever its name.
      *
      * @return null when no track is a safe match, or when the user turned the type [off].
      */
     fun findIn(tracks: List<VideoTrack>): VideoTrack? {
         if (off) return null
-        tracks.firstOrNull { it.name.equals(name, ignoreCase = true) }?.let { return it }
+        val candidates = tracks.filter { track ->
+            languageOf(track).let {
+                it == null || language == null ||
+                    it == language
+            }
+        }
+        if (name.isNotBlank()) {
+            candidates.firstOrNull { it.name.equals(name, ignoreCase = true) }?.let { return it }
+        }
 
         val words = words(name)
-        tracks.firstOrNull { words.isNotEmpty() && words(it.name) == words }?.let { return it }
+        candidates.firstOrNull { words.isNotEmpty() && words(it.name) == words }?.let { return it }
 
-        val sameLanguage = language?.let { lang -> tracks.filter { languageOf(it) == lang } }.orEmpty()
+        val sameLanguage = language?.let { lang -> candidates.filter { languageOf(it) == lang } }.orEmpty()
         return sameLanguage.maxByOrNull { similarity(words, words(it.name)) }
     }
 

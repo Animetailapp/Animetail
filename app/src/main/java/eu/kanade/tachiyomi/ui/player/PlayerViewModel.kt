@@ -279,6 +279,10 @@ class PlayerViewModel(
     private val eventChannel = Channel<Event>(Channel.UNLIMITED)
     val eventFlow = eventChannel.receiveAsFlow()
 
+    private val trackChoiceWrites = Channel<() -> Unit>(Channel.UNLIMITED).also { writes ->
+        ProcessLifecycleOwner.get().lifecycleScope.launchIO { for (write in writes) write() }
+    }
+
     private val audioManager by lazy { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
 
     private val _currentPlaylist = MutableStateFlow<List<Episode>>(emptyList())
@@ -601,9 +605,9 @@ class PlayerViewModel(
             }
         }
 
-        // The audio picked for this anime, if any, comes first through audioTarget
+        // The audio set for this anime or its show, if any, comes first through audioTarget
         val rememberedAudio = remembered.audio
-            ?.takeIf { currentAnime.value?.audioLanguage == Anime.AUDIO_LANGUAGE_DEFAULT }
+            ?.takeIf { audioTarget?.setForAnime != true }
             ?.findIn(audioTracks.value.filter { it.id != -1 })
         val preferredAudio = rememberedAudio ?: trackSelect.getPreferredTrackIndex(
             audioTracks.value,
@@ -766,7 +770,8 @@ class PlayerViewModel(
     private fun rememberTracks(change: (RememberedTracks) -> RememberedTracks) {
         val sourceId = currentSource.value?.id ?: return
         if (!playerPreferences.rememberTrackChoices().get()) return
-        viewModelScope.launchIO { RememberedTracksStore.shared(context).update(sourceId, change) }
+        // One writer in pick order, and not cancelled when the player closes right after a pick
+        trackChoiceWrites.trySend { RememberedTracksStore.shared(context).update(sourceId, change) }
     }
 
     fun updateSubtitle(sid: Int, secondarySid: Int) {
@@ -1310,6 +1315,7 @@ class PlayerViewModel(
 
     override fun onCleared() {
         VideoCacheProxy.stopPrefetching()
+        trackChoiceWrites.close()
         if (currentEpisode.value != null) {
             saveWatchingProgress(currentEpisode.value!!)
             clearVideoCacheIfSeen(currentEpisode.value!!)
