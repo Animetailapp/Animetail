@@ -86,6 +86,10 @@ class DownloadPreferences(
     )
 
     val numberOfDownloads: Preference<Int> = preferenceStore.getInt("download_slots", 1)
+    val parallelDownloadsAnySource: Preference<Boolean> = preferenceStore.getBoolean(
+        "download_parallel_any_source",
+        true,
+    )
     val downloadSpeedLimit: Preference<Int> = preferenceStore.getInt("download_speed_limit", 0)
 
     val parallelSourceLimit: Preference<Int> = preferenceStore.getInt("download_parallel_source_limit", 5)

@@ -110,7 +110,11 @@ data object SettingsDownloadScreen : SearchableSettings {
                 entries = (1..5).associateWith { it.toString() }.toMap(),
                 title = stringResource(AYMR.strings.pref_download_slots),
             ),
-            Preference.PreferenceItem.InfoPreference(stringResource(TLMR.strings.download_slots_anime_info)),
+            Preference.PreferenceItem.SwitchPreference(
+                preference = downloadPreferences.parallelDownloadsAnySource,
+                title = stringResource(TLMR.strings.pref_parallel_downloads_any_source),
+                subtitle = stringResource(TLMR.strings.pref_parallel_downloads_any_source_summary),
+            ),
             getDeleteChaptersGroup(
                 downloadPreferences = downloadPreferences,
                 animeCategories = allAnimeCategories.toList(),
