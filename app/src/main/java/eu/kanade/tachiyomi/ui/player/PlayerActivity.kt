@@ -1344,7 +1344,10 @@ class PlayerActivity : BaseActivity() {
                     val newVideo = video.copyHttpServer(port)
                     videoUrl = newVideo.videoUrl
                     viewModel.updateVideo(newVideo)
-                } else if (useVideoCache && videoUrl.startsWith("http")) {
+                }
+                // The extension's server is cached too: its HLS is slow to produce, so cached and prefetched
+                // segments are what keep it from stalling
+                if (useVideoCache && videoUrl.startsWith("http")) {
                     val cacheKey = viewModel.videoCacheKey(video)
                     VideoCacheProxy.shared(applicationContext)?.proxyUrl(videoUrl, cacheKey)?.let {
                         videoUrl = it

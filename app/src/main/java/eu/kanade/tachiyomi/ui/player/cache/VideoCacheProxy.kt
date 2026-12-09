@@ -569,6 +569,7 @@ class VideoCacheProxy(
         private const val NO_CACHE_KEY = "-"
         private const val WARM_UP_SEGMENTS = 2
         private const val WARM_UP_BYTES = 4L * 1024 * 1024
+        private const val EXTENSION_SERVER_READ_TIMEOUT_SECONDS = 30
         private const val HLS_MIME_TYPE = "application/vnd.apple.mpegurl"
         private const val DEFAULT_MIME_TYPE = "application/octet-stream"
         private val UNSAFE_FILE_NAME_CHARS = Regex("[^A-Za-z0-9._-]")
@@ -735,6 +736,16 @@ class VideoCacheProxy(
                 // Under the player's 10 s network timeout, so a stalled download is resumed by the
                 // proxy before the player drops the segment.
                 .readTimeout(8, TimeUnit.SECONDS)
+                .addInterceptor { chain ->
+                    // An extension's local server works out each part before sending its first byte,
+                    // which takes longer than a host that only streams a file
+                    if (chain.request().url.toString().isLoopbackUrl()) {
+                        chain.withReadTimeout(EXTENSION_SERVER_READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+                            .proceed(chain.request())
+                    } else {
+                        chain.proceed(chain.request())
+                    }
+                }
                 .addInterceptor(UserAgentInterceptor(graph.networkHelper::defaultUserAgentProvider))
                 .build()
             return VideoCacheProxy(
