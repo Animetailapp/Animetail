@@ -74,6 +74,7 @@ class HosterLoaderTest {
 
         assertEquals(true, HosterLoader.failsWholeHoster("unrecognized file format"))
         assertEquals(false, HosterLoader.failsWholeHoster("loading failed: HTTP error 403 Forbidden"))
+        assertEquals(true, HosterLoader.failsWholeHoster("loading failed: HTTP error 429 Too Many Requests"))
         assertEquals(1 to 0, HosterLoader.selectNextInOrder(states))
     }
 

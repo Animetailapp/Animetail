@@ -2107,7 +2107,8 @@ class PlayerViewModel(
         viewModelScope.launchIO {
             videoSelectionMutex.withLock {
                 _selectedHosterVideoIndex.update { _ -> Pair(-1, -1) }
-                if (failedVideo != null && cachedHosterIndices.remove(hosterIdx)) {
+                val freshLinksMayHelp = !HosterLoader.isRateLimited(message)
+                if (failedVideo != null && cachedHosterIndices.remove(hosterIdx) && freshLinksMayHelp) {
                     if (retryWithFreshLinks(source, hosterIdx, failedVideo)) return@launchIO
                 }
                 val next = HosterLoader.selectNextInOrder(_hosterState.value) ?: return@launchIO

@@ -98,11 +98,17 @@ class HosterLoader {
 
         /**
          * Whether mpv's [errorMessage] means the hoster sends something that isn't media, such as a
-         * playlist only an updated extension could decrypt. The hoster's other videos come in the same
-         * form, so trying each one only sends the host a burst of requests that can get it to rate limit.
+         * playlist only an updated extension could decrypt, or that it is rate limiting. The hoster's
+         * other videos would fail the same way, so trying each one only sends the host a burst of
+         * requests that keeps it rate limiting.
          */
         fun failsWholeHoster(errorMessage: String): Boolean =
-            errorMessage.contains("unrecognized file format", ignoreCase = true)
+            errorMessage.contains("unrecognized file format", ignoreCase = true) ||
+                isRateLimited(errorMessage)
+
+        /** Whether the host answered 429: asking it again for fresh links only extends the limit. */
+        fun isRateLimited(errorMessage: String): Boolean =
+            errorMessage.contains("429") || errorMessage.contains("Too Many Requests", ignoreCase = true)
 
         /** [state] with every video not tried yet marked as failed, so the next hoster is picked. */
         fun withUntriedFailed(state: HosterState.Ready): HosterState.Ready = state.copy(
