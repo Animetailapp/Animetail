@@ -221,6 +221,11 @@ data object PlayerSettingsPlayerScreen : SearchableSettings {
                     subtitle = stringResource(TLMR.strings.pref_remember_track_choices_summary),
                 ),
                 Preference.PreferenceItem.SwitchPreference(
+                    preference = playerPreferences.playFinishedDownload(),
+                    title = stringResource(TLMR.strings.pref_play_finished_download),
+                    subtitle = stringResource(TLMR.strings.pref_play_finished_download_summary),
+                ),
+                Preference.PreferenceItem.SwitchPreference(
                     preference = switchOnFailure,
                     title = stringResource(AYMR.strings.pref_hosters_switch_on_error),
                     subtitle = stringResource(AYMR.strings.pref_hosters_switch_on_error_summary),

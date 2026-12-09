@@ -32,7 +32,6 @@
     <string name="reset_info">Reset Info</string>
 
     <string name="pref_show_downloaded_episode_file_size">Show downloaded episode file size</string>
-    <string name="download_slots_anime_info">How many episodes download at once, each from a different source. Episodes of the same source download one at a time.</string>
 
     <string name="pref_category_fork">Fork Settings</string>
 
@@ -384,6 +383,10 @@
     <string name="pref_show_cast_summary">Show cast information on anime details page</string>
     <string name="pref_source_related_animes">Suggestions</string>
     <string name="pref_source_related_animes_summary">Show source-website's Suggestions while viewing entry</string>
+    <string name="pref_source_relations">Relations</string>
+    <string name="pref_source_relations_summary">Show the source\'s related entries, such as sequels, at the end of the expanded description</string>
+    <string name="pref_source_recommendations">Recommendations</string>
+    <string name="pref_source_recommendations_summary">Show the entries the source recommends at the end of the expanded description</string>
     <string name="pref_source_navigation">Replace latest button</string>
     <string name="pref_source_navigation_summery">Replace latest button with a custom browse view that includes both latest and browse</string>
     <string name="pref_sync_api_key">API key</string>
@@ -598,4 +601,8 @@
     <string name="pref_horizontal_swipe_gesture">Horizontal swipe</string>
     <string name="horizontal_swipe_speed">Speed</string>
     <string name="horizontal_swipe_off">Off</string>
+    <string name="pref_parallel_downloads_any_source">Download in parallel from any source</string>
+    <string name="pref_parallel_downloads_any_source_summary">Fills the maximum downloads with any queued episodes, whatever their source or anime. Some servers allow only one download at a time and make the rest wait</string>
+    <string name="pref_play_finished_download">Play downloads once finished</string>
+    <string name="pref_play_finished_download_summary">A video downloaded from the quality sheet keeps playing from the downloaded file, at the same position</string>
 </resources>

@@ -143,6 +143,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -1950,6 +1951,9 @@ class PlayerViewModel(
      * @return false if the video couldn't be resolved, in which case it's marked as failed and
      * the previous selection is restored.
      */
+    // Where the next video starts when it replaces the same episode's video mid playback
+    private var startPositionOverride: Long? = null
+
     private suspend fun loadVideo(source: AnimeSource?, hosterIndex: Int, videoIndex: Int): Boolean {
         val hosterState = _hosterState.value.getOrNull(hosterIndex) as? HosterState.Ready ?: return false
         val video = hosterState.videoList.getOrNull(videoIndex) ?: return false
@@ -1981,7 +1985,8 @@ class PlayerViewModel(
             loadThumbnails(resolvedVideo, source)
         }
 
-        eventChannel.trySend(Event.SetVideo(resolvedVideo))
+        eventChannel.trySend(Event.SetVideo(resolvedVideo, startPositionOverride))
+        startPositionOverride = null
         return true
     }
 
@@ -2300,7 +2305,48 @@ class PlayerViewModel(
                 return@launchIO
             }
             downloadManager.downloadEpisodes(anime, listOf(episode), video = resolvedVideo)
+            switchToDownloadWhenDone(episode.id)
         }
+    }
+
+    private var finishedDownloadJob: Job? = null
+
+    /**
+     * Once the download of the current episode finishes, the hoster list is reloaded so the sheet
+     * shows the downloaded file, and playback moves to it if [PlayerPreferences.playFinishedDownload].
+     */
+    private fun switchToDownloadWhenDone(episodeId: Long) {
+        finishedDownloadJob?.cancel()
+        finishedDownloadJob = viewModelScope.launchIO {
+            val download = downloadManager.queueState
+                .mapNotNull { queue -> queue.find { it.episode.id == episodeId } }
+                .first()
+            val finalState = download.statusFlow.first {
+                it == AnimeDownload.State.DOWNLOADED || it == AnimeDownload.State.ERROR ||
+                    it == AnimeDownload.State.NOT_DOWNLOADED
+            }
+            if (finalState != AnimeDownload.State.DOWNLOADED || currentEpisode.value?.id != episodeId) return@launchIO
+
+            if (playerPreferences.playFinishedDownload().get() && currentVideo.value != null) {
+                playDownloadedVideo()
+            } else {
+                reloadHosters(useCache = true)
+            }
+        }
+    }
+
+    private suspend fun playDownloadedVideo() {
+        val episode = currentEpisode.value?.toDomainEpisode() ?: return
+        val anime = currentAnime.value ?: return
+        val source = currentSource.value ?: return
+        val hosters = EpisodeLoader.getHosters(context, episode, anime, source)
+        if (hosters.isEmpty()) return
+
+        cancelHosterVideoLinksJob()
+        startPositionOverride = (pos.value * 1000).toLong()
+        currentHosterList = hosters
+        _selectedHosterVideoIndex.update { _ -> Pair(-1, -1) }
+        loadHosters(source, hosters, hosterIndex = -1, videoIndex = -1)
     }
 
     fun cancelEpisodeDownload() {
@@ -2995,7 +3041,7 @@ class PlayerViewModel(
         data class ShareImage(val uri: Uri, val seconds: String) : Event()
         data class ShowToast(val text: String) : Event()
         data class ChangeEpisode(val episodeId: Long, val autoPlay: Boolean) : Event()
-        data class SetVideo(val video: Video) : Event()
+        data class SetVideo(val video: Video, val position: Long? = null) : Event()
 
         /** Stops the video handed to mpv as [playbackId], unless another one replaced it already. */
         data class StopPlayback(val playbackId: Int) : Event()

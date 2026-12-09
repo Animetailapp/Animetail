@@ -804,18 +804,12 @@ class ReaderActivity : BaseActivity() {
                         val interval = intervalFloat.seconds
                         while (true) {
                             if (!viewModel.state.value.menuVisible) {
-                                viewer.let { v ->
-                                    when (v) {
-                                        is PagerViewer -> v.moveForward()
-
-                                        is WebtoonViewer -> {
-                                            if (readerPreferences.smoothAutoScroll.get()) {
-                                                v.linearScroll(interval)
-                                            } else {
-                                                v.moveForward()
-                                            }
-                                        }
-                                    }
+                                val v = viewer
+                                if (v is WebtoonViewer && readerPreferences.smoothAutoScroll.get()) {
+                                    v.linearScroll(interval)
+                                } else {
+                                    // The high quality renderer's viewers only move a page at a time
+                                    v?.moveForward()
                                 }
                                 delay(interval)
                             } else {

@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.data.download.anime
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.MethodSource
 
@@ -30,6 +31,7 @@ class SelectConcurrentDownloadsTest {
             slots = case.slots,
             isRunnable = { it.runnable },
             source = { it.source },
+            anySource = false,
         )
         assertEquals(case.expectedIds, selected.map { it.id })
     }
@@ -123,5 +125,20 @@ class SelectConcurrentDownloadsTest {
                 expectedIds = emptyList(),
             ),
         )
+    }
+
+    @Test
+    fun `any downloads fill the slots when the source limit is off`() {
+        val queue = listOf(
+            FakeDownload(id = 1, source = "a"),
+            FakeDownload(id = 2, source = "a"),
+            FakeDownload(id = 3, source = "a"),
+            FakeDownload(id = 4, source = "b"),
+        )
+
+        val selected =
+            selectConcurrentDownloads(queue, slots = 3, { it.runnable }, { it.source }, anySource = true)
+
+        assertEquals(listOf(1, 2, 3), selected.map { it.id })
     }
 }
