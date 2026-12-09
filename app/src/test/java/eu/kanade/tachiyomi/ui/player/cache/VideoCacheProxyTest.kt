@@ -40,8 +40,28 @@ class VideoCacheProxyTest {
         assertArrayEquals(newContent.copyOfRange(10, 20), played)
     }
 
+    @Test
+    fun `reading goes on when the server answers a range with the whole file`() {
+        val store = VideoCacheStore(dir, { Long.MAX_VALUE }, blockSize = 10)
+        val url = "http://localhost:4000/segment.ts"
+        store.resource(CACHE_KEY).apply {
+            writeInfo(CachedResourceInfo(cachedContent.size.toLong(), "video/mp4", url))
+            writeBlock(0, cachedContent.copyOfRange(0, 10), 10)
+        }
+        val videoProxy = VideoCacheProxy(upstreamServing(cachedContent, ignoresRange = true), store)
+
+        val proxyUrl = videoProxy.proxyUrl(url, CACHE_KEY)!!
+        val played = OkHttpClient().newCall(Request.Builder().url(proxyUrl).build()).execute()
+            .use { it.body.bytes() }
+
+        assertArrayEquals(cachedContent, played)
+    }
+
     // Answers HEAD and range requests for [content] the way video hosts do, without a network.
-    private fun upstreamServing(content: ByteArray): OkHttpClient = OkHttpClient.Builder()
+    private fun upstreamServing(
+        content: ByteArray,
+        ignoresRange: Boolean = false,
+    ): OkHttpClient = OkHttpClient.Builder()
         .addInterceptor(
             Interceptor { chain ->
                 val request = chain.request()
@@ -51,6 +71,9 @@ class VideoCacheProxyTest {
                         .header("Content-Length", content.size.toString())
                         .body(ByteArray(0).toResponseBody(VIDEO))
                         .build()
+                }
+                if (ignoresRange) {
+                    return@Interceptor response.code(200).body(content.toResponseBody(VIDEO)).build()
                 }
                 val range = request.header("Range")?.let(ByteRange::parse) ?: ByteRange(0, null)
                 val end = minOf(range.end ?: content.lastIndex.toLong(), content.lastIndex.toLong())

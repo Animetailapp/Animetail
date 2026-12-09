@@ -63,7 +63,7 @@ class VideoCacheProxy(
     private val prefetchClient = client.newBuilder().dispatcher(Dispatcher()).build()
     private val prefetcher = SegmentPrefetcher(
         download = { url, headers -> downloadToCache(url, headers, httpClient = prefetchClient) },
-        isCached = { store.resource(it.toString()).isComplete() },
+        isCached = { store.resource(it.storageKey()).isComplete() },
     )
 
     /**
@@ -158,7 +158,7 @@ class VideoCacheProxy(
             val start = range?.start ?: 0L
             prefetcher.awaitPrefetch(url)
             val onEndReached = { if (prefetchEnabled()) prefetcher.onSegmentPlayed(url, forwardedHeaders) }
-            val resource = store.resource(cacheKey ?: url.toString())
+            val resource = store.resource(cacheKey ?: url.storageKey())
             resource.touch()
             val owner = cacheKey ?: ownerOf(url)
             owner?.let(resource::setOwner)
@@ -326,7 +326,7 @@ class VideoCacheProxy(
     fun warmUp(url: String, headers: Headers, cacheKey: String? = null) {
         val httpUrl = url.toHttpUrlOrNull() ?: return
         val requestHeaders = forwardedHeaders(headers.associate { (name, value) -> name to value })
-        warmUp(httpUrl, requestHeaders, store.resource(cacheKey ?: url), cacheKey, isVariant = false)
+        warmUp(httpUrl, requestHeaders, store.resource(cacheKey ?: httpUrl.storageKey()), cacheKey, isVariant = false)
     }
 
     private fun warmUp(
@@ -358,14 +358,14 @@ class VideoCacheProxy(
         when {
             variant != null -> if (!isVariant) {
                 owner?.let { registerOwner(variant, it) }
-                warmUp(variant, headers, store.resource(variant.toString()), owner, isVariant = true)
+                warmUp(variant, headers, store.resource(variant.storageKey()), owner, isVariant = true)
             }
 
             else -> HlsPlaylist.mediaSegments(playlist.body, finalUrl)
                 .take(WARM_UP_SEGMENTS)
                 .onEach { segment -> owner?.let { registerOwner(segment, it) } }
-                .filterNot { store.resource(it.toString()).isComplete() }
-                .forEach { downloadToCache(it, headers, store.resource(it.toString())) }
+                .filterNot { store.resource(it.storageKey()).isComplete() }
+                .forEach { downloadToCache(it, headers, store.resource(it.storageKey())) }
         }
     }
 
@@ -386,7 +386,7 @@ class VideoCacheProxy(
     private fun downloadToCache(
         url: HttpUrl,
         headers: Headers,
-        resource: VideoCacheStore.Resource = store.resource(url.toString()),
+        resource: VideoCacheStore.Resource = store.resource(url.storageKey()),
         maxBytes: Long = Long.MAX_VALUE,
         httpClient: OkHttpClient = client,
     ) {
@@ -428,6 +428,9 @@ class VideoCacheProxy(
         httpClient: OkHttpClient = client,
     ): UpstreamBody {
         val response = httpClient.newCall(upstreamRequest(url, headers, offset)).execute()
+        if (response.code == OK && offset > 0 && response.body.contentLength() in setOf(-1L, expectedLength)) {
+            return ignoredRangeBody(response, offset)
+        }
         val length = when (response.code) {
             PARTIAL_CONTENT -> ByteRange.totalLength(response.header("Content-Range"))
             OK -> response.body.contentLength().takeIf { offset == 0L }
@@ -443,6 +446,22 @@ class VideoCacheProxy(
     }
 
     /**
+     * Some servers, extensions' local ones among them, answer a range request with the whole file.
+     * Its first [offset] bytes are dropped so reading resumes where it stopped instead of failing
+     * and leaving the player waiting.
+     */
+    private fun ignoredRangeBody(response: Response, offset: Long): UpstreamBody {
+        val source = response.body.source()
+        try {
+            source.skip(offset)
+        } catch (e: IOException) {
+            response.close()
+            throw e
+        }
+        return UpstreamBody(source.inputStream(), offset)
+    }
+
+    /**
      * A video cached under a [cacheKey] may come back with another URL, such as a new token or the
      * port of an extension's local server. Its size is checked with a one-byte request before the
      * stored bytes are used; when it differs they belong to another file and are dropped.
@@ -453,7 +472,7 @@ class VideoCacheProxy(
         url: HttpUrl,
         headers: Headers,
     ): CachedResourceInfo? {
-        if (info.url == url.toString()) return info
+        if (info.url?.toHttpUrlOrNull()?.storageKey() == url.storageKey()) return info
         val length = try {
             headLength(url, headers) ?: client.newCall(upstreamRequest(url, headers, 0, 0)).execute().use { response ->
                 if (response.code == PARTIAL_CONTENT) ByteRange.totalLength(response.header("Content-Range")) else null
@@ -569,6 +588,7 @@ class VideoCacheProxy(
         private const val NO_CACHE_KEY = "-"
         private const val WARM_UP_SEGMENTS = 2
         private const val WARM_UP_BYTES = 4L * 1024 * 1024
+        private const val EXTENSION_SERVER_READ_TIMEOUT_SECONDS = 30
         private const val HLS_MIME_TYPE = "application/vnd.apple.mpegurl"
         private const val DEFAULT_MIME_TYPE = "application/octet-stream"
         private val UNSAFE_FILE_NAME_CHARS = Regex("[^A-Za-z0-9._-]")
@@ -730,11 +750,21 @@ class VideoCacheProxy(
             val graph = context.appGraph
             val preferences = graph.playerPreferences
             val client = OkHttpClient.Builder()
-                .dns(graph.networkHelper.client.dns)
+                .dns(LoopbackDns(graph.networkHelper.client.dns))
                 .connectTimeout(30, TimeUnit.SECONDS)
                 // Under the player's 10 s network timeout, so a stalled download is resumed by the
                 // proxy before the player drops the segment.
                 .readTimeout(8, TimeUnit.SECONDS)
+                .addInterceptor { chain ->
+                    // An extension's local server works out each part before sending its first byte,
+                    // which takes longer than a host that only streams a file
+                    if (chain.request().url.toString().isLoopbackUrl()) {
+                        chain.withReadTimeout(EXTENSION_SERVER_READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+                            .proceed(chain.request())
+                    } else {
+                        chain.proceed(chain.request())
+                    }
+                }
                 .addInterceptor(UserAgentInterceptor(graph.networkHelper::defaultUserAgentProvider))
                 .build()
             return VideoCacheProxy(

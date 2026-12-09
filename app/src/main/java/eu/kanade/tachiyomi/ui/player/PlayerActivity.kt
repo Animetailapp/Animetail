@@ -52,6 +52,7 @@ import androidx.core.net.toUri
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewModelScope
 import androidx.media.AudioAttributesCompat
@@ -82,6 +83,7 @@ import eu.kanade.tachiyomi.source.anime.isNsfw
 import eu.kanade.tachiyomi.ui.base.activity.BaseActivity
 import eu.kanade.tachiyomi.ui.player.cache.VideoCacheProxy
 import eu.kanade.tachiyomi.ui.player.controls.PlayerControls
+import eu.kanade.tachiyomi.ui.player.loader.HosterLoader
 import eu.kanade.tachiyomi.ui.player.network.NetworkStreamRequest
 import eu.kanade.tachiyomi.ui.player.settings.AdvancedPlayerPreferences
 import eu.kanade.tachiyomi.ui.player.settings.AudioPreferences
@@ -922,7 +924,11 @@ class PlayerActivity : BaseActivity() {
                 }
 
                 logcat(LogPriority.ERROR) { errorMessage }
-                if (playbackId == viewModel.videoCachePlaybackId && playbackId == viewModel.playbackId) {
+                // A rate-limited host isn't the cache's fault, and asking it again keeps the limit going.
+                val cacheMayBeAtFault = !HosterLoader.isRateLimited(errorMessage)
+                if (playbackId == viewModel.videoCachePlaybackId && playbackId == viewModel.playbackId &&
+                    cacheMayBeAtFault
+                ) {
                     viewModel.videoCachePlaybackId = -1
                     retryWithoutVideoCache()
                     return
@@ -1308,7 +1314,7 @@ class PlayerActivity : BaseActivity() {
             }
         }
 
-        val videoOptions = video.mpvArgs.joinToString(",") { (option, value) ->
+        val videoOptions = (video.mpvArgs + extensionServerOptions(video)).joinToString(",") { (option, value) ->
             "$option=\"$value\""
         }
 
@@ -1343,7 +1349,10 @@ class PlayerActivity : BaseActivity() {
                     val newVideo = video.copyHttpServer(port)
                     videoUrl = newVideo.videoUrl
                     viewModel.updateVideo(newVideo)
-                } else if (useVideoCache && videoUrl.startsWith("http")) {
+                }
+                // The extension's server is cached too: its HLS is slow to produce, so cached and prefetched
+                // segments are what keep it from stalling
+                if (useVideoCache && videoUrl.startsWith("http")) {
                     val cacheKey = viewModel.videoCacheKey(video)
                     VideoCacheProxy.shared(applicationContext)?.proxyUrl(videoUrl, cacheKey)?.let {
                         videoUrl = it
@@ -1365,6 +1374,11 @@ class PlayerActivity : BaseActivity() {
         }
         updateDiscordRPC(exitingPlayer = false)
     }
+
+    // An extension's own server fetches (and often decrypts) every part before answering, so its
+    // first bytes can take longer than the player's usual 10 seconds.
+    private fun extensionServerOptions(video: Video): List<Pair<String, String>> =
+        if (video.usesHttpServer()) listOf("network-timeout" to "30") else emptyList()
 
     /**
      * Called from the presenter if the initial load couldn't load the videos of the episode. In
@@ -1631,11 +1645,18 @@ class PlayerActivity : BaseActivity() {
             return
         }
 
-        audioTracks?.forEach { audio ->
-            executeMPVCommand(arrayOf("audio-add", audio.url, "auto", audio.lang))
-        }
-        subtitleTracks?.forEach { sub ->
-            executeMPVCommand(arrayOf("sub-add", sub.url, "auto", sub.lang))
+        // Each track is downloaded before the next one and the video waits paused meanwhile, which
+        // takes a while when a source offers dozens of subtitles: that time isn't a stall.
+        viewModel.suspendStallWatchdog()
+        try {
+            audioTracks?.forEach { audio ->
+                executeMPVCommand(arrayOf("audio-add", audio.url, "auto", audio.lang))
+            }
+            subtitleTracks?.forEach { sub ->
+                executeMPVCommand(arrayOf("sub-add", sub.url, "auto", sub.lang))
+            }
+        } finally {
+            if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) viewModel.resumeStallWatchdog()
         }
 
         viewModel.isLoadingTracks.update { _ -> false }

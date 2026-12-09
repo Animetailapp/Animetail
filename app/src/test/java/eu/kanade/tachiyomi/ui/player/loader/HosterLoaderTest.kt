@@ -50,6 +50,37 @@ class HosterLoaderTest {
     }
 
     @Test
+    fun `a video that gets its url when resolved is playable`() {
+        val download = Video(videoUrl = "", videoTitle = "1080p MKV", initialized = false)
+        val states = listOf(
+            ready("HD-1", Video(videoUrl = "", videoTitle = "broken", initialized = true)),
+            ready("HD-1 Download", download),
+        )
+
+        assertEquals(1 to 0, HosterLoader.selectNextInOrder(states))
+        assertEquals(1 to 0, HosterLoader.selectBestVideo(states))
+    }
+
+    @Test
+    fun `a hoster whose media mpv can't read is left for the next one`() {
+        val hls = ready(
+            "HD-1",
+            video("sub-1080"),
+            video("sub-720"),
+            video("dub-1080"),
+            states = listOf(Video.State.ERROR, Video.State.QUEUE, Video.State.QUEUE),
+        )
+        val states = listOf(HosterLoader.withUntriedFailed(hls), ready("HD-1 Download", video("mkv")))
+
+        assertEquals(true, HosterLoader.failsWholeHoster("unrecognized file format"))
+        assertEquals(false, HosterLoader.failsWholeHoster("loading failed: HTTP error 403 Forbidden"))
+        assertEquals(true, HosterLoader.failsWholeHoster("loading failed: HTTP error 429 Too Many Requests"))
+        assertEquals(false, HosterLoader.isRateLimited("Failed to open http://localhost:42912/_kp/1/video.m3u8"))
+        assertEquals(true, HosterLoader.isRateLimited("http: HTTP error 429"))
+        assertEquals(1 to 0, HosterLoader.selectNextInOrder(states))
+    }
+
+    @Test
     fun `reports no video once every hoster settled without a playable one`() {
         val states = listOf(
             HosterState.Error("HLS"),
