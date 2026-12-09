@@ -110,6 +110,7 @@ import eu.kanade.tachiyomi.ui.player.utils.ChapterSkipPlanner
 import eu.kanade.tachiyomi.ui.player.utils.ChapterUtils.Companion.getStringRes
 import eu.kanade.tachiyomi.ui.player.utils.EpisodeProgressSaver
 import eu.kanade.tachiyomi.ui.player.utils.LanguageTags
+import eu.kanade.tachiyomi.ui.player.utils.PartialSubtitles
 import eu.kanade.tachiyomi.ui.player.utils.PlaybackStallDetector
 import eu.kanade.tachiyomi.ui.player.utils.RememberedTrack
 import eu.kanade.tachiyomi.ui.player.utils.SubtitlesForAudio
@@ -583,9 +584,14 @@ class PlayerViewModel(
             mpv.setPropertyBoolean("secondary-sid", false)
             updateSubtitle(-1, -1)
         } else {
-            val preferredSubtitle = remembered.subtitle?.findIn(subtitleTracks.value)
-                ?: trackSelect.getPreferredTrackIndex(subtitleTracks.value)
-            (preferredSubtitle ?: subtitleTracks.value.firstOrNull())?.let {
+            val subtitles = if (playerPreferences.rememberTrackChoices().get()) {
+                PartialSubtitles.completeFirst(subtitleTracks.value)
+            } else {
+                subtitleTracks.value
+            }
+            val preferredSubtitle = remembered.subtitle?.findIn(subtitles)
+                ?: trackSelect.getPreferredTrackIndex(subtitles)
+            (preferredSubtitle ?: subtitles.firstOrNull())?.let {
                 if (mpv.getPropertyInt("sid") != it.id) {
                     mpv.setPropertyInt("sid", it.id)
                 } else {

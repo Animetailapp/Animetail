@@ -354,7 +354,7 @@
   <string name="pref_remember_last_video">Recordar el último servidor de cada episodio</string>
   <string name="pref_remember_last_video_summary">Al volver a abrir un episodio empieza con el servidor y la calidad que estabas viendo, para reutilizar su video guardado</string>
   <string name="pref_remember_track_choices">Recordar subtítulos y audio</string>
-  <string name="pref_remember_track_choices_summary">Los demás episodios y animes de la misma extensión empiezan con los subtítulos y el audio que elegiste la última vez, si los tienen</string>
+  <string name="pref_remember_track_choices_summary">Los demás episodios y animes de la misma extensión empiezan con los subtítulos y el audio que elegiste la última vez, si los tienen. Si no, se eligen subtítulos completos antes que los de solo carteles y canciones</string>
   <string name="pref_video_cache">Carga y caché de video</string>
   <string name="pref_video_cache_size">Tamaño de la caché de video</string>
   <string name="pref_video_cache_size_summary">Guarda en el dispositivo lo que viste para que la próxima vez empiece al instante. Si falla, el video se reproduce sin ella. Actual: %s</string>
