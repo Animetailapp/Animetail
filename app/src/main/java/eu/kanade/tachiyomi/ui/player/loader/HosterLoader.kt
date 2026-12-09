@@ -96,6 +96,27 @@ class HosterLoader {
         // Links such as file downloads only get their url from resolveVideo, right before playing
         private fun Video.canPlay(): Boolean = videoUrl.isNotEmpty() || !initialized
 
+        /**
+         * Whether mpv's [errorMessage] means the hoster sends something that isn't media, such as a
+         * playlist only an updated extension could decrypt. The hoster's other videos come in the same
+         * form, so trying each one only sends the host a burst of requests that can get it to rate limit.
+         */
+        fun failsWholeHoster(errorMessage: String): Boolean =
+            errorMessage.contains("unrecognized file format", ignoreCase = true)
+
+        /** [state] with every video not tried yet marked as failed, so the next hoster is picked. */
+        fun withUntriedFailed(state: HosterState.Ready): HosterState.Ready = state.copy(
+            videoState = state.videoState.map { videoState ->
+                if (videoState == Video.State.QUEUE ||
+                    videoState == Video.State.READY
+                ) {
+                    Video.State.ERROR
+                } else {
+                    videoState
+                }
+            },
+        )
+
         private fun HosterState.Ready.indexOfFirstPlayable(predicate: (Video) -> Boolean): Int {
             return videoList.indices.firstOrNull { idx ->
                 val state = videoState[idx]

@@ -2092,6 +2092,11 @@ class PlayerViewModel(
             updateVideoState(hosterIdx, videoIdx, failedVideo, Video.State.ERROR)
             hosterList.value.getOrNull(hosterIdx)?.let { EpisodeLoader.invalidateCache(context, it, source) }
         }
+        if (failedVideo != null && HosterLoader.failsWholeHoster(message)) {
+            (_hosterState.value.getOrNull(hosterIdx) as? HosterState.Ready)?.let { state ->
+                _hosterState.updateAt(hosterIdx, HosterLoader.withUntriedFailed(state))
+            }
+        }
 
         if (!playerPreferences.switchOnFailure().get()) {
             updateIsLoadingEpisode(false)
