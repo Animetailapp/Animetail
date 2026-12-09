@@ -154,7 +154,12 @@ class ReaderViewModel(
         fun create(@Assisted savedState: SavedStateHandle): ReaderViewModel
     }
 
-    private val mutableState = MutableStateFlow(State())
+    private val mutableState = MutableStateFlow(
+        State(
+            ehAutoscrollFreq = readerPreferences.autoscrollInterval.get().toString().removeSuffix(".0"),
+            isAutoScrollEnabled = true,
+        ),
+    )
     val state = mutableState.asStateFlow()
 
     /**
@@ -1037,10 +1042,13 @@ class ReaderViewModel(
     }
 
     fun setAutoScrollFrequency(frequency: String) {
+        val seconds = frequency.toFloatOrNull()?.takeIf { it > 0f }
+        // The reader's scroll loop restarts from this preference, so the typed value must be saved here.
+        seconds?.let(readerPreferences.autoscrollInterval::set)
         mutableState.update {
             it.copy(
                 ehAutoscrollFreq = frequency,
-                isAutoScrollEnabled = frequency.toDoubleOrNull()?.let { parsed -> parsed > 0 } == true,
+                isAutoScrollEnabled = seconds != null,
             )
         }
     }
