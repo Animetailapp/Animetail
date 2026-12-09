@@ -335,13 +335,17 @@ class AnimeDownloader(
                 holds,
                 // "Maximum downloads": how many sources download at once
                 preferences.numberOfDownloads.changes(),
+                preferences.parallelDownloadsAnySource.changes(),
                 // A retry changes statuses only, so it restarts the selection of active downloads too
                 retries,
-            ) { queue, holds, slots, _ -> Triple(queue, holds, slots) }.transformLatest { (queue, holds, slots) ->
+            ) { queue, holds, slots, sameSource, _ ->
+                DownloadSelection(queue, holds, slots, sameSource)
+            }.transformLatest { (queue, holds, slots, sameSource) ->
                 while (true) {
                     val activeDownloads = selectConcurrentDownloads(
                         queue = queue,
                         slots = slots,
+                        anySource = sameSource,
                         // Ignore completed downloads and leave held ones queued
                         isRunnable = {
                             it.status.value <= AnimeDownload.State.DOWNLOADING.value && holds.of(it.automatic) == null
@@ -1420,18 +1424,29 @@ class AnimeDownloader(
  * The downloads that run concurrently: the first runnable download of each source, in queue order,
  * for at most [slots] sources (at least one). One download per source keeps the load on each host
  * low; [slots], the "Maximum downloads" preference, bounds the total.
+ *
+ * @param anySource fills the slots with the first runnable downloads in the queue, whatever
+ * their source or anime.
  */
 internal fun <T> selectConcurrentDownloads(
     queue: List<T>,
     slots: Int,
     isRunnable: (T) -> Boolean,
     source: (T) -> Any,
+    anySource: Boolean,
 ): List<T> =
     queue.asSequence()
         .filter(isRunnable)
-        .distinctBy(source)
+        .let { runnable -> if (anySource) runnable else runnable.distinctBy(source) }
         .take(slots.coerceAtLeast(1))
         .toList()
+
+private data class DownloadSelection<Q, H>(
+    val queue: Q,
+    val holds: H,
+    val slots: Int,
+    val anySource: Boolean,
+)
 
 /**
  * Whether [availableSpace] bytes free are too few to start a download. An unknown free space (-1)

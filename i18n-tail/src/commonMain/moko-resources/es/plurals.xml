@@ -4,4 +4,12 @@
     <item quantity="one">Reintentando %1$d página fallida…</item>
     <item quantity="other">Reintentando %1$d páginas fallidas…</item>
   </plurals>
+  <plurals name="pref_download_slots_any_source_summary">
+    <item quantity="one">Se descarga %1$d episodio a la vez</item>
+    <item quantity="other">Se descargan hasta %1$d episodios al mismo tiempo, de cualquier fuente</item>
+  </plurals>
+  <plurals name="pref_download_slots_per_source_summary">
+    <item quantity="one">Se descarga %1$d episodio a la vez</item>
+    <item quantity="other">Se descargan hasta %1$d episodios al mismo tiempo, cada uno de una fuente distinta. Los episodios de una misma fuente se descargan de uno en uno</item>
+  </plurals>
 </resources>
