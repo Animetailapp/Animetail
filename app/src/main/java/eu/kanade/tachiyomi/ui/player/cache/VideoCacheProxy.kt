@@ -63,7 +63,7 @@ class VideoCacheProxy(
     private val prefetchClient = client.newBuilder().dispatcher(Dispatcher()).build()
     private val prefetcher = SegmentPrefetcher(
         download = { url, headers -> downloadToCache(url, headers, httpClient = prefetchClient) },
-        isCached = { store.resource(it.toString()).isComplete() },
+        isCached = { store.resource(it.storageKey()).isComplete() },
     )
 
     /**
@@ -158,7 +158,7 @@ class VideoCacheProxy(
             val start = range?.start ?: 0L
             prefetcher.awaitPrefetch(url)
             val onEndReached = { if (prefetchEnabled()) prefetcher.onSegmentPlayed(url, forwardedHeaders) }
-            val resource = store.resource(cacheKey ?: url.toString())
+            val resource = store.resource(cacheKey ?: url.storageKey())
             resource.touch()
             val owner = cacheKey ?: ownerOf(url)
             owner?.let(resource::setOwner)
@@ -326,7 +326,7 @@ class VideoCacheProxy(
     fun warmUp(url: String, headers: Headers, cacheKey: String? = null) {
         val httpUrl = url.toHttpUrlOrNull() ?: return
         val requestHeaders = forwardedHeaders(headers.associate { (name, value) -> name to value })
-        warmUp(httpUrl, requestHeaders, store.resource(cacheKey ?: url), cacheKey, isVariant = false)
+        warmUp(httpUrl, requestHeaders, store.resource(cacheKey ?: httpUrl.storageKey()), cacheKey, isVariant = false)
     }
 
     private fun warmUp(
@@ -358,14 +358,14 @@ class VideoCacheProxy(
         when {
             variant != null -> if (!isVariant) {
                 owner?.let { registerOwner(variant, it) }
-                warmUp(variant, headers, store.resource(variant.toString()), owner, isVariant = true)
+                warmUp(variant, headers, store.resource(variant.storageKey()), owner, isVariant = true)
             }
 
             else -> HlsPlaylist.mediaSegments(playlist.body, finalUrl)
                 .take(WARM_UP_SEGMENTS)
                 .onEach { segment -> owner?.let { registerOwner(segment, it) } }
-                .filterNot { store.resource(it.toString()).isComplete() }
-                .forEach { downloadToCache(it, headers, store.resource(it.toString())) }
+                .filterNot { store.resource(it.storageKey()).isComplete() }
+                .forEach { downloadToCache(it, headers, store.resource(it.storageKey())) }
         }
     }
 
@@ -386,7 +386,7 @@ class VideoCacheProxy(
     private fun downloadToCache(
         url: HttpUrl,
         headers: Headers,
-        resource: VideoCacheStore.Resource = store.resource(url.toString()),
+        resource: VideoCacheStore.Resource = store.resource(url.storageKey()),
         maxBytes: Long = Long.MAX_VALUE,
         httpClient: OkHttpClient = client,
     ) {
@@ -472,7 +472,7 @@ class VideoCacheProxy(
         url: HttpUrl,
         headers: Headers,
     ): CachedResourceInfo? {
-        if (info.url == url.toString()) return info
+        if (info.url?.toHttpUrlOrNull()?.storageKey() == url.storageKey()) return info
         val length = try {
             headLength(url, headers) ?: client.newCall(upstreamRequest(url, headers, 0, 0)).execute().use { response ->
                 if (response.code == PARTIAL_CONTENT) ByteRange.totalLength(response.header("Content-Range")) else null
