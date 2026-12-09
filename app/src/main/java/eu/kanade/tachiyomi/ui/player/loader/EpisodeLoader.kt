@@ -280,7 +280,12 @@ class EpisodeLoader {
             }
 
             return try {
-                val videos = getVideos(context, source, hoster, useCache)
+                val preferences = context.applicationContext.appGraph.playerPreferences
+                val optionPriority = VideoOptionPriority(
+                    preferences.videoOptionPriority().get(),
+                    preferences.disabledVideoOptions().get(),
+                )
+                val videos = optionPriority.sort(getVideos(context, source, hoster, useCache))
                 HosterState.Ready(hoster.hosterName, videos, List(videos.size) { Video.State.QUEUE })
             } catch (e: Exception) {
                 if (e is CancellationException) {

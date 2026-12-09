@@ -596,4 +596,5 @@
     <string name="pref_horizontal_swipe_gesture">Horizontal swipe</string>
     <string name="horizontal_swipe_speed">Speed</string>
     <string name="horizontal_swipe_off">Off</string>
+    <string name="player_video_option_priority">Audio and quality</string>
 </resources>

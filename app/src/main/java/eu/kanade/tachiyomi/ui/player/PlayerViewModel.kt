@@ -89,6 +89,7 @@ import eu.kanade.tachiyomi.data.track.myanimelist.MyAnimeList
 import eu.kanade.tachiyomi.ui.player.cache.VideoCacheProxy
 import eu.kanade.tachiyomi.ui.player.controls.components.IndexedSegment
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.HosterState
+import eu.kanade.tachiyomi.ui.player.controls.components.sheets.PriorityChoice
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.VideoDownloadState
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.getChangedAt
 import eu.kanade.tachiyomi.ui.player.loader.EpisodeLoader
@@ -149,6 +150,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import logcat.LogPriority
 import tachiyomi.core.common.i18n.stringResource
+import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.core.common.util.lang.launchNonCancellable
 import tachiyomi.core.common.util.lang.withIOContext
@@ -2150,16 +2152,33 @@ class PlayerViewModel(
      *
      * @param hosterNames every hoster name of the episode, highest priority first.
      */
-    fun updateHosterPriority(hosterNames: List<String>, disabledNames: Set<String>) {
-        val priority = playerPreferences.hosterPriority()
-        val disabled = playerPreferences.disabledHosters()
-        val savedOrder = HosterPriority.parseNames(priority.get())
-        val savedDisabled = HosterPriority.parseNames(disabled.get())
-        priority.set(HosterPriority.mergeOrder(savedOrder, hosterNames).joinToString(", "))
-        disabled.set(
-            HosterPriority.mergeDisabled(savedDisabled, hosterNames, disabledNames).joinToString(", "),
+    fun updateHosterPriority(choice: PriorityChoice) {
+        saveMergedPriority(
+            playerPreferences.hosterPriority(),
+            playerPreferences.disabledHosters(),
+            choice.hosters,
+            choice.disabledHosters,
+        )
+        saveMergedPriority(
+            playerPreferences.videoOptionPriority(),
+            playerPreferences.disabledVideoOptions(),
+            choice.options,
+            choice.disabledOptions,
         )
         reloadHosters(useCache = true)
+    }
+
+    // Names of other episodes and sources keep their saved place
+    private fun saveMergedPriority(
+        priority: Preference<String>,
+        disabled: Preference<String>,
+        episodeNames: List<String>,
+        episodeDisabled: Set<String>,
+    ) {
+        val savedOrder = HosterPriority.parseNames(priority.get())
+        val savedDisabled = HosterPriority.parseNames(disabled.get())
+        priority.set(HosterPriority.mergeOrder(savedOrder, episodeNames).joinToString(", "))
+        disabled.set(HosterPriority.mergeDisabled(savedDisabled, episodeNames, episodeDisabled).joinToString(", "))
     }
 
     // A video that is playing fine keeps playing; otherwise the first working video of the new

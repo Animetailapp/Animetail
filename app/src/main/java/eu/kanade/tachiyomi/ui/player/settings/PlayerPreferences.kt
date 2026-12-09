@@ -52,6 +52,8 @@ class PlayerPreferences(
     fun showEmptyHosters() = preferenceStore.getBoolean("pref_show_empty_hosters", false)
     fun hosterPriority() = preferenceStore.getString("pref_hoster_priority", "")
     fun disabledHosters() = preferenceStore.getString("pref_disabled_hosters", "")
+    fun videoOptionPriority() = preferenceStore.getString("pref_video_option_priority", "")
+    fun disabledVideoOptions() = preferenceStore.getString("pref_disabled_video_options", "")
     fun hosterCacheMinutes() = preferenceStore.getInt("pref_hoster_cache_minutes", 120)
     fun hosterListCacheMinutes() = preferenceStore.getInt("pref_hoster_list_cache_minutes", 1440)
     fun videoCacheMaxMegabytes() = preferenceStore.getInt("pref_video_cache_max_megabytes", 512)
