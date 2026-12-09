@@ -9,4 +9,12 @@
         <item quantity="one">%1$d new episode downloaded</item>
         <item quantity="other">%1$d new episodes downloaded</item>
     </plurals>
+    <plurals name="pref_download_slots_any_source_summary">
+        <item quantity="one">%1$d episode downloads at a time</item>
+        <item quantity="other">Up to %1$d episodes download at the same time, from any source</item>
+    </plurals>
+    <plurals name="pref_download_slots_per_source_summary">
+        <item quantity="one">%1$d episode downloads at a time</item>
+        <item quantity="other">Up to %1$d episodes download at the same time, each from a different source. Episodes of the same source download one at a time</item>
+    </plurals>
 </resources>
