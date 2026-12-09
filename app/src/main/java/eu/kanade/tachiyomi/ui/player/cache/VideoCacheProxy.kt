@@ -428,6 +428,9 @@ class VideoCacheProxy(
         httpClient: OkHttpClient = client,
     ): UpstreamBody {
         val response = httpClient.newCall(upstreamRequest(url, headers, offset)).execute()
+        if (response.code == OK && offset > 0 && response.body.contentLength() in setOf(-1L, expectedLength)) {
+            return ignoredRangeBody(response, offset)
+        }
         val length = when (response.code) {
             PARTIAL_CONTENT -> ByteRange.totalLength(response.header("Content-Range"))
             OK -> response.body.contentLength().takeIf { offset == 0L }
@@ -440,6 +443,22 @@ class VideoCacheProxy(
             throw IOException("Unexpected answer at $offset: ${response.code}, length $length")
         }
         return UpstreamBody(response.body.byteStream(), offset)
+    }
+
+    /**
+     * Some servers, extensions' local ones among them, answer a range request with the whole file.
+     * Its first [offset] bytes are dropped so reading resumes where it stopped instead of failing
+     * and leaving the player waiting.
+     */
+    private fun ignoredRangeBody(response: Response, offset: Long): UpstreamBody {
+        val source = response.body.source()
+        try {
+            source.skip(offset)
+        } catch (e: IOException) {
+            response.close()
+            throw e
+        }
+        return UpstreamBody(source.inputStream(), offset)
     }
 
     /**
