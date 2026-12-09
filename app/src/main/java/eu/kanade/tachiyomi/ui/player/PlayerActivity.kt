@@ -364,7 +364,7 @@ class PlayerActivity : BaseActivity() {
                     }
 
                     is PlayerViewModel.Event.SetVideo -> {
-                        setVideo(event.video)
+                        setVideo(event.video, event.position)
                     }
 
                     is PlayerViewModel.Event.StopPlayback -> {
