@@ -40,8 +40,9 @@ class FlareSolverrInterceptor(
 
         val originalResponse = chain.proceed(originalRequest)
 
-        // Check if Cloudflare anti-bot is on
-        if (!(originalResponse.code in ERROR_CODES && originalResponse.header("Server") in SERVER_CHECK)) {
+        // Only a challenge page: a host behind Cloudflare also answers 403 when it refuses a request
+        // itself (an expired link, one download at a time), and FlareSolverr can't change that
+        if (!originalResponse.isCloudflareChallenge()) {
             return originalResponse
         }
 

@@ -1838,7 +1838,13 @@ class AnimeViewModel(
 
     private fun observeRelatedAnime() {
         viewModelScope.launchIO {
-            getRelatedAnime.subscribe(animeId)
+            combine(
+                getRelatedAnime.subscribe(animeId),
+                sourcePreferences.sourceRelations.changes(),
+                sourcePreferences.sourceRecommendations.changes(),
+            ) { groups, showRelations, showRecommendations ->
+                groups.filter { if (it.isRecommendation) showRecommendations else showRelations }
+            }
                 .distinctUntilChanged()
                 .collectLatest { relations ->
                     updateSuccessState { it.copy(relatedAnime = relations) }
@@ -1848,7 +1854,8 @@ class AnimeViewModel(
 
     fun syncRelatedAnime(forceRefresh: Boolean = false) {
         val state = successState ?: return
-        if (!state.source.supportsRelatedAnime) return
+        val anyShown = sourcePreferences.sourceRelations.get() || sourcePreferences.sourceRecommendations.get()
+        if (!state.source.supportsRelatedAnime || !anyShown) return
 
         viewModelScope.launchIO {
             updateSuccessState { it.copy(isLoadingRelatedAnime = true) }

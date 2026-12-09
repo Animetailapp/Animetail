@@ -62,6 +62,7 @@ data object SettingsDownloadScreen : SearchableSettings {
         val downloadPreferences = remember { context.appGraph.downloadPreferences }
         val basePreferences = remember { context.appGraph.basePreferences }
         val speedLimit by downloadPreferences.downloadSpeedLimit.collectAsState()
+        val parallelAnySource by downloadPreferences.parallelDownloadsAnySource.collectAsState()
         var currentSpeedLimit by remember { mutableIntStateOf(speedLimit) }
         var showDownloadLimitDialog by rememberSaveable { mutableStateOf(false) }
         if (showDownloadLimitDialog) {
@@ -109,8 +110,20 @@ data object SettingsDownloadScreen : SearchableSettings {
                 preference = downloadPreferences.numberOfDownloads,
                 entries = (1..5).associateWith { it.toString() }.toMap(),
                 title = stringResource(AYMR.strings.pref_download_slots),
+                subtitleProvider = { value, _ ->
+                    val summary = if (parallelAnySource) {
+                        TLMR.plurals.pref_download_slots_any_source_summary
+                    } else {
+                        TLMR.plurals.pref_download_slots_per_source_summary
+                    }
+                    pluralStringResource(summary, value, value)
+                },
             ),
-            Preference.PreferenceItem.InfoPreference(stringResource(TLMR.strings.download_slots_anime_info)),
+            Preference.PreferenceItem.SwitchPreference(
+                preference = downloadPreferences.parallelDownloadsAnySource,
+                title = stringResource(TLMR.strings.pref_parallel_downloads_any_source),
+                subtitle = stringResource(TLMR.strings.pref_parallel_downloads_any_source_summary),
+            ),
             getDeleteChaptersGroup(
                 downloadPreferences = downloadPreferences,
                 animeCategories = allAnimeCategories.toList(),

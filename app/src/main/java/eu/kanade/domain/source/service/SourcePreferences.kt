@@ -138,6 +138,10 @@ class SourcePreferences(
 
     // KMK -->
     val relatedAnimes = preferenceStore.getBoolean("related_animes", true)
+
+    val sourceRelations = preferenceStore.getBoolean("source_relations", true)
+
+    val sourceRecommendations = preferenceStore.getBoolean("source_recommendations", true)
     // KMK <--
 
     val migrationAnimeSources: Preference<List<Long>> = preferenceStore.getLongArray(

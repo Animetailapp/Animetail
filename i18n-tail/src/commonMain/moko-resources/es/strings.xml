@@ -299,6 +299,10 @@
   <string name="pref_show_home_on_related_animes_summary">Muestra un icono mientras se navega por las Sugerencias para volver directamente a Inicio</string>
   <string name="pref_source_related_animes">Sugerencias</string>
   <string name="pref_source_related_animes_summary">Mostrar sugerencias del sitio de origen mientras se ve la entrada</string>
+  <string name="pref_source_relations">Relaciones</string>
+  <string name="pref_source_relations_summary">Mostrar las entradas relacionadas del sitio de origen, como secuelas, al final de la descripción expandida</string>
+  <string name="pref_source_recommendations">Recomendaciones</string>
+  <string name="pref_source_recommendations_summary">Mostrar las entradas que recomienda el sitio de origen al final de la descripción expandida</string>
   <string name="pref_source_navigation">Reemplazar el último botón</string>
   <string name="pref_source_navigation_summery">Reemplaza el último botón con una vista de navegación personalizada que incluye tanto la última como la última navegación</string>
   <string name="app_cast_id">F033F567</string>
@@ -377,4 +381,8 @@
   <string name="pref_retry_failed_video_parts_summary">Si la conexión o el servidor fallan, espera y vuelve a descargar esa parte en vez de saltarla, para que el video no avance de golpe ni se vea deformado. Se aplica la próxima vez que abras el reproductor</string>
   <string name="pref_auto_portrait_vertical_videos">Girar a vertical con videos verticales</string>
   <string name="pref_auto_portrait_vertical_videos_summary">Gira a vertical cuando el video es más alto que ancho, como los dramas cortos</string>
+  <string name="pref_parallel_downloads_any_source">Descargar en paralelo de cualquier fuente</string>
+  <string name="pref_parallel_downloads_any_source_summary">Llena el máximo de descargas con cualquier episodio de la cola, sin importar la fuente o el anime. Algunos servidores solo permiten una descarga a la vez y hacen esperar a las demás</string>
+  <string name="pref_play_finished_download">Reproducir descargas al terminar</string>
+  <string name="pref_play_finished_download_summary">Un video descargado desde la hoja de calidades sigue reproduciéndose desde el archivo descargado, en la misma posición</string>
 </resources>

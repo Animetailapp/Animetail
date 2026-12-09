@@ -64,10 +64,7 @@ class CloudflareInterceptor(
         }
         // <-- TLMR
 
-        // Check if Cloudflare anti-bot is on
-        // Checking the cf-mitigated header is the official way to detect a Cloudflare challenge:
-        // https://developers.cloudflare.com/cloudflare-challenges/challenge-types/challenge-pages/detect-response/
-        return response.header("cf-mitigated") == "challenge" && response.header("Server") in SERVER_CHECK
+        return response.isCloudflareChallenge()
     }
 
     override fun intercept(chain: Interceptor.Chain): Response {
@@ -287,6 +284,13 @@ private fun HttpUrl.origin(): String {
 }
 
 val ERROR_CODES = listOf(403, 503)
+
+/**
+ * Whether [this] is a Cloudflare challenge page, told by the cf-mitigated header as Cloudflare documents:
+ * https://developers.cloudflare.com/cloudflare-challenges/challenge-types/challenge-pages/detect-response/
+ */
+fun Response.isCloudflareChallenge(): Boolean =
+    header("cf-mitigated") == "challenge" && header("Server") in SERVER_CHECK
 val SERVER_CHECK = arrayOf("cloudflare-nginx", "cloudflare")
 private val COOKIE_NAMES = listOf("cf_clearance")
 
