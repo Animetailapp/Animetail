@@ -2159,12 +2159,14 @@ class PlayerViewModel(
             choice.hosters,
             choice.disabledHosters,
         )
-        saveMergedPriority(
-            playerPreferences.videoOptionPriority(),
-            playerPreferences.disabledVideoOptions(),
-            choice.options,
-            choice.disabledOptions,
-        )
+        if (choice.options.isNotEmpty()) {
+            saveMergedPriority(
+                playerPreferences.videoOptionPriority(),
+                playerPreferences.disabledVideoOptions(),
+                choice.options,
+                choice.disabledOptions,
+            )
+        }
         reloadHosters(useCache = true)
     }
 

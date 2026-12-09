@@ -285,7 +285,13 @@ class EpisodeLoader {
                     preferences.videoOptionPriority().get(),
                     preferences.disabledVideoOptions().get(),
                 )
-                val videos = optionPriority.sort(getVideos(context, source, hoster, useCache))
+                val loaded = getVideos(context, source, hoster, useCache)
+                // Without hosters the list is already in server priority: options only order each server's videos
+                val videos = if (hoster.hosterName == Hoster.NO_HOSTER_LIST) {
+                    loaded.groupBy { HosterPriority.serverName(it.videoTitle) }.values.flatMap(optionPriority::sort)
+                } else {
+                    optionPriority.sort(loaded)
+                }
                 HosterState.Ready(hoster.hosterName, videos, List(videos.size) { Video.State.QUEUE })
             } catch (e: Exception) {
                 if (e is CancellationException) {

@@ -28,6 +28,7 @@ import tachiyomi.presentation.core.i18n.stringResource
  * The order the priority sheet edits, highest priority first, with what is turned off.
  *
  * @property options the audio and quality options read from the video titles, see [VideoOptionPriority].
+ *   Empty when the user left them as they were, so they aren't saved.
  */
 data class PriorityChoice(
     val hosters: List<String>,
@@ -74,7 +75,19 @@ fun HosterPrioritySheet(
                     style = MaterialTheme.typography.headlineMedium,
                     modifier = Modifier.weight(1f),
                 )
-                TextButton(onClick = { onSave(PriorityChoice(order, disabled, options, disabledOptions)) }) {
+                TextButton(
+                    onClick = {
+                        val optionsChanged = options != initial.options || disabledOptions != initial.disabledOptions
+                        onSave(
+                            PriorityChoice(
+                                hosters = order,
+                                disabledHosters = disabled,
+                                options = if (optionsChanged) options else emptyList(),
+                                disabledOptions = if (optionsChanged) disabledOptions else emptySet(),
+                            ),
+                        )
+                    },
+                ) {
                     Text(text = stringResource(MR.strings.action_save))
                 }
             }
@@ -93,7 +106,8 @@ fun HosterPrioritySheet(
                     horizontal = MaterialTheme.padding.small,
                     vertical = MaterialTheme.padding.small,
                 ),
-                modifier = Modifier.weight(1f, fill = false),
+                // Each list gets room in proportion to its rows when both don't fit
+                modifier = Modifier.weight(order.size.coerceAtLeast(1).toFloat(), fill = false),
             )
             if (options.isNotEmpty()) {
                 Text(
@@ -110,7 +124,7 @@ fun HosterPrioritySheet(
                         horizontal = MaterialTheme.padding.small,
                         vertical = MaterialTheme.padding.small,
                     ),
-                    modifier = Modifier.weight(1f, fill = false),
+                    modifier = Modifier.weight(options.size.toFloat(), fill = false),
                 )
             }
         }
