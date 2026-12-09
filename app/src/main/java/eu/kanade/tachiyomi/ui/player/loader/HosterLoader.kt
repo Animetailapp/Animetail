@@ -108,7 +108,10 @@ class HosterLoader {
 
         /** Whether the host answered 429: asking it again for fresh links only extends the limit. */
         fun isRateLimited(errorMessage: String): Boolean =
-            errorMessage.contains("429") || errorMessage.contains("Too Many Requests", ignoreCase = true)
+            RATE_LIMITED.containsMatchIn(errorMessage) || errorMessage.contains("Too Many Requests", ignoreCase = true)
+
+        // A bare "429" also shows up in the ports and URLs of the failing link
+        private val RATE_LIMITED = Regex("""\bHTTP error 429\b""", RegexOption.IGNORE_CASE)
 
         /** [state] with every video not tried yet marked as failed, so the next hoster is picked. */
         fun withUntriedFailed(state: HosterState.Ready): HosterState.Ready = state.copy(

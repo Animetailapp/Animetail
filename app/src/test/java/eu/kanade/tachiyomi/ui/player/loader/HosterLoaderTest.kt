@@ -75,6 +75,8 @@ class HosterLoaderTest {
         assertEquals(true, HosterLoader.failsWholeHoster("unrecognized file format"))
         assertEquals(false, HosterLoader.failsWholeHoster("loading failed: HTTP error 403 Forbidden"))
         assertEquals(true, HosterLoader.failsWholeHoster("loading failed: HTTP error 429 Too Many Requests"))
+        assertEquals(false, HosterLoader.isRateLimited("Failed to open http://localhost:42912/_kp/1/video.m3u8"))
+        assertEquals(true, HosterLoader.isRateLimited("http: HTTP error 429"))
         assertEquals(1 to 0, HosterLoader.selectNextInOrder(states))
     }
 

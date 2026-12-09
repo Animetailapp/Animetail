@@ -750,7 +750,7 @@ class VideoCacheProxy(
             val graph = context.appGraph
             val preferences = graph.playerPreferences
             val client = OkHttpClient.Builder()
-                .dns(graph.networkHelper.client.dns)
+                .dns(LoopbackDns(graph.networkHelper.client.dns))
                 .connectTimeout(30, TimeUnit.SECONDS)
                 // Under the player's 10 s network timeout, so a stalled download is resumed by the
                 // proxy before the player drops the segment.

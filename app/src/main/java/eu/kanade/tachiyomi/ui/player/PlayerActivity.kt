@@ -1648,13 +1648,16 @@ class PlayerActivity : BaseActivity() {
         // Each track is downloaded before the next one and the video waits paused meanwhile, which
         // takes a while when a source offers dozens of subtitles: that time isn't a stall.
         viewModel.suspendStallWatchdog()
-        audioTracks?.forEach { audio ->
-            executeMPVCommand(arrayOf("audio-add", audio.url, "auto", audio.lang))
+        try {
+            audioTracks?.forEach { audio ->
+                executeMPVCommand(arrayOf("audio-add", audio.url, "auto", audio.lang))
+            }
+            subtitleTracks?.forEach { sub ->
+                executeMPVCommand(arrayOf("sub-add", sub.url, "auto", sub.lang))
+            }
+        } finally {
+            if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) viewModel.resumeStallWatchdog()
         }
-        subtitleTracks?.forEach { sub ->
-            executeMPVCommand(arrayOf("sub-add", sub.url, "auto", sub.lang))
-        }
-        if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) viewModel.resumeStallWatchdog()
 
         viewModel.isLoadingTracks.update { _ -> false }
     }

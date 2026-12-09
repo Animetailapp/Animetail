@@ -16,6 +16,13 @@ class LoopbackUrlTest {
     }
 
     @Test
+    fun `localhost resolves to the device without asking the source dns`() {
+        val dns = LoopbackDns { error("asked for $it") }
+
+        assertEquals(true, dns.lookup("localhost").single().isLoopbackAddress)
+    }
+
+    @Test
     fun `remote urls keep their port`() {
         val url = "https://cdn.example:8443/seg-7.ts".toHttpUrl()
 
