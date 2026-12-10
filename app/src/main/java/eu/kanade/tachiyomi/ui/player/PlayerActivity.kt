@@ -786,8 +786,9 @@ class PlayerActivity : BaseActivity() {
         if (player.isExiting) return
         when (property) {
             "time-pos" -> {
-                viewModel.updatePlayBackPos(value.toFloat())
-                viewModel.setChapter(value.toFloat())
+                // A jump mpv made by itself must not reach the chapter skipper either: in the
+                // ending it would play the next episode.
+                if (viewModel.updatePlayBackPos(value.toFloat())) viewModel.setChapter(value.toFloat())
             }
 
             "demuxer-cache-time" -> viewModel.updateReadAhead(value = value)

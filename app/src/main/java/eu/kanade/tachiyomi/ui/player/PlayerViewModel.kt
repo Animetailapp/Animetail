@@ -782,11 +782,13 @@ class PlayerViewModel(
         _selectedSubtitles.update { Pair(sid, secondarySid) }
     }
 
-    fun updatePlayBackPos(pos: Float) {
+    /** Returns false when [pos] is a jump mpv made by itself, which isn't watched time. */
+    fun updatePlayBackPos(pos: Float): Boolean {
         stallDetector.onPosition(pos)
-        if (!earlyEndDetector.onPosition(pos)) return
+        if (!earlyEndDetector.onPosition(pos)) return false
         onSecondReached(pos.toInt(), duration.value.toInt())
         _pos.update { pos }
+        return true
     }
 
     private var lastThumbnailFetch = 0L
