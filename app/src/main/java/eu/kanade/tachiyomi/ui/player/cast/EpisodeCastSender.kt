@@ -107,10 +107,11 @@ class EpisodeCastSender(private val context: Context) {
     }
 
     // An AV1 video is only sent when every server offers AV1; the caller then warns about it.
+    // Each round excludes the AV1 links found so far, so the search ends once the hosters run out.
     private suspend fun bestVideoWithoutAv1(source: AnimeSource, hosters: List<Hoster>): Video? {
         val av1Urls = mutableSetOf<String>()
         var av1Video: Video? = null
-        repeat(MAX_AV1_SKIPS) {
+        while (true) {
             val video = HosterLoader.getBestHosterVideo(context, source, hosters) { _, listed ->
                 listed.videoUrl in av1Urls
             }?.second ?: return av1Video
@@ -118,7 +119,6 @@ class EpisodeCastSender(private val context: Context) {
             av1Video = av1Video ?: video
             av1Urls += video.videoUrl
         }
-        return av1Video
     }
 
     private fun loadRequest(mediaInfo: MediaInfo, startMs: Long) = MediaLoadRequestData.Builder()
@@ -195,7 +195,6 @@ class EpisodeCastSender(private val context: Context) {
         suspendCancellableCoroutine { continuation -> setResultCallback { continuation.resume(it) } }
 
     companion object {
-        private const val MAX_AV1_SKIPS = 4
         private val DEVICE_PICK_TIMEOUT = 2.minutes
 
         /** Whether a cast device is connected, through either backend. */
