@@ -2159,6 +2159,8 @@ class PlayerViewModel(
     fun onEndOfFile(playbackId: Int): Boolean {
         if (playbackId != this.playbackId || !playerPreferences.treatEarlyEndAsError().get()) return false
         if (!earlyEndDetector.endedEarly(duration.value)) return false
+        // mpv pauses at the end of a file (keep-open), and the next video it loads would stay paused.
+        if (playerPreferences.switchOnFailure().get()) unpause()
         onPlaybackError(playbackId, context.stringResource(TLMR.strings.player_video_ended_early))
         return true
     }
