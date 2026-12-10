@@ -392,4 +392,7 @@
   <string name="pref_parallel_downloads_any_source_summary">Llena el máximo de descargas con cualquier episodio de la cola, sin importar la fuente o el anime. Algunos servidores solo permiten una descarga a la vez y hacen esperar a las demás</string>
   <string name="pref_play_finished_download">Reproducir descargas al terminar</string>
   <string name="pref_play_finished_download_summary">Un video descargado desde la hoja de calidades sigue reproduciéndose desde el archivo descargado, en la misma posición</string>
+  <string name="pref_treat_early_end_as_error">Tratar un final anticipado como error</string>
+  <string name="pref_treat_early_end_as_error_summary">Un video que se corta mucho antes del final, o salta solo hasta él, no se marca como visto ni empieza el siguiente episodio</string>
+  <string name="player_video_ended_early">El video terminó antes de tiempo</string>
 </resources>

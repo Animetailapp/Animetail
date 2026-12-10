@@ -193,9 +193,10 @@ fun GestureHandler(
                         viewModel.updateIsSeeking(true)
                     },
                     onDragEnd = {
+                        // Seek first: the new position only counts as asked for once the seek was requested.
+                        viewModel.seekTo(viewModel.seekPosition.value.coerceIn(0f, duration).toInt(), preciseSeeking)
                         viewModel.updatePlayBackPos(viewModel.seekPosition.value)
                         viewModel.updateIsSeeking(false)
-                        viewModel.seekTo(viewModel.seekPosition.value.coerceIn(0f, duration).toInt(), preciseSeeking)
                         viewModel.gestureSeekAmount.update { null }
                         viewModel.hideSeekBar()
                         if (!wasPlayerAlreadyPause) viewModel.unpause()
