@@ -22,9 +22,11 @@ import eu.kanade.tachiyomi.data.track.model.TrackAnimeMetadata
 import eu.kanade.tachiyomi.data.track.model.TrackMangaMetadata
 import kotlinx.serialization.json.Json
 import logcat.LogPriority
+import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
+import tachiyomi.i18n.tail.TLMR
 import java.text.DecimalFormat
 import tachiyomi.domain.track.anime.model.AnimeTrack as DomainAnimeTrack
 import tachiyomi.domain.track.manga.model.MangaTrack as DomainMangaTrack
@@ -67,11 +69,22 @@ class Kitsu(
         const val RATING_REGULAR = "regular"
         const val RATING_ADVANCED = "advanced"
 
-        private val ratingSystems = mapOf(
+        private const val SEARCH_ID_PREFIX = "id:"
+    }
+
+    private val ratingSystems by lazy {
+        mapOf(
             // Smileys
             RATING_SIMPLE to RatingSystem(
                 name = RATING_SIMPLE,
-                scoreList = listOf("-", "😡", "😐", "😊", "😀"),
+                // Kitsu names its faces; a bare emoji is hard to tell apart from its neighbours
+                scoreList = listOf(
+                    "-",
+                    "😡 ${context.stringResource(TLMR.strings.kitsu_rating_awful)}",
+                    "😐 ${context.stringResource(TLMR.strings.kitsu_rating_meh)}",
+                    "😊 ${context.stringResource(TLMR.strings.kitsu_rating_good)}",
+                    "😀 ${context.stringResource(TLMR.strings.kitsu_rating_great)}",
+                ),
                 twentyScale = (2..20 step 6).toList(), // 2, 8, 14, 20
                 // Kitsu shows scores rated on other scales with the face of their range: 2-5, 6-9, 10-15, 16-20
                 displayFrom = listOf(2, 6, 10, 16),
@@ -91,8 +104,6 @@ class Kitsu(
                 twentyScale = (2..20).toList(), // 2, 3, ..., 19, 20
             ),
         )
-
-        private const val SEARCH_ID_PREFIX = "id:"
     }
 
     override val supportsReadingDates: Boolean = true
