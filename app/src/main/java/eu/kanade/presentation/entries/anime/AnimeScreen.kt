@@ -177,6 +177,10 @@ fun AnimeScreen(
     onMarkPreviousAsSeenClicked: (Episode) -> Unit,
     onMultiDeleteClicked: (List<Episode>) -> Unit,
     onSetDateClicked: (List<Episode>) -> Unit,
+    onMultiCastClicked: ((List<Episode>) -> Unit)?,
+    castConnected: Boolean,
+    onCastClicked: (() -> Unit)?,
+    castMiniPlayer: (@Composable () -> Unit)?,
 
     // For episode swipe
     onEpisodeSwipe: (EpisodeList.Item, LibraryPreferences.EpisodeSwipeAction) -> Unit,
@@ -259,6 +263,10 @@ fun AnimeScreen(
             onMarkPreviousAsSeenClicked = onMarkPreviousAsSeenClicked,
             onMultiDeleteClicked = onMultiDeleteClicked,
             onSetDateClicked = onSetDateClicked,
+            onMultiCastClicked = onMultiCastClicked,
+            castConnected = castConnected,
+            onCastClicked = onCastClicked,
+            castMiniPlayer = castMiniPlayer,
             onEpisodeSwipe = onEpisodeSwipe,
             onEpisodeSelected = onEpisodeSelected,
             onAllEpisodeSelected = onAllEpisodeSelected,
@@ -322,6 +330,10 @@ fun AnimeScreen(
             onMarkPreviousAsSeenClicked = onMarkPreviousAsSeenClicked,
             onMultiDeleteClicked = onMultiDeleteClicked,
             onSetDateClicked = onSetDateClicked,
+            onMultiCastClicked = onMultiCastClicked,
+            castConnected = castConnected,
+            onCastClicked = onCastClicked,
+            castMiniPlayer = castMiniPlayer,
             onEpisodeSwipe = onEpisodeSwipe,
             onEpisodeSelected = onEpisodeSelected,
             onAllEpisodeSelected = onAllEpisodeSelected,
@@ -399,6 +411,10 @@ private fun AnimeScreenSmallImpl(
     onMarkPreviousAsSeenClicked: (Episode) -> Unit,
     onMultiDeleteClicked: (List<Episode>) -> Unit,
     onSetDateClicked: (List<Episode>) -> Unit,
+    onMultiCastClicked: ((List<Episode>) -> Unit)?,
+    castConnected: Boolean,
+    onCastClicked: (() -> Unit)?,
+    castMiniPlayer: (@Composable () -> Unit)?,
 
     // For episode swipe
     onEpisodeSwipe: (EpisodeList.Item, LibraryPreferences.EpisodeSwipeAction) -> Unit,
@@ -495,6 +511,8 @@ private fun AnimeScreenSmallImpl(
                     onClickFilter = onFilterClicked,
                     onClickShare = onShareClicked,
                     onClickDownload = onDownloadActionClicked,
+                    castConnected = castConnected,
+                    onClickCast = onCastClicked,
                     onClickEditCategory = onEditCategoryClicked,
                     onClickRefresh = onRefresh,
                     onClickMigrate = onMigrateClicked,
@@ -527,19 +545,22 @@ private fun AnimeScreenSmallImpl(
                 val selectedEpisodes = remember(episodes) {
                     episodes.filter { it.selected }
                 }
-                SharedAnimeBottomActionMenu(
-                    selected = selectedEpisodes,
-                    onEpisodeClicked = onEpisodeClicked,
-                    onMultiBookmarkClicked = onMultiBookmarkClicked,
-                    onMultiFillermarkClicked = onMultiFillermarkClicked,
-                    onMultiMarkAsSeenClicked = onMultiMarkAsSeenClicked,
-                    onMarkPreviousAsSeenClicked = onMarkPreviousAsSeenClicked,
-                    onDownloadEpisode = onDownloadEpisode,
-                    onMultiDeleteClicked = onMultiDeleteClicked,
-                    onSetDateClicked = onSetDateClicked,
-                    fillFraction = 1f,
-                    alwaysUseExternalPlayer = alwaysUseExternalPlayer,
-                )
+                WithCastMiniPlayer(castMiniPlayer.takeIf { selectedEpisodes.isEmpty() }) {
+                    SharedAnimeBottomActionMenu(
+                        selected = selectedEpisodes,
+                        onEpisodeClicked = onEpisodeClicked,
+                        onMultiBookmarkClicked = onMultiBookmarkClicked,
+                        onMultiFillermarkClicked = onMultiFillermarkClicked,
+                        onMultiMarkAsSeenClicked = onMultiMarkAsSeenClicked,
+                        onMarkPreviousAsSeenClicked = onMarkPreviousAsSeenClicked,
+                        onDownloadEpisode = onDownloadEpisode,
+                        onMultiDeleteClicked = onMultiDeleteClicked,
+                        onSetDateClicked = onSetDateClicked,
+                        onMultiCastClicked = onMultiCastClicked,
+                        fillFraction = 1f,
+                        alwaysUseExternalPlayer = alwaysUseExternalPlayer,
+                    )
+                }
             },
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             floatingActionButton = {
@@ -889,6 +910,10 @@ fun AnimeScreenLargeImpl(
     onMarkPreviousAsSeenClicked: (Episode) -> Unit,
     onMultiDeleteClicked: (List<Episode>) -> Unit,
     onSetDateClicked: (List<Episode>) -> Unit,
+    onMultiCastClicked: ((List<Episode>) -> Unit)?,
+    castConnected: Boolean,
+    onCastClicked: (() -> Unit)?,
+    castMiniPlayer: (@Composable () -> Unit)?,
 
     // For swipe actions
     onEpisodeSwipe: (EpisodeList.Item, LibraryPreferences.EpisodeSwipeAction) -> Unit,
@@ -973,6 +998,8 @@ fun AnimeScreenLargeImpl(
                     onClickFilter = onFilterButtonClicked,
                     onClickShare = onShareClicked,
                     onClickDownload = onDownloadActionClicked,
+                    castConnected = castConnected,
+                    onClickCast = onCastClicked,
                     onClickEditCategory = onEditCategoryClicked,
                     onClickRefresh = onRefresh,
                     onClickMigrate = onMigrateClicked,
@@ -1006,22 +1033,25 @@ fun AnimeScreenLargeImpl(
                 }
                 // Aligned by its own modifier: a wrapper would always be laid out, and the scaffold then drops the
                 // navigation bar inset under the FAB
-                SharedAnimeBottomActionMenu(
-                    selected = selectedEpisodes,
-                    onEpisodeClicked = onEpisodeClicked,
-                    onMultiBookmarkClicked = onMultiBookmarkClicked,
-                    onMultiFillermarkClicked = onMultiFillermarkClicked,
-                    onMultiMarkAsSeenClicked = onMultiMarkAsSeenClicked,
-                    onMarkPreviousAsSeenClicked = onMarkPreviousAsSeenClicked,
-                    onDownloadEpisode = onDownloadEpisode,
-                    onMultiDeleteClicked = onMultiDeleteClicked,
-                    onSetDateClicked = onSetDateClicked,
-                    fillFraction = 0.5f,
-                    alwaysUseExternalPlayer = alwaysUseExternalPlayer,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .wrapContentWidth(Alignment.End),
-                )
+                WithCastMiniPlayer(castMiniPlayer.takeIf { selectedEpisodes.isEmpty() }) {
+                    SharedAnimeBottomActionMenu(
+                        selected = selectedEpisodes,
+                        onEpisodeClicked = onEpisodeClicked,
+                        onMultiBookmarkClicked = onMultiBookmarkClicked,
+                        onMultiFillermarkClicked = onMultiFillermarkClicked,
+                        onMultiMarkAsSeenClicked = onMultiMarkAsSeenClicked,
+                        onMarkPreviousAsSeenClicked = onMarkPreviousAsSeenClicked,
+                        onDownloadEpisode = onDownloadEpisode,
+                        onMultiDeleteClicked = onMultiDeleteClicked,
+                        onSetDateClicked = onSetDateClicked,
+                        onMultiCastClicked = onMultiCastClicked,
+                        fillFraction = 0.5f,
+                        alwaysUseExternalPlayer = alwaysUseExternalPlayer,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .wrapContentWidth(Alignment.End),
+                    )
+                }
             },
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             floatingActionButton = {
@@ -1292,6 +1322,19 @@ fun AnimeScreenLargeImpl(
     }
 }
 
+// Laid out only with a mini player: an empty wrapper still takes the bottom bar slot.
+@Composable
+private fun WithCastMiniPlayer(castMiniPlayer: (@Composable () -> Unit)?, content: @Composable () -> Unit) {
+    if (castMiniPlayer == null) {
+        content()
+        return
+    }
+    Column {
+        castMiniPlayer()
+        content()
+    }
+}
+
 @Composable
 private fun SharedAnimeBottomActionMenu(
     selected: List<EpisodeList.Item>,
@@ -1303,6 +1346,7 @@ private fun SharedAnimeBottomActionMenu(
     onDownloadEpisode: ((List<EpisodeList.Item>, EpisodeDownloadAction) -> Unit)?,
     onMultiDeleteClicked: (List<Episode>) -> Unit,
     onSetDateClicked: (List<Episode>) -> Unit,
+    onMultiCastClicked: ((List<Episode>) -> Unit)?,
     fillFraction: Float,
     alwaysUseExternalPlayer: Boolean,
     modifier: Modifier = Modifier,
@@ -1350,6 +1394,7 @@ private fun SharedAnimeBottomActionMenu(
         onSetDateClicked = {
             onSetDateClicked(selected.fastMap { it.episode })
         },
+        onCastClicked = onMultiCastClicked?.let { cast -> { cast(selected.fastMap { it.episode }) } },
         isManga = false,
     )
 }

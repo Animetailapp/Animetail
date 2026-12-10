@@ -71,6 +71,8 @@ import dev.zacsweers.metrox.viewmodel.ManualViewModelAssistedFactoryKey
 import dev.zacsweers.metrox.viewmodel.assistedMetroViewModel
 import eu.kanade.presentation.components.AdaptiveSheet
 import eu.kanade.presentation.components.TabbedDialogPaddings
+import eu.kanade.presentation.entries.anime.components.cast.CastSendDialog
+import eu.kanade.presentation.entries.anime.components.cast.rememberCastSendState
 import eu.kanade.tachiyomi.animesource.AnimeSource
 import eu.kanade.tachiyomi.animesource.model.Hoster
 import eu.kanade.tachiyomi.animesource.model.Video
@@ -554,6 +556,8 @@ private fun VideoList(
     val downloadManager = context.appGraph.animeDownloadManager
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
+    val castSendState = rememberCastSendState()
+    CastSendDialog(castSendState)
     val copiedString = stringResource(AYMR.strings.copied_video_link_to_clipboard)
     // Same as the player's qualities sheet, so both list the same hosters.
     val playerPreferences = context.appGraph.playerPreferences
@@ -631,34 +635,13 @@ private fun VideoList(
                             )
                         }
                     },
-                    // start tail cast
                     onCastClicked = {
-                        scope.launch {
-                            if (context.appGraph.playerPreferences.enableCast().get()) {
-                                val source = context.appGraph.animeSourceManager.get(anime.source) as? AnimeHttpSource
-                                val videoUrl = withIOContext { CastVideoUrl.proxied(context, currentVideo, source) }
-                                    ?: currentVideo.videoUrl
-                                val mediaInfo = episodeMediaInfo(
-                                    episode.id,
-                                    anime.source,
-                                    anime.title,
-                                    episode.name,
-                                    anime.thumbnailUrl.orEmpty(),
-                                    videoUrl,
-                                )
-                                if (usesDirectCast(context)) {
-                                    sendToDirectCast(context, mediaInfo, episode.lastSecondSeen)
-                                } else {
-                                    castWhenConnected(context) { session ->
-                                        sendChaptersToCast(context, session, mediaInfo, episode.lastSecondSeen)
-                                    }
-                                }
-                            } else {
-                                context.toast("Cast is disabled")
-                            }
+                        if (context.appGraph.playerPreferences.enableCast().get()) {
+                            castSendState.send(anime, listOf(episode), currentVideo, onDispatched = onDismissRequest)
+                        } else {
+                            context.toast("Cast is disabled")
                         }
                     },
-                    // end tail cast
                     onDismissRequest = onDismissRequest,
                 )
             }
@@ -761,10 +744,8 @@ private fun QualityOptions(
         ClickableRow(
             text = stringResource(TLMR.strings.action_cast), // Texto para la nueva opción
             icon = Icons.Outlined.Cast, // Icono para la nueva opción
-            onClick = {
-                onCastClicked()
-                closeMenu()
-            },
+            // The play now or queue dialog lives in this sheet, which closes once the episode is sent.
+            onClick = onCastClicked,
         )
     }
 }
@@ -812,114 +793,3 @@ private fun ClickableRow(
         }
     }
 }
-
-// Start tail cast
-
-private fun episodeMediaInfo(
-    episodeId: Long,
-    sourceId: Long,
-    title: String,
-    episode: String,
-    image: String,
-    videoUrl: String,
-): MediaInfo {
-    val mediaMetadata = MediaMetadata(MediaMetadata.MEDIA_TYPE_MOVIE).apply {
-        putString(MediaMetadata.KEY_TITLE, title)
-        putString(MediaMetadata.KEY_SUBTITLE, episode)
-        addImage(WebImage(Uri.parse(image)))
-    }
-    val contentType = when {
-        videoUrl.contains(".m3u8") -> "application/x-mpegURL"
-        videoUrl.contains(".mpd") -> "application/dash+xml"
-        else -> "video/mp4"
-    }
-    return MediaInfo.Builder(videoUrl)
-        .setStreamType(MediaInfo.STREAM_TYPE_BUFFERED)
-        .setContentType(contentType)
-        .setMetadata(mediaMetadata)
-        .setCustomData(CastProgressSync.episodeData(episodeId, sourceId))
-        .build()
-}
-
-/** Whether casting goes through the direct backend: its session is connected, or it is the one in use. */
-private fun usesDirectCast(context: Context): Boolean {
-    if (context.appGraph.directCastController.session.value != null) return true
-    val preference = context.appGraph.playerPreferences.castBackend().get()
-    return CastBackend.resolve(
-        preference = preference,
-        playServicesAvailable = preference != CastBackend.DIRECT && isPlayServicesAvailable(context),
-    ) == CastBackend.DIRECT
-}
-
-/**
- * Loads the episode on the direct session. Devices are picked from the player's cast button with
- * this backend, so without a connected device it only says so.
- */
-private suspend fun sendToDirectCast(context: Context, mediaInfo: MediaInfo, lastSecondSeen: Long) {
-    val session = context.appGraph.directCastController.session.value
-    if (session == null) {
-        context.toast(TLMR.strings.cast_not_connected)
-        return
-    }
-    val loadRequest = MediaLoadRequestData.Builder()
-        .setMediaInfo(mediaInfo)
-        .setAutoplay(true)
-        .setCurrentTime(lastSecondSeen)
-        .setPlaybackRate(context.appGraph.playerPreferences.castPlaybackSpeed().get().toDouble())
-        .build()
-    try {
-        session.load(loadRequest.toJson().toString())
-    } catch (e: Exception) {
-        if (e is CancellationException) throw e
-        context.logcat(LogPriority.ERROR, e) { "Direct cast: couldn't load the episode" }
-        context.toast(TLMR.strings.cast_error_loading)
-    }
-}
-
-private fun sendChaptersToCast(
-    context: Context,
-    castSession: CastSession,
-    mediaInfo: MediaInfo,
-    lastSecondSeen: Long,
-) {
-    val remoteMediaClient = castSession.remoteMediaClient
-    if (remoteMediaClient != null) {
-        val mediaQueueItem = MediaQueueItem.Builder(mediaInfo)
-            .setAutoplay(true)
-            .setStartTime(lastSecondSeen.toDouble() / 1000)
-            .build()
-        // Anything loaded on the device, paused or buffering too, keeps playing and gets the episode
-        // queued after it.
-        val playerState = remoteMediaClient.mediaStatus?.playerState
-        if (playerState != null && playerState != MediaStatus.PLAYER_STATE_IDLE) {
-            remoteMediaClient.queueAppendItem(mediaQueueItem, null).setResultCallback { result ->
-                if (result.status.isSuccess) {
-                    context.toast(TLMR.strings.cast_video_added_to_queue)
-                } else {
-                    castSession.logcat(LogPriority.ERROR) { "Cast device couldn't queue the episode: ${result.status}" }
-                    context.toast(TLMR.strings.cast_error_loading)
-                }
-            }
-        } else {
-            // Si no hay un video reproduciéndose, cargar el video directamente
-            val mediaLoadRequestData = MediaLoadRequestData.Builder()
-                .setMediaInfo(mediaInfo)
-                .setAutoplay(true)
-                .setCurrentTime(lastSecondSeen)
-                .setPlaybackRate(context.appGraph.playerPreferences.castPlaybackSpeed().get().toDouble())
-                .build()
-            remoteMediaClient.load(mediaLoadRequestData).setResultCallback { result ->
-                if (result.status.isSuccess) {
-                    context.startActivity(Intent(context, ExpandedControlsActivity::class.java))
-                } else {
-                    castSession.logcat(LogPriority.ERROR) { "Cast device couldn't load the episode: ${result.status}" }
-                    context.toast(TLMR.strings.cast_error_loading)
-                }
-            }
-        }
-    } else {
-        Toast.makeText(context, "remoteMediaClient is null", Toast.LENGTH_SHORT).show()
-    }
-}
-
-// End tail cast0

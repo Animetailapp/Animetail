@@ -6,6 +6,8 @@ import dev.zacsweers.metro.SingleIn
 import eu.kanade.tachiyomi.ui.player.PlayerOrientation
 import eu.kanade.tachiyomi.ui.player.VideoAspect
 import eu.kanade.tachiyomi.ui.player.cast.CastBackend
+import eu.kanade.tachiyomi.ui.player.cast.CastControls
+import eu.kanade.tachiyomi.ui.player.cast.CastSendMode
 import eu.kanade.tachiyomi.ui.player.utils.ChapterSkipMode
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.preference.getEnum
@@ -109,7 +111,12 @@ class PlayerPreferences(
 
     fun enableCast() = preferenceStore.getBoolean("pref_enable_cast", false)
 
-    fun showCastBubble() = preferenceStore.getBoolean("pref_show_cast_bubble", true)
+    fun castControls() = preferenceStore.getEnum("pref_cast_controls", CastControls.MINI_PLAYER)
+
+    /** Episodes tapped while a cast device is connected play there instead of in the player. */
+    fun castTappedEpisodes() = preferenceStore.getBoolean("pref_cast_tapped_episodes", true)
+
+    fun castSendMode() = preferenceStore.getEnum("pref_cast_send_mode", CastSendMode.ASK)
 
     fun castBubbleAtStart() = preferenceStore.getBoolean("pref_cast_bubble_at_start", false)
 

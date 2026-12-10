@@ -32,6 +32,8 @@ import eu.kanade.tachiyomi.ui.player.WEB_VIDEO_CASTER
 import eu.kanade.tachiyomi.ui.player.X_PLAYER
 import eu.kanade.tachiyomi.ui.player.cache.VideoCacheProxy
 import eu.kanade.tachiyomi.ui.player.cast.CastBackend
+import eu.kanade.tachiyomi.ui.player.cast.CastControls
+import eu.kanade.tachiyomi.ui.player.cast.CastSendMode
 import eu.kanade.tachiyomi.ui.player.loader.HosterCache
 import eu.kanade.tachiyomi.ui.player.loader.HosterPriority
 import eu.kanade.tachiyomi.ui.player.settings.HOSTER_CACHE_DURATIONS
@@ -545,10 +547,29 @@ data object PlayerSettingsPlayerScreen : SearchableSettings {
                     preference = enableCast,
                     title = stringResource(TLMR.strings.pref_enable_cast),
                 ),
+                Preference.PreferenceItem.ListPreference(
+                    preference = playerPreferences.castControls(),
+                    entries = persistentMapOf(
+                        CastControls.MINI_PLAYER to stringResource(TLMR.strings.cast_controls_mini_player),
+                        CastControls.BUBBLE to stringResource(TLMR.strings.cast_controls_bubble),
+                    ),
+                    title = stringResource(TLMR.strings.pref_cast_controls),
+                    enabled = castEnabled,
+                ),
                 Preference.PreferenceItem.SwitchPreference(
-                    preference = playerPreferences.showCastBubble(),
-                    title = stringResource(TLMR.strings.pref_show_cast_bubble),
-                    subtitle = stringResource(TLMR.strings.pref_show_cast_bubble_summary),
+                    preference = playerPreferences.castTappedEpisodes(),
+                    title = stringResource(TLMR.strings.pref_cast_tapped_episodes),
+                    subtitle = stringResource(TLMR.strings.pref_cast_tapped_episodes_summary),
+                    enabled = castEnabled,
+                ),
+                Preference.PreferenceItem.ListPreference(
+                    preference = playerPreferences.castSendMode(),
+                    entries = persistentMapOf(
+                        CastSendMode.ASK to stringResource(TLMR.strings.cast_send_mode_ask),
+                        CastSendMode.PLAY_NOW to stringResource(TLMR.strings.cast_send_play_now),
+                        CastSendMode.ADD_TO_QUEUE to stringResource(TLMR.strings.cast_send_add_to_queue),
+                    ),
+                    title = stringResource(TLMR.strings.pref_cast_send_mode),
                     enabled = castEnabled,
                 ),
                 Preference.PreferenceItem.ListPreference(

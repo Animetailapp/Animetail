@@ -24,6 +24,7 @@ import com.google.android.gms.cast.framework.CastSession
 import com.google.android.gms.cast.framework.media.RemoteMediaClient
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.ui.player.cast.CastBackend
+import eu.kanade.tachiyomi.ui.player.cast.CastEpisodeInfo
 import eu.kanade.tachiyomi.ui.player.cast.CastMediaBuilder
 import eu.kanade.tachiyomi.ui.player.cast.CastProgressSync
 import eu.kanade.tachiyomi.ui.player.cast.CastSessionListener
@@ -112,8 +113,20 @@ class CastManager(
     }
     private val subtitlePreferences = CastSubtitlePreferences(preferenceStore)
     private val mediaBuilder by lazy {
-        viewModel?.let { CastMediaBuilder(it, activity as PlayerActivity) }
+        viewModel?.let { CastMediaBuilder(context) }
     }
+    private fun castEpisodeInfo(): CastEpisodeInfo {
+        val viewModel = viewModel!!
+        return CastEpisodeInfo(
+            episodeId = viewModel.currentEpisode.value?.id,
+            source = viewModel.currentSource.value,
+            animeTitle = viewModel.currentAnime.value?.title.orEmpty(),
+            episodeName = viewModel.currentEpisode.value?.name.orEmpty(),
+            thumbnailUrl = viewModel.currentAnime.value?.thumbnailUrl,
+            durationMs = (mpv?.getPropertyInt("duration") ?: 0).toLong() * 1000,
+        )
+    }
+
     private val mediaRouter by lazy {
         androidx.mediarouter.media.MediaRouter.getInstance(context)
     }
@@ -391,7 +404,7 @@ class CastManager(
 
                 // A request that never answers would keep isLoadingMedia set, and with it every
                 // later send, including "send again", would be ignored until reconnecting.
-                val mediaInfo = withTimeout(VIDEO_WAIT) { mediaBuilder!!.buildMediaInfo(castVideo) }
+                val mediaInfo = withTimeout(VIDEO_WAIT) { mediaBuilder!!.buildMediaInfo(castVideo, castEpisodeInfo()) }
                 val currentLocalPosition = (mpv?.getPropertyInt("time-pos") ?: 0).toLong()
 
                 updateQueueItems()
@@ -1163,7 +1176,7 @@ class CastManager(
                     showLoadErrorToast()
                     return@launch
                 }
-                val mediaInfo = withTimeoutOrNull(VIDEO_WAIT) { builder.buildMediaInfo(castVideo) }
+                val mediaInfo = withTimeoutOrNull(VIDEO_WAIT) { builder.buildMediaInfo(castVideo, castEpisodeInfo()) }
                 if (mediaInfo == null) {
                     showLoadErrorToast()
                     return@launch

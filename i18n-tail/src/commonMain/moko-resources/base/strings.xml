@@ -610,4 +610,21 @@
     <string name="pref_parallel_downloads_any_source_summary">Fills the maximum downloads with any queued episodes, whatever their source or anime. Some servers allow only one download at a time and make the rest wait</string>
     <string name="pref_play_finished_download">Play downloads once finished</string>
     <string name="pref_play_finished_download_summary">A video downloaded from the quality sheet keeps playing from the downloaded file, at the same position</string>
+    <string name="cast_episode_no_video">No video found to cast this episode</string>
+    <string name="cast_queue_unsupported">Direct casting has no queue, the episode plays now</string>
+    <string name="cast_send_title">Send to the cast device</string>
+    <string name="cast_send_episodes_summary">%1$d episodes, in order</string>
+    <string name="cast_send_remember">Remember my choice</string>
+    <string name="cast_send_play_now">Play now</string>
+    <string name="cast_send_add_to_queue">Add to queue</string>
+    <string name="cast_send_play_now_summary">Replaces what the device is playing</string>
+    <string name="cast_send_add_to_queue_summary">Plays after what is on the device now</string>
+    <string name="cast_send_remember_summary">Change it in Settings > Player > Cast Settings</string>
+    <string name="cast_send_mode_ask">Ask every time</string>
+    <string name="pref_cast_send_mode">Sending an episode</string>
+    <string name="pref_cast_tapped_episodes">Cast tapped episodes</string>
+    <string name="pref_cast_tapped_episodes_summary">While a device is connected, tapping an episode sends it there instead of opening the player</string>
+    <string name="pref_cast_controls">Cast controls</string>
+    <string name="cast_controls_bubble">Floating button</string>
+    <string name="cast_controls_mini_player">Mini player</string>
 </resources>
