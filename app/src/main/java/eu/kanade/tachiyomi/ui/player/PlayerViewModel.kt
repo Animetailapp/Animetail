@@ -112,6 +112,7 @@ import eu.kanade.tachiyomi.ui.player.utils.ChapterUtils.Companion.getStringRes
 import eu.kanade.tachiyomi.ui.player.utils.EpisodeProgressSaver
 import eu.kanade.tachiyomi.ui.player.utils.LanguageTags
 import eu.kanade.tachiyomi.ui.player.utils.PartialSubtitles
+import eu.kanade.tachiyomi.ui.player.utils.PlaybackEarlyEndDetector
 import eu.kanade.tachiyomi.ui.player.utils.PlaybackStallDetector
 import eu.kanade.tachiyomi.ui.player.utils.RememberedTrack
 import eu.kanade.tachiyomi.ui.player.utils.SubtitlesForAudio
@@ -783,6 +784,7 @@ class PlayerViewModel(
 
     fun updatePlayBackPos(pos: Float) {
         stallDetector.onPosition(pos)
+        if (!earlyEndDetector.onPosition(pos)) return
         onSecondReached(pos.toInt(), duration.value.toInt())
         _pos.update { pos }
     }
@@ -953,11 +955,13 @@ class PlayerViewModel(
     }
 
     fun seekBy(offset: Int, precise: Boolean = false) {
+        earlyEndDetector.onSeekRequested()
         mpv.command("seek", offset.toString(), if (precise) "relative+exact" else "relative")
     }
 
     fun seekTo(position: Int, precise: Boolean = true) {
         if (position !in 0..(mpv.getPropertyInt("duration") ?: 0)) return
+        earlyEndDetector.onSeekRequested()
         mpv.command("seek", position.toString(), if (precise) "absolute" else "absolute+keyframes")
     }
 
@@ -2077,12 +2081,14 @@ class PlayerViewModel(
         stallWatchdogJob?.cancel()
         // Before mpv gets the file, so its first playback restart is never missed
         stallDetector.start()
+        earlyEndDetector.start()
         ++playbackId
     }
 
     // Guarded by stallDetector: videos are handed to mpv from the main and IO threads.
     private var stallWatchdogJob: Job? = null
     private val stallDetector = PlaybackStallDetector(STALL_TIMEOUT_SECONDS)
+    private val earlyEndDetector = PlaybackEarlyEndDetector()
 
     /**
      * Watches the video handed to mpv as [playbackId]. A dead stream doesn't always end with an
@@ -2138,6 +2144,21 @@ class PlayerViewModel(
     fun onPlaybackRestart(playbackId: Int, position: Float) {
         if (playbackId != this.playbackId) return
         stallDetector.onPlaybackRestart(position)
+        earlyEndDetector.onPlaybackRestart(position)
+    }
+
+    /**
+     * mpv reached the end of the video handed to it as [playbackId]. An end that came long before
+     * the video's duration is a broken stream: it's handled as a playback error instead of
+     * finishing the episode.
+     *
+     * @return whether the end was handled as an error.
+     */
+    fun onEndOfFile(playbackId: Int): Boolean {
+        if (playbackId != this.playbackId || !playerPreferences.treatEarlyEndAsError().get()) return false
+        if (!earlyEndDetector.endedEarly(duration.value)) return false
+        onPlaybackError(playbackId, context.stringResource(TLMR.strings.player_video_ended_early))
+        return true
     }
 
     /**
