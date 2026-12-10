@@ -33,6 +33,10 @@ fun castWhenConnected(context: Context, onConnected: (CastSession) -> Unit) {
     }.show()
 }
 
+/** Whether a Google Cast device can be picked here: Play services work and a cast route selector exists. */
+fun canPickCastDevice(context: Context): Boolean =
+    runCatching { CastContext.getSharedInstance(context).mergedSelector }.getOrNull() != null
+
 private class SessionStartListener(
     private val sessionManager: SessionManager,
     private val onConnected: (CastSession) -> Unit,

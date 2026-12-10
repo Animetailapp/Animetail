@@ -86,6 +86,8 @@ import com.google.android.gms.cast.framework.CastContext
 import com.google.android.gms.cast.framework.media.RemoteMediaClient
 import eu.kanade.tachiyomi.ui.player.CastManager
 import eu.kanade.tachiyomi.ui.player.cast.CastPlaybackSpeed
+import eu.kanade.tachiyomi.ui.player.cast.canPickCastDevice
+import eu.kanade.tachiyomi.ui.player.cast.castWhenConnected
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import logcat.LogPriority
@@ -143,20 +145,38 @@ fun ExpandedControllerScreen(
         }
     }
 
+    val isConnected = rememberConnectedCast() == ConnectedCast.GOOGLE_CAST
+
+    fun attachClient() {
+        try {
+            val sessionClient = castContext.sessionManager.currentCastSession?.remoteMediaClient
+            if (sessionClient == client) return
+            client?.unregisterCallback(mediaCallback)
+            client = sessionClient
+            sessionClient?.registerCallback(mediaCallback)
+            mediaCallback.onStatusUpdated()
+        } catch (e: Exception) {
+            logcat("ExpandedController", LogPriority.ERROR) { "Error initializing cast client: ${e.message}" }
+        }
+    }
+
+    // The session can end from the TV, the notification or another screen, so the controls follow it
+    // instead of keeping the last client. Without a way to pick a device again there is nothing to show.
+    LaunchedEffect(isConnected) {
+        if (isConnected) {
+            attachClient()
+        } else {
+            client?.unregisterCallback(mediaCallback)
+            client = null
+            isPlaying = false
+            if (!canPickCastDevice(context)) onBackPressed()
+        }
+    }
+
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_RESUME -> {
-                    try {
-                        castContext.sessionManager.currentCastSession?.remoteMediaClient?.let { newClient ->
-                            client = newClient
-                            newClient.registerCallback(mediaCallback)
-                            mediaCallback.onStatusUpdated()
-                        }
-                    } catch (e: Exception) {
-                        logcat(LogPriority.ERROR) { "Error initializing cast client: ${e.message}" }
-                    }
-                }
+                Lifecycle.Event.ON_RESUME -> attachClient()
 
                 Lifecycle.Event.ON_PAUSE -> {
                     client?.unregisterCallback(mediaCallback)
@@ -226,10 +246,15 @@ fun ExpandedControllerScreen(
                         )
                     }
                     IconButton(
-                        onClick = { showDisconnectDialog = true },
+                        onClick = {
+                            if (isConnected) {
+                                showDisconnectDialog = true
+                            } else {
+                                castWhenConnected(context) {}
+                            }
+                        },
                         modifier = Modifier.animateContentSize(),
                     ) {
-                        val isConnected = castContext.sessionManager.currentCastSession?.isConnected == true
                         Icon(
                             imageVector = if (isConnected) {
                                 Icons.Default.CastConnected
