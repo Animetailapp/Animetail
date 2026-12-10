@@ -12,12 +12,14 @@ import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.util.LocalHttpServerService
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import mihon.app.di.appGraph
 import tachiyomi.core.common.util.system.logcat
-import java.net.Inet4Address
-import java.net.NetworkInterface
+import java.io.IOException
+import java.net.InetSocketAddress
+import java.net.Socket
 import java.net.URLEncoder
 
 /** What a cast device shows about the episode it plays. */
@@ -150,31 +152,36 @@ class CastMediaBuilder(context: Context) {
         return setMediaTracks(subtitleTracks + audioTracks)
     }
 
-    private fun getLocalServerUrl(contentUri: String): String {
+    private suspend fun getLocalServerUrl(contentUri: String): String {
         context.startService(Intent(context, LocalHttpServerService::class.java))
+        // The service starts its server asynchronously; a device asking for the file before it
+        // listens fails the load (status 2100), so the URL is only handed out once it answers.
+        if (!awaitLocalServer()) logcat(LogPriority.WARN) { "Local server for casting isn't listening yet" }
         val ip = getLocalIpAddress()
         val encodedUri = URLEncoder.encode(contentUri, "UTF-8")
         return "http://$ip:$port/file?uri=$encodedUri"
     }
 
-    private fun getLocalIpAddress(): String {
-        try {
-            val interfaces = NetworkInterface.getNetworkInterfaces()
-            while (interfaces.hasMoreElements()) {
-                val intf = interfaces.nextElement()
-                val addresses = intf.inetAddresses
-                while (addresses.hasMoreElements()) {
-                    val addr = addresses.nextElement()
-                    if (!addr.isLoopbackAddress && addr is Inet4Address) {
-                        return addr.hostAddress ?: "127.0.0.1"
-                    }
-                }
+    private suspend fun awaitLocalServer(): Boolean {
+        val serverPort = port.toIntOrNull() ?: return false
+        repeat(LOCAL_SERVER_ATTEMPTS) {
+            val listening = try {
+                Socket().use { it.connect(InetSocketAddress(LOOPBACK, serverPort), LOCAL_SERVER_POLL_MS.toInt()) }
+                true
+            } catch (_: IOException) {
+                false
             }
-        } catch (ex: Exception) {
-            logcat(LogPriority.DEBUG) { "Error getting local IP address" }
+            if (listening) return true
+            delay(LOCAL_SERVER_POLL_MS)
         }
-        return "127.0.0.1"
+        return false
     }
+
+    private fun getLocalIpAddress(): String = CastVideoUrl.localIpAddress(context) ?: LOOPBACK
 }
+
+private const val LOOPBACK = "127.0.0.1"
+private const val LOCAL_SERVER_ATTEMPTS = 30
+private const val LOCAL_SERVER_POLL_MS = 100L
 
 private const val HLS_CONTENT_TYPE = "application/x-mpegURL"
