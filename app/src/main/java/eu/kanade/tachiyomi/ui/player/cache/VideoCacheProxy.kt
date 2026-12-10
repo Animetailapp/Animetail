@@ -264,10 +264,14 @@ class VideoCacheProxy(
             val baseUrl = playlist.url.toHttpUrl()
             if (cachingEnabled()) prefetcher.registerPlaylist(HlsPlaylist.mediaSegments(playlist.body, baseUrl))
             val headers = requiredHeadersOf(requestUrl)
-            val rewritten = HlsPlaylist.rewrite(playlist.body, baseUrl) { listedUrl ->
+            val rewritten = HlsPlaylist.rewrite(playlist.body, baseUrl) { listedUrl, isMedia ->
                 owner?.let { registerOwner(listedUrl, it) }
                 headers?.let { registerRequiredHeaders(listedUrl, it) }
-                proxyUrl(listeningPort, listedUrl) { HlsPlaylist.segmentFileName(it, playlist.body) }
+                if (isMedia) {
+                    proxyUrl(listeningPort, listedUrl) { HlsPlaylist.segmentFileName(it, playlist.body) }
+                } else {
+                    proxyUrl(listeningPort, listedUrl)
+                }
             }
             return newFixedLengthResponse(Response.Status.OK, playlist.contentType ?: HLS_MIME_TYPE, rewritten)
         }
