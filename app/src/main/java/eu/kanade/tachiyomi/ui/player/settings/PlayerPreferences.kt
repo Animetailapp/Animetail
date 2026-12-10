@@ -66,6 +66,8 @@ class PlayerPreferences(
     fun rememberLastVideo() = preferenceStore.getBoolean("pref_remember_last_video", true)
     fun rememberTrackChoices() = preferenceStore.getBoolean("pref_remember_track_choices", true)
     fun playFinishedDownload() = preferenceStore.getBoolean("pref_play_finished_download", true)
+
+    fun treatEarlyEndAsError() = preferenceStore.getBoolean("pref_treat_early_end_as_error", true)
     fun preloadNextEpisode() = preferenceStore.getBoolean("pref_preload_next_episode", true)
     fun clearVideoCacheWhenDone() = preferenceStore.getBoolean("pref_clear_video_cache_when_done", true)
     fun fastVideoStart() = preferenceStore.getBoolean("pref_fast_video_start", true)

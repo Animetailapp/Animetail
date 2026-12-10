@@ -458,9 +458,9 @@ fun PlayerControls(
                             viewModel.updateIsSeeking(true)
                         },
                         onValueChangeFinished = {
+                            viewModel.seekTo(it.toInt(), preciseSeeking)
                             viewModel.updatePlayBackPos(it)
                             viewModel.updateIsSeeking(false)
-                            viewModel.seekTo(it.toInt(), preciseSeeking)
                         },
                         timersInverted = Pair(false, invertDuration),
                         durationTimerOnCLick = { playerPreferences.invertDuration().set(!invertDuration) },

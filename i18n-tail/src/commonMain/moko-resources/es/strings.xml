@@ -414,4 +414,7 @@
   <string name="pref_cast_controls">Controles de transmisión</string>
   <string name="cast_controls_bubble">Botón flotante</string>
   <string name="cast_controls_mini_player">Mini reproductor</string>
+  <string name="pref_treat_early_end_as_error">Tratar un final anticipado como error</string>
+  <string name="pref_treat_early_end_as_error_summary">Un video que se corta mucho antes del final, o salta solo hasta él, no se marca como visto ni empieza el siguiente episodio</string>
+  <string name="player_video_ended_early">El video terminó antes de tiempo</string>
 </resources>

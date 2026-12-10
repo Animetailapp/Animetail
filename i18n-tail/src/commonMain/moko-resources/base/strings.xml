@@ -632,4 +632,7 @@
     <string name="pref_cast_controls">Cast controls</string>
     <string name="cast_controls_bubble">Floating button</string>
     <string name="cast_controls_mini_player">Mini player</string>
+    <string name="pref_treat_early_end_as_error">Treat an early end as an error</string>
+    <string name="pref_treat_early_end_as_error_summary">A video that stops long before its end, or jumps to it by itself, isn\'t marked as watched and doesn\'t start the next episode</string>
+    <string name="player_video_ended_early">The video ended before its end</string>
 </resources>
