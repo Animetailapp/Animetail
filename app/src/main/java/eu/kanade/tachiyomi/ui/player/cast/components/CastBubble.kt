@@ -16,9 +16,11 @@ import androidx.compose.material.icons.filled.CastConnected
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -53,7 +55,7 @@ fun CastBubble(modifier: Modifier = Modifier) {
     val preferences = remember { context.appGraph.playerPreferences }
     val castEnabled by preferences.enableCast().collectAsState()
     val controls by preferences.castControls().collectAsState()
-    if (!castEnabled || controls != CastControls.BUBBLE) return
+    if (!castEnabled || controls != CastControls.BUBBLE || screensWithOwnCastButton > 0) return
 
     val connectedCast = rememberConnectedCast()
     val directConnected = connectedCast == ConnectedCast.DIRECT
@@ -143,3 +145,14 @@ fun CastBubble(modifier: Modifier = Modifier) {
 }
 
 private val EDGE_MARGIN = 8.dp
+
+private var screensWithOwnCastButton by mutableIntStateOf(0)
+
+/** Hides the [CastBubble] while the calling screen is shown, for screens with a cast button of their own. */
+@Composable
+fun HideCastBubble() {
+    DisposableEffect(Unit) {
+        screensWithOwnCastButton++
+        onDispose { screensWithOwnCastButton-- }
+    }
+}

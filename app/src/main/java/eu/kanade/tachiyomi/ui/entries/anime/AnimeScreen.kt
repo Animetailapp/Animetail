@@ -65,6 +65,7 @@ import eu.kanade.tachiyomi.ui.entries.anime.cast.AnimeCastMiniPlayer
 import eu.kanade.tachiyomi.ui.entries.anime.cast.rememberAnimeCastController
 import eu.kanade.tachiyomi.ui.home.TabEvent
 import eu.kanade.tachiyomi.ui.main.MainActivity
+import eu.kanade.tachiyomi.ui.player.cast.components.HideCastBubble
 import eu.kanade.tachiyomi.ui.player.utils.LanguageTags
 import eu.kanade.tachiyomi.util.system.copyToClipboard
 import eu.kanade.tachiyomi.util.system.toShareIntent
@@ -201,6 +202,7 @@ private fun AnimeDetailContent(
     val haptic = LocalHapticFeedback.current
     val isTabletUi = isTabletUi()
     val cast = rememberAnimeCastController()
+    HideCastBubble()
     AnimeCastDialogs(cast)
     AnimeScreen(
 
