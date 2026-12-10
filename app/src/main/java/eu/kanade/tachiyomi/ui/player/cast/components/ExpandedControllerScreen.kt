@@ -17,7 +17,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.automirrored.filled.VolumeDown
@@ -65,6 +67,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -82,13 +85,16 @@ import com.google.android.gms.cast.MediaTrack
 import com.google.android.gms.cast.framework.CastContext
 import com.google.android.gms.cast.framework.media.RemoteMediaClient
 import eu.kanade.tachiyomi.ui.player.CastManager
+import eu.kanade.tachiyomi.ui.player.cast.CastPlaybackSpeed
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import logcat.LogPriority
 import logcat.logcat
+import mihon.app.di.appGraph
 import tachiyomi.i18n.tail.TLMR
 import tachiyomi.presentation.core.i18n.stringResource
 import java.util.concurrent.TimeUnit
+import kotlin.math.abs
 
 @SuppressLint("DefaultLocale")
 @Composable
@@ -99,6 +105,7 @@ fun ExpandedControllerScreen(
     navigationIcon: @Composable () -> Unit,
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
+    val context = LocalContext.current
 
     var client by remember { mutableStateOf<RemoteMediaClient?>(null) }
     var mediaStatus by remember { mutableStateOf<MediaStatus?>(null) }
@@ -113,7 +120,8 @@ fun ExpandedControllerScreen(
     var showSubtitleSettings by remember { mutableStateOf(false) }
     var subtitleSettings by remember { mutableStateOf(SubtitleSettings()) }
     var showSpeedDialog by remember { mutableStateOf(false) }
-    var currentSpeed by remember { mutableFloatStateOf(1f) }
+    val castSpeed = remember { CastPlaybackSpeed(context.appGraph.playerPreferences) }
+    var currentSpeed by remember { mutableFloatStateOf(castSpeed.current) }
     var showQueueDialog by remember { mutableStateOf(false) }
     // Position under the finger while dragging the seek bar; the device is only told on release.
     var dragPosition by remember { mutableStateOf<Float?>(null) }
@@ -129,6 +137,7 @@ fun ExpandedControllerScreen(
                     title = safeClient.mediaInfo?.metadata?.getString("title").orEmpty()
                     subtitle = safeClient.mediaInfo?.metadata?.getString("subtitle").orEmpty()
                     mediaStatus = safeClient.mediaStatus
+                    safeClient.mediaStatus?.playbackRate?.takeIf { it > 0 }?.let { currentSpeed = it.toFloat() }
                 }
             }
         }
@@ -545,16 +554,18 @@ fun ExpandedControllerScreen(
             title = { Text(stringResource(TLMR.strings.playback_speed)) },
             text = {
                 Column(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f).forEach { speed ->
+                    CastPlaybackSpeed.SPEEDS.forEach { speed ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable {
                                     currentSpeed = speed
-                                    client?.setPlaybackRate(speed.toDouble())
+                                    client?.let { castSpeed.choose(it, speed) }
                                     showSpeedDialog = false
                                 }
                                 .padding(vertical = 12.dp, horizontal = 16.dp),
@@ -562,7 +573,7 @@ fun ExpandedControllerScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text("${speed}x")
-                            if (speed == currentSpeed) {
+                            if (abs(speed - currentSpeed) < 0.01f) {
                                 Icon(
                                     imageVector = Icons.Default.Check,
                                     contentDescription = null,

@@ -403,6 +403,7 @@ class CastManager(
                         // moving on to the next episode.
                         .setAutoplay(true)
                         .setCurrentTime(currentLocalPosition * 1000)
+                        .setPlaybackRate(playerPreferences.castPlaybackSpeed().get().toDouble())
                         .build(),
                 ).setResultCallback(::onLoadResult)
                 updateQueueItems()
@@ -1172,6 +1173,7 @@ class CastManager(
                     .setMediaInfo(mediaInfo)
                     .setAutoplay(true)
                     .setCurrentTime(currentLocalPosition * 1000)
+                    .setPlaybackRate(playerPreferences.castPlaybackSpeed().get().toDouble())
                     .build()
                 session.load(loadRequest.toJson().toString())
             } catch (e: Exception) {

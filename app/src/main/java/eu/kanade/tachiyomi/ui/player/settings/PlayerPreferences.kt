@@ -117,6 +117,8 @@ class PlayerPreferences(
     fun castBubbleVerticalBias() = preferenceStore.getFloat("pref_cast_bubble_vertical_bias", 0f)
     fun castBackend() = preferenceStore.getEnum("pref_cast_backend", CastBackend.AUTO)
 
+    fun castPlaybackSpeed() = preferenceStore.getFloat("pref_cast_playback_speed", 1f)
+
     fun alwaysUseExternalPlayer() = preferenceStore.getBoolean(
         "pref_always_use_external_player",
         false,

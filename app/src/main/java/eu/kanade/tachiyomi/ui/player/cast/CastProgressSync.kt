@@ -51,6 +51,7 @@ object CastProgressSync {
     private data class Position(val episodeId: Long, val sourceId: Long?, val progressMs: Long, val durationMs: Long) {
         val nearEnd: Boolean get() = progressMs >= durationMs - END_MARGIN_MS
     }
+    private var speedCallback: RemoteMediaClient.Callback? = null
 
     /** Custom data that identifies [episodeId] of [sourceId] in the media sent to the device. */
     fun episodeData(episodeId: Long?, sourceId: Long?): JSONObject? = episodeId?.let {
@@ -142,9 +143,20 @@ object CastProgressSync {
         }
         client.addProgressListener(listener, INTERVAL_MS)
         client.registerCallback(callback)
+        followSpeed(context, client)
         trackedClient = client
         progressListener = listener
         statusCallback = callback
+    }
+
+    private fun followSpeed(context: Context, client: RemoteMediaClient) {
+        speedCallback?.let { trackedClient?.unregisterCallback(it) }
+        val speed = CastPlaybackSpeed(context.appGraph.playerPreferences)
+        val callback = object : RemoteMediaClient.Callback() {
+            override fun onStatusUpdated() = speed.onStatusUpdated(client)
+        }
+        client.registerCallback(callback)
+        speedCallback = callback
     }
 
     // The session's client is gone with it; the LAN servers started for casting are closed too.
@@ -155,6 +167,8 @@ object CastProgressSync {
         trackedClient = null
         progressListener = null
         statusCallback = null
+        speedCallback?.let { trackedClient?.unregisterCallback(it) }
+        speedCallback = null
         googleCastPosition = null
         CastVideoUrl.stop()
     }

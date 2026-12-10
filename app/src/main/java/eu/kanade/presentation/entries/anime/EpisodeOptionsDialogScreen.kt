@@ -865,6 +865,7 @@ private suspend fun sendToDirectCast(context: Context, mediaInfo: MediaInfo, las
         .setMediaInfo(mediaInfo)
         .setAutoplay(true)
         .setCurrentTime(lastSecondSeen)
+        .setPlaybackRate(context.appGraph.playerPreferences.castPlaybackSpeed().get().toDouble())
         .build()
     try {
         session.load(loadRequest.toJson().toString())
@@ -905,6 +906,7 @@ private fun sendChaptersToCast(
                 .setMediaInfo(mediaInfo)
                 .setAutoplay(true)
                 .setCurrentTime(lastSecondSeen)
+                .setPlaybackRate(context.appGraph.playerPreferences.castPlaybackSpeed().get().toDouble())
                 .build()
             remoteMediaClient.load(mediaLoadRequestData).setResultCallback { result ->
                 if (result.status.isSuccess) {
