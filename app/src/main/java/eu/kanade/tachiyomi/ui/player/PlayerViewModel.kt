@@ -2149,6 +2149,11 @@ class PlayerViewModel(
         earlyEndDetector.onPlaybackRestart(position)
     }
 
+    /** The video just handed to mpv starts playing from [seconds]. */
+    fun onVideoStartSet(seconds: Float) {
+        earlyEndDetector.onStartPosition(seconds)
+    }
+
     /**
      * mpv reached the end of the video handed to it as [playbackId]. An end that came long before
      * the video's duration is a broken stream: it's handled as a playback error instead of

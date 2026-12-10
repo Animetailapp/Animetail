@@ -6,7 +6,8 @@ package eu.kanade.tachiyomi.ui.player.utils
  * itself: without this the player would save that jump as progress, mark the episode seen and
  * autoplay the next one.
  *
- * Driven by the player: [start] when a video is handed to mpv, [onSeekRequested] for every seek
+ * Driven by the player: [start] when a video is handed to mpv, [onStartPosition] once its start
+ * position is set, [onSeekRequested] for every seek
  * the app asks for, [onPlaybackRestart] and [onPosition] from mpv, and [endedEarly] once mpv
  * reports the end of the file.
  */
@@ -24,6 +25,15 @@ class PlaybackEarlyEndDetector(
         lastPosition = null
         seekRequested = false
         jumpedFrom = null
+    }
+
+    /**
+     * The video will start playing from [position]. mpv's events arrive late, so the position read
+     * at the first playback restart can already be the jump: the start is the reference until then.
+     */
+    @Synchronized
+    fun onStartPosition(position: Float) {
+        lastPosition = position
     }
 
     /** The app asked mpv to seek, so the next position change is expected. */

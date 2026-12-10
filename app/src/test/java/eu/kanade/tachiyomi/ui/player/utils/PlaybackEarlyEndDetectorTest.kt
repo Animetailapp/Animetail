@@ -41,6 +41,15 @@ class PlaybackEarlyEndDetectorTest {
     }
 
     @Test
+    fun `a first playback restart read after the jump is still a jump`() {
+        detector.start()
+        detector.onStartPosition(26f)
+        detector.onPlaybackRestart(1419f)
+
+        assertTrue(detector.endedEarly(duration = 1419.6f))
+    }
+
+    @Test
     fun `a stream that stops long before the end is an early end`() {
         (327..400).forEach { detector.onPosition(it.toFloat()) }
 

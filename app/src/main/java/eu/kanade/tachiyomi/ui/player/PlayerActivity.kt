@@ -1308,10 +1308,12 @@ class PlayerActivity : BaseActivity() {
                         episode.last_second_seen
                     }
                 mpv.command("set", "start", "${resumePosition / 1000F}")
+                viewModel.onVideoStartSet(resumePosition / 1000F)
             }
         } else {
             (position?.div(1000F) ?: mpv.getPropertyInt("time-pos"))?.let {
                 mpv.command("set", "start", "$it")
+                viewModel.onVideoStartSet(it.toFloat())
             }
         }
 
