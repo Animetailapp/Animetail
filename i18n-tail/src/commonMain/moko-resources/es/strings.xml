@@ -143,6 +143,10 @@
   <string name="pref_hide_history_button">Mostrar historial en la barra de navegación</string>
   <string name="pref_show_bottom_bar_labels">Mostrar siempre las etiquetas de la barra de navegación</string>
   <string name="select_tracker">Seleccionar un rastreador</string>
+  <string name="kitsu_rating_awful">Horrible</string>
+  <string name="kitsu_rating_meh">Meh</string>
+  <string name="kitsu_rating_good">Bien</string>
+  <string name="kitsu_rating_great">Genial</string>
   <string name="entry_not_tracked">No se ha realizado seguimiento de la entrada.</string>
   <string name="fill_from_tracker">Rellenar desde el rastreador</string>
   <string name="flare_solver_user_agent_update_success">FlareSolverr operativo. Agente actualizado. Reinicie la aplicación</string>

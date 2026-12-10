@@ -189,6 +189,10 @@
 
 
     <string name="select_tracker">Select a tracker</string>
+    <string name="kitsu_rating_awful">Awful</string>
+    <string name="kitsu_rating_meh">Meh</string>
+    <string name="kitsu_rating_good">Good</string>
+    <string name="kitsu_rating_great">Great</string>
     <string name="entry_not_tracked">Entry is not tracked.</string>
     <string name="fill_from_tracker">Fill from tracker</string>
 
