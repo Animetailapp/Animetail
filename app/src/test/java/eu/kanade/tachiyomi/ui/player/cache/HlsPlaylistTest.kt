@@ -23,7 +23,7 @@ class HlsPlaylistTest {
             https://other.example/seg-2.ts
         """.trimIndent()
 
-        val rewritten = HlsPlaylist.rewrite(playlist, base) { "proxy:$it" }
+        val rewritten = HlsPlaylist.rewrite(playlist, base) { url, _ -> "proxy:$url" }
 
         assertEquals(
             """
@@ -44,7 +44,7 @@ class HlsPlaylistTest {
     fun `non http uris are kept`() {
         val playlist = "#EXT-X-KEY:METHOD=SAMPLE-AES,URI=\"skd://key\"\n#EXT-X-KEY:URI=\"data:text/plain;base64,AA==\""
 
-        assertEquals(playlist, HlsPlaylist.rewrite(playlist, base) { "proxy:$it" })
+        assertEquals(playlist, HlsPlaylist.rewrite(playlist, base) { url, _ -> "proxy:$url" })
     }
 
     @Test
@@ -89,5 +89,46 @@ class HlsPlaylistTest {
 
         assertEquals("https://cdn.example/hls/720/720.m3u8", HlsPlaylist.highestVariant(master, base).toString())
         assertEquals(null, HlsPlaylist.highestVariant("#EXTM3U\n#EXTINF:10,\nseg-1.ts", base))
+    }
+
+    @Test
+    fun `segments disguised as web pages are named after what they are`() {
+        val fmp4 = "#EXTM3U\n#EXT-X-MAP:URI=\"init.html\"\n#EXTINF:4.0,\n000.html"
+        val ts = "#EXTM3U\n#EXTINF:4.0,\nseg-1.jpg"
+        val master = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nindex.php"
+
+        assertEquals("000.mp4", HlsPlaylist.segmentFileName("000.html", fmp4))
+        assertEquals("init.mp4", HlsPlaylist.segmentFileName("init.html", fmp4))
+        assertEquals("seg-1.ts", HlsPlaylist.segmentFileName("seg-1.jpg", ts))
+        assertEquals("seg-1.m4s", HlsPlaylist.segmentFileName("seg-1.m4s", fmp4))
+        assertEquals("key.bin", HlsPlaylist.segmentFileName("key.bin", fmp4))
+        assertEquals("index.php", HlsPlaylist.segmentFileName("index.php", master))
+    }
+
+    @Test
+    fun `only segments and the init section are media, keys are not`() {
+        val playlist = """
+            #EXTM3U
+            #EXT-X-KEY:METHOD=AES-128,URI="key.html"
+            #EXT-X-MAP:URI="init.html"
+            #EXTINF:4.0,
+            000.html
+        """.trimIndent()
+
+        val rewritten = HlsPlaylist.rewrite(playlist, base) { url, isMedia ->
+            val name = url.pathSegments.last()
+            if (isMedia) HlsPlaylist.segmentFileName(name, playlist) else name
+        }
+
+        assertEquals(
+            """
+            #EXTM3U
+            #EXT-X-KEY:METHOD=AES-128,URI="key.html"
+            #EXT-X-MAP:URI="init.mp4"
+            #EXTINF:4.0,
+            000.mp4
+            """.trimIndent(),
+            rewritten,
+        )
     }
 }

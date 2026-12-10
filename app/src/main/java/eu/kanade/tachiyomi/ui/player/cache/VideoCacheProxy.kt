@@ -100,10 +100,16 @@ class VideoCacheProxy(
     }
 
     // The original file name is kept at the end so mpv can still tell HLS playlists by extension.
-    private fun proxyUrl(port: Int, url: HttpUrl, cacheKey: String? = null): String {
+    private fun proxyUrl(
+        port: Int,
+        url: HttpUrl,
+        cacheKey: String? = null,
+        nameFor: (String) -> String = { it },
+    ): String {
         val fileName = url.pathSegments.lastOrNull()
             ?.replace(UNSAFE_FILE_NAME_CHARS, "_")
             ?.takeIf { it.isNotBlank() }
+            ?.let(nameFor)
             ?: "video"
         val encodedKey = cacheKey?.encodeUtf8()?.base64Url() ?: NO_CACHE_KEY
         return "http://$host:$port/$token/${url.toString().encodeUtf8().base64Url()}/$encodedKey/$fileName"
@@ -258,10 +264,14 @@ class VideoCacheProxy(
             val baseUrl = playlist.url.toHttpUrl()
             if (cachingEnabled()) prefetcher.registerPlaylist(HlsPlaylist.mediaSegments(playlist.body, baseUrl))
             val headers = requiredHeadersOf(requestUrl)
-            val rewritten = HlsPlaylist.rewrite(playlist.body, baseUrl) { listedUrl ->
+            val rewritten = HlsPlaylist.rewrite(playlist.body, baseUrl) { listedUrl, isMedia ->
                 owner?.let { registerOwner(listedUrl, it) }
                 headers?.let { registerRequiredHeaders(listedUrl, it) }
-                proxyUrl(listeningPort, listedUrl)
+                if (isMedia) {
+                    proxyUrl(listeningPort, listedUrl) { HlsPlaylist.segmentFileName(it, playlist.body) }
+                } else {
+                    proxyUrl(listeningPort, listedUrl)
+                }
             }
             return newFixedLengthResponse(Response.Status.OK, playlist.contentType ?: HLS_MIME_TYPE, rewritten)
         }

@@ -63,19 +63,46 @@ object HlsPlaylist {
     fun startsLikePlaylist(start: String): Boolean = start.trimStart('\uFEFF').startsWith(HEADER)
 
     /**
-     * Resolves every URI of [playlist] against [baseUrl] and maps it with [proxyUrl]. URIs with
-     * schemes other than http(s), such as `data:` or DRM key schemes, are left untouched.
+     * The name to serve a segment of the media [playlist] under. Some hosts disguise segments as
+     * web pages or images (`000.html`), and FFmpeg's HLS demuxer picks their format from the
+     * extension: it reads such fMP4 parts as raw AV1 or refuses them. They get the extension of
+     * what they are, `.mp4` with an init section and `.ts` without; other names are kept.
      */
-    fun rewrite(playlist: String, baseUrl: HttpUrl, proxyUrl: (HttpUrl) -> String): String {
-        fun map(uri: String): String = baseUrl.resolve(uri)?.let(proxyUrl) ?: uri
+    fun segmentFileName(fileName: String, playlist: String): String {
+        val extension = fileName.substringAfterLast('.', "").lowercase()
+        if (extension !in DISGUISED_SEGMENT_EXTENSIONS || "#EXTINF" !in playlist) return fileName
+        val realExtension = if (MAP_TAG in playlist) "mp4" else "ts"
+        return "${fileName.substringBeforeLast('.')}.$realExtension"
+    }
+
+    /**
+     * Resolves every URI of [playlist] against [baseUrl] and maps it with [proxyUrl], which is told
+     * whether the URI is media: a segment, a variant playlist or an `EXT-X-MAP` initialization
+     * section, as opposed to keys and other resources. URIs with schemes other than http(s), such as
+     * `data:` or DRM key schemes, are left untouched.
+     */
+    fun rewrite(playlist: String, baseUrl: HttpUrl, proxyUrl: (url: HttpUrl, isMedia: Boolean) -> String): String {
+        fun map(uri: String, isMedia: Boolean): String =
+            baseUrl.resolve(uri)?.let { proxyUrl(it, isMedia) } ?: uri
 
         return playlist.lineSequence().joinToString("\n") { line ->
             val trimmed = line.trim()
             when {
                 trimmed.isEmpty() -> line
-                trimmed.startsWith("#") -> URI_ATTRIBUTE.replace(line) { "URI=\"${map(it.groupValues[1])}\"" }
-                else -> map(trimmed)
+
+                trimmed.startsWith("#") -> {
+                    val isMap = trimmed.startsWith(MAP_TAG)
+                    URI_ATTRIBUTE.replace(line) { "URI=\"${map(it.groupValues[1], isMap)}\"" }
+                }
+
+                else -> map(trimmed, isMedia = true)
             }
         }
     }
+
+    private val DISGUISED_SEGMENT_EXTENSIONS = setOf(
+        "html", "htm", "php", "asp", "aspx", "js", "css", "txt", "jpg", "jpeg", "png", "gif", "webp", "ico",
+    )
+
+    private const val MAP_TAG = "#EXT-X-MAP"
 }
