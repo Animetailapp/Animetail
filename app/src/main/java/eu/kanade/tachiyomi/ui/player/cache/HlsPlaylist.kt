@@ -60,6 +60,20 @@ object HlsPlaylist {
     }
 
     // Some hosts serve playlists as text/plain or under misleading extensions.
+
+    /**
+     * The name to serve a segment of the media [playlist] under. Some hosts disguise segments as
+     * web pages or images (`000.html`), and FFmpeg's HLS demuxer picks their format from the
+     * extension: it reads such fMP4 parts as raw AV1 or refuses them. They get the extension of
+     * what they are, `.mp4` with an init section and `.ts` without; other names are kept.
+     */
+    fun segmentFileName(fileName: String, playlist: String): String {
+        val extension = fileName.substringAfterLast('.', "").lowercase()
+        if (extension !in DISGUISED_SEGMENT_EXTENSIONS || "#EXTINF" !in playlist) return fileName
+        val realExtension = if ("#EXT-X-MAP" in playlist) "mp4" else "ts"
+        return "${fileName.substringBeforeLast('.')}.$realExtension"
+    }
+
     fun startsLikePlaylist(start: String): Boolean = start.trimStart('\uFEFF').startsWith(HEADER)
 
     /**
@@ -78,4 +92,8 @@ object HlsPlaylist {
             }
         }
     }
+
+    private val DISGUISED_SEGMENT_EXTENSIONS = setOf(
+        "html", "htm", "php", "asp", "aspx", "js", "css", "txt", "jpg", "jpeg", "png", "gif", "webp", "ico",
+    )
 }
