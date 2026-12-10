@@ -554,7 +554,7 @@ class VideoCacheProxy(
         requestHeaders.forEach { (name, value) ->
             val lowercaseName = name.lowercase()
             val dropped = lowercaseName in NOT_FORWARDED_HEADERS ||
-                (host != LOCALHOST && lowercaseName in CAST_DEVICE_HEADERS)
+                (host != LOCALHOST && isCastDeviceHeader(lowercaseName))
             if (!dropped) builder.add(name, value)
         }
         // Compressed bodies don't map to byte ranges.
@@ -596,6 +596,11 @@ class VideoCacheProxy(
         // Hosts like Voe answer 403 to a cast device's user agent (CrKey), so the receiver's own
         // identity is never passed on; the source's headers or the app's user agent go instead.
         private val CAST_DEVICE_HEADERS = setOf("user-agent", "origin", "referer", "cookie")
+
+        // The receiver's Sec-Fetch-* and client hints describe its own page, a cross-site request,
+        // and some hosts (zilla-networks) refuse those; the video's own headers say what they expect.
+        private fun isCastDeviceHeader(lowercaseName: String) =
+            lowercaseName in CAST_DEVICE_HEADERS || lowercaseName.startsWith("sec-")
 
         // NanoHTTPD adds remote-addr and http-client-ip; the rest are about the local connection.
         private val NOT_FORWARDED_HEADERS = setOf(
