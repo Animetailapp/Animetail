@@ -402,6 +402,9 @@
   <string name="cast_send_play_now_summary">Reemplaza lo que se reproduce en el dispositivo</string>
   <string name="cast_send_add_to_queue_summary">Se reproduce después de lo que está en el dispositivo</string>
   <string name="cast_send_remember_summary">Puedes cambiarlo en Ajustes > Reproductor > Configuración de transmisión</string>
+  <string name="pref_cast_skip_av1_videos">Evitar videos AV1</string>
+  <string name="pref_cast_skip_av1_videos_summary">La mayoría de los dispositivos de transmisión no reproducen AV1, así que el episodio se envía desde otro servidor cuando alguno tiene otro formato</string>
+  <string name="cast_av1_warning">Este video es AV1 y la mayoría de los dispositivos de transmisión no lo reproducen. Si no inicia, elige otro servidor</string>
   <string name="cast_send_mode_ask">Preguntar siempre</string>
   <string name="pref_cast_send_mode">Al enviar un episodio</string>
   <string name="pref_cast_tapped_episodes">Transmitir episodios al tocarlos</string>

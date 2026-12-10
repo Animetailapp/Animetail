@@ -8,6 +8,8 @@ import com.google.android.gms.cast.MediaQueueItem
 import com.google.android.gms.cast.MediaStatus
 import com.google.android.gms.cast.framework.CastContext
 import com.google.android.gms.cast.framework.CastSession
+import eu.kanade.tachiyomi.animesource.AnimeSource
+import eu.kanade.tachiyomi.animesource.model.Hoster
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.ui.player.loader.EpisodeLoader
 import eu.kanade.tachiyomi.ui.player.loader.HosterLoader
@@ -30,6 +32,8 @@ import tachiyomi.i18n.tail.TLMR
 class EpisodeCastSender(private val context: Context) {
 
     private val graph get() = context.appGraph
+    private val codecProbe by lazy { CastCodecProbe(graph.networkHelper.client) }
+    private val skipsAv1 get() = graph.playerPreferences.castSkipAv1Videos().get()
 
     /**
      * Plays [episode] on the device, or queues it after what plays there with
@@ -42,6 +46,7 @@ class EpisodeCastSender(private val context: Context) {
             context.toast(TLMR.strings.cast_episode_no_video)
             return
         }
+        if (skipsAv1 && codecProbe.isAv1(castVideo)) context.toast(TLMR.strings.cast_av1_warning)
         val mediaInfo = CastMediaBuilder(context).buildMediaInfo(
             castVideo,
             CastEpisodeInfo(
@@ -67,12 +72,31 @@ class EpisodeCastSender(private val context: Context) {
         val source = graph.animeSourceManager.get(anime.source) ?: return null
         return try {
             val hosters = EpisodeLoader.getHosters(context, episode, anime, source)
-            HosterLoader.getBestVideo(context, source, hosters)
+            if (skipsAv1) {
+                bestVideoWithoutAv1(source, hosters)
+            } else {
+                HosterLoader.getBestVideo(context, source, hosters)
+            }
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             logcat(LogPriority.ERROR, e) { "Cast: couldn't resolve a video for episode ${episode.id}" }
             null
         }
+    }
+
+    // An AV1 video is only sent when every server offers AV1; the caller then warns about it.
+    private suspend fun bestVideoWithoutAv1(source: AnimeSource, hosters: List<Hoster>): Video? {
+        val av1Urls = mutableSetOf<String>()
+        var av1Video: Video? = null
+        repeat(MAX_AV1_SKIPS) {
+            val video = HosterLoader.getBestHosterVideo(context, source, hosters) { _, listed ->
+                listed.videoUrl in av1Urls
+            }?.second ?: return av1Video
+            if (!codecProbe.isAv1(video)) return video
+            av1Video = av1Video ?: video
+            av1Urls += video.videoUrl
+        }
+        return av1Video
     }
 
     private fun loadRequest(mediaInfo: MediaInfo, startMs: Long) = MediaLoadRequestData.Builder()
@@ -129,6 +153,8 @@ class EpisodeCastSender(private val context: Context) {
     }
 
     companion object {
+        private const val MAX_AV1_SKIPS = 4
+
         /** Whether a cast device is connected, through either backend. */
         fun isConnected(context: Context): Boolean {
             if (context.appGraph.directCastController.session.value != null) return true

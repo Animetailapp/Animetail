@@ -572,6 +572,12 @@ data object PlayerSettingsPlayerScreen : SearchableSettings {
                     title = stringResource(TLMR.strings.pref_cast_send_mode),
                     enabled = castEnabled,
                 ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = playerPreferences.castSkipAv1Videos(),
+                    title = stringResource(TLMR.strings.pref_cast_skip_av1_videos),
+                    subtitle = stringResource(TLMR.strings.pref_cast_skip_av1_videos_summary),
+                    enabled = castEnabled,
+                ),
                 Preference.PreferenceItem.ListPreference(
                     preference = playerPreferences.castBackend(),
                     entries = persistentMapOf(

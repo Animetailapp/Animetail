@@ -24,6 +24,7 @@ import com.google.android.gms.cast.framework.CastSession
 import com.google.android.gms.cast.framework.media.RemoteMediaClient
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.ui.player.cast.CastBackend
+import eu.kanade.tachiyomi.ui.player.cast.CastCodecProbe
 import eu.kanade.tachiyomi.ui.player.cast.CastEpisodeInfo
 import eu.kanade.tachiyomi.ui.player.cast.CastMediaBuilder
 import eu.kanade.tachiyomi.ui.player.cast.CastProgressSync
@@ -38,6 +39,7 @@ import eu.kanade.tachiyomi.ui.player.cast.direct.DirectCastState
 import eu.kanade.tachiyomi.ui.player.cast.isPlayServicesAvailable
 import eu.kanade.tachiyomi.ui.player.settings.CastSubtitlePreferences
 import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
+import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -112,6 +114,7 @@ class CastManager(
         viewModel?.playerPreferences ?: PlayerPreferences(preferenceStore)
     }
     private val subtitlePreferences = CastSubtitlePreferences(preferenceStore)
+    private val codecProbe by lazy { CastCodecProbe(context.appGraph.networkHelper.client) }
     private val mediaBuilder by lazy {
         viewModel?.let { CastMediaBuilder(context) }
     }
@@ -400,6 +403,10 @@ class CastManager(
                 if (castVideo == null) {
                     showLoadErrorToast()
                     return@launch
+                }
+                // The player's video is sent as it is, so AV1 only gets a warning here.
+                if (playerPreferences.castSkipAv1Videos().get() && codecProbe.isAv1(castVideo)) {
+                    context.toast(TLMR.strings.cast_av1_warning)
                 }
 
                 // A request that never answers would keep isLoadingMedia set, and with it every

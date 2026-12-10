@@ -118,6 +118,9 @@ class PlayerPreferences(
 
     fun castSendMode() = preferenceStore.getEnum("pref_cast_send_mode", CastSendMode.ASK)
 
+    /** Episodes sent to a cast device skip AV1 videos when another server has one it can play. */
+    fun castSkipAv1Videos() = preferenceStore.getBoolean("pref_cast_skip_av1_videos", true)
+
     fun castBubbleAtStart() = preferenceStore.getBoolean("pref_cast_bubble_at_start", false)
 
     /** Height of the cast button between the top (-1) and the bottom (1) of the space it can use. */

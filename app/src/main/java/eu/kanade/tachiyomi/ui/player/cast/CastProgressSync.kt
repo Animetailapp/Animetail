@@ -164,10 +164,10 @@ object CastProgressSync {
     private fun untrack() {
         progressListener?.let { trackedClient?.removeProgressListener(it) }
         statusCallback?.let { trackedClient?.unregisterCallback(it) }
+        speedCallback?.let { trackedClient?.unregisterCallback(it) }
         trackedClient = null
         progressListener = null
         statusCallback = null
-        speedCallback?.let { trackedClient?.unregisterCallback(it) }
         speedCallback = null
         googleCastPosition = null
         CastVideoUrl.stop()
