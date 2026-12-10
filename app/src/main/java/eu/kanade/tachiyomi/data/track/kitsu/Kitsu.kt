@@ -48,7 +48,11 @@ class Kitsu(
         val name: String,
         val scoreList: List<String>,
         val twentyScale: List<Int>,
-    )
+        /** Lowest score shown as each entry of [scoreList] after the unset one. */
+        val displayFrom: List<Int> = twentyScale,
+    ) {
+        fun display(score: Double): String = scoreList[displayFrom.indexOfLast { it <= score } + 1]
+    }
 
     companion object {
         const val READING = 1L
@@ -69,6 +73,8 @@ class Kitsu(
                 name = RATING_SIMPLE,
                 scoreList = listOf("-", "😡", "😐", "😊", "😀"),
                 twentyScale = (2..20 step 6).toList(), // 2, 8, 14, 20
+                // Kitsu shows scores rated on other scales with the face of their range: 2-5, 6-9, 10-15, 16-20
+                displayFrom = listOf(2, 6, 10, 16),
             ),
             // DecimalFormatter is not thread safe, so new formatters for each map instead of extracted val attribute
             // to not incite reuse
@@ -162,16 +168,13 @@ class Kitsu(
     }
 
     override fun displayScore(track: DomainMangaTrack): String {
-        val ratingSystem = getCurrentRatingSystem()
-        // Since Kitsu's valid score range is 2-20, unset values of -1.0 or 0.0 will both return -1 from indexOfLast
-        // which is turned into index 0 of the scoreList, giving us the "unset" display score (- or 0).
+        // Since Kitsu's valid score range is 2-20, unset values of -1.0 or 0.0 give the "unset" display score (- or 0).
         // Proper scores are "rounded down" to the nearest value of the scale (also what Kitsu's website does)
-        return ratingSystem.scoreList[ratingSystem.twentyScale.indexOfLast { it <= track.score } + 1]
+        return getCurrentRatingSystem().display(track.score)
     }
 
     override fun displayScore(track: DomainAnimeTrack): String {
-        val ratingSystem = getCurrentRatingSystem()
-        return ratingSystem.scoreList[ratingSystem.twentyScale.indexOfLast { it <= track.score } + 1]
+        return getCurrentRatingSystem().display(track.score)
     }
 
     private suspend fun add(track: MangaTrack): MangaTrack {
