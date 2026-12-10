@@ -1,0 +1,9 @@
+-- Kitsu tracks from before its GraphQL API kept the library entry id in remote_id and no library_id,
+-- so finding them by anime id always failed. The anime id is the last part of their URL.
+UPDATE anime_sync
+SET library_id = remote_id,
+    remote_id = CAST(replace(remote_url, rtrim(remote_url, replace(remote_url, '/', '')), '') AS INTEGER)
+WHERE sync_id = 3
+    AND (library_id IS NULL OR library_id = 0)
+    AND replace(remote_url, rtrim(remote_url, replace(remote_url, '/', '')), '') GLOB '[0-9]*'
+    AND replace(remote_url, rtrim(remote_url, replace(remote_url, '/', '')), '') NOT GLOB '*[^0-9]*';
