@@ -37,6 +37,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
@@ -499,13 +500,13 @@ fun EpisodeOptionsDialog(
             style = MaterialTheme.typography.bodyMedium,
         )
 
-        val onError: () -> Unit = {
+        // Closing from composition ran on every recomposition, and each one popped another screen.
+        val noVideos = resultList?.isFailure == true || resultList?.getOrNull()?.isEmpty() == true
+        LaunchedEffect(noVideos) {
+            if (!noVideos) return@LaunchedEffect
             logcat(LogPriority.ERROR) { "Error getting links" }
-            scope.launchUI { context.toast("No available videos") }
+            context.toast("No available videos")
             onDismissRequest()
-        }
-        if (resultList?.isFailure == true) {
-            onError()
         }
 
         if (resultList == null || episode == null || anime == null || currentVideo == null) {
@@ -528,8 +529,6 @@ fun EpisodeOptionsDialog(
                     getHosterList = getHosterList,
                     onDismissRequest = onDismissRequest,
                 )
-            } else {
-                onError()
             }
         }
     }
