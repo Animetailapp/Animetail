@@ -394,8 +394,10 @@
   <string name="pref_play_finished_download_summary">Un video descargado desde la hoja de calidades sigue reproduciéndose desde el archivo descargado, en la misma posición</string>
   <string name="cast_episode_no_video">No se encontró un video para transmitir este episodio</string>
   <string name="cast_queue_unsupported">La transmisión directa no tiene cola, el episodio se reproduce ahora</string>
+  <string name="cast_loading_video">Cargando el video para transmitir…</string>
+  <string name="cast_sending_episodes">Cargando los enlaces de %1$d episodios y añadiéndolos a la cola…</string>
+  <string name="cast_episodes_sent">%1$d de %2$d episodios enviados al dispositivo</string>
   <string name="cast_send_title">Enviar al dispositivo</string>
-  <string name="cast_send_episodes_summary">%1$d episodios, en orden</string>
   <string name="cast_send_remember">Recordar mi elección</string>
   <string name="cast_send_play_now">Reproducir ahora</string>
   <string name="cast_send_add_to_queue">Añadir a la cola</string>

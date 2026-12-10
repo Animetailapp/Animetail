@@ -612,8 +612,10 @@
     <string name="pref_play_finished_download_summary">A video downloaded from the quality sheet keeps playing from the downloaded file, at the same position</string>
     <string name="cast_episode_no_video">No video found to cast this episode</string>
     <string name="cast_queue_unsupported">Direct casting has no queue, the episode plays now</string>
+    <string name="cast_loading_video">Loading the video to cast…</string>
+    <string name="cast_sending_episodes">Loading the links of %1$d episodes and adding them to the queue…</string>
+    <string name="cast_episodes_sent">%1$d of %2$d episodes sent to the device</string>
     <string name="cast_send_title">Send to the cast device</string>
-    <string name="cast_send_episodes_summary">%1$d episodes, in order</string>
     <string name="cast_send_remember">Remember my choice</string>
     <string name="cast_send_play_now">Play now</string>
     <string name="cast_send_add_to_queue">Add to queue</string>

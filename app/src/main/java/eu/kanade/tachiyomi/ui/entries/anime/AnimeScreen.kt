@@ -320,8 +320,9 @@ private fun AnimeDetailContent(
         onMultiDeleteClicked = viewModel::showDeleteEpisodeDialog,
         onSetDateClicked = viewModel::showSetEpisodeDateDialog,
         onMultiCastClicked = { episodes: List<Episode> ->
+            val selectionOrder = viewModel.inSelectionOrder(episodes)
             viewModel.toggleAllSelection(false)
-            cast.send(successState.anime, episodes, ask = true)
+            cast.send(successState.anime, selectionOrder, ask = true)
         }.takeIf { cast.canSendEpisodes },
         castConnected = cast.isConnected,
         onCastClicked = cast::onCastButtonClicked.takeIf { cast.showsButton },

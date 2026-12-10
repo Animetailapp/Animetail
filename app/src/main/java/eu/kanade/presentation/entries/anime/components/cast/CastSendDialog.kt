@@ -36,8 +36,7 @@ import tachiyomi.presentation.core.i18n.stringResource
 fun CastSendDialog(state: CastSendState) {
     val pending = state.pending ?: return
     CastSendDialog(
-        episodesLabel = pending.episodes.singleOrNull()?.name
-            ?: stringResource(TLMR.strings.cast_send_episodes_summary, pending.episodes.size),
+        episodesLabel = pending.episodes.first().name,
         onConfirm = state::confirm,
         onDismissRequest = state::dismiss,
     )

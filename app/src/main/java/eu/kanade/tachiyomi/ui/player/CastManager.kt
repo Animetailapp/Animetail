@@ -21,6 +21,7 @@ import com.google.android.gms.cast.MediaStatus
 import com.google.android.gms.cast.TextTrackStyle
 import com.google.android.gms.cast.framework.CastContext
 import com.google.android.gms.cast.framework.CastSession
+import com.google.android.gms.cast.framework.media.MediaQueue
 import com.google.android.gms.cast.framework.media.RemoteMediaClient
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.ui.player.cast.CastBackend
@@ -298,6 +299,7 @@ class CastManager(
         updateQueueItems()
         sendOncePerSession(session)
 
+        session.remoteMediaClient?.let(::followQueue)
         session.remoteMediaClient?.registerCallback(object : RemoteMediaClient.Callback() {
             override fun onStatusUpdated() {
                 updateCurrentMedia()
@@ -533,17 +535,31 @@ class CastManager(
     }
 
     // The cast controls screen has its own manager that never saw the session start, so the
-    // session is also taken from the cast context. The device's status lists the whole queue,
-    // while MediaQueue only has the items it already fetched.
+    // session is also taken from the cast context. The device's status only lists the items
+    // around the current one, so MediaQueue gives the order and fetches what the status lacks.
     private fun currentQueueItems(): List<MediaQueueItem> {
         val session = castSession
             ?: runCatching { CastContext.getSharedInstance(context.applicationContext).sessionManager }
                 .getOrNull()?.currentCastSession
             ?: return emptyList()
         val client = session.remoteMediaClient ?: return emptyList()
-        client.mediaStatus?.queueItems?.takeIf { it.isNotEmpty() }?.let { return it }
+        val statusItems = client.mediaStatus?.queueItems.orEmpty()
         val queue = client.mediaQueue
-        return (0 until queue.itemCount).mapNotNull { queue.getItemAtIndex(it) }
+        val queuedItems = queue.itemIds.withIndex().mapNotNull { (index, itemId) ->
+            statusItems.find { it.itemId == itemId } ?: queue.getItemAtIndex(index)
+        }
+        return queuedItems.ifEmpty { statusItems }
+    }
+
+    private val queueCallback = object : MediaQueue.Callback() {
+        override fun mediaQueueChanged() {
+            updateQueueItems()
+        }
+    }
+
+    private fun followQueue(client: RemoteMediaClient) {
+        client.mediaQueue.unregisterCallback(queueCallback)
+        client.mediaQueue.registerCallback(queueCallback)
     }
 
     fun reset() {
@@ -570,6 +586,7 @@ class CastManager(
                 updateQueueItems()
                 updateCurrentMedia()
                 castSession?.let(::sendOncePerSession)
+                castSession?.remoteMediaClient?.let(::followQueue)
 
                 castSession?.remoteMediaClient?.registerCallback(
                     object : RemoteMediaClient.Callback() {

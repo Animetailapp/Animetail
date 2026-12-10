@@ -265,7 +265,7 @@ class AnimeViewModel(
         LibraryPreferences.ENTRY_OUTSIDE_RELEASE_PERIOD in libraryPreferences.autoUpdateMangaRestrictions.get()
 
     private val selectedPositions: Array<Int> = arrayOf(-1, -1) // first and last selected index in list
-    private val selectedEpisodeIds: HashSet<Long> = HashSet()
+    private val selectedEpisodeIds: LinkedHashSet<Long> = LinkedHashSet()
 
     // Declared before init: observeDownloads() is called from init and its collectors run on
     // another thread, so they can write to it before the rest of the constructor has run.
@@ -1742,6 +1742,12 @@ class AnimeViewModel(
                 message = context.stringResource(AYMR.strings.season_settings_updated),
             )
         }
+    }
+
+    /** [episodes] in the order the user selected them; a range selection keeps the list order. */
+    fun inSelectionOrder(episodes: List<Episode>): List<Episode> {
+        val selectionOrder = selectedEpisodeIds.withIndex().associate { (index, id) -> id to index }
+        return episodes.sortedBy { selectionOrder[it.id] ?: Int.MAX_VALUE }
     }
 
     fun toggleSelection(
