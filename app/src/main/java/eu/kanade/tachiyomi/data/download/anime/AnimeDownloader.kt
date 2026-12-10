@@ -1105,6 +1105,7 @@ class AnimeDownloader(
 
         val videoSource = variantProgramId?.let { "0:p:$it" } ?: "0"
         val command = listOf(
+            TIMESTAMP_JUMP_OPTIONS,
             videoInput, subtitleInputs, audioInputs,
             "-map $videoSource:v", audioMaps, "-map $videoSource:a?", subtitleMaps, "-map 0:s? -map 0:t?",
             "-f matroska -c:a copy -c:v copy -c:s copy",
@@ -1524,3 +1525,8 @@ internal fun finalizeEpisodeDir(animeDir: UniFile, tmpDir: UniFile, dirname: Str
 
 // An FFmpeg attempt that makes no progress for this long fails and is retried.
 private val STALL_TIMEOUT = 3.minutes
+
+// FFmpeg treats a timestamp jump over 10 s on an HLS input as a discontinuity and shifts the stream.
+// fMP4 segments carry a whole segment of video before its audio, so segments longer than that
+// (zilla-networks has 19 s ones) looked like jumps and left the audio seconds out of sync.
+private const val TIMESTAMP_JUMP_OPTIONS = "-dts_delta_threshold 60"
