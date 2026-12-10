@@ -72,7 +72,10 @@ class CastSendState internal constructor(private val context: Context) {
     // while, so it outlives the screen or sheet it was asked from.
     private fun dispatch(request: PendingCast, mode: CastSendMode) {
         val sender = EpisodeCastSender(context)
-        val episodes = request.episodes
+        // Direct Cast has no queue: each load replaces what plays, so only the first episode is sent.
+        val directCast = EpisodeCastSender.usesDirectCast(context)
+        if (directCast && request.episodes.size > 1) context.toast(TLMR.strings.cast_queue_unsupported)
+        val episodes = if (directCast) request.episodes.take(1) else request.episodes
         val several = episodes.size > 1
         request.onDispatched()
         context.toast(
