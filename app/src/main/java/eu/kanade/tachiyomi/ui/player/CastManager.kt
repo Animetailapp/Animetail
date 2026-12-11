@@ -21,9 +21,12 @@ import com.google.android.gms.cast.MediaStatus
 import com.google.android.gms.cast.TextTrackStyle
 import com.google.android.gms.cast.framework.CastContext
 import com.google.android.gms.cast.framework.CastSession
+import com.google.android.gms.cast.framework.media.MediaQueue
 import com.google.android.gms.cast.framework.media.RemoteMediaClient
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.ui.player.cast.CastBackend
+import eu.kanade.tachiyomi.ui.player.cast.CastCodecProbe
+import eu.kanade.tachiyomi.ui.player.cast.CastEpisodeInfo
 import eu.kanade.tachiyomi.ui.player.cast.CastMediaBuilder
 import eu.kanade.tachiyomi.ui.player.cast.CastProgressSync
 import eu.kanade.tachiyomi.ui.player.cast.CastSessionListener
@@ -37,6 +40,7 @@ import eu.kanade.tachiyomi.ui.player.cast.direct.DirectCastState
 import eu.kanade.tachiyomi.ui.player.cast.isPlayServicesAvailable
 import eu.kanade.tachiyomi.ui.player.settings.CastSubtitlePreferences
 import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
+import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -111,9 +115,22 @@ class CastManager(
         viewModel?.playerPreferences ?: PlayerPreferences(preferenceStore)
     }
     private val subtitlePreferences = CastSubtitlePreferences(preferenceStore)
+    private val codecProbe by lazy { CastCodecProbe(context.appGraph.networkHelper.client) }
     private val mediaBuilder by lazy {
-        viewModel?.let { CastMediaBuilder(it, activity as PlayerActivity) }
+        viewModel?.let { CastMediaBuilder(context) }
     }
+    private fun castEpisodeInfo(): CastEpisodeInfo {
+        val viewModel = viewModel!!
+        return CastEpisodeInfo(
+            episodeId = viewModel.currentEpisode.value?.id,
+            source = viewModel.currentSource.value,
+            animeTitle = viewModel.currentAnime.value?.title.orEmpty(),
+            episodeName = viewModel.currentEpisode.value?.name.orEmpty(),
+            thumbnailUrl = viewModel.currentAnime.value?.thumbnailUrl,
+            durationMs = (mpv?.getPropertyInt("duration") ?: 0).toLong() * 1000,
+        )
+    }
+
     private val mediaRouter by lazy {
         androidx.mediarouter.media.MediaRouter.getInstance(context)
     }
@@ -282,6 +299,7 @@ class CastManager(
         updateQueueItems()
         sendOncePerSession(session)
 
+        session.remoteMediaClient?.let(::followQueue)
         session.remoteMediaClient?.registerCallback(object : RemoteMediaClient.Callback() {
             override fun onStatusUpdated() {
                 updateCurrentMedia()
@@ -388,10 +406,14 @@ class CastManager(
                     showLoadErrorToast()
                     return@launch
                 }
+                // The player's video is sent as it is, so AV1 only gets a warning here.
+                if (playerPreferences.castSkipAv1Videos().get() && codecProbe.isAv1(castVideo)) {
+                    context.toast(TLMR.strings.cast_av1_warning)
+                }
 
                 // A request that never answers would keep isLoadingMedia set, and with it every
                 // later send, including "send again", would be ignored until reconnecting.
-                val mediaInfo = withTimeout(VIDEO_WAIT) { mediaBuilder!!.buildMediaInfo(castVideo) }
+                val mediaInfo = withTimeout(VIDEO_WAIT) { mediaBuilder!!.buildMediaInfo(castVideo, castEpisodeInfo()) }
                 val currentLocalPosition = (mpv?.getPropertyInt("time-pos") ?: 0).toLong()
 
                 updateQueueItems()
@@ -403,6 +425,7 @@ class CastManager(
                         // moving on to the next episode.
                         .setAutoplay(true)
                         .setCurrentTime(currentLocalPosition * 1000)
+                        .setPlaybackRate(playerPreferences.castPlaybackSpeed().get().toDouble())
                         .build(),
                 ).setResultCallback(::onLoadResult)
                 updateQueueItems()
@@ -512,17 +535,31 @@ class CastManager(
     }
 
     // The cast controls screen has its own manager that never saw the session start, so the
-    // session is also taken from the cast context. The device's status lists the whole queue,
-    // while MediaQueue only has the items it already fetched.
+    // session is also taken from the cast context. The device's status only lists the items
+    // around the current one, so MediaQueue gives the order and fetches what the status lacks.
     private fun currentQueueItems(): List<MediaQueueItem> {
         val session = castSession
             ?: runCatching { CastContext.getSharedInstance(context.applicationContext).sessionManager }
                 .getOrNull()?.currentCastSession
             ?: return emptyList()
         val client = session.remoteMediaClient ?: return emptyList()
-        client.mediaStatus?.queueItems?.takeIf { it.isNotEmpty() }?.let { return it }
+        val statusItems = client.mediaStatus?.queueItems.orEmpty()
         val queue = client.mediaQueue
-        return (0 until queue.itemCount).mapNotNull { queue.getItemAtIndex(it) }
+        val queuedItems = queue.itemIds.withIndex().mapNotNull { (index, itemId) ->
+            statusItems.find { it.itemId == itemId } ?: queue.getItemAtIndex(index)
+        }
+        return queuedItems.ifEmpty { statusItems }
+    }
+
+    private val queueCallback = object : MediaQueue.Callback() {
+        override fun mediaQueueChanged() {
+            updateQueueItems()
+        }
+    }
+
+    private fun followQueue(client: RemoteMediaClient) {
+        client.mediaQueue.unregisterCallback(queueCallback)
+        client.mediaQueue.registerCallback(queueCallback)
     }
 
     fun reset() {
@@ -549,6 +586,7 @@ class CastManager(
                 updateQueueItems()
                 updateCurrentMedia()
                 castSession?.let(::sendOncePerSession)
+                castSession?.remoteMediaClient?.let(::followQueue)
 
                 castSession?.remoteMediaClient?.registerCallback(
                     object : RemoteMediaClient.Callback() {
@@ -1162,7 +1200,7 @@ class CastManager(
                     showLoadErrorToast()
                     return@launch
                 }
-                val mediaInfo = withTimeoutOrNull(VIDEO_WAIT) { builder.buildMediaInfo(castVideo) }
+                val mediaInfo = withTimeoutOrNull(VIDEO_WAIT) { builder.buildMediaInfo(castVideo, castEpisodeInfo()) }
                 if (mediaInfo == null) {
                     showLoadErrorToast()
                     return@launch
@@ -1172,6 +1210,7 @@ class CastManager(
                     .setMediaInfo(mediaInfo)
                     .setAutoplay(true)
                     .setCurrentTime(currentLocalPosition * 1000)
+                    .setPlaybackRate(playerPreferences.castPlaybackSpeed().get().toDouble())
                     .build()
                 session.load(loadRequest.toJson().toString())
             } catch (e: Exception) {

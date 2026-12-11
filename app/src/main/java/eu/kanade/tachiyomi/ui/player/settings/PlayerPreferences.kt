@@ -6,6 +6,8 @@ import dev.zacsweers.metro.SingleIn
 import eu.kanade.tachiyomi.ui.player.PlayerOrientation
 import eu.kanade.tachiyomi.ui.player.VideoAspect
 import eu.kanade.tachiyomi.ui.player.cast.CastBackend
+import eu.kanade.tachiyomi.ui.player.cast.CastControls
+import eu.kanade.tachiyomi.ui.player.cast.CastSendMode
 import eu.kanade.tachiyomi.ui.player.utils.ChapterSkipMode
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.preference.getEnum
@@ -111,13 +113,23 @@ class PlayerPreferences(
 
     fun enableCast() = preferenceStore.getBoolean("pref_enable_cast", false)
 
-    fun showCastBubble() = preferenceStore.getBoolean("pref_show_cast_bubble", true)
+    fun castControls() = preferenceStore.getEnum("pref_cast_controls", CastControls.MINI_PLAYER)
+
+    /** Episodes tapped while a cast device is connected play there instead of in the player. */
+    fun castTappedEpisodes() = preferenceStore.getBoolean("pref_cast_tapped_episodes", true)
+
+    fun castSendMode() = preferenceStore.getEnum("pref_cast_send_mode", CastSendMode.ASK)
+
+    /** Episodes sent to a cast device skip AV1 videos when another server has one it can play. */
+    fun castSkipAv1Videos() = preferenceStore.getBoolean("pref_cast_skip_av1_videos", true)
 
     fun castBubbleAtStart() = preferenceStore.getBoolean("pref_cast_bubble_at_start", false)
 
     /** Height of the cast button between the top (-1) and the bottom (1) of the space it can use. */
     fun castBubbleVerticalBias() = preferenceStore.getFloat("pref_cast_bubble_vertical_bias", 0f)
     fun castBackend() = preferenceStore.getEnum("pref_cast_backend", CastBackend.AUTO)
+
+    fun castPlaybackSpeed() = preferenceStore.getFloat("pref_cast_playback_speed", 1f)
 
     fun alwaysUseExternalPlayer() = preferenceStore.getBoolean(
         "pref_always_use_external_player",

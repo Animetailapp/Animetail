@@ -1,5 +1,8 @@
 package eu.kanade.presentation.entries.components
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Cast
+import androidx.compose.material.icons.outlined.CastConnected
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.surfaceColorAtElevation
@@ -66,6 +69,8 @@ fun EntryToolbar(
     backgroundAlphaProvider: () -> Float,
     isManga: Boolean,
     modifier: Modifier = Modifier,
+    castConnected: Boolean = false,
+    onClickCast: (() -> Unit)? = null,
 ) {
     val navigator = LocalNavigator.current
     fun onHomeClicked() = navigator.popTo { route ->
@@ -134,6 +139,15 @@ fun EntryToolbar(
                             ),
                         )
                         return@buildList
+                    }
+                    if (onClickCast != null) {
+                        add(
+                            AppBar.Action(
+                                title = stringResource(TLMR.strings.action_cast),
+                                icon = if (castConnected) Icons.Outlined.CastConnected else Icons.Outlined.Cast,
+                                onClick = onClickCast,
+                            ),
+                        )
                     }
                     if (onClickDownload != null) {
                         add(

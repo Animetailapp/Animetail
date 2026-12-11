@@ -60,8 +60,12 @@ import eu.kanade.tachiyomi.source.anime.isSourceForTorrents
 import eu.kanade.tachiyomi.ui.browse.anime.migration.search.MigrateAnimeDialog
 import eu.kanade.tachiyomi.ui.browse.anime.migration.search.MigrateAnimeDialogScreenModel
 import eu.kanade.tachiyomi.ui.browse.anime.source.browse.BrowseAnimeSearchEvent
+import eu.kanade.tachiyomi.ui.entries.anime.cast.AnimeCastDialogs
+import eu.kanade.tachiyomi.ui.entries.anime.cast.AnimeCastMiniPlayer
+import eu.kanade.tachiyomi.ui.entries.anime.cast.rememberAnimeCastController
 import eu.kanade.tachiyomi.ui.home.TabEvent
 import eu.kanade.tachiyomi.ui.main.MainActivity
+import eu.kanade.tachiyomi.ui.player.cast.components.HideCastBubble
 import eu.kanade.tachiyomi.ui.player.utils.LanguageTags
 import eu.kanade.tachiyomi.util.system.copyToClipboard
 import eu.kanade.tachiyomi.util.system.toShareIntent
@@ -197,6 +201,9 @@ private fun AnimeDetailContent(
     LocalAssistUrl.current(assistUrl)
     val haptic = LocalHapticFeedback.current
     val isTabletUi = isTabletUi()
+    val cast = rememberAnimeCastController()
+    HideCastBubble()
+    AnimeCastDialogs(cast)
     AnimeScreen(
 
         state = successState,
@@ -212,14 +219,18 @@ private fun AnimeDetailContent(
         // <-- AM (FILE_SIZE)
         navigateUp = navigator::pop,
         onEpisodeClicked = { episode, alt ->
-            scope.launchIO {
-                if (viewModel.isTorrentEnabled() &&
-                    successState.source.isSourceForTorrents(context.appGraph.animeExtensionManager)
-                ) {
-                    TorrentServerService.start(context)
+            if (!alt && cast.castsTappedEpisodes) {
+                cast.send(successState.anime, listOf(episode))
+            } else {
+                scope.launchIO {
+                    if (viewModel.isTorrentEnabled() &&
+                        successState.source.isSourceForTorrents(context.appGraph.animeExtensionManager)
+                    ) {
+                        TorrentServerService.start(context)
+                    }
+                    val extPlayer = viewModel.alwaysUseExternalPlayer != alt
+                    openEpisode(context, episode, extPlayer)
                 }
-                val extPlayer = viewModel.alwaysUseExternalPlayer != alt
-                openEpisode(context, episode, extPlayer)
             }
         },
         onDownloadEpisode = viewModel::runEpisodeDownloadActions.takeIf {
@@ -259,9 +270,13 @@ private fun AnimeDetailContent(
         onFilterButtonClicked = viewModel::showSettingsDialog,
         onRefresh = viewModel::fetchAllFromSource,
         onContinueWatching = {
-            scope.launchIO {
-                val extPlayer = viewModel.alwaysUseExternalPlayer
-                continueWatching(context, viewModel.getNextUnseenEpisode(), extPlayer)
+            val nextEpisode = viewModel.getNextUnseenEpisode()
+            if (nextEpisode != null && cast.castsTappedEpisodes) {
+                cast.send(successState.anime, listOf(nextEpisode))
+            } else {
+                scope.launchIO {
+                    continueWatching(context, nextEpisode, viewModel.alwaysUseExternalPlayer)
+                }
             }
         },
         onSearch = { query, global -> performSearch(navigator, resultEventBus, query, global) },
@@ -306,6 +321,18 @@ private fun AnimeDetailContent(
         onMarkPreviousAsSeenClicked = viewModel::markPreviousEpisodeSeen,
         onMultiDeleteClicked = viewModel::showDeleteEpisodeDialog,
         onSetDateClicked = viewModel::showSetEpisodeDateDialog,
+        onMultiCastClicked = { episodes: List<Episode> ->
+            val selectionOrder = viewModel.inSelectionOrder(episodes)
+            viewModel.toggleAllSelection(false)
+            cast.send(successState.anime, selectionOrder, ask = true)
+        }.takeIf { cast.canSendEpisodes },
+        castConnected = cast.isConnected,
+        onCastClicked = cast::onCastButtonClicked.takeIf { cast.showsButton },
+        castMiniPlayer = if (cast.showsMiniPlayer) {
+            { AnimeCastMiniPlayer(cast) }
+        } else {
+            null
+        },
         onEpisodeSwipe = viewModel::episodeSwipe,
         onEpisodeSelected = viewModel::toggleSelection,
         onAllEpisodeSelected = viewModel::toggleAllSelection,

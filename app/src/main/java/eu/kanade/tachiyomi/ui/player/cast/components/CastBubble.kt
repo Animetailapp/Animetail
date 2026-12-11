@@ -1,6 +1,5 @@
 package eu.kanade.tachiyomi.ui.player.cast.components
 
-import android.content.Context
 import android.content.Intent
 import androidx.activity.ComponentActivity
 import androidx.compose.animation.AnimatedVisibility
@@ -21,6 +20,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -34,12 +34,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import com.google.android.gms.cast.framework.CastContext
-import com.google.android.gms.cast.framework.CastSession
-import com.google.android.gms.cast.framework.SessionManagerListener
 import eu.kanade.tachiyomi.ui.player.CastManager
+import eu.kanade.tachiyomi.ui.player.cast.CastControls
 import eu.kanade.tachiyomi.ui.player.cast.ExpandedControlsActivity
-import eu.kanade.tachiyomi.ui.player.cast.direct.DirectCastState
 import kotlinx.coroutines.launch
 import mihon.app.di.appGraph
 import tachiyomi.i18n.tail.TLMR
@@ -57,13 +54,12 @@ fun CastBubble(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val preferences = remember { context.appGraph.playerPreferences }
     val castEnabled by preferences.enableCast().collectAsState()
-    val bubbleEnabled by preferences.showCastBubble().collectAsState()
-    if (!castEnabled || !bubbleEnabled) return
+    val controls by preferences.castControls().collectAsState()
+    if (!castEnabled || controls != CastControls.BUBBLE || screensWithOwnCastButton > 0) return
 
-    val googleCastConnected = rememberCastConnected(context)
-    val directState by remember { context.appGraph.directCastController.state }.collectAsState()
-    val directConnected = directState?.phase == DirectCastState.Phase.CONNECTED
-    val connected = googleCastConnected || directConnected
+    val connectedCast = rememberConnectedCast()
+    val directConnected = connectedCast == ConnectedCast.DIRECT
+    val connected = connectedCast != ConnectedCast.NONE
     // The Google Cast controls screen needs the Cast SDK; the direct backend has its own dialog.
     var showDirectControls by remember { mutableStateOf(false) }
     // Created on first use and kept, so opening the dialog again does not start another observer.
@@ -150,36 +146,13 @@ fun CastBubble(modifier: Modifier = Modifier) {
 
 private val EDGE_MARGIN = 8.dp
 
-@Composable
-private fun rememberCastConnected(context: Context): Boolean {
-    // Cast needs Google Play services, which some devices lack.
-    val sessionManager = remember { runCatching { CastContext.getSharedInstance(context).sessionManager }.getOrNull() }
-        ?: return false
-    var connected by remember { mutableStateOf(sessionManager.currentCastSession?.isConnected == true) }
+private var screensWithOwnCastButton by mutableIntStateOf(0)
 
-    DisposableEffect(sessionManager) {
-        val listener = object : SessionManagerListener<CastSession> {
-            override fun onSessionStarted(session: CastSession, sessionId: String) {
-                connected = true
-            }
-            override fun onSessionResumed(session: CastSession, wasSuspended: Boolean) {
-                connected = true
-            }
-            override fun onSessionEnded(session: CastSession, error: Int) {
-                connected = false
-            }
-            override fun onSessionSuspended(session: CastSession, reason: Int) {
-                connected = false
-            }
-            override fun onSessionStarting(session: CastSession) = Unit
-            override fun onSessionStartFailed(session: CastSession, error: Int) = Unit
-            override fun onSessionEnding(session: CastSession) = Unit
-            override fun onSessionResuming(session: CastSession, sessionId: String) = Unit
-            override fun onSessionResumeFailed(session: CastSession, error: Int) = Unit
-        }
-        sessionManager.addSessionManagerListener(listener, CastSession::class.java)
-        connected = sessionManager.currentCastSession?.isConnected == true
-        onDispose { sessionManager.removeSessionManagerListener(listener, CastSession::class.java) }
+/** Hides the [CastBubble] while the calling screen is shown, for screens with a cast button of their own. */
+@Composable
+fun HideCastBubble() {
+    DisposableEffect(Unit) {
+        screensWithOwnCastButton++
+        onDispose { screensWithOwnCastButton-- }
     }
-    return connected
 }

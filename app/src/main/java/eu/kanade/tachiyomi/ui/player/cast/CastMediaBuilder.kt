@@ -1,42 +1,50 @@
 package eu.kanade.tachiyomi.ui.player.cast
 
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import aniyomi.core.common.torrent.TorrentServerApi
-import aniyomi.core.common.torrent.TorrentServerUtils
 import com.google.android.gms.cast.MediaInfo
 import com.google.android.gms.cast.MediaMetadata
 import com.google.android.gms.cast.MediaTrack
 import com.google.android.gms.common.images.WebImage
+import eu.kanade.tachiyomi.animesource.AnimeSource
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
-import eu.kanade.tachiyomi.ui.player.PlayerActivity
-import eu.kanade.tachiyomi.ui.player.PlayerViewModel
-import eu.kanade.tachiyomi.util.LocalHttpServerHolder
 import eu.kanade.tachiyomi.util.LocalHttpServerService
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import mihon.app.di.appGraph
 import tachiyomi.core.common.util.system.logcat
-import java.net.Inet4Address
-import java.net.NetworkInterface
+import java.io.IOException
+import java.net.InetSocketAddress
+import java.net.Socket
 import java.net.URLEncoder
 
-class CastMediaBuilder(
-    private val viewModel: PlayerViewModel,
-    private val activity: PlayerActivity,
-) {
+/** What a cast device shows about the episode it plays. */
+data class CastEpisodeInfo(
+    val episodeId: Long?,
+    val source: AnimeSource?,
+    val animeTitle: String,
+    val episodeName: String,
+    val thumbnailUrl: String?,
+    /** 0 when unknown; the receiver then reports it. */
+    val durationMs: Long = 0,
+)
 
-    private val player by lazy { activity.player }
-    private val appGraph by lazy { activity.applicationContext.appGraph }
+/** Builds the media sent to cast devices, serving downloads and torrents over the LAN. */
+class CastMediaBuilder(context: Context) {
+
+    private val context = context.applicationContext
+    private val appGraph by lazy { this.context.appGraph }
     private val prefserver get() = appGraph.localHttpServerHolder
     private val port by lazy { prefserver.port().get() }
     private val torrentServerApi get() = appGraph.torrentServerApi
     private val torrentServerUtils get() = appGraph.torrentServerUtils
     private val hlsFormatProbe by lazy { HlsFormatProbe(appGraph.networkHelper.client) }
 
-    suspend fun buildMediaInfo(video: Video): MediaInfo = withContext(Dispatchers.IO) {
+    suspend fun buildMediaInfo(video: Video, episode: CastEpisodeInfo): MediaInfo = withContext(Dispatchers.IO) {
         var videoUrl = video.videoUrl
         logcat(LogPriority.DEBUG) { "Video URL: $videoUrl" }
 
@@ -51,8 +59,7 @@ class CastMediaBuilder(
                 videoUrl.endsWith(".torrent") -> formatUrlForCast(torrentLinkHandler(videoUrl, video.videoTitle))
 
             else -> {
-                val source = viewModel.currentSource.value as? AnimeHttpSource
-                CastVideoUrl.proxied(activity, video, source) ?: formatUrlForCast(videoUrl)
+                CastVideoUrl.proxied(context, video, episode.source as? AnimeHttpSource) ?: formatUrlForCast(videoUrl)
             }
         }
 
@@ -72,12 +79,10 @@ class CastMediaBuilder(
                     setHlsVideoSegmentFormat(formats.video)
                 }
             }
-            .addMetadata(video)
+            .addMetadata(episode)
             .addTracks(video)
-            .setStreamDuration((viewModel.mpv.getPropertyInt("duration") ?: 0).toLong() * 1000)
-            .setCustomData(
-                CastProgressSync.episodeData(viewModel.currentEpisode.value?.id, viewModel.currentSource.value?.id),
-            )
+            .apply { if (episode.durationMs > 0) setStreamDuration(episode.durationMs) }
+            .setCustomData(CastProgressSync.episodeData(episode.episodeId, episode.source?.id))
             .build()
     }
 
@@ -94,7 +99,7 @@ class CastMediaBuilder(
         var index = 0
 
         if (videoUrl.startsWith("content://")) {
-            val videoInputStream = activity.applicationContext.contentResolver.openInputStream(Uri.parse(videoUrl))
+            val videoInputStream = context.contentResolver.openInputStream(Uri.parse(videoUrl))
                 ?: throw IllegalStateException("Unable to open InputStream for content: $videoUrl")
             val torrent = torrentServerApi.uploadTorrent(videoInputStream, quality, false)
             return torrentServerUtils.getTorrentPlayLink(torrent, 0)
@@ -113,11 +118,11 @@ class CastMediaBuilder(
         return torrentServerUtils.getTorrentPlayLink(currentTorrent, index)
     }
 
-    private fun MediaInfo.Builder.addMetadata(video: Video): MediaInfo.Builder {
+    private fun MediaInfo.Builder.addMetadata(episode: CastEpisodeInfo): MediaInfo.Builder {
         val metadata = MediaMetadata(MediaMetadata.MEDIA_TYPE_MOVIE).apply {
-            putString(MediaMetadata.KEY_TITLE, viewModel.currentAnime.value?.title ?: "")
-            putString(MediaMetadata.KEY_SUBTITLE, viewModel.currentEpisode.value?.name ?: "")
-            viewModel.currentAnime.value?.thumbnailUrl?.let { url ->
+            putString(MediaMetadata.KEY_TITLE, episode.animeTitle)
+            putString(MediaMetadata.KEY_SUBTITLE, episode.episodeName)
+            episode.thumbnailUrl?.takeIf { it.isNotEmpty() }?.let { url ->
                 addImage(WebImage(Uri.parse(url)))
             }
         }
@@ -147,32 +152,36 @@ class CastMediaBuilder(
         return setMediaTracks(subtitleTracks + audioTracks)
     }
 
-    private fun getLocalServerUrl(contentUri: String): String {
-        val context = activity.applicationContext
+    private suspend fun getLocalServerUrl(contentUri: String): String {
         context.startService(Intent(context, LocalHttpServerService::class.java))
+        // The service starts its server asynchronously; a device asking for the file before it
+        // listens fails the load (status 2100), so the URL is only handed out once it answers.
+        if (!awaitLocalServer()) logcat(LogPriority.WARN) { "Local server for casting isn't listening yet" }
         val ip = getLocalIpAddress()
         val encodedUri = URLEncoder.encode(contentUri, "UTF-8")
         return "http://$ip:$port/file?uri=$encodedUri"
     }
 
-    private fun getLocalIpAddress(): String {
-        try {
-            val interfaces = NetworkInterface.getNetworkInterfaces()
-            while (interfaces.hasMoreElements()) {
-                val intf = interfaces.nextElement()
-                val addresses = intf.inetAddresses
-                while (addresses.hasMoreElements()) {
-                    val addr = addresses.nextElement()
-                    if (!addr.isLoopbackAddress && addr is Inet4Address) {
-                        return addr.hostAddress ?: "127.0.0.1"
-                    }
-                }
+    private suspend fun awaitLocalServer(): Boolean {
+        val serverPort = port.toIntOrNull() ?: return false
+        repeat(LOCAL_SERVER_ATTEMPTS) {
+            val listening = try {
+                Socket().use { it.connect(InetSocketAddress(LOOPBACK, serverPort), LOCAL_SERVER_POLL_MS.toInt()) }
+                true
+            } catch (_: IOException) {
+                false
             }
-        } catch (ex: Exception) {
-            logcat(LogPriority.DEBUG) { "Error getting local IP address" }
+            if (listening) return true
+            delay(LOCAL_SERVER_POLL_MS)
         }
-        return "127.0.0.1"
+        return false
     }
+
+    private fun getLocalIpAddress(): String = CastVideoUrl.localIpAddress(context) ?: LOOPBACK
 }
+
+private const val LOOPBACK = "127.0.0.1"
+private const val LOCAL_SERVER_ATTEMPTS = 30
+private const val LOCAL_SERVER_POLL_MS = 100L
 
 private const val HLS_CONTENT_TYPE = "application/x-mpegURL"

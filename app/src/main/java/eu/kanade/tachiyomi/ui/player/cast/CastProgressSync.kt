@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.ui.player.cast
 
 import android.content.Context
+import com.google.android.gms.cast.MediaStatus
 import com.google.android.gms.cast.framework.CastContext
 import com.google.android.gms.cast.framework.CastSession
 import com.google.android.gms.cast.framework.SessionManagerListener
@@ -22,13 +23,13 @@ import logcat.LogPriority
 import mihon.app.di.appGraph
 import org.json.JSONObject
 import tachiyomi.core.common.util.system.logcat
-import tachiyomi.domain.items.episode.model.EpisodeUpdate
 
 /**
  * Saves the progress of the episode playing on a cast device into the library, whichever screen
- * sent it and even after the player is closed, and marks it seen past the player's progress
- * setting. Episodes are recognized by the id put in the media with [episodeData]. It follows Google
- * Cast sessions and the direct backend's session alike.
+ * sent it and even after the player is closed, and handles it as watched (see [CastWatchedEpisode])
+ * past the player's progress setting or when the receiver plays it to the end. Episodes are
+ * recognized by the id put in the media with [episodeData]. It follows Google Cast sessions and the
+ * direct backend's session alike.
  */
 object CastProgressSync {
 
@@ -36,10 +37,21 @@ object CastProgressSync {
     private const val SOURCE_ID = "sourceId"
     private const val INTERVAL_MS = 10_000L
 
+    // Progress is saved every INTERVAL_MS, so media that changes this close to its end finished.
+    private const val END_MARGIN_MS = 2 * INTERVAL_MS
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var started = false
     private var trackedClient: RemoteMediaClient? = null
     private var progressListener: RemoteMediaClient.ProgressListener? = null
+    private var statusCallback: RemoteMediaClient.Callback? = null
+    private var googleCastPosition: Position? = null
+    private var directPosition: Position? = null
+
+    private data class Position(val episodeId: Long, val sourceId: Long?, val progressMs: Long, val durationMs: Long) {
+        val nearEnd: Boolean get() = progressMs >= durationMs - END_MARGIN_MS
+    }
+    private var speedCallback: RemoteMediaClient.Callback? = null
 
     /** Custom data that identifies [episodeId] of [sourceId] in the media sent to the device. */
     fun episodeData(episodeId: Long?, sourceId: Long?): JSONObject? = episodeId?.let {
@@ -80,18 +92,22 @@ object CastProgressSync {
                     while (true) {
                         delay(INTERVAL_MS)
                         val state = controller.state.value ?: continue
-                        val media = state.media?.takeIf { state.isPlaying } ?: continue
+                        val media = state.media ?: continue
+                        if (media.idleReason == "FINISHED") {
+                            directPosition?.let { saveFinished(context, it) }
+                            directPosition = null
+                            continue
+                        }
+                        if (!state.isPlaying) continue
                         val episodeId = episodeId(media.customData) ?: continue
                         val durationMs = media.durationSeconds?.takeIf { it > 0 }?.let { (it * 1000).toLong() }
                             ?: continue
                         val progressMs = (state.estimatedPositionSeconds(System.currentTimeMillis()) * 1000).toLong()
-                        try {
-                            save(context, episodeId, media.customData.long(SOURCE_ID), progressMs, durationMs)
-                        } catch (e: Exception) {
-                            if (e is CancellationException) throw e
-                            // One failed write must not stop following the session.
-                            logcat(LogPriority.ERROR, e) { "Cast: could not save the progress of episode $episodeId" }
-                        }
+                        val position = Position(episodeId, media.customData.long(SOURCE_ID), progressMs, durationMs)
+                        directPosition?.takeIf { it.episodeId != episodeId && it.nearEnd }
+                            ?.let { saveFinished(context, it) }
+                        directPosition = position
+                        savePosition(context, position)
                     }
                 }
         }
@@ -102,39 +118,83 @@ object CastProgressSync {
         val client = session.remoteMediaClient ?: return
         if (client == trackedClient) return
         progressListener?.let { trackedClient?.removeProgressListener(it) }
+        statusCallback?.let { trackedClient?.unregisterCallback(it) }
         val listener = RemoteMediaClient.ProgressListener { progressMs, durationMs ->
             if (client.isPlaying && durationMs > 0) {
                 val episodeId = episodeId(client) ?: return@ProgressListener
                 val sourceId = client.mediaInfo?.customData?.optLong(SOURCE_ID, -1L)?.takeIf { it != -1L }
-                scope.launch { save(context, episodeId, sourceId, progressMs, durationMs) }
+                val position = Position(episodeId, sourceId, progressMs, durationMs)
+                // A queue moves on to its next item without reporting that the last one finished.
+                googleCastPosition?.takeIf { it.episodeId != episodeId && it.nearEnd }
+                    ?.let { scope.launch { saveFinished(context, it) } }
+                googleCastPosition = position
+                scope.launch { savePosition(context, position) }
+            }
+        }
+        val callback = object : RemoteMediaClient.Callback() {
+            override fun onStatusUpdated() {
+                val status = client.mediaStatus ?: return
+                if (status.playerState != MediaStatus.PLAYER_STATE_IDLE) return
+                if (status.idleReason != MediaStatus.IDLE_REASON_FINISHED) return
+                val position = googleCastPosition ?: return
+                googleCastPosition = null
+                scope.launch { saveFinished(context, position) }
             }
         }
         client.addProgressListener(listener, INTERVAL_MS)
+        client.registerCallback(callback)
+        followSpeed(context, client)
         trackedClient = client
         progressListener = listener
+        statusCallback = callback
+    }
+
+    private fun followSpeed(context: Context, client: RemoteMediaClient) {
+        speedCallback?.let { trackedClient?.unregisterCallback(it) }
+        val speed = CastPlaybackSpeed(context.appGraph.playerPreferences)
+        val callback = object : RemoteMediaClient.Callback() {
+            override fun onStatusUpdated() = speed.onStatusUpdated(client)
+        }
+        client.registerCallback(callback)
+        speedCallback = callback
     }
 
     // The session's client is gone with it; the LAN servers started for casting are closed too.
     @Synchronized
     private fun untrack() {
         progressListener?.let { trackedClient?.removeProgressListener(it) }
+        statusCallback?.let { trackedClient?.unregisterCallback(it) }
+        speedCallback?.let { trackedClient?.unregisterCallback(it) }
         trackedClient = null
         progressListener = null
+        statusCallback = null
+        speedCallback = null
+        googleCastPosition = null
         CastVideoUrl.stop()
     }
 
-    private suspend fun save(context: Context, episodeId: Long, sourceId: Long?, progressMs: Long, durationMs: Long) {
-        val graph = context.appGraph
-        if (graph.getAnimeIncognitoState.await(sourceId)) return
-        val seen = progressMs >= durationMs * graph.playerPreferences.progressPreference().get()
-        graph.updateEpisode.await(
-            EpisodeUpdate(
-                id = episodeId,
-                seen = true.takeIf { seen },
-                lastSecondSeen = progressMs,
-                totalSeconds = durationMs,
-            ),
-        )
+    private suspend fun savePosition(context: Context, position: Position) {
+        save(context, position, finished = false)
+    }
+
+    private suspend fun saveFinished(context: Context, position: Position) {
+        save(context, position, finished = true)
+    }
+
+    private suspend fun save(context: Context, position: Position, finished: Boolean) {
+        try {
+            CastWatchedEpisode(context).save(
+                episodeId = position.episodeId,
+                sourceId = position.sourceId,
+                progressMs = position.progressMs,
+                durationMs = position.durationMs,
+                finished = finished,
+            )
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            // One failed write must not stop following the session.
+            logcat(LogPriority.ERROR, e) { "Cast: could not save the progress of episode ${position.episodeId}" }
+        }
     }
 
     private class SessionListener(private val context: Context) : SessionManagerListener<CastSession> {
