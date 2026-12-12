@@ -159,7 +159,6 @@
   <string name="cast_not_connected">Η μετάδοση δεν συνδέθηκε</string>
   <string name="cast_video_added_to_queue">Το βίντεο προστέθηκε στην ουρά</string>
   <string name="cast_error_loading">Σφάλμα κατά τη φόρτωση βίντεο από το Cast</string>
-  <string name="server_local_notification_casting">Ο τοπικός διακομιστής εκτελείται. Πατήστε για να τον σταματήσετε.</string>
   <string name="server_local_notification_channel_description">Κανάλι ειδοποίησης τοπικού διακομιστή</string>
   <string name="eh_autoscroll">Αυτόματο Μηχάνημα</string>
   <string name="eh_retry_all">Επανάληψη όλων</string>

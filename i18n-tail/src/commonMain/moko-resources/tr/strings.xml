@@ -159,7 +159,6 @@
   <string name="cast_not_connected">Cast not connected</string>
   <string name="cast_video_added_to_queue">Video added to queue</string>
   <string name="cast_error_loading">Error loading video</string>
-  <string name="server_local_notification_casting">The local server is running. Tap to stop it.</string>
   <string name="server_local_notification_channel_description">Local server notification channel</string>
   <string name="eh_autoscroll">Autoscroll</string>
   <string name="eh_retry_all">Retry all</string>

@@ -48,8 +48,8 @@ class CastSendState internal constructor(private val context: Context) {
         val request = PendingCast(anime, episodes, video, onDispatched)
         val savedMode = preferences.castSendMode().get()
         if (episodes.size > 1) {
-            // Several episodes only make sense one after another: the first plays, the rest follow it.
-            dispatch(request, CastSendMode.PLAY_NOW)
+            // Several episodes go to the queue in order; the first starts only when nothing is loaded.
+            dispatch(request, CastSendMode.ADD_TO_QUEUE)
         } else if (ask || savedMode == CastSendMode.ASK) {
             pending = request
         } else {
@@ -72,10 +72,7 @@ class CastSendState internal constructor(private val context: Context) {
     // while, so it outlives the screen or sheet it was asked from.
     private fun dispatch(request: PendingCast, mode: CastSendMode) {
         val sender = EpisodeCastSender(context)
-        // Direct Cast has no queue: each load replaces what plays, so only the first episode is sent.
-        val directCast = EpisodeCastSender.usesDirectCast(context)
-        if (directCast && request.episodes.size > 1) context.toast(TLMR.strings.cast_queue_unsupported)
-        val episodes = if (directCast) request.episodes.take(1) else request.episodes
+        val episodes = request.episodes
         val several = episodes.size > 1
         request.onDispatched()
         context.toast(

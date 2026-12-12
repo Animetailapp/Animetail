@@ -69,6 +69,12 @@ object CastV2Protocol {
         putJsonObject("volume") { put("level", level.coerceIn(0.0, 1.0)) }
     }.toString()
 
+    fun setMuted(requestId: Int, muted: Boolean): String = buildJsonObject {
+        put("type", "SET_VOLUME")
+        put("requestId", requestId)
+        putJsonObject("volume") { put("muted", muted) }
+    }.toString()
+
     fun getMediaStatus(requestId: Int): String = buildJsonObject {
         put("type", "GET_STATUS")
         put("requestId", requestId)
@@ -78,16 +84,26 @@ object CastV2Protocol {
      * The `LOAD` message for [loadRequest], the media channel request the Google Cast SDK builds
      * (`MediaLoadRequestData.toJson()`), so both backends send the receiver the same media: URL,
      * metadata, subtitle tracks and the custom data that identifies the episode.
+     *
+     * @param playbackRate replaces the request's speed: a queued episode keeps the one chosen when it
+     * was added, but should start at the speed chosen since.
      */
-    fun load(requestId: Int, sessionId: String, loadRequest: String): String {
+    fun load(
+        requestId: Int,
+        sessionId: String,
+        loadRequest: String,
+        playbackRate: Double? = null,
+        startSeconds: Double? = null,
+    ): String {
         val request = json.parseToJsonElement(loadRequest).jsonObject
-        return JsonObject(
-            request + mapOf(
-                "type" to JsonPrimitive("LOAD"),
-                "requestId" to JsonPrimitive(requestId),
-                "sessionId" to JsonPrimitive(sessionId),
-            ),
-        ).toString()
+        val fields = mutableMapOf<String, JsonElement>(
+            "type" to JsonPrimitive("LOAD"),
+            "requestId" to JsonPrimitive(requestId),
+            "sessionId" to JsonPrimitive(sessionId),
+        )
+        playbackRate?.let { fields["playbackRate"] = JsonPrimitive(it) }
+        startSeconds?.let { fields["currentTime"] = JsonPrimitive(it.coerceAtLeast(0.0)) }
+        return JsonObject(request + fields).toString()
     }
 
     fun play(requestId: Int, mediaSessionId: Int): String = mediaCommand("PLAY", requestId, mediaSessionId)
@@ -101,6 +117,13 @@ object CastV2Protocol {
         put("requestId", requestId)
         put("mediaSessionId", mediaSessionId)
         put("currentTime", positionSeconds.coerceAtLeast(0.0))
+    }.toString()
+
+    fun setPlaybackRate(requestId: Int, mediaSessionId: Int, rate: Double): String = buildJsonObject {
+        put("type", "SET_PLAYBACK_RATE")
+        put("requestId", requestId)
+        put("mediaSessionId", mediaSessionId)
+        put("playbackRate", rate)
     }.toString()
 
     fun editTracks(
@@ -217,6 +240,9 @@ object CastV2Protocol {
         val imageUrl: String?,
         /** The `customData` the media was loaded with. */
         val customData: JsonObject?,
+        val playbackRate: Double = 1.0,
+        /** The URL of what plays; only statuses that describe the media carry it. */
+        val contentId: String? = null,
     )
 
     /**
@@ -242,6 +268,8 @@ object CastV2Protocol {
                 subtitle = metadata?.string("subtitle"),
                 imageUrl = (metadata?.get("images")?.jsonArrayOrNull()?.firstOrNull() as? JsonObject)?.string("url"),
                 customData = media?.get("customData") as? JsonObject,
+                playbackRate = status["playbackRate"]?.jsonPrimitive?.doubleOrNull ?: 1.0,
+                contentId = media?.string("contentId"),
             )
         }
     }

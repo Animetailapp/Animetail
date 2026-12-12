@@ -34,10 +34,11 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Forward30
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Replay30
+import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledIconButton
@@ -76,7 +77,10 @@ import androidx.compose.ui.window.Popup
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import coil3.compose.AsyncImage
+import com.google.android.gms.cast.MediaInfo
+import com.google.android.gms.cast.MediaLoadRequestData
 import com.google.android.gms.cast.MediaMetadata
 import com.google.android.gms.cast.MediaQueueItem
 import com.google.android.gms.cast.MediaSeekOptions
@@ -88,6 +92,10 @@ import eu.kanade.tachiyomi.ui.player.CastManager
 import eu.kanade.tachiyomi.ui.player.cast.CastPlaybackSpeed
 import eu.kanade.tachiyomi.ui.player.cast.canPickCastDevice
 import eu.kanade.tachiyomi.ui.player.cast.castWhenConnected
+import eu.kanade.tachiyomi.ui.player.cast.components.google.GoogleCastQueueSheet
+import eu.kanade.tachiyomi.ui.player.cast.components.google.GoogleCastVolumeSheet
+import eu.kanade.tachiyomi.ui.player.cast.components.google.rememberGoogleCastQueue
+import eu.kanade.tachiyomi.ui.player.cast.components.volume.volumeIcon
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import logcat.LogPriority
@@ -119,12 +127,34 @@ fun ExpandedControllerScreen(
     var subtitle by remember { mutableStateOf("") }
     var showTracksDialog by remember { mutableStateOf(false) }
     var showDisconnectDialog by remember { mutableStateOf(false) }
+    var showDeviceSheet by remember { mutableStateOf(false) }
     var showSubtitleSettings by remember { mutableStateOf(false) }
     var subtitleSettings by remember { mutableStateOf(SubtitleSettings()) }
     var showSpeedDialog by remember { mutableStateOf(false) }
     val castSpeed = remember { CastPlaybackSpeed(context.appGraph.playerPreferences) }
     var currentSpeed by remember { mutableFloatStateOf(castSpeed.current) }
     var showQueueDialog by remember { mutableStateOf(false) }
+    val castQueue = rememberGoogleCastQueue(client, castManager)
+    // What Stop ended, so Play can load it again where it was: a stopped receiver has nothing to resume.
+    var stoppedMedia by remember { mutableStateOf<Pair<MediaInfo, Long>?>(null) }
+
+    fun showMetadataOf(client: RemoteMediaClient) {
+        val metadata = client.mediaInfo?.metadata ?: return
+        thumbnail = metadata.images?.firstOrNull()?.url?.toString()
+        title = metadata.getString(MediaMetadata.KEY_TITLE).orEmpty()
+        subtitle = metadata.getString(MediaMetadata.KEY_SUBTITLE).orEmpty()
+    }
+
+    fun clearNowPlaying() {
+        stoppedMedia = null
+        isPlaying = false
+        currentPosition = 0L
+        duration = 0L
+        thumbnail = null
+        title = ""
+        subtitle = ""
+    }
+
     // Position under the finger while dragging the seek bar; the device is only told on release.
     var dragPosition by remember { mutableStateOf<Float?>(null) }
 
@@ -132,16 +162,25 @@ fun ExpandedControllerScreen(
         object : RemoteMediaClient.Callback() {
             override fun onStatusUpdated() {
                 client?.let { safeClient ->
+                    // While stopped, the screen keeps the stopped video so Play can bring it back.
+                    if (stoppedMedia != null) return
+                    if (safeClient.endedWithoutMedia()) {
+                        clearNowPlaying()
+                        return
+                    }
                     isPlaying = safeClient.isPlaying
                     currentPosition = safeClient.approximateStreamPosition
                     duration = receiverDuration(safeClient)
-                    thumbnail = safeClient.mediaInfo?.metadata?.images?.firstOrNull()?.url?.toString()
-                    title = safeClient.mediaInfo?.metadata?.getString("title").orEmpty()
-                    subtitle = safeClient.mediaInfo?.metadata?.getString("subtitle").orEmpty()
+                    showMetadataOf(safeClient)
                     mediaStatus = safeClient.mediaStatus
                     safeClient.mediaStatus?.playbackRate?.takeIf { it > 0 }?.let { currentSpeed = it.toFloat() }
                 }
             }
+
+            // A queued episode starting may only announce its new metadata, not a status change.
+            override fun onMetadataUpdated() = onStatusUpdated()
+
+            override fun onQueueStatusUpdated() = onStatusUpdated()
         }
     }
 
@@ -150,7 +189,7 @@ fun ExpandedControllerScreen(
     fun attachClient() {
         try {
             val sessionClient = castContext.sessionManager.currentCastSession?.remoteMediaClient
-            if (sessionClient == client) return
+            // ON_PAUSE drops the callback even when the client stays the same, so it is always registered again.
             client?.unregisterCallback(mediaCallback)
             client = sessionClient
             sessionClient?.registerCallback(mediaCallback)
@@ -193,11 +232,26 @@ fun ExpandedControllerScreen(
         }
     }
 
-    LaunchedEffect(client) {
-        while (isActive) {
-            currentPosition = client?.approximateStreamPosition ?: 0L
-            client?.let { duration = receiverDuration(it) }
-            delay(1000)
+    // Callbacks bring metadata changes; this slow check only covers one that got lost.
+    LaunchedEffect(client, stoppedMedia) {
+        val visibleClient = client?.takeIf { stoppedMedia == null } ?: return@LaunchedEffect
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (isActive) {
+                delay(METADATA_FALLBACK_MS)
+                showMetadataOf(visibleClient)
+            }
+        }
+    }
+
+    // Everything else comes from the device's callbacks; only the clock needs a tick, and only
+    // while the video plays and the screen is visible.
+    LaunchedEffect(client, isPlaying, stoppedMedia) {
+        val playingClient = client?.takeIf { isPlaying && stoppedMedia == null } ?: return@LaunchedEffect
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (isActive) {
+                currentPosition = playingClient.approximateStreamPosition
+                delay(1000)
+            }
         }
     }
 
@@ -222,7 +276,7 @@ fun ExpandedControllerScreen(
                             style = MaterialTheme.typography.titleLarge.copy(
                                 fontWeight = FontWeight.Bold,
                             ),
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
@@ -230,7 +284,7 @@ fun ExpandedControllerScreen(
                                 ?: subtitle,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f),
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
@@ -250,7 +304,11 @@ fun ExpandedControllerScreen(
                             if (isConnected) {
                                 showDisconnectDialog = true
                             } else {
-                                castWhenConnected(context) {}
+                                if (context.appGraph.playerPreferences.googleCastCustomPicker().get()) {
+                                    showDeviceSheet = true
+                                } else {
+                                    castWhenConnected(context) {}
+                                }
                             }
                         },
                         modifier = Modifier.animateContentSize(),
@@ -366,6 +424,7 @@ fun ExpandedControllerScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         FilledIconButton(
+                            enabled = castQueue.played.isNotEmpty(),
                             onClick = {
                                 client?.let { remoteClient ->
                                     val queue = remoteClient.mediaQueue
@@ -389,14 +448,16 @@ fun ExpandedControllerScreen(
                             Icon(
                                 imageVector = Icons.Default.SkipPrevious,
                                 contentDescription = stringResource(TLMR.strings.cast_previous_video),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                                    alpha = if (castQueue.played.isNotEmpty()) 1f else DISABLED_ALPHA,
+                                ),
                             )
                         }
                         FilledIconButton(
                             onClick = {
                                 client?.seek(
                                     MediaSeekOptions.Builder()
-                                        .setPosition(currentPosition - 30000)
+                                        .setPosition(currentPosition - 10000)
                                         .build(),
                                 )
                             },
@@ -405,14 +466,35 @@ fun ExpandedControllerScreen(
                             ),
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Replay30,
-                                contentDescription = stringResource(TLMR.strings.cast_rewind_30s),
+                                imageVector = Icons.Default.Replay10,
+                                contentDescription = stringResource(TLMR.strings.cast_rewind_10s),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
 
                         FilledIconButton(
-                            onClick = { if (isPlaying) client?.pause() else client?.play() },
+                            onClick = {
+                                val stopped = stoppedMedia
+                                val safeClient = client
+                                if (stopped != null && safeClient != null) {
+                                    val (media, position) = stopped
+                                    isPlaying = true
+                                    safeClient.load(
+                                        MediaLoadRequestData.Builder()
+                                            .setMediaInfo(media)
+                                            .setCurrentTime(position)
+                                            .setAutoplay(true)
+                                            .setPlaybackRate(currentSpeed.toDouble())
+                                            .build(),
+                                    ).setResultCallback { result ->
+                                        if (result.status.isSuccess) stoppedMedia = null else clearNowPlaying()
+                                    }
+                                } else {
+                                    val request = if (isPlaying) safeClient?.pause() else safeClient?.play()
+                                    // Shown right away; the next status from the receiver confirms or corrects it.
+                                    if (request != null) isPlaying = !isPlaying
+                                }
+                            },
                             colors = IconButtonDefaults.filledIconButtonColors(
                                 containerColor = MaterialTheme.colorScheme.primary,
                             ),
@@ -450,6 +532,7 @@ fun ExpandedControllerScreen(
                         }
 
                         FilledIconButton(
+                            enabled = castQueue.upcoming.isNotEmpty(),
                             onClick = {
                                 client?.let { remoteClient ->
                                     val queue = remoteClient.mediaQueue
@@ -473,7 +556,9 @@ fun ExpandedControllerScreen(
                             Icon(
                                 imageVector = Icons.Default.SkipNext,
                                 contentDescription = stringResource(TLMR.strings.cast_next_video),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                                    alpha = if (castQueue.upcoming.isNotEmpty()) 1f else DISABLED_ALPHA,
+                                ),
                             )
                         }
                     }
@@ -524,11 +609,35 @@ fun ExpandedControllerScreen(
                             )
                         }
 
+                        FilledIconButton(
+                            onClick = {
+                                client?.let { safeClient ->
+                                    stoppedMedia = safeClient.mediaInfo?.let { it to currentPosition }
+                                    isPlaying = false
+                                    safeClient.stop()
+                                }
+                            },
+                            enabled = stoppedMedia == null && client?.hasMediaSession() == true,
+                            colors = IconButtonDefaults.filledIconButtonColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            ),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Stop,
+                                contentDescription = stringResource(TLMR.strings.cast_stop_video),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+
                         VolumeControl(castContext = castContext)
                     }
                 }
             }
         }
+    }
+
+    if (showDeviceSheet) {
+        CastSheet(castManager = castManager, viewModel = null, onDismissRequest = { showDeviceSheet = false })
     }
 
     if (showDisconnectDialog) {
@@ -618,7 +727,7 @@ fun ExpandedControllerScreen(
     }
 
     if (showQueueDialog) {
-        QueueDialog(
+        GoogleCastQueueSheet(
             client = client,
             castManager = castManager,
             onDismiss = { showQueueDialog = false },
@@ -631,306 +740,23 @@ private fun VolumeControl(
     castContext: CastContext,
     modifier: Modifier = Modifier,
 ) {
-    var showVolumeSlider by remember { mutableStateOf(false) }
-    var volume by remember {
-        mutableFloatStateOf(
-            castContext.sessionManager.currentCastSession?.volume?.toFloat() ?: 1f,
+    var showVolumeSheet by remember { mutableStateOf(false) }
+    val session = castContext.sessionManager.currentCastSession
+    FilledTonalIconButton(
+        onClick = { showVolumeSheet = true },
+        modifier = modifier,
+        colors = IconButtonDefaults.filledTonalIconButtonColors(
+            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+        ),
+    ) {
+        Icon(
+            imageVector = volumeIcon(session?.volume?.toFloat() ?: 1f, session?.isMute == true),
+            contentDescription = stringResource(TLMR.strings.cast_volume),
+            tint = MaterialTheme.colorScheme.onSecondaryContainer,
         )
     }
-
-    Box(modifier = modifier) {
-        Box(
-            modifier = Modifier.align(Alignment.Center),
-        ) {
-            FilledTonalIconButton(
-                onClick = { showVolumeSlider = !showVolumeSlider },
-                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                ),
-            ) {
-                Icon(
-                    imageVector = when {
-                        volume == 0f -> Icons.AutoMirrored.Filled.VolumeOff
-                        volume < 0.5f -> Icons.AutoMirrored.Filled.VolumeDown
-                        else -> Icons.AutoMirrored.Filled.VolumeUp
-                    },
-                    contentDescription = stringResource(TLMR.strings.cast_volume),
-                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                )
-            }
-
-            if (showVolumeSlider) {
-                Popup(
-                    onDismissRequest = { showVolumeSlider = false },
-                    offset = IntOffset(0, -100),
-                ) {
-                    Surface(
-                        modifier = Modifier
-                            .width(280.dp)
-                            .height(64.dp),
-                        shape = MaterialTheme.shapes.medium,
-                        tonalElevation = 3.dp,
-                        shadowElevation = 6.dp,
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            IconButton(
-                                onClick = {
-                                    val newVolume = (volume - 0.1f).coerceIn(0f, 1f)
-                                    volume = newVolume
-                                    castContext.sessionManager.currentCastSession?.volume = newVolume.toDouble()
-                                },
-                                modifier = Modifier.size(32.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.VolumeDown,
-                                    contentDescription = stringResource(TLMR.strings.cast_volume_down),
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
-
-                            Box(
-                                modifier = Modifier.weight(1f),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Slider(
-                                    value = volume,
-                                    onValueChange = { newVolume ->
-                                        volume = newVolume
-                                        castContext.sessionManager.currentCastSession?.volume = newVolume.toDouble()
-                                    },
-                                    valueRange = 0f..1f,
-                                    modifier = Modifier.fillMaxWidth(),
-                                    colors = SliderDefaults.colors(
-                                        thumbColor = MaterialTheme.colorScheme.primary,
-                                        activeTrackColor = MaterialTheme.colorScheme.primary,
-                                        inactiveTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.32f),
-                                    ),
-                                )
-                            }
-
-                            IconButton(
-                                onClick = {
-                                    val newVolume = (volume + 0.1f).coerceIn(0f, 1f)
-                                    volume = newVolume
-                                    castContext.sessionManager.currentCastSession?.volume = newVolume.toDouble()
-                                },
-                                modifier = Modifier.size(32.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.VolumeUp,
-                                    contentDescription = stringResource(TLMR.strings.cast_volume_up),
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
-
-                            Text(
-                                text = "${(volume * 100).toInt()}%",
-                                style = MaterialTheme.typography.labelMedium,
-                                modifier = Modifier.width(48.dp),
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun QueueDialog(
-    client: RemoteMediaClient?,
-    castManager: CastManager,
-    onDismiss: () -> Unit,
-) {
-    val queueItems by castManager.queueItems.collectAsState()
-    LaunchedEffect(client) {
-        client?.registerCallback(object : RemoteMediaClient.Callback() {
-            override fun onStatusUpdated() {
-                castManager.updateQueueItems()
-            }
-
-            override fun onMetadataUpdated() {
-                castManager.updateQueueItems()
-            }
-
-            override fun onQueueStatusUpdated() {
-                castManager.updateQueueItems()
-            }
-
-            override fun onPreloadStatusUpdated() {
-                castManager.updateQueueItems()
-            }
-        })
-        client?.requestStatus()
-    }
-
-    LaunchedEffect(Unit) {
-        while (true) {
-            castManager.updateQueueItems()
-            delay(1000)
-        }
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(TLMR.strings.queue)) },
-        text = {
-            if (queueItems.isEmpty() && client?.hasMediaSession() != true) {
-                Text(
-                    text = stringResource(TLMR.strings.empty_queue),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            } else {
-                LazyColumn(
-                    modifier = Modifier.height(200.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    client?.mediaInfo?.let { currentMediaInfo ->
-                        item {
-                            ExpandedControllerQueueItem(
-                                item = MediaQueueItem.Builder(currentMediaInfo).build(),
-                                castManager = castManager,
-                                currentIndex = -1,
-                                totalItems = queueItems.size,
-                                isCurrentItem = true,
-                                onMoveUp = { },
-                                onMoveDown = { },
-                            )
-                        }
-                    }
-
-                    itemsIndexed(queueItems.filter { it.itemId != client?.currentItem?.itemId }) { index, item ->
-                        ExpandedControllerQueueItem(
-                            item = item,
-                            castManager = castManager,
-                            currentIndex = index,
-                            totalItems = queueItems.size - 1,
-                            isCurrentItem = false,
-                            onMoveUp = { castManager.moveQueueItem(item.itemId, index - 1) },
-                            onMoveDown = { castManager.moveQueueItem(item.itemId, index + 1) },
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(TLMR.strings.cast_close))
-            }
-        },
-    )
-}
-
-@Composable
-private fun ExpandedControllerQueueItem(
-    item: MediaQueueItem,
-    castManager: CastManager,
-    currentIndex: Int,
-    totalItems: Int,
-    isCurrentItem: Boolean = false,
-    onMoveUp: () -> Unit,
-    onMoveDown: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(
-                if (isCurrentItem) {
-                    MaterialTheme.colorScheme.primaryContainer
-                } else {
-                    MaterialTheme.colorScheme.surface
-                },
-                shape = MaterialTheme.shapes.small,
-            )
-            .padding(8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (!isCurrentItem) {
-            Column {
-                IconButton(
-                    onClick = onMoveUp,
-                    enabled = currentIndex > 0,
-                    modifier = Modifier.size(24.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.ArrowUpward,
-                        contentDescription = "",
-                        tint = if (currentIndex > 0) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)
-                        },
-                    )
-                }
-                IconButton(
-                    onClick = onMoveDown,
-                    enabled = currentIndex < totalItems - 1,
-                    modifier = Modifier.size(24.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.ArrowDownward,
-                        contentDescription = "",
-                        tint = if (currentIndex < totalItems - 1) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)
-                        },
-                    )
-                }
-            }
-        }
-
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Text(
-                text = item.media?.metadata?.getString(MediaMetadata.KEY_TITLE) ?: "",
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (isCurrentItem) {
-                    MaterialTheme.colorScheme.onPrimaryContainer
-                } else {
-                    MaterialTheme.colorScheme.onSurface
-                },
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = item.media?.metadata?.getString(MediaMetadata.KEY_SUBTITLE) ?: "",
-                style = MaterialTheme.typography.bodySmall,
-                color = if (isCurrentItem) {
-                    MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f)
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-
-        if (!isCurrentItem) {
-            IconButton(
-                onClick = {
-                    castManager.removeQueueItem(item.itemId)
-                    castManager.updateQueueItems()
-                },
-                modifier = Modifier.size(32.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Clear,
-                    contentDescription = stringResource(TLMR.strings.cast_remove_from_queue),
-                    tint = MaterialTheme.colorScheme.error,
-                )
-            }
-        }
+    if (showVolumeSheet) {
+        GoogleCastVolumeSheet(castContext = castContext, onDismiss = { showVolumeSheet = false })
     }
 }
 
@@ -1113,3 +939,14 @@ private fun formatDuration(milliseconds: Long): String {
 // while unknown.
 private fun receiverDuration(client: RemoteMediaClient): Long =
     client.streamDuration.takeIf { it > 0 } ?: client.mediaInfo?.streamDuration?.coerceAtLeast(0L) ?: 0L
+
+/** The receiver dropped its media without finishing it: stopped from elsewhere, or it failed. */
+private fun RemoteMediaClient.endedWithoutMedia(): Boolean {
+    val status = mediaStatus ?: return false
+    return status.playerState == MediaStatus.PLAYER_STATE_IDLE &&
+        status.idleReason in setOf(MediaStatus.IDLE_REASON_CANCELED, MediaStatus.IDLE_REASON_ERROR)
+}
+
+private const val METADATA_FALLBACK_MS = 10_000L
+
+private const val DISABLED_ALPHA = 0.38f

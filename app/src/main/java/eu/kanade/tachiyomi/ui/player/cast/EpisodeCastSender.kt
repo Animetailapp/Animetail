@@ -13,6 +13,7 @@ import com.google.android.gms.common.api.PendingResult
 import eu.kanade.tachiyomi.animesource.AnimeSource
 import eu.kanade.tachiyomi.animesource.model.Hoster
 import eu.kanade.tachiyomi.animesource.model.Video
+import eu.kanade.tachiyomi.ui.player.cast.direct.DirectCastActivity
 import eu.kanade.tachiyomi.ui.player.loader.EpisodeLoader
 import eu.kanade.tachiyomi.ui.player.loader.HosterLoader
 import eu.kanade.tachiyomi.util.system.toast
@@ -40,6 +41,7 @@ class EpisodeCastSender(private val context: Context) {
     private val graph get() = context.appGraph
     private val codecProbe by lazy { CastCodecProbe(graph.networkHelper.client) }
     private val skipsAv1 get() = graph.playerPreferences.castSkipAv1Videos().get()
+    private val checksLinks get() = graph.playerPreferences.castRetryOtherServer().get()
 
     /**
      * Plays [episode] on the device, or queues it after what plays there with
@@ -56,32 +58,75 @@ class EpisodeCastSender(private val context: Context) {
         video: Video? = null,
         quiet: Boolean = false,
     ): Boolean {
-        val source = graph.animeSourceManager.get(anime.source)
+        CastTriedServers.forget(episode.id)
+        video?.let { CastTriedServers.add(episode.id, CastTriedServers.serverOf(it)) }
         val castVideo = video ?: withIOContext { bestVideo(anime, episode) }
         if (castVideo == null) {
             if (!quiet) context.toast(TLMR.strings.cast_episode_no_video)
             return false
         }
         if (skipsAv1 && codecProbe.isAv1(castVideo)) context.toast(TLMR.strings.cast_av1_warning)
-        val mediaInfo = CastMediaBuilder(context).buildMediaInfo(
-            castVideo,
-            CastEpisodeInfo(
-                episodeId = episode.id,
-                source = source,
-                animeTitle = anime.title,
-                episodeName = episode.name,
-                thumbnailUrl = anime.thumbnailUrl,
-            ),
-        )
-        return withUIContext {
-            if (usesDirectCast(context)) {
-                sendToDirectCast(mediaInfo, episode.lastSecondSeen, mode, quiet)
-            } else {
-                val session = awaitSession() ?: return@withUIContext false
-                sendToGoogleCast(session, mediaInfo, episode.lastSecondSeen, mode, quiet)
-            }
-        }
+        val mediaInfo = CastMediaBuilder(context).buildMediaInfo(castVideo, castEpisodeInfo(anime, episode))
+        val startMs = startPositionMs(episode)
+        if (usesDirectCast(context)) return withUIContext { sendToDirectCast(mediaInfo, startMs, mode, quiet) }
+        val session = withUIContext { awaitSession() } ?: return false
+        return sendToGoogleCastWithRetries(session, episode.id, loadRequest(mediaInfo, startMs), mode, quiet)
     }
+
+    // The device may still refuse a link that passed the check; it then gets the same retries as
+    // a queued episode that fails. Direct cast's controller retries on its own.
+    private suspend fun sendToGoogleCastWithRetries(
+        session: CastSession,
+        episodeId: Long,
+        firstRequest: MediaLoadRequestData,
+        mode: CastSendMode,
+        quiet: Boolean,
+    ): Boolean {
+        val retries = graph.playerPreferences.castRetryOtherServer().get()
+        var request = firstRequest
+        while (true) {
+            val mediaInfo = request.mediaInfo ?: return false
+            val sent = withUIContext {
+                sendToGoogleCast(session, mediaInfo, request.currentTime, mode, quiet, reportFailure = !retries)
+            }
+            if (sent || !retries) return sent
+            request = retryRequest(episodeId) ?: break
+        }
+        if (!quiet) context.toast(TLMR.strings.cast_error_loading)
+        return false
+    }
+
+    /**
+     * [episodeId] again after the device couldn't play it: hosters like MEGA hand out links that
+     * answer 403 by the time a queued episode plays. The first retry asks the same server for a
+     * fresh link; the next [MAX_OTHER_SERVERS] go to servers the episode wasn't sent from yet.
+     * Null once those ran out or no video was found.
+     */
+    suspend fun retryRequest(episodeId: Long): MediaLoadRequestData? {
+        val retry = CastTriedServers.nextRetry(episodeId)
+        if (retry > MAX_OTHER_SERVERS) return null
+        val episode = graph.getEpisode.await(episodeId) ?: return null
+        val anime = graph.getAnime.await(episode.animeId) ?: return null
+        // Cached links of every server may have expired just the same.
+        graph.animeSourceManager.get(anime.source)?.let { EpisodeLoader.invalidateCache(context, episode, it) }
+        val video = withIOContext {
+            if (retry == 0) {
+                bestVideo(anime, episode, excluded = emptySet(), preferred = CastTriedServers.lastOf(episodeId))
+            } else {
+                bestVideo(anime, episode)
+            }
+        } ?: return null
+        val mediaInfo = CastMediaBuilder(context).buildMediaInfo(video, castEpisodeInfo(anime, episode))
+        return loadRequest(mediaInfo, startPositionMs(episode))
+    }
+
+    private fun castEpisodeInfo(anime: Anime, episode: Episode) = CastEpisodeInfo(
+        episodeId = episode.id,
+        source = graph.animeSourceManager.get(anime.source),
+        animeTitle = anime.title,
+        episodeName = episode.name,
+        thumbnailUrl = anime.thumbnailUrl,
+    )
 
     // Null when the user backs out of the device picker, which never reports it.
     private suspend fun awaitSession(): CastSession? = withTimeoutOrNull(DEVICE_PICK_TIMEOUT) {
@@ -90,15 +135,29 @@ class EpisodeCastSender(private val context: Context) {
         }
     }
 
-    private suspend fun bestVideo(anime: Anime, episode: Episode): Video? {
+    /**
+     * The video to cast, skipping the [excluded] servers (by default the ones the episode already
+     * went to the device from) and trying the [preferred] one first.
+     */
+    private suspend fun bestVideo(
+        anime: Anime,
+        episode: Episode,
+        excluded: Set<String> = CastTriedServers.of(episode.id),
+        preferred: String? = null,
+    ): Video? {
         val source = graph.animeSourceManager.get(anime.source) ?: return null
         return try {
             val hosters = EpisodeLoader.getHosters(context, episode, anime, source)
-            if (skipsAv1) {
-                bestVideoWithoutAv1(source, hosters)
+                .sortedByDescending { it.hosterName == preferred }
+            val picked = if (skipsAv1 || checksLinks) {
+                bestCastableVideo(episode.id, source, hosters, excluded)
             } else {
-                HosterLoader.getBestVideo(context, source, hosters)
-            }
+                HosterLoader.getBestHosterVideo(context, source, hosters) { hoster, listed ->
+                    CastTriedServers.isTried(excluded, hoster, listed)
+                }
+            } ?: return null
+            CastTriedServers.add(episode.id, CastTriedServers.serverOf(picked.first, picked.second))
+            picked.second
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             logcat(LogPriority.ERROR, e) { "Cast: couldn't resolve a video for episode ${episode.id}" }
@@ -106,19 +165,35 @@ class EpisodeCastSender(private val context: Context) {
         }
     }
 
+    // Servers are tried in the user's priority order, skipping links the host already refuses.
     // An AV1 video is only sent when every server offers AV1; the caller then warns about it.
-    // Each round excludes the AV1 links found so far, so the search ends once the hosters run out.
-    private suspend fun bestVideoWithoutAv1(source: AnimeSource, hosters: List<Hoster>): Video? {
-        val av1Urls = mutableSetOf<String>()
-        var av1Video: Video? = null
+    // Servers are skipped rather than links: the listed link differs from the resolved one.
+    private suspend fun bestCastableVideo(
+        episodeId: Long,
+        source: AnimeSource,
+        hosters: List<Hoster>,
+        triedServers: Set<String>,
+    ): Pair<Hoster, Video>? {
+        val skippedServers = triedServers.toMutableSet()
+        var av1Video: Pair<Hoster, Video>? = null
         while (true) {
-            val video = HosterLoader.getBestHosterVideo(context, source, hosters) { _, listed ->
-                listed.videoUrl in av1Urls
-            }?.second ?: return av1Video
-            if (!codecProbe.isAv1(video)) return video
-            av1Video = av1Video ?: video
-            av1Urls += video.videoUrl
+            val picked = HosterLoader.getBestHosterVideo(context, source, hosters) { hoster, listed ->
+                CastTriedServers.isTried(skippedServers, hoster, listed)
+            } ?: return av1Video
+            val server = CastTriedServers.serverOf(picked.first, picked.second)
+            when (codecProbe.probe(picked.second)) {
+                CastVideoProbe.PLAYABLE -> return picked
+                CastVideoProbe.AV1 -> if (skipsAv1) av1Video = av1Video ?: picked else return picked
+                CastVideoProbe.BROKEN -> CastTriedServers.add(episodeId, server)
+            }
+            skippedServers += server
         }
+    }
+
+    // Same rule as the player: a seen episode starts over unless the user keeps watched positions.
+    private fun startPositionMs(episode: Episode): Long {
+        val keepsPosition = graph.playerPreferences.preserveWatchingPosition().get()
+        return if (episode.seen && !keepsPosition) 0L else episode.lastSecondSeen
     }
 
     private fun loadRequest(mediaInfo: MediaInfo, startMs: Long) = MediaLoadRequestData.Builder()
@@ -128,21 +203,30 @@ class EpisodeCastSender(private val context: Context) {
         .setPlaybackRate(graph.playerPreferences.castPlaybackSpeed().get().toDouble())
         .build()
 
-    /** The direct backend has no queue, so it always plays the episode right away. */
     private suspend fun sendToDirectCast(
         mediaInfo: MediaInfo,
         startMs: Long,
         mode: CastSendMode,
         quiet: Boolean,
     ): Boolean {
-        val session = graph.directCastController.session.value
-        if (session == null) {
+        val controller = graph.directCastController
+        if (controller.session.value == null) {
             context.toast(TLMR.strings.cast_not_connected)
             return false
         }
-        if (mode == CastSendMode.ADD_TO_QUEUE && !quiet) context.toast(TLMR.strings.cast_queue_unsupported)
+        val request = loadRequest(mediaInfo, startMs).toJson().toString()
         return try {
-            session.load(loadRequest(mediaInfo, startMs).toJson().toString())
+            val playsNow = if (mode == CastSendMode.ADD_TO_QUEUE) {
+                controller.enqueue(request)
+            } else {
+                controller.play(request)
+                true
+            }
+            if (playsNow) {
+                DirectCastActivity.open(context)
+            } else if (!quiet) {
+                context.toast(TLMR.strings.cast_video_added_to_queue)
+            }
             true
         } catch (e: Exception) {
             if (e is CancellationException) throw e
@@ -158,6 +242,7 @@ class EpisodeCastSender(private val context: Context) {
         startMs: Long,
         mode: CastSendMode,
         quiet: Boolean,
+        reportFailure: Boolean,
     ): Boolean {
         val client = session.remoteMediaClient ?: return false
         val playerState = client.mediaStatus?.playerState
@@ -171,7 +256,7 @@ class EpisodeCastSender(private val context: Context) {
             if (!result.status.isSuccess) {
                 logcat(LogPriority.ERROR) { "Cast device couldn't queue the episode: ${result.status}" }
             }
-            if (!quiet) {
+            if (!quiet && (result.status.isSuccess || reportFailure)) {
                 val message = if (result.status.isSuccess) {
                     TLMR.strings.cast_video_added_to_queue
                 } else {
@@ -186,7 +271,7 @@ class EpisodeCastSender(private val context: Context) {
             context.startActivity(Intent(context, ExpandedControlsActivity::class.java))
         } else {
             logcat(LogPriority.ERROR) { "Cast device couldn't load the episode: ${result.status}" }
-            if (!quiet) context.toast(TLMR.strings.cast_error_loading)
+            if (!quiet && reportFailure) context.toast(TLMR.strings.cast_error_loading)
         }
         return result.status.isSuccess
     }
@@ -195,6 +280,7 @@ class EpisodeCastSender(private val context: Context) {
         suspendCancellableCoroutine { continuation -> setResultCallback { continuation.resume(it) } }
 
     companion object {
+        private const val MAX_OTHER_SERVERS = 2
         private val DEVICE_PICK_TIMEOUT = 2.minutes
 
         /** Whether a cast device is connected, through either backend. */

@@ -159,7 +159,6 @@
   <string name="cast_not_connected">Cast niet verbonden</string>
   <string name="cast_video_added_to_queue">Video toegevoegd aan de wachtrij</string>
   <string name="cast_error_loading">Fout bij het laden van video van Cast</string>
-  <string name="server_local_notification_casting">De lokale server is actief. Tik om deze te stoppen.</string>
   <string name="server_local_notification_channel_description">Lokaal server meldingskanaal</string>
   <string name="eh_autoscroll">Autoscrollen</string>
   <string name="eh_retry_all">Alles opnieuw proberen</string>

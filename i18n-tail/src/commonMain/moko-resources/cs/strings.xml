@@ -159,7 +159,6 @@
   <string name="cast_not_connected">Vysílání není připojeno</string>
   <string name="cast_video_added_to_queue">Video přidáno do fronty</string>
   <string name="cast_error_loading">Chyba při načítání videa z vysílání</string>
-  <string name="server_local_notification_casting">Místní server je spuštěn. Klepnutím ho zastavíte.</string>
   <string name="server_local_notification_channel_description">Indikační kanál místního serveru</string>
   <string name="eh_autoscroll">Automatický posun</string>
   <string name="eh_retry_all">Opakovat vše</string>

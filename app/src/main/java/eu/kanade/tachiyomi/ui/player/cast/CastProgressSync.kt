@@ -52,14 +52,17 @@ object CastProgressSync {
         val nearEnd: Boolean get() = progressMs >= durationMs - END_MARGIN_MS
     }
     private var speedCallback: RemoteMediaClient.Callback? = null
+    private var serverRetry: RemoteMediaClient.Callback? = null
 
     /** Custom data that identifies [episodeId] of [sourceId] in the media sent to the device. */
     fun episodeData(episodeId: Long?, sourceId: Long?): JSONObject? = episodeId?.let {
         JSONObject().put(EPISODE_ID, it).apply { sourceId?.let { put(SOURCE_ID, it) } }
     }
 
-    fun episodeId(client: RemoteMediaClient): Long? =
-        client.mediaInfo?.customData?.optLong(EPISODE_ID, -1L)?.takeIf { it > 0 }
+    fun episodeId(client: RemoteMediaClient): Long? = episodeId(client.mediaInfo?.customData)
+
+    /** [episodeId] from the custom data of media sent through Google Cast. */
+    fun episodeId(customData: JSONObject?): Long? = customData?.optLong(EPISODE_ID, -1L)?.takeIf { it > 0 }
 
     /** [episodeId] from the custom data a direct cast receiver reports. */
     fun episodeId(customData: JsonObject?): Long? = customData.long(EPISODE_ID)?.takeIf { it > 0 }
@@ -144,6 +147,8 @@ object CastProgressSync {
         client.addProgressListener(listener, INTERVAL_MS)
         client.registerCallback(callback)
         followSpeed(context, client)
+        serverRetry?.let { trackedClient?.unregisterCallback(it) }
+        serverRetry = GoogleCastServerRetry(context, client, scope).also(client::registerCallback)
         trackedClient = client
         progressListener = listener
         statusCallback = callback
@@ -165,6 +170,8 @@ object CastProgressSync {
         progressListener?.let { trackedClient?.removeProgressListener(it) }
         statusCallback?.let { trackedClient?.unregisterCallback(it) }
         speedCallback?.let { trackedClient?.unregisterCallback(it) }
+        serverRetry?.let { trackedClient?.unregisterCallback(it) }
+        serverRetry = null
         trackedClient = null
         progressListener = null
         statusCallback = null

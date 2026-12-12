@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.ui.player.cast.direct
 
 import android.content.Context
+import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
 import io.mockk.mockk
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
@@ -22,6 +23,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.assertTimeoutPreemptively
+import tachiyomi.core.common.preference.InMemoryPreferenceStore
 import java.time.Duration
 
 /** Connection lifecycle against a receiver on localhost: what happens to the socket when a session ends or never starts. */
@@ -86,7 +88,8 @@ class DirectCastLifecycleTest {
     @Test
     fun `a cancelled attempt does not forget the device picked after it`() = withReceiver { receiver ->
         FakeCastReceiver(FakeCastReceiver.Mode.SILENT).use { silent ->
-            val controller = DirectCastController(mockk<Context>(relaxed = true))
+            val controller =
+                DirectCastController(mockk<Context>(relaxed = true), PlayerPreferences(InMemoryPreferenceStore()))
             val slow = DirectCastDevice(id = "slow", name = "Slow", host = LOCALHOST, port = silent.port)
             val good = DirectCastDevice(id = "good", name = "Good", host = LOCALHOST, port = receiver.port)
 

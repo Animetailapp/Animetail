@@ -114,12 +114,12 @@ fun QueueItemRow(
             Text(
                 text = metadata?.getString(MediaMetadata.KEY_TITLE) ?: "Unknown",
                 style = MaterialTheme.typography.bodyMedium,
-                maxLines = 1,
+                maxLines = 2,
             )
             Text(
                 text = metadata?.getString(MediaMetadata.KEY_SUBTITLE) ?: "",
                 style = MaterialTheme.typography.bodySmall,
-                maxLines = 1,
+                maxLines = 2,
             )
         }
         Row(

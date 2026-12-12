@@ -17,4 +17,12 @@
         <item quantity="one">%1$d episode downloads at a time</item>
         <item quantity="other">Up to %1$d episodes download at the same time, each from a different source. Episodes of the same source download one at a time</item>
     </plurals>
+    <plurals name="cast_queue_upcoming_count">
+        <item quantity="one">%1$d episode to play</item>
+        <item quantity="other">%1$d episodes to play</item>
+    </plurals>
+    <plurals name="cast_queue_history_count">
+        <item quantity="one">%1$d in history</item>
+        <item quantity="other">%1$d in history</item>
+    </plurals>
 </resources>

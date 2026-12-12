@@ -159,7 +159,6 @@
   <string name="cast_not_connected">キャストが接続されていません</string>
   <string name="cast_video_added_to_queue">キューにビデオを追加しました</string>
   <string name="cast_error_loading">キャストからのビデオ読み込みエラー</string>
-  <string name="server_local_notification_casting">ローカルサーバーが実行されています。タップして停止します。</string>
   <string name="server_local_notification_channel_description">ローカルサーバー通知チャンネル</string>
   <string name="eh_autoscroll">オートクロル</string>
   <string name="eh_retry_all">すべて再試行する</string>

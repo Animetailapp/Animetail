@@ -159,7 +159,6 @@
   <string name="cast_not_connected">Transmite neconectate</string>
   <string name="cast_video_added_to_queue">Video adăugat la coadă</string>
   <string name="cast_error_loading">Eroare la încărcarea videoclipului din Cast</string>
-  <string name="server_local_notification_casting">Serverul local rulează. Atingeți pentru a-l opri.</string>
   <string name="server_local_notification_channel_description">Canal de notificare local server</string>
   <string name="eh_autoscroll">Autoscroll</string>
   <string name="eh_retry_all">Reîncercați toate</string>

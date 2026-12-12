@@ -159,7 +159,6 @@
   <string name="cast_not_connected">Передача не подключена</string>
   <string name="cast_video_added_to_queue">Видео добавлено в очередь</string>
   <string name="cast_error_loading">Ошибка загрузки видео из Cast</string>
-  <string name="server_local_notification_casting">Локальный сервер запущен. Нажмите, чтобы остановить его.</string>
   <string name="server_local_notification_channel_description">Локальный канал уведомлений сервера</string>
   <string name="eh_autoscroll">Автопрокрутка</string>
   <string name="eh_retry_all">Повторить все</string>
