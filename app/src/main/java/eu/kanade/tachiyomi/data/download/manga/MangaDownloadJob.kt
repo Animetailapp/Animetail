@@ -68,7 +68,7 @@ class MangaDownloadJob(context: Context, workerParams: WorkerParameters) : Corou
             return Result.failure()
         }
 
-        if (!downloader.start()) return Result.failure()
+        if (!downloader.startOrAdopt()) return Result.failure()
 
         try {
             setForegroundSafely()
@@ -97,6 +97,12 @@ class MangaDownloadJob(context: Context, workerParams: WorkerParameters) : Corou
     }
 
     companion object {
+        /**
+         * Starts the downloader, or takes over one that [MangaDownloadManager.startDownloads] started while this
+         * worker was still starting up. Failing in that case would leave a running downloader without a worker.
+         */
+        internal fun MangaDownloader.startOrAdopt(): Boolean = start() || isRunning
+
         private const val TAG = "MangaDownloader"
 
         fun start(context: Context) {
