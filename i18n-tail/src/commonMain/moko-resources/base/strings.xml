@@ -532,6 +532,8 @@
     <string name="player_ending_play_next_toast">%1$s - playing next episode in %2$d seconds</string>
     <!-- Webtoon detection -->
     <string name="pref_detect_webtoons">Detect webtoons automatically</string>
+    <string name="pref_show_auto_scroll_bar">Show auto-scroll bar</string>
+    <string name="pref_show_auto_scroll_bar_summary">Auto-scroll and retry all, below the chapter title in the reader menu</string>
     <string name="pref_detect_webtoons_summary">Open series tagged as webtoon, manhwa or manhua, or with very tall pages, in long strip without gaps. A reading mode set on a series always wins.</string>
 
     <!-- Video fallback -->

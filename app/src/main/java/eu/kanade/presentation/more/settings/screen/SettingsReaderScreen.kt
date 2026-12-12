@@ -49,6 +49,11 @@ data object SettingsReaderScreen : SearchableSettings {
                 title = stringResource(TLMR.strings.pref_detect_webtoons),
                 subtitle = stringResource(TLMR.strings.pref_detect_webtoons_summary),
             ),
+            Preference.PreferenceItem.SwitchPreference(
+                preference = readerPref.showAutoScrollBar,
+                title = stringResource(TLMR.strings.pref_show_auto_scroll_bar),
+                subtitle = stringResource(TLMR.strings.pref_show_auto_scroll_bar_summary),
+            ),
             Preference.PreferenceItem.ListPreference(
                 preference = readerPref.doubleTapAnimSpeed,
                 entries = mapOf(
