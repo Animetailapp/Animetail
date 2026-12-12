@@ -68,16 +68,24 @@ class MangaDownloadJob(context: Context, workerParams: WorkerParameters) : Corou
             return Result.failure()
         }
 
-        if (!downloader.startOrAdopt()) return Result.failure()
+        // Attached before starting, so a start requested meanwhile is left to this worker instead of replacing it
+        supervision.attach()
+        if (!downloader.startOrAdopt()) {
+            supervision.detach()
+            return Result.failure()
+        }
 
         try {
             setForegroundSafely()
 
-            while (networkIssue == null && downloader.isRunning) {
-                delay(1.seconds)
-                networkIssue = networkIssue()
-            }
+            do {
+                while (networkIssue == null && downloader.isRunning) {
+                    delay(1.seconds)
+                    networkIssue = networkIssue()
+                }
+            } while (networkIssue == null && !supervision.detachIfIdle { downloader.isRunning })
         } finally {
+            supervision.detach()
             if (downloader.isRunning && (networkIssue != null || isStopped)) downloader.stop(networkIssue)
         }
 
@@ -104,6 +112,16 @@ class MangaDownloadJob(context: Context, workerParams: WorkerParameters) : Corou
         internal fun MangaDownloader.startOrAdopt(): Boolean = start() || isRunning
 
         private const val TAG = "MangaDownloader"
+
+        private val supervision = DownloadWorkerSupervision()
+
+        /**
+         * Starts [downloader] under the running worker, or enqueues a worker to start it. Replacing a worker that's
+         * still supervising would let it stop the downloader the new one started.
+         */
+        fun start(context: Context, downloader: MangaDownloader) {
+            if (!supervision.startSupervised { downloader.start() }) start(context)
+        }
 
         fun start(context: Context) {
             val request = OneTimeWorkRequestBuilder<MangaDownloadJob>()

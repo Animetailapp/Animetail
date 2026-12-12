@@ -73,12 +73,7 @@ class MangaDownloadManager(
     fun startDownloads() {
         if (downloader.isRunning) return
 
-        // Replacing a worker that's still winding down would let it stop the downloader the new one started
-        if (MangaDownloadJob.isRunning(context)) {
-            downloader.start()
-        } else {
-            MangaDownloadJob.start(context)
-        }
+        MangaDownloadJob.start(context, downloader)
     }
 
     fun pauseDownloads() {
