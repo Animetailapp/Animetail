@@ -553,8 +553,16 @@ class ReaderActivity : BaseActivity() {
         val action = settingsViewModel.navigation.value?.getAction(pos) ?: Action.MENU
         when (action) {
             Action.MENU -> toggleMenu()
-            Action.FORWARD -> viewer?.moveForward()
-            Action.BACKWARD -> viewer?.moveBackward()
+
+            Action.FORWARD -> {
+                hideMenu()
+                viewer?.moveForward()
+            }
+
+            Action.BACKWARD -> {
+                hideMenu()
+                viewer?.moveBackward()
+            }
         }
     }
 
@@ -788,6 +796,9 @@ class ReaderActivity : BaseActivity() {
             windowInsetsController.show(WindowInsetsCompat.Type.systemBars())
             window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
         } else {
+            // The slider leaves with the menu, and if a drag is cut short it never reports its end, which would
+            // keep page changes from hiding the menu from then on
+            isScrollingThroughPages = false
             if (readerPreferences.fullscreen.get()) {
                 windowInsetsController.hide(WindowInsetsCompat.Type.systemBars())
                 windowInsetsController.systemBarsBehavior =
