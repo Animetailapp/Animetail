@@ -6,6 +6,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
 import androidx.core.net.toUri
+import aniyomi.core.common.torrent.TorrentFileIndex
 import aniyomi.core.common.torrent.TorrentPreferences
 import aniyomi.core.common.torrent.TorrentServerApi
 import aniyomi.core.common.torrent.TorrentServerUtils
@@ -859,7 +860,8 @@ class AnimeDownloader(
     ) {
         val video = download.video!!
         TorrentServerService.start(context)
-        if (video.videoUrl.startsWith(torrentServerApi.hostUrl)) {
+        val isServerLink = video.videoUrl.startsWith(torrentServerApi.hostUrl)
+        if (isServerLink) {
             val hash = video.videoUrl.substringAfter("link=").substringBefore("&")
             val index = video.videoUrl.substringAfter("index=").substringBefore("&").toInt()
             val magnet = "magnet:?xt=urn:btih:$hash&index=$index"
@@ -875,7 +877,12 @@ class AnimeDownloader(
                 0
             }
         }
-        val torrentUrl = torrentServerUtils.getTorrentPlayLink(currentTorrent, index)
+        val fileIndex = if (isServerLink) {
+            TorrentFileIndex.ServerId(index)
+        } else {
+            TorrentFileIndex.OriginalOrder(index)
+        }
+        val torrentUrl = torrentServerUtils.getTorrentPlayLink(currentTorrent, fileIndex, video.videoTitle)
         video.videoUrl = torrentUrl
         ffmpegDownload(download, tmpDir, videoFile, filename)
     }
