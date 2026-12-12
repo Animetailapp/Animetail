@@ -12,4 +12,12 @@
     <item quantity="one">Se descarga %1$d episodio a la vez</item>
     <item quantity="other">Se descargan hasta %1$d episodios al mismo tiempo, cada uno de una fuente distinta. Los episodios de una misma fuente se descargan de uno en uno</item>
   </plurals>
+  <plurals name="cast_queue_upcoming_count">
+    <item quantity="one">%1$d episodio por reproducir</item>
+    <item quantity="other">%1$d episodios por reproducir</item>
+  </plurals>
+  <plurals name="cast_queue_history_count">
+    <item quantity="one">%1$d en el historial</item>
+    <item quantity="other">%1$d en el historial</item>
+  </plurals>
 </resources>

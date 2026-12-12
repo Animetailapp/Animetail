@@ -159,7 +159,6 @@
   <string name="cast_not_connected">Transmitir não conectado</string>
   <string name="cast_video_added_to_queue">Vídeo adicionado à fila</string>
   <string name="cast_error_loading">Erro ao carregar o vídeo do Cast</string>
-  <string name="server_local_notification_casting">O servidor local está em execução. Toque para pará-lo.</string>
   <string name="server_local_notification_channel_description">Canal de notificação do servidor local</string>
   <string name="eh_autoscroll">Autocroll</string>
   <string name="eh_retry_all">Repetir tudo</string>

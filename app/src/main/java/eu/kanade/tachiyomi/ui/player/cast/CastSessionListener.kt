@@ -9,6 +9,7 @@ class CastSessionListener(
 ) : SessionManagerListener<CastSession> {
 
     override fun onSessionStarted(session: CastSession, sessionId: String) {
+        castManager.startCastSpeedOver()
         castManager.onSessionConnected(session)
         castManager.handleQualitySelection()
     }

@@ -159,7 +159,6 @@
   <string name="cast_not_connected">Nie połączono</string>
   <string name="cast_video_added_to_queue">Film dodany do kolejki</string>
   <string name="cast_error_loading">Błąd ładowania wideo z Cast</string>
-  <string name="server_local_notification_casting">Serwer lokalny jest uruchomiony. Dotknij, aby go zatrzymać.</string>
   <string name="server_local_notification_channel_description">Lokalny kanał powiadomień serwera</string>
   <string name="eh_autoscroll">Automatyczne przewijanie</string>
   <string name="eh_retry_all">Ponów wszystkie</string>

@@ -159,7 +159,6 @@
   <string name="cast_not_connected">Casting non connecté</string>
   <string name="cast_video_added_to_queue">Vidéo ajoutée à la file d\'attente</string>
   <string name="cast_error_loading">Erreur lors du chargement de la vidéo depuis le casting</string>
-  <string name="server_local_notification_casting">Le serveur local est en cours d\'exécution. Appuyez pour l\'arrêter.</string>
   <string name="server_local_notification_channel_description">Canal de notification du serveur local</string>
   <string name="eh_autoscroll">Défilement automatique</string>
   <string name="eh_retry_all">Réessayer tout</string>

@@ -9,17 +9,30 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import androidx.core.app.NotificationCompat
+import com.google.android.gms.cast.framework.CastContext
 import eu.kanade.tachiyomi.R
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import logcat.LogPriority
 import mihon.app.di.appGraph
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.i18n.tail.TLMR
 import java.io.IOException
 
+/**
+ * Serves downloaded episodes to cast devices, which can't read the phone's storage. It runs only
+ * while needed: every start request brings the server back if it stopped or failed, and with
+ * [LocalHttpServerHolder.autoStop] it stops itself once nothing has streamed for a while and no
+ * cast device is connected.
+ */
 class LocalHttpServerService : Service() {
 
     companion object {
@@ -27,95 +40,133 @@ class LocalHttpServerService : Service() {
         const val NOTIFICATION_ID = 1
         const val ACTION_START = "eu.kanade.tachiyomi.ACTION_START_SERVER"
         const val ACTION_STOP = "eu.kanade.tachiyomi.ACTION_STOP_SERVER"
+
+        private const val IDLE_STOP_MS = 5 * 60 * 1000L
+        private const val IDLE_CHECK_MS = 60 * 1000L
+
+        private val _running = MutableStateFlow(false)
+
+        /** Whether the server listens now. */
+        val running: StateFlow<Boolean> = _running.asStateFlow()
+
+        fun start(context: Context) {
+            val applicationContext = context.applicationContext
+            applicationContext.startService(
+                Intent(applicationContext, LocalHttpServerService::class.java).setAction(ACTION_START),
+            )
+        }
+
         fun stop(context: Context) {
             try {
                 val applicationContext = context.applicationContext
-                val intent =
-                    Intent(applicationContext, LocalHttpServerService::class.java).apply {
-                        action = ACTION_STOP
-                    }
-                applicationContext.startService(intent)
+                applicationContext.startService(
+                    Intent(applicationContext, LocalHttpServerService::class.java).setAction(ACTION_STOP),
+                )
             } catch (e: Exception) {
-                println(e.stackTrace)
+                logcat(LogPriority.WARN, e) { "Couldn't stop the local HTTP server" }
             }
         }
     }
-    private val prefserver by lazy { applicationContext.appGraph.localHttpServerHolder }
-    private val port by lazy { prefserver.port().get() }
-    var server: LocalHttpServer? = null
+
+    private val holder by lazy { applicationContext.appGraph.localHttpServerHolder }
+    private var server: LocalHttpServer? = null
+    private val handler = Handler(Looper.getMainLooper())
+
+    private val idleCheck = object : Runnable {
+        override fun run() {
+            if (holder.autoStop().get() && server?.isIdle(IDLE_STOP_MS) != false && !castDeviceConnected()) {
+                logcat(LogPriority.DEBUG) { "Local HTTP server idle, stopping it" }
+                stopSelf()
+            } else {
+                handler.postDelayed(this, IDLE_CHECK_MS)
+            }
+        }
+    }
+
+    // A TV closes the connection once its buffer is full or while paused, then asks again on resume:
+    // the server stays up for as long as a cast device is connected.
+    private fun castDeviceConnected(): Boolean {
+        val direct = applicationContext.appGraph.directCastController.session.value != null
+        val google = runCatching {
+            CastContext.getSharedInstance(applicationContext).sessionManager.currentCastSession?.isConnected == true
+        }.getOrDefault(false)
+        return direct || google
+    }
 
     override fun onCreate() {
         super.onCreate()
-
-        server = LocalHttpServer(port, contentResolver)
-        try {
-            server?.start()
-            logcat(LogPriority.DEBUG) { "Local HTTP server started at $port" }
-        } catch (e: IOException) {
-            logcat(LogPriority.ERROR) { "Error to start local HTTP server" }
-            stopSelf()
-            return
-        }
-
         createNotificationChannel()
-
-        val stopIntent = Intent(this, LocalHttpServerService::class.java).apply {
-            action = ACTION_STOP
-        }
-        val pendingStopIntent = PendingIntent.getService(
-            this,
-            0,
-            stopIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-
-        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentText(stringResource(TLMR.strings.server_local_notification_casting))
-            .setSmallIcon(R.drawable.cast_ic_notification_0)
-            .addAction(
-                R.drawable.quantum_ic_stop_white_24,
-                "Stop",
-                pendingStopIntent,
-            )
-            .setOngoing(true)
-            .build()
-
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+            startForeground(NOTIFICATION_ID, buildNotification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
         } else {
-            startForeground(NOTIFICATION_ID, notification)
+            startForeground(NOTIFICATION_ID, buildNotification())
         }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) {
+        if (intent?.action == ACTION_STOP || !ensureServerRunning()) {
             stopSelf()
+            return START_NOT_STICKY
         }
-        return START_STICKY
+        handler.removeCallbacks(idleCheck)
+        handler.postDelayed(idleCheck, IDLE_CHECK_MS)
+        return START_NOT_STICKY
+    }
+
+    private fun ensureServerRunning(): Boolean {
+        if (server?.isAlive == true) return true
+        server?.stop()
+        val port = holder.port().get()
+        return try {
+            server = LocalHttpServer(port, contentResolver).apply { start() }
+            _running.value = true
+            logcat(LogPriority.DEBUG) { "Local HTTP server started at $port" }
+            true
+        } catch (e: IOException) {
+            logcat(LogPriority.ERROR, e) { "Couldn't start the local HTTP server at $port" }
+            false
+        } catch (e: NumberFormatException) {
+            logcat(LogPriority.ERROR, e) { "Invalid local HTTP server port $port" }
+            false
+        }
     }
 
     override fun onDestroy() {
+        handler.removeCallbacks(idleCheck)
         server?.stop()
+        server = null
+        _running.value = false
         logcat(LogPriority.DEBUG) { "Stopping local HTTP server" }
         super.onDestroy()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    /**
-     * Creates the notification channel (required for Android Oreo or higher).
-     */
+    private fun buildNotification() = NotificationCompat.Builder(this, CHANNEL_ID)
+        .setContentText(stringResource(TLMR.strings.server_local_notification_serving))
+        .setSmallIcon(R.drawable.cast_ic_notification_0)
+        .addAction(R.drawable.quantum_ic_stop_white_24, stringResource(AYMR.strings.action_stop), stopPendingIntent())
+        .setOngoing(true)
+        .build()
+
+    private fun stopPendingIntent(): PendingIntent = PendingIntent.getService(
+        this,
+        0,
+        Intent(this, LocalHttpServerService::class.java).setAction(ACTION_STOP),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+
     @SuppressLint("ObsoleteSdkInt")
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val name = stringResource(MR.strings.app_name)
-            val descriptionText = stringResource(TLMR.strings.server_local_notification_channel_description)
-            val importance = NotificationManager.IMPORTANCE_LOW
-            val channel = NotificationChannel(CHANNEL_ID, name, importance).apply {
-                description = descriptionText
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                stringResource(MR.strings.app_name),
+                NotificationManager.IMPORTANCE_LOW,
+            ).apply {
+                description = stringResource(TLMR.strings.server_local_notification_channel_description)
             }
-            val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            notificationManager.createNotificationChannel(channel)
+            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
     }
 }

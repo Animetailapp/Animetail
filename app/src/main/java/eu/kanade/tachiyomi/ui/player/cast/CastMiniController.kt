@@ -44,7 +44,8 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.ui.player.CastManager
-import eu.kanade.tachiyomi.ui.player.cast.components.CastPlayerDialog
+import tachiyomi.i18n.tail.TLMR
+import tachiyomi.presentation.core.i18n.stringResource
 
 @Composable
 fun CastMiniController(
@@ -59,16 +60,11 @@ fun CastMiniController(
 
     val currentPosition by castManager.positionSeconds.collectAsState()
     val duration by castManager.durationSeconds.collectAsState()
-    var showDirectControls by remember { mutableStateOf(false) }
 
     val animatedProgress by animateFloatAsState(
         targetValue = (currentPosition / duration.coerceAtLeast(1.0)).toFloat().coerceIn(0f, 1f),
         label = "progress",
     )
-
-    if (showDirectControls) {
-        CastPlayerDialog(castManager = castManager, onDismiss = { showDirectControls = false })
-    }
 
     Surface(
         modifier = modifier,
@@ -80,16 +76,9 @@ fun CastMiniController(
                 .fillMaxWidth()
                 .clickable(
                     onClick = {
-                        // The expanded controls are the Google Cast SDK's; the direct backend has its dialog.
-                        if (castManager.backend != CastBackend.GOOGLE_CAST) {
-                            showDirectControls = true
-                            return@clickable
-                        }
-                        context.startActivity(
-                            Intent(context, ExpandedControlsActivity::class.java)
-                                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                        )
+                        val direct = castManager.backend == CastBackend.DIRECT
+                        openCastControls(context, direct)
+                        if (direct) return@clickable
                         (context as? ComponentActivity)?.let { activity ->
                             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                                 activity.overrideActivityTransition(
@@ -148,7 +137,7 @@ fun CastMiniController(
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 14.sp,
                         ),
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
@@ -157,7 +146,7 @@ fun CastMiniController(
                             fontSize = 12.sp,
                         ),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -173,7 +162,7 @@ fun CastMiniController(
                     ) {
                         Icon(
                             imageVector = Icons.Default.SkipPrevious,
-                            contentDescription = "Previous",
+                            contentDescription = stringResource(TLMR.strings.cast_previous_video),
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.alpha(0.7f),
                         )
@@ -185,7 +174,7 @@ fun CastMiniController(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Replay10,
-                            contentDescription = "Rewind 10s",
+                            contentDescription = stringResource(TLMR.strings.cast_rewind_10s),
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.alpha(0.7f),
                         )
@@ -197,7 +186,9 @@ fun CastMiniController(
                     ) {
                         Icon(
                             imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                            contentDescription = if (isPlaying) "Pause" else "Play",
+                            contentDescription = stringResource(
+                                if (isPlaying) TLMR.strings.cast_pause else TLMR.strings.cast_play,
+                            ),
                             tint = MaterialTheme.colorScheme.primary,
                         )
                     }
@@ -208,7 +199,7 @@ fun CastMiniController(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Forward10,
-                            contentDescription = "Forward 10s",
+                            contentDescription = stringResource(TLMR.strings.cast_forward_10s),
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.alpha(0.7f),
                         )
@@ -220,7 +211,7 @@ fun CastMiniController(
                     ) {
                         Icon(
                             imageVector = Icons.Default.SkipNext,
-                            contentDescription = "Next",
+                            contentDescription = stringResource(TLMR.strings.cast_next_video),
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.alpha(0.7f),
                         )

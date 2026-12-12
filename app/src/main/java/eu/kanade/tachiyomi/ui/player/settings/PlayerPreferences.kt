@@ -131,6 +131,17 @@ class PlayerPreferences(
 
     fun castPlaybackSpeed() = preferenceStore.getFloat("pref_cast_playback_speed", 1f)
 
+    /** Google Cast picks devices in Animetail's sheet instead of the Cast SDK's dialog. */
+    fun googleCastCustomPicker() = preferenceStore.getBoolean("pref_google_cast_custom_picker", true)
+
+    /** Keeps the cast speed for the next connection instead of starting each one at 1x. */
+    fun castRememberSpeed() = preferenceStore.getBoolean("pref_cast_remember_speed", false)
+
+    /** Direct casting plays the next queued episode when one ends. */
+    fun castQueueAutoplay() = preferenceStore.getBoolean("pref_cast_queue_autoplay", true)
+
+    fun castRetryOtherServer() = preferenceStore.getBoolean("pref_cast_retry_other_server", true)
+
     fun alwaysUseExternalPlayer() = preferenceStore.getBoolean(
         "pref_always_use_external_player",
         false,

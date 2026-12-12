@@ -159,7 +159,6 @@
   <string name="cast_not_connected">Medvirkende ikke tilkoblet</string>
   <string name="cast_video_added_to_queue">Video lagt til i køen</string>
   <string name="cast_error_loading">Feil under lasting av video fra Cast</string>
-  <string name="server_local_notification_casting">Den lokale serveren kjører. Trykk for å stoppe den.</string>
   <string name="server_local_notification_channel_description">Varsel om lokal server</string>
   <string name="eh_autoscroll">Autosserull</string>
   <string name="eh_retry_all">Prøv alle igjen</string>

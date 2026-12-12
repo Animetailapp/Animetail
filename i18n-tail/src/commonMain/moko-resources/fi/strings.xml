@@ -159,7 +159,6 @@
   <string name="cast_not_connected">Suora ei yhdistetty</string>
   <string name="cast_video_added_to_queue">Video lisätty jonoon</string>
   <string name="cast_error_loading">Virhe ladattaessa videota Cast</string>
-  <string name="server_local_notification_casting">Paikallinen palvelin on käynnissä. Napauta pysäyttääksesi sen.</string>
   <string name="server_local_notification_channel_description">Paikallisen palvelimen ilmoituskanava</string>
   <string name="eh_autoscroll">Automaattinen Vieritys</string>
   <string name="eh_retry_all">Yritä uudelleen</string>

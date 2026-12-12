@@ -1,10 +1,10 @@
 package eu.kanade.tachiyomi.ui.entries.anime.cast
 
 import android.content.Context
-import android.content.Intent
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -16,10 +16,10 @@ import eu.kanade.presentation.entries.anime.components.cast.rememberCastSendStat
 import eu.kanade.tachiyomi.ui.player.CastManager
 import eu.kanade.tachiyomi.ui.player.cast.CastBackend
 import eu.kanade.tachiyomi.ui.player.cast.CastControls
-import eu.kanade.tachiyomi.ui.player.cast.ExpandedControlsActivity
 import eu.kanade.tachiyomi.ui.player.cast.castWhenConnected
 import eu.kanade.tachiyomi.ui.player.cast.components.ConnectedCast
 import eu.kanade.tachiyomi.ui.player.cast.components.rememberConnectedCast
+import eu.kanade.tachiyomi.ui.player.cast.openCastControls
 import mihon.app.di.appGraph
 import tachiyomi.domain.entries.anime.model.Anime
 import tachiyomi.domain.items.episode.model.Episode
@@ -37,38 +37,58 @@ class AnimeCastController internal constructor(
     internal var controls by mutableStateOf(CastControls.MINI_PLAYER)
     internal var tapToCast by mutableStateOf(false)
 
-    var showDirectControls by mutableStateOf(false)
+    /** The cast sheet with the device list, for either backend. */
+    var showDevicePicker by mutableStateOf(false)
         private set
 
-    // The direct backend connects from the player's cast sheet, so it has nothing to do here until then.
-    private val connectsHere get() = castManager.backend == CastBackend.GOOGLE_CAST
+    // Episodes asked for before a cast device was picked, sent once it connects.
+    private var episodesAwaitingDevice: Pair<Anime, List<Episode>>? = null
+
+    // Google Cast's own dialog, if the user turned off the cast sheet for it.
+    private val usesGooglePicker
+        get() = castManager.backend != CastBackend.DIRECT &&
+            !context.appGraph.playerPreferences.googleCastCustomPicker().get()
 
     val isConnected get() = connected != ConnectedCast.NONE
 
-    val showsButton get() = castEnabled && (isConnected || connectsHere)
+    val showsButton get() = castEnabled
 
     val showsMiniPlayer get() = castEnabled && isConnected && controls == CastControls.MINI_PLAYER
 
-    val canSendEpisodes get() = castEnabled && (isConnected || connectsHere)
+    val canSendEpisodes get() = castEnabled
 
     /** Whether a tapped episode goes to the cast device instead of the player. */
     val castsTappedEpisodes get() = castEnabled && tapToCast && isConnected
 
     fun onCastButtonClicked() {
         when (connected) {
-            ConnectedCast.NONE -> castWhenConnected(context) {}
-            ConnectedCast.GOOGLE_CAST -> context.startActivity(Intent(context, ExpandedControlsActivity::class.java))
-            ConnectedCast.DIRECT -> showDirectControls = true
+            ConnectedCast.NONE -> if (usesGooglePicker) castWhenConnected(context) {} else showDevicePicker = true
+            ConnectedCast.GOOGLE_CAST -> openCastControls(context, direct = false)
+            ConnectedCast.DIRECT -> openCastControls(context, direct = true)
         }
     }
 
-    fun dismissDirectControls() {
-        showDirectControls = false
+    fun dismissDevicePicker() {
+        showDevicePicker = false
+        episodesAwaitingDevice = null
     }
 
     /** Sends [episodes], asking play now or queue even when a choice was saved if [ask]. */
     fun send(anime: Anime, episodes: List<Episode>, ask: Boolean = false) {
+        if (!isConnected && !usesGooglePicker) {
+            episodesAwaitingDevice = anime to episodes
+            showDevicePicker = true
+            return
+        }
         sendState.send(anime, episodes, ask = ask)
+    }
+
+    internal fun onConnectionChanged() {
+        if (!isConnected) return
+        showDevicePicker = false
+        val (anime, episodes) = episodesAwaitingDevice ?: return
+        episodesAwaitingDevice = null
+        sendState.send(anime, episodes)
     }
 }
 
@@ -85,6 +105,7 @@ fun rememberAnimeCastController(): AnimeCastController {
     val controller = remember(castManager, sendState) { AnimeCastController(context, castManager, sendState) }
     val preferences = graph.playerPreferences
     controller.connected = rememberConnectedCast()
+    LaunchedEffect(controller.connected) { controller.onConnectionChanged() }
     controller.castEnabled = preferences.enableCast().collectAsState().value
     controller.controls = preferences.castControls().collectAsState().value
     controller.tapToCast = preferences.castTappedEpisodes().collectAsState().value

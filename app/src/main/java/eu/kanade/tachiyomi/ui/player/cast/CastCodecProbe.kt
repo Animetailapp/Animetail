@@ -14,26 +14,43 @@ import tachiyomi.core.common.util.system.logcat
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
-/** Checks before casting whether a video is AV1, see [Av1Detection]. */
+/** What a look at a video's first bytes says about casting it. */
+enum class CastVideoProbe { PLAYABLE, AV1, BROKEN }
+
+/** Checks before casting whether a video is AV1 (see [Av1Detection]) or its link already fails. */
 class CastCodecProbe(client: OkHttpClient) {
 
     private val client = client.newBuilder().callTimeout(PROBE_TIMEOUT_SECONDS, TimeUnit.SECONDS).build()
 
     /** Whether [video] is an HLS stream with AV1 video. Anything that can't be read counts as not AV1. */
-    suspend fun isAv1(video: Video): Boolean = withContext(Dispatchers.IO) {
-        val url = video.videoUrl.toHttpUrlOrNull() ?: return@withContext false
+    suspend fun isAv1(video: Video): Boolean = probe(video) == CastVideoProbe.AV1
+
+    /**
+     * Reads the start of [video]. A link the host refuses, like MEGA's once its transfer quota is
+     * used up, is [CastVideoProbe.BROKEN]; one that can't be read for other reasons, e.g. a
+     * timeout, still counts as playable.
+     */
+    suspend fun probe(video: Video): CastVideoProbe = withContext(Dispatchers.IO) {
+        val url = video.videoUrl.toHttpUrlOrNull() ?: return@withContext CastVideoProbe.PLAYABLE
         val headers = video.headers ?: Headers.headersOf()
         try {
-            val playlist = fetchPlaylist(url, headers) ?: return@withContext false
-            if (Av1Detection.declaredInPlaylist(playlist)) return@withContext true
-            val variantUrl = HlsPlaylist.highestVariant(playlist, url)
-            val mediaPlaylist = variantUrl?.let { fetchPlaylist(it, headers) } ?: playlist
-            val initUrl = Av1Detection.initSegmentUrl(mediaPlaylist, variantUrl ?: url) ?: return@withContext false
-            Av1Detection.isAv1InitSegment(fetchStart(initUrl, headers))
+            if (isAv1(url, headers)) CastVideoProbe.AV1 else CastVideoProbe.PLAYABLE
+        } catch (e: HttpStatusException) {
+            logcat(LogPriority.DEBUG, e) { "The host refused a video before casting it" }
+            CastVideoProbe.BROKEN
         } catch (e: IOException) {
             logcat(LogPriority.DEBUG, e) { "Couldn't check the codec of a video before casting it" }
-            false
+            CastVideoProbe.PLAYABLE
         }
+    }
+
+    private fun isAv1(url: HttpUrl, headers: Headers): Boolean {
+        val playlist = fetchPlaylist(url, headers) ?: return false
+        if (Av1Detection.declaredInPlaylist(playlist)) return true
+        val variantUrl = HlsPlaylist.highestVariant(playlist, url)
+        val mediaPlaylist = variantUrl?.let { fetchPlaylist(it, headers) } ?: playlist
+        val initUrl = Av1Detection.initSegmentUrl(mediaPlaylist, variantUrl ?: url) ?: return false
+        return Av1Detection.isAv1InitSegment(fetchStart(initUrl, headers))
     }
 
     // Progressive videos answer with their first bytes, which never start like a playlist.
@@ -43,10 +60,12 @@ class CastCodecProbe(client: OkHttpClient) {
     private fun fetchStart(url: HttpUrl, headers: Headers): ByteArray {
         val request = Request.Builder().url(url).headers(headers).build()
         return client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
+            if (!response.isSuccessful) throw HttpStatusException(response.code)
             response.peekBody(MAX_BYTES).bytes()
         }
     }
+
+    private class HttpStatusException(code: Int) : IOException("HTTP $code")
 
     private companion object {
         const val PROBE_TIMEOUT_SECONDS = 8L

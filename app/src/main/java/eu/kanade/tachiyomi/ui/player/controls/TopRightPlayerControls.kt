@@ -68,7 +68,7 @@ fun TopRightPlayerControls(
     castState: CastManager.CastState,
     onCastClick: () -> Unit,
     isCastEnabled: () -> Boolean,
-    /** The Google Cast SDK's own route button; the direct backend uses [CastButton] and the cast sheet. */
+    /** The Cast SDK's own route button and dialog, when the user prefers them to the cast sheet. */
     useGoogleCastButton: Boolean,
     onSendToCastClick: () -> Unit,
     isSendingToCast: Boolean,
@@ -104,7 +104,7 @@ fun TopRightPlayerControls(
                 modifier = Modifier
                     .padding(vertical = MaterialTheme.padding.medium, horizontal = MaterialTheme.padding.mediumSmall),
             )
-            // The SDK's dialog has no way to resend, and the cast sheet only opens for the direct backend.
+            // The SDK's dialog has no way to resend, unlike the cast sheet.
             if (castState == CastManager.CastState.CONNECTED) {
                 ControlsButton(
                     icon = Icons.AutoMirrored.Filled.Send,

@@ -230,6 +230,10 @@
         </activity>
 
 
+        <activity android:name=".ui.player.cast.direct.DirectCastActivity"
+            android:exported="false"
+            android:theme="@style/Theme.AppCompat.NoActionBar"
+            android:launchMode="singleTop" />
         <activity android:name=".ui.player.cast.ExpandedControlsActivity"
             android:exported="false"
             android:theme="@style/Theme.AppCompat.NoActionBar"

@@ -98,6 +98,14 @@ class DirectCastStateTest {
         assertEquals("Stopped casting", ended.endReason)
     }
 
+    @Test
+    fun `a new video in the same media session keeps nothing of the one before`() {
+        val first = joined.onMediaStatus(listOf(status(title = "Episode 1", contentId = "a")), nowMs = 0)
+        val next = first.onMediaStatus(listOf(status(title = null, contentId = "b")), nowMs = 0)
+
+        assertNull(next.media?.title)
+    }
+
     private fun status(
         sessionId: Int = 1,
         playerState: PlayerState = PlayerState.PLAYING,
@@ -105,6 +113,7 @@ class DirectCastStateTest {
         duration: Double? = 600.0,
         title: String? = "title",
         customData: JsonObject? = null,
+        contentId: String? = null,
     ) = MediaStatus(
         mediaSessionId = sessionId,
         playerState = playerState,
@@ -116,6 +125,7 @@ class DirectCastStateTest {
         subtitle = null,
         imageUrl = null,
         customData = customData,
+        contentId = contentId,
     )
 
     companion object {

@@ -10,6 +10,7 @@ import com.google.android.gms.common.images.WebImage
 import eu.kanade.tachiyomi.animesource.AnimeSource
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
+import eu.kanade.tachiyomi.util.LocalHttpServer
 import eu.kanade.tachiyomi.util.LocalHttpServerService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -153,13 +154,13 @@ class CastMediaBuilder(context: Context) {
     }
 
     private suspend fun getLocalServerUrl(contentUri: String): String {
-        context.startService(Intent(context, LocalHttpServerService::class.java))
+        LocalHttpServerService.start(context)
         // The service starts its server asynchronously; a device asking for the file before it
         // listens fails the load (status 2100), so the URL is only handed out once it answers.
         if (!awaitLocalServer()) logcat(LogPriority.WARN) { "Local server for casting isn't listening yet" }
         val ip = getLocalIpAddress()
         val encodedUri = URLEncoder.encode(contentUri, "UTF-8")
-        return "http://$ip:$port/file?uri=$encodedUri"
+        return "http://$ip:$port${LocalHttpServer.FILE_PATH}?uri=$encodedUri"
     }
 
     private suspend fun awaitLocalServer(): Boolean {

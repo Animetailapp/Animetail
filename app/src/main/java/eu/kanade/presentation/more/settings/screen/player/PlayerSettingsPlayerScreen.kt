@@ -5,6 +5,7 @@ import android.os.Build
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -583,6 +584,30 @@ data object PlayerSettingsPlayerScreen : SearchableSettings {
                     subtitle = stringResource(TLMR.strings.pref_cast_skip_av1_videos_summary),
                     enabled = castEnabled,
                 ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = playerPreferences.castQueueAutoplay(),
+                    title = stringResource(TLMR.strings.pref_cast_queue_autoplay),
+                    subtitle = stringResource(TLMR.strings.pref_cast_queue_autoplay_summary),
+                    enabled = castEnabled,
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = playerPreferences.castRetryOtherServer(),
+                    title = stringResource(TLMR.strings.pref_cast_retry_other_server),
+                    subtitle = stringResource(TLMR.strings.pref_cast_retry_other_server_summary),
+                    enabled = castEnabled,
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = playerPreferences.googleCastCustomPicker(),
+                    title = stringResource(TLMR.strings.pref_google_cast_custom_picker),
+                    subtitle = stringResource(TLMR.strings.pref_google_cast_custom_picker_summary),
+                    enabled = castEnabled,
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = playerPreferences.castRememberSpeed(),
+                    title = stringResource(TLMR.strings.pref_cast_remember_speed),
+                    subtitle = stringResource(TLMR.strings.pref_cast_remember_speed_summary),
+                    enabled = castEnabled,
+                ),
                 Preference.PreferenceItem.ListPreference(
                     preference = playerPreferences.castBackend(),
                     entries = persistentMapOf(
@@ -639,9 +664,27 @@ data object PlayerSettingsPlayerScreen : SearchableSettings {
         context: Context,
         localHttpServerHolder: LocalHttpServerHolder,
     ): Preference.PreferenceGroup {
+        val running by LocalHttpServerService.running.collectAsState()
+        val port by localHttpServerHolder.port().collectAsState()
         return Preference.PreferenceGroup(
             title = stringResource(TLMR.strings.pref_category_castserver),
             preferenceItems = persistentListOf(
+                Preference.PreferenceItem.TextPreference(
+                    title = stringResource(TLMR.strings.pref_cast_server_status),
+                    subtitle = if (running) {
+                        stringResource(TLMR.strings.pref_cast_server_running, port)
+                    } else {
+                        stringResource(TLMR.strings.pref_cast_server_stopped)
+                    },
+                    onClick = {
+                        if (running) LocalHttpServerService.stop(context) else LocalHttpServerService.start(context)
+                    },
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = localHttpServerHolder.autoStop(),
+                    title = stringResource(TLMR.strings.pref_cast_server_auto_stop),
+                    subtitle = stringResource(TLMR.strings.pref_cast_server_auto_stop_summary),
+                ),
                 Preference.PreferenceItem.EditTextPreference(
                     preference = localHttpServerHolder.port(),
                     title = stringResource(TLMR.strings.pref_cast_server_port),

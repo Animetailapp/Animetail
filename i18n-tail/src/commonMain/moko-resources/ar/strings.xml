@@ -159,7 +159,6 @@
   <string name="cast_not_connected">البث غير متصل</string>
   <string name="cast_video_added_to_queue">تم إضافة الفيديو إلى قائمة الانتظار</string>
   <string name="cast_error_loading">خطأ في تحميل الفيديو من القصة</string>
-  <string name="server_local_notification_casting">الخادم المحلي قيد التشغيل. انقر لإيقافه.</string>
   <string name="server_local_notification_channel_description">قناة إشعارات الخادم المحلية</string>
   <string name="eh_autoscroll">تمرير تلقائي</string>
   <string name="eh_retry_all">إعادة المحاولة الكل</string>

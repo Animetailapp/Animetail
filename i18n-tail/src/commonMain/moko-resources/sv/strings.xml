@@ -159,7 +159,6 @@
   <string name="cast_not_connected">Cast ej ansluten</string>
   <string name="cast_video_added_to_queue">Video tillagd i kö</string>
   <string name="cast_error_loading">Fel vid laddning av video från Cast</string>
-  <string name="server_local_notification_casting">Den lokala servern körs. Tryck för att stoppa den.</string>
   <string name="server_local_notification_channel_description">Kanal för lokal server avisering</string>
   <string name="eh_autoscroll">Skrolla automatiskt</string>
   <string name="eh_retry_all">Försök igen alla</string>
