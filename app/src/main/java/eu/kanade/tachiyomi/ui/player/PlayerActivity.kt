@@ -105,6 +105,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
@@ -412,8 +413,8 @@ class PlayerActivity : BaseActivity() {
             }
             .launchIn(lifecycleScope)
 
-        playerPreferences.defaultPlayerOrientationType().changes()
-            .drop(1)
+        viewModel.orientationOverride
+            .filterNotNull()
             .onEach {
                 orientationChosenInPlayer = true
                 setupPlayerOrientation()
@@ -1032,7 +1033,7 @@ class PlayerActivity : BaseActivity() {
         ) {
             PlayerOrientation.Video
         } else {
-            playerPreferences.defaultPlayerOrientationType().get()
+            viewModel.orientationOverride.value ?: playerPreferences.defaultPlayerOrientationType().get()
         }
         val orientation = orientationType.toRequestedOrientation(
             videoAspect = videoAspect,
