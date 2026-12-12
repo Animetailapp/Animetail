@@ -20,6 +20,8 @@ data class DirectCastItem(
     val episodeId: Long?,
     /** Whether the video comes from the phone's local server: a downloaded episode. */
     val servedLocally: Boolean = false,
+    /** The video's URL, as the receiver reports it back. */
+    val contentId: String? = null,
 ) {
     companion object {
         /** Reads what the queue shows from the metadata and custom data inside [loadRequest]. */
@@ -37,6 +39,7 @@ data class DirectCastItem(
                 imageUrl = image.string("url"),
                 episodeId = (customData?.get("episodeId") as? JsonPrimitive)?.longOrNull,
                 servedLocally = media.string("contentId")?.let(LocalHttpServer::isFileUrl) == true,
+                contentId = media.string("contentId"),
             )
         }
 

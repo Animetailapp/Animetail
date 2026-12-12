@@ -81,16 +81,13 @@ class DirectCastController(
      * The ended media the queue already handled. Statuses repeat while the receiver sits idle, and
      * handling one twice skipped a video or dropped the one loaded after it.
      */
-    // The receiver may reuse a media session id for the next load, so the content tells them apart.
-    private var handledEnd: Pair<Int, String?>? = null
+    private val endTracker = DirectCastEndTracker()
 
     init {
         state.onEach { state ->
             val media = state?.media ?: return@onEach
             val ended = state.isFinished || state.failed || state.wasCancelled
-            val end = media.mediaSessionId to media.contentId
-            if (!ended || end == handledEnd) return@onEach
-            handledEnd = end
+            if (!endTracker.isEnd(media.contentId, ended, state.failed)) return@onEach
             // A Stop from this phone keeps the video so Play can bring it back.
             if (state.wasCancelled) {
                 if (_stoppedAtSeconds.value == null) _queue.update { it.dropCurrent() }
@@ -251,6 +248,7 @@ class DirectCastController(
         val session = _session.value ?: throw IllegalStateException("No direct cast session")
         // A downloaded episode is served by the local server, which may have stopped while it waited.
         if (item.servedLocally) LocalHttpServerService.start(appContext)
+        endTracker.onLoad(item.contentId)
         session.load(item.loadRequest, playerPreferences.castPlaybackSpeed().get().toDouble(), startSeconds)
         _stoppedAtSeconds.value = null
         _queue.update { current ->

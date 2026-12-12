@@ -91,6 +91,9 @@ class DirectCastQueueTest {
 
         val parsed = DirectCastItem.fromLoadRequest(7, request)
 
-        assertEquals(DirectCastItem(7, request, "Frieren", "Episode 3", "http://cover", 42L), parsed)
+        assertEquals(
+            DirectCastItem(7, request, "Frieren", "Episode 3", "http://cover", 42L, contentId = "http://x"),
+            parsed,
+        )
     }
 }
