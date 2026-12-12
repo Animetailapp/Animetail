@@ -42,6 +42,7 @@ import eu.kanade.tachiyomi.data.track.EnhancedAnimeTracker
 import eu.kanade.tachiyomi.data.track.Tracker
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.databinding.EditAnimeDialogBinding
+import eu.kanade.tachiyomi.ui.entries.manga.cleanEntryTitle
 import eu.kanade.tachiyomi.util.lang.chop
 import eu.kanade.tachiyomi.util.system.dpToPx
 import eu.kanade.tachiyomi.util.system.toast
@@ -281,6 +282,13 @@ private fun onViewCreated(
     binding.resetTags.setOnClickListener { resetTags(anime, binding, scope) }
     // SY -->
     binding.resetInfo.setOnClickListener { resetInfo(anime, binding, scope) }
+    binding.cleanTitle.setOnClickListener {
+        val current = binding.title.text?.toString()?.takeIf { it.isNotBlank() } ?: anime.ogTitle
+        val cleaned = cleanEntryTitle(current)
+        if (cleaned.isNotBlank()) {
+            binding.title.setText(cleaned)
+        }
+    }
     binding.autofillFromTracker.setOnClickListener {
         scope.launch {
             getTrackers(
