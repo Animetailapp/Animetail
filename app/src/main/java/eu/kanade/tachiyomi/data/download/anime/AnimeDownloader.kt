@@ -875,7 +875,7 @@ class AnimeDownloader(
                 0
             }
         }
-        val torrentUrl = torrentServerUtils.getTorrentPlayLink(currentTorrent, index)
+        val torrentUrl = torrentServerUtils.getTorrentPlayLink(currentTorrent, index, video.videoTitle)
         video.videoUrl = torrentUrl
         ffmpegDownload(download, tmpDir, videoFile, filename)
     }

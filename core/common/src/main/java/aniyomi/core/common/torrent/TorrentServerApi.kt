@@ -74,6 +74,17 @@ class TorrentServerApi(
         return resp.use { json.decodeFromStream<Torrent>(it.body.byteStream()) }
     }
 
+    suspend fun getTorrent(hash: String): Torrent {
+        val req = json.encodeToString(TorrentRequest("get", hash = hash))
+        val resp = network.client.newCall(
+            POST(
+                "$hostUrl/torrents",
+                body = req.toRequestBody("application/json".toMediaTypeOrNull()),
+            ),
+        ).awaitSuccess()
+        return resp.use { json.decodeFromStream<Torrent>(it.body.byteStream()) }
+    }
+
     suspend fun uploadTorrent(
         file: InputStream,
         title: String,

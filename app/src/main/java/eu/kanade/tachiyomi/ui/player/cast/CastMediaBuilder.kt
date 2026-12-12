@@ -115,7 +115,7 @@ class CastMediaBuilder(context: Context) {
 
         val currentTorrent = torrentServerApi.addTorrent(videoUrl, quality, "", "", false)
         logcat(LogPriority.DEBUG) { "Torrent URL: $videoUrl" }
-        return torrentServerUtils.getTorrentPlayLink(currentTorrent, index)
+        return torrentServerUtils.getTorrentPlayLink(currentTorrent, index, quality)
     }
 
     private fun MediaInfo.Builder.addMetadata(episode: CastEpisodeInfo): MediaInfo.Builder {
