@@ -69,9 +69,9 @@ class MangaDownloadJob(context: Context, workerParams: WorkerParameters) : Corou
         }
 
         // Attached before starting, so a start requested meanwhile is left to this worker instead of replacing it
-        supervision.attach()
+        val lease = supervision.attach()
         if (!downloader.startOrAdopt()) {
-            supervision.detach()
+            supervision.detach(lease)
             return Result.failure()
         }
 
@@ -83,10 +83,13 @@ class MangaDownloadJob(context: Context, workerParams: WorkerParameters) : Corou
                     delay(1.seconds)
                     networkIssue = networkIssue()
                 }
-            } while (networkIssue == null && !supervision.detachIfIdle { downloader.isRunning })
+            } while (networkIssue == null && !supervision.detachIfIdle(lease) { downloader.isRunning })
         } finally {
-            supervision.detach()
-            if (downloader.isRunning && (networkIssue != null || isStopped)) downloader.stop(networkIssue)
+            // Once let go, the downloader may belong to the worker that replaced this one
+            val stillSupervising = supervision.detach(lease)
+            if (stillSupervising && downloader.isRunning && (networkIssue != null || isStopped)) {
+                downloader.stop(networkIssue)
+            }
         }
 
         return Result.success()

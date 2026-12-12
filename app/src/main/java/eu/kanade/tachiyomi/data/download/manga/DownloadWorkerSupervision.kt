@@ -1,36 +1,41 @@
 package eu.kanade.tachiyomi.data.download.manga
 
 /**
- * Tracks whether a download worker is supervising the downloader, so a start requested while the worker winds down
+ * Tracks which download worker is supervising the downloader, so a start requested while a worker winds down
  * either reaches that worker or gets a new one, never neither.
  *
  * Starting through a running worker and the worker letting go both happen under the same lock: the worker only
- * lets go when the downloader isn't running, and once it has, starts go to a new worker.
+ * lets go when the downloader isn't running, and once it has, starts go to a new worker. Letting go takes the
+ * [Lease] the worker got when attaching, so a worker that is finishing can't release the one that replaced it.
  */
 class DownloadWorkerSupervision {
 
-    private var supervised = false
+    class Lease internal constructor()
+
+    private var owner: Lease? = null
 
     @Synchronized
-    fun attach() {
-        supervised = true
-    }
+    fun attach(): Lease = Lease().also { owner = it }
 
     /**
      * Lets go of the downloader unless [isRunning] says it was started again.
      *
-     * @return false if the worker has to keep supervising.
+     * @return false if the worker holding [lease] has to keep supervising.
      */
     @Synchronized
-    fun detachIfIdle(isRunning: () -> Boolean): Boolean {
+    fun detachIfIdle(lease: Lease, isRunning: () -> Boolean): Boolean {
+        if (owner !== lease) return true
         if (isRunning()) return false
-        supervised = false
+        owner = null
         return true
     }
 
+    /** @return whether [lease] was still supervising, and so may stop the downloader. */
     @Synchronized
-    fun detach() {
-        supervised = false
+    fun detach(lease: Lease): Boolean {
+        if (owner !== lease) return false
+        owner = null
+        return true
     }
 
     /**
@@ -40,7 +45,7 @@ class DownloadWorkerSupervision {
      */
     @Synchronized
     fun startSupervised(start: () -> Unit): Boolean {
-        if (!supervised) return false
+        if (owner == null) return false
         start()
         return true
     }
