@@ -64,7 +64,7 @@ object HlsPlaylist {
 
     /**
      * The name to serve a segment of the media [playlist] under. Some hosts disguise segments as
-     * web pages or images (`000.html`), and FFmpeg's HLS demuxer picks their format from the
+     * web pages, images or fonts (`000.html`, `seg-1.woff2`), and FFmpeg's HLS demuxer picks their format from the
      * extension: it reads such fMP4 parts as raw AV1 or refuses them. They get the extension of
      * what they are, `.mp4` with an init section and `.ts` without; other names are kept.
      */
@@ -102,6 +102,7 @@ object HlsPlaylist {
 
     private val DISGUISED_SEGMENT_EXTENSIONS = setOf(
         "html", "htm", "php", "asp", "aspx", "js", "css", "txt", "jpg", "jpeg", "png", "gif", "webp", "ico",
+        "woff", "woff2", "ttf", "otf", "svg",
     )
 
     private const val MAP_TAG = "#EXT-X-MAP"
