@@ -68,6 +68,18 @@ class HosterStateWriterTest {
     }
 
     @Test
+    fun `a reload queued before the episode changed sees that its list is stale`() {
+        val episodeA = episodeHosters("Voe")
+        val episodeB = episodeHosters("Voe")
+        show(episodeA)
+        assertTrue(writer.isCurrent(episodeA))
+        show(episodeB)
+
+        assertFalse(writer.isCurrent(episodeA))
+        assertTrue(writer.isCurrent(episodeB))
+    }
+
+    @Test
     fun `an index outside the current states is ignored`() {
         val episode = episodeHosters("Voe")
         show(episode)

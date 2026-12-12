@@ -17,6 +17,8 @@ class HosterStateWriter(
     private val hosterState: MutableStateFlow<List<HosterState>>,
 ) {
 
+    fun isCurrent(hosters: List<Hoster>): Boolean = hosterList.value === hosters
+
     /** @return false if [hosters] is no longer the current list. */
     fun updateAt(hosters: List<Hoster>, index: Int, state: HosterState): Boolean = updateFor(hosters) { states ->
         if (index in states.indices) states.toMutableList().apply { this[index] = state } else states
@@ -30,7 +32,7 @@ class HosterStateWriter(
     private fun updateFor(hosters: List<Hoster>, transform: (List<HosterState>) -> List<HosterState>): Boolean {
         var applied = false
         hosterState.update { states ->
-            applied = hosterList.value === hosters
+            applied = isCurrent(hosters)
             if (applied) transform(states) else states
         }
         return applied

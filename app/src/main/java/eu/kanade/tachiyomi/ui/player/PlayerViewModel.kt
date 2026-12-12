@@ -2454,15 +2454,18 @@ class PlayerViewModel(
         val state = hosterState.value[index]
         when {
             state.canReload -> {
-                pendingHosters.remove(index)
+                // Captured together: the episode can change before the extraction starts.
+                val source = currentSource.value ?: return
                 val hosters = hosterList.value
-                val hoster = hosters[index]
-                hosterStateWriter.updateAt(hosters, index, HosterState.Loading(hoster.hosterName))
+                val hoster = hosters.getOrNull(index) ?: return
+                pendingHosters.remove(index)
+                if (!hosterStateWriter.updateAt(hosters, index, HosterState.Loading(hoster.hosterName))) return
 
                 viewModelScope.launchIO {
+                    if (!hosterStateWriter.isCurrent(hosters)) return@launchIO
                     val hosterState = EpisodeLoader.loadHosterVideos(
                         context = context,
-                        source = currentSource.value!!,
+                        source = source,
                         hoster = hoster,
                         force = true,
                     )
