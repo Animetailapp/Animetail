@@ -98,6 +98,7 @@ import eu.kanade.tachiyomi.ui.player.loader.HosterPriority
 import eu.kanade.tachiyomi.ui.player.loader.LastPlayedVideo
 import eu.kanade.tachiyomi.ui.player.loader.LastPlayedVideoStore
 import eu.kanade.tachiyomi.ui.player.loader.NextEpisodePreloader
+import eu.kanade.tachiyomi.ui.player.loader.PendingHosters
 import eu.kanade.tachiyomi.ui.player.loader.RememberedTracks
 import eu.kanade.tachiyomi.ui.player.loader.RememberedTracksStore
 import eu.kanade.tachiyomi.ui.player.network.NetworkStreamRequest
@@ -1234,7 +1235,7 @@ class PlayerViewModel(
      */
     fun resetState() {
         _pausedState.update { _ -> false }
-        pendingHosterIndices.clear()
+        pendingHosters.clear()
         _hosterState.update { _ -> emptyList() }
         _hosterList.update { _ -> emptyList() }
         _hosterExpandedList.update { _ -> emptyList() }
@@ -1747,7 +1748,7 @@ class PlayerViewModel(
         autoPlay: Boolean = true,
     ) {
         // The previous list's indices must not be loaded into this one; the job fills them again.
-        pendingHosterIndices.clear()
+        pendingHosters.clear()
         _hosterList.update { _ -> hosterList }
         _hosterExpandedList.update { _ ->
             List(hosterList.size) { true }
@@ -1768,8 +1769,8 @@ class PlayerViewModel(
             )
             val requestedHosterIdx = requestedVideo?.first
                 ?.takeIf { _hosterState.value.getOrNull(it) is HosterState.Idle }
-            pendingHosterIndices.clear()
-            pendingHosterIndices.addAll(
+            pendingHosters.reset(
+                hosterList,
                 hosterList.indices.filter {
                     _hosterState.value[it] is HosterState.Idle &&
                         (!hosterList[it].lazy || it == requestedHosterIdx)
@@ -1777,18 +1778,18 @@ class PlayerViewModel(
             )
             // A channel hands out hosters in priority order; launching one coroutine per hoster
             // wouldn't, as they race for the permits. A hoster picked by the user goes first.
-            val pendingHosters = Channel<Int>(Channel.UNLIMITED)
-            pendingHosterIndices.sortedBy { if (it == requestedHosterIdx) -1 else it }
-                .forEach { pendingHosters.trySend(it) }
-            pendingHosters.close()
+            val hosterQueue = Channel<Int>(Channel.UNLIMITED)
+            pendingHosters.indicesFor(hosterList).sortedBy { if (it == requestedHosterIdx) -1 else it }
+                .forEach { hosterQueue.trySend(it) }
+            hosterQueue.close()
 
             try {
                 coroutineScope {
                     List(EXTRACTION_PERMITS) {
                         async {
-                            for (hosterIdx in pendingHosters) {
+                            for (hosterIdx in hosterQueue) {
                                 if (autoPlay && hasEnoughCandidates()) continue
-                                loadPendingHoster(source, hosterIdx)
+                                loadPendingHoster(source, hosterList, hosterIdx)
                                 // Before taking the next hoster, so it sees whether playback started.
                                 if (autoPlay) startPlaybackIfReady(source, requestedVideo)
                             }
@@ -1822,7 +1823,7 @@ class PlayerViewModel(
     private val videoSelectionMutex = Mutex()
 
     // Hosters not extracted yet, waiting for their turn or left for later; see [loadHosters].
-    private val pendingHosterIndices = ConcurrentHashMap.newKeySet<Int>()
+    private val pendingHosters = PendingHosters()
 
     // Loading hosters count too: they are likely to end up playable.
     private fun hasEnoughCandidates(): Boolean {
@@ -1842,15 +1843,17 @@ class PlayerViewModel(
      * @return false if there was no pending hoster left.
      */
     private suspend fun loadNextPendingHoster(source: AnimeSource): Boolean {
-        val hosterIdx = pendingHosterIndices.minOrNull() ?: return false
-        loadPendingHoster(source, hosterIdx)
+        val hosters = hosterList.value
+        val hosterIdx = pendingHosters.firstFor(hosters) ?: return false
+        loadPendingHoster(source, hosters, hosterIdx)
         return true
     }
 
-    private suspend fun loadPendingHoster(source: AnimeSource, hosterIdx: Int) {
-        // Removing claims the hoster, so it's never extracted twice.
-        if (!pendingHosterIndices.remove(hosterIdx)) return
-        val hosters = hosterList.value
+    // [hosters] is the list [source] belongs to, captured when the extraction was launched: the
+    // claim is refused if the episode changed since, instead of reading the new list.
+    private suspend fun loadPendingHoster(source: AnimeSource, hosters: List<Hoster>, hosterIdx: Int) {
+        // Claiming makes this the only extraction of the hoster.
+        if (!pendingHosters.claim(hosters, hosterIdx)) return
         val hoster = hosters.getOrNull(hosterIdx) ?: return
         _hosterState.updateAt(hosterIdx, HosterState.Loading(hoster.hosterName))
         val hosterState = EpisodeLoader.loadHosterVideos(context, source, hoster)
@@ -1883,8 +1886,9 @@ class PlayerViewModel(
 
     private fun loadAllPendingHosters() {
         val source = currentSource.value ?: return
-        pendingHosterIndices.toList().forEach { hosterIdx ->
-            viewModelScope.launchIO { loadPendingHoster(source, hosterIdx) }
+        val hosters = hosterList.value
+        pendingHosters.indicesFor(hosters).forEach { hosterIdx ->
+            viewModelScope.launchIO { loadPendingHoster(source, hosters, hosterIdx) }
         }
     }
 
@@ -2453,7 +2457,7 @@ class PlayerViewModel(
         val state = hosterState.value[index]
         when {
             state.canReload -> {
-                pendingHosterIndices.remove(index)
+                pendingHosters.remove(index)
                 val hoster = hosterList.value[index]
                 _hosterState.updateAt(index, HosterState.Loading(hoster.hosterName))
 
