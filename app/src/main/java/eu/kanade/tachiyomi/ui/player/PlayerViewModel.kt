@@ -1234,6 +1234,7 @@ class PlayerViewModel(
      */
     fun resetState() {
         _pausedState.update { _ -> false }
+        pendingHosterIndices.clear()
         _hosterState.update { _ -> emptyList() }
         _hosterList.update { _ -> emptyList() }
         _hosterExpandedList.update { _ -> emptyList() }
@@ -1745,6 +1746,8 @@ class PlayerViewModel(
         videoIndex: Int,
         autoPlay: Boolean = true,
     ) {
+        // The previous list's indices must not be loaded into this one; the job fills them again.
+        pendingHosterIndices.clear()
         _hosterList.update { _ -> hosterList }
         _hosterExpandedList.update { _ ->
             List(hosterList.size) { true }
@@ -1847,9 +1850,13 @@ class PlayerViewModel(
     private suspend fun loadPendingHoster(source: AnimeSource, hosterIdx: Int) {
         // Removing claims the hoster, so it's never extracted twice.
         if (!pendingHosterIndices.remove(hosterIdx)) return
-        val hoster = hosterList.value.getOrNull(hosterIdx) ?: return
+        val hosters = hosterList.value
+        val hoster = hosters.getOrNull(hosterIdx) ?: return
         _hosterState.updateAt(hosterIdx, HosterState.Loading(hoster.hosterName))
-        _hosterState.updateAt(hosterIdx, EpisodeLoader.loadHosterVideos(context, source, hoster))
+        val hosterState = EpisodeLoader.loadHosterVideos(context, source, hoster)
+        // The episode may have changed during the extraction.
+        if (hosterList.value !== hosters) return
+        _hosterState.updateAt(hosterIdx, hosterState)
         restoreSelection(hosterIdx)
     }
 
