@@ -575,6 +575,7 @@ class ReaderActivity : BaseActivity() {
         val readerBottomButtons by readerPreferences.readerBottomButtons.changes().map { it.toImmutableSet() }
             .collectAsState(persistentSetOf())
         val dualPageSplitPaged by readerPreferences.dualPageSplitPaged.collectAsState()
+        val showAutoScrollBar by readerPreferences.showAutoScrollBar.collectAsState()
         // SY <--
         val verticalNavigatorModes by readerPreferences.verticalNavigator.collectAsState()
         val verticalNavigator = verticalNavigatorModes.contains(
@@ -641,6 +642,7 @@ class ReaderActivity : BaseActivity() {
             },
             onClickSettings = viewModel::openSettingsDialog,
             // SY -->
+            showExhTools = showAutoScrollBar,
             isExhToolsVisible = state.ehUtilsVisible,
             onSetExhUtilsVisibility = viewModel::showEhUtils,
             isAutoScroll = state.autoScroll,
@@ -795,30 +797,34 @@ class ReaderActivity : BaseActivity() {
     }
 
     private fun enableExhAutoScroll() {
-        readerPreferences.autoscrollInterval.changes()
-            .combine(viewModel.state.map { it.autoScroll }.distinctUntilChanged()) { interval, enabled ->
-                interval.toDouble() to enabled
-            }.mapLatest { (intervalFloat, enabled) ->
-                if (enabled) {
-                    repeatOnLifecycle(Lifecycle.State.STARTED) {
-                        val interval = intervalFloat.seconds
-                        while (true) {
-                            if (!viewModel.state.value.menuVisible) {
-                                val v = viewer
-                                if (v is WebtoonViewer && readerPreferences.smoothAutoScroll.get()) {
-                                    v.linearScroll(interval)
-                                } else {
-                                    // The high quality renderer's viewers only move a page at a time
-                                    v?.moveForward()
-                                }
-                                delay(interval)
+        combine(
+            readerPreferences.autoscrollInterval.changes(),
+            viewModel.state.map { it.autoScroll }.distinctUntilChanged(),
+            readerPreferences.showAutoScrollBar.changes(),
+        ) { interval, enabled, barShown ->
+            // A hidden bar can't turn auto-scroll off, so it stops with it
+            interval.toDouble() to (enabled && barShown)
+        }.mapLatest { (intervalFloat, enabled) ->
+            if (enabled) {
+                repeatOnLifecycle(Lifecycle.State.STARTED) {
+                    val interval = intervalFloat.seconds
+                    while (true) {
+                        if (!viewModel.state.value.menuVisible) {
+                            val v = viewer
+                            if (v is WebtoonViewer && readerPreferences.smoothAutoScroll.get()) {
+                                v.linearScroll(interval)
                             } else {
-                                delay(100)
+                                // The high quality renderer's viewers only move a page at a time
+                                v?.moveForward()
                             }
+                            delay(interval)
+                        } else {
+                            delay(100)
                         }
                     }
                 }
             }
+        }
             .launchIn(lifecycleScope)
     }
 

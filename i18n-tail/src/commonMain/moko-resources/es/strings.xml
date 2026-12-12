@@ -171,6 +171,8 @@
   <string name="eh_autoscroll_help">Ayuda para el AutoScroll</string>
   <string name="eh_autoscroll_help_message">Desplazamiento automático a la siguiente página en el intervalo especificado. El intervalo se especifica en segundos.</string>
   <string name="eh_autoscroll_freq_invalid">Frecuencia no válida</string>
+  <string name="pref_show_auto_scroll_bar">Mostrar barra de AutoScroll</string>
+  <string name="pref_show_auto_scroll_bar_summary">AutoScroll y reintentar todo, debajo del título del capítulo en el menú del lector</string>
   <string name="eh_retry_all_help">Ayuda el Reintentar todo</string>
   <string name="eh_retry_all_help_message">Vuelve a agregar todas las páginas fallidas a la cola de descargas.</string>
   <string name="eh_boost_page_help">Ayuda con el potenciador de página</string>
