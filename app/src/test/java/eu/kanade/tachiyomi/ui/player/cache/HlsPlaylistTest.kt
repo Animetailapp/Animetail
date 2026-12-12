@@ -92,7 +92,7 @@ class HlsPlaylistTest {
     }
 
     @Test
-    fun `segments disguised as web pages are named after what they are`() {
+    fun `segments disguised as web pages, images or fonts are named after what they are`() {
         val fmp4 = "#EXTM3U\n#EXT-X-MAP:URI=\"init.html\"\n#EXTINF:4.0,\n000.html"
         val ts = "#EXTM3U\n#EXTINF:4.0,\nseg-1.jpg"
         val master = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nindex.php"
@@ -100,6 +100,8 @@ class HlsPlaylistTest {
         assertEquals("000.mp4", HlsPlaylist.segmentFileName("000.html", fmp4))
         assertEquals("init.mp4", HlsPlaylist.segmentFileName("init.html", fmp4))
         assertEquals("seg-1.ts", HlsPlaylist.segmentFileName("seg-1.jpg", ts))
+        assertEquals("seg-1-v1.mp4", HlsPlaylist.segmentFileName("seg-1-v1.woff2", fmp4))
+        assertEquals("init-v1.mp4", HlsPlaylist.segmentFileName("init-v1.woff", fmp4))
         assertEquals("seg-1.m4s", HlsPlaylist.segmentFileName("seg-1.m4s", fmp4))
         assertEquals("key.bin", HlsPlaylist.segmentFileName("key.bin", fmp4))
         assertEquals("index.php", HlsPlaylist.segmentFileName("index.php", master))
