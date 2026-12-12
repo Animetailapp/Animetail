@@ -1659,7 +1659,7 @@ class PlayerActivity : BaseActivity() {
         viewModel.suspendStallWatchdog()
         try {
             audioTracks?.forEach { audio ->
-                executeMPVCommand(arrayOf("audio-add", audio.url, "auto", audio.lang))
+                executeMPVCommand(arrayOf("audio-add", proxiedTrackUrl(audio.url), "auto", audio.lang))
             }
             subtitleTracks?.forEach { sub ->
                 executeMPVCommand(arrayOf("sub-add", sub.url, "auto", sub.lang))
@@ -1669,6 +1669,13 @@ class PlayerActivity : BaseActivity() {
         }
 
         viewModel.isLoadingTracks.update { _ -> false }
+    }
+
+    // An HLS audio track needs the same playlist fixes as the video (disguised segment names), so it
+    // goes through the proxy whenever the video did.
+    private fun proxiedTrackUrl(url: String): String {
+        if (viewModel.videoCachePlaybackId != viewModel.playbackId || !url.startsWith("http")) return url
+        return VideoCacheProxy.shared(applicationContext)?.proxyUrl(url) ?: url
     }
 
     private fun setupChapters() {
