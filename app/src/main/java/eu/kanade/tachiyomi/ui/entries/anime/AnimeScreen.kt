@@ -457,7 +457,9 @@ private fun AnimeDetailContent(
                 onClickSeasons = {
                     navigator.push(MigrateSeasonSelectRoute(dialog.oldAnime.id, dialog.newAnime.id))
                 },
-                onPopScreen = { navigator.replace(AnimeRoute(dialog.newAnime.id)) },
+                // The migration target is the entry on screen: replacing the route with an equal one would keep this
+                // screen and its loading dialog.
+                onPopScreen = onDismissRequest,
             )
         }
 
