@@ -271,6 +271,8 @@ internal class MigrateAnimeDialogScreenModel(
         } catch (e: Throwable) {
             if (e is CancellationException) throw e
             logcat(LogPriority.ERROR, e)
+        } finally {
+            // The entry screen keeps this view model after a migration, so a later dialog must not open loading.
             mutableState.update { it.copy(isMigrating = false) }
         }
     }
