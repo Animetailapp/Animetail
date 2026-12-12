@@ -95,6 +95,7 @@ import eu.kanade.tachiyomi.ui.player.controls.components.sheets.getChangedAt
 import eu.kanade.tachiyomi.ui.player.loader.EpisodeLoader
 import eu.kanade.tachiyomi.ui.player.loader.HosterLoader
 import eu.kanade.tachiyomi.ui.player.loader.HosterPriority
+import eu.kanade.tachiyomi.ui.player.loader.HosterStateWriter
 import eu.kanade.tachiyomi.ui.player.loader.LastPlayedVideo
 import eu.kanade.tachiyomi.ui.player.loader.LastPlayedVideoStore
 import eu.kanade.tachiyomi.ui.player.loader.NextEpisodePreloader
@@ -350,6 +351,7 @@ class PlayerViewModel(
     val isLoadingHosters = _isLoadingHosters.asStateFlow()
     private val _hosterState = MutableStateFlow<List<HosterState>>(emptyList())
     val hosterState = _hosterState.asStateFlow()
+    private val hosterStateWriter = HosterStateWriter(hosterList, _hosterState)
     private val _hosterExpandedList = MutableStateFlow<List<Boolean>>(emptyList())
     val hosterExpandedList = _hosterExpandedList.asStateFlow()
     private val _selectedHosterVideoIndex = MutableStateFlow(Pair(-1, -1))
@@ -1799,10 +1801,7 @@ class PlayerViewModel(
                     if (autoPlay) startPlaybackIfReady(source, requestedVideo)
                 }
             } catch (e: CancellationException) {
-                _hosterState.update { _ ->
-                    hosterList.map { HosterState.Idle(it.hosterName) }
-                }
-
+                hosterStateWriter.replace(hosterList, hosterList.map { HosterState.Idle(it.hosterName) })
                 throw e
             }
         }
@@ -1855,11 +1854,9 @@ class PlayerViewModel(
         // Claiming makes this the only extraction of the hoster.
         if (!pendingHosters.claim(hosters, hosterIdx)) return
         val hoster = hosters.getOrNull(hosterIdx) ?: return
-        _hosterState.updateAt(hosterIdx, HosterState.Loading(hoster.hosterName))
+        if (!hosterStateWriter.updateAt(hosters, hosterIdx, HosterState.Loading(hoster.hosterName))) return
         val hosterState = EpisodeLoader.loadHosterVideos(context, source, hoster)
-        // The episode may have changed during the extraction.
-        if (hosterList.value !== hosters) return
-        _hosterState.updateAt(hosterIdx, hosterState)
+        if (!hosterStateWriter.updateAt(hosters, hosterIdx, hosterState)) return
         restoreSelection(hosterIdx)
     }
 
@@ -2458,8 +2455,9 @@ class PlayerViewModel(
         when {
             state.canReload -> {
                 pendingHosters.remove(index)
-                val hoster = hosterList.value[index]
-                _hosterState.updateAt(index, HosterState.Loading(hoster.hosterName))
+                val hosters = hosterList.value
+                val hoster = hosters[index]
+                hosterStateWriter.updateAt(hosters, index, HosterState.Loading(hoster.hosterName))
 
                 viewModelScope.launchIO {
                     val hosterState = EpisodeLoader.loadHosterVideos(
@@ -2468,7 +2466,7 @@ class PlayerViewModel(
                         hoster = hoster,
                         force = true,
                     )
-                    _hosterState.updateAt(index, hosterState)
+                    hosterStateWriter.updateAt(hosters, index, hosterState)
                 }
             }
 
