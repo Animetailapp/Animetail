@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.ui.player.cast
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import aniyomi.core.common.torrent.TorrentFileIndex
 import com.google.android.gms.cast.MediaInfo
 import com.google.android.gms.cast.MediaMetadata
 import com.google.android.gms.cast.MediaTrack
@@ -115,7 +116,7 @@ class CastMediaBuilder(context: Context) {
 
         val currentTorrent = torrentServerApi.addTorrent(videoUrl, quality, "", "", false)
         logcat(LogPriority.DEBUG) { "Torrent URL: $videoUrl" }
-        return torrentServerUtils.getTorrentPlayLink(currentTorrent, index, quality)
+        return torrentServerUtils.getTorrentPlayLink(currentTorrent, TorrentFileIndex.OriginalOrder(index), quality)
     }
 
     private fun MediaInfo.Builder.addMetadata(episode: CastEpisodeInfo): MediaInfo.Builder {

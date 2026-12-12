@@ -4,12 +4,29 @@ import aniyomi.core.common.torrent.model.FileStats
 import java.io.File
 
 /**
+ * Where a link's `index` points, which depends on who built the link.
+ */
+sealed interface TorrentFileIndex {
+
+    /** A TorrServer file id: 1-based, files sorted by path. */
+    data class ServerId(val id: Int) : TorrentFileIndex
+
+    /** Position in the torrent's original file order, 0-based (Stremio's and Torrentio's `fileIdx`). */
+    data class OriginalOrder(val position: Int) : TorrentFileIndex
+
+    /** Id to request when the torrent's file list is unavailable. */
+    val fallbackId: Int
+        get() = when (this) {
+            is ServerId -> id
+            is OriginalOrder -> 1
+        }
+}
+
+/**
  * Picks the file of a torrent to play.
  *
- * A link's `index` means different things depending on who built it: TorrServer file ids (1-based,
- * sorted by path) for links made from the server's own file list, but the position in the torrent's
- * original file order (0-based, Stremio's `fileIdx`) for Torrentio and Stremio. Both extensions put
- * the file name in the video title, so a file named there wins over the index.
+ * Torrentio and Stremio put the file name in the video title, so a file named there wins over any
+ * index.
  */
 object TorrentFileSelector {
 
@@ -19,11 +36,13 @@ object TorrentFileSelector {
      * @param videoTitle the title the extension gave the video.
      * @return the TorrServer id of the file to play, or null when the torrent lists no files.
      */
-    fun select(files: List<FileStats>, index: Int?, videoTitle: String): Int? {
+    fun select(files: List<FileStats>, index: TorrentFileIndex?, videoTitle: String): Int? {
         val identified = files.filter { it.id != null }
         if (identified.isEmpty()) return null
         return namedInTitle(identified, videoTitle)?.id
-            ?: identified.firstOrNull { it.id == index }?.id
+            ?: (index as? TorrentFileIndex.ServerId)?.let { serverId ->
+                identified.firstOrNull { it.id == serverId.id }?.id
+            }
             ?: identified.maxBy { it.length }.id
     }
 

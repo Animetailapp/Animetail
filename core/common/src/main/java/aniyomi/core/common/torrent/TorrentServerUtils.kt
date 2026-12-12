@@ -29,11 +29,11 @@ class TorrentServerUtils(
     /**
      * Link to the file of [torrent] that [videoTitle] or [index] points to (see [TorrentFileSelector]).
      * Waits for the torrent's file list first, since a just-added magnet has none yet; without one
-     * in time, [index] is used as is.
+     * in time, [index] is requested as is.
      */
-    suspend fun getTorrentPlayLink(torrent: Torrent, index: Int, videoTitle: String): String {
+    suspend fun getTorrentPlayLink(torrent: Torrent, index: TorrentFileIndex, videoTitle: String): String {
         val files = torrent.fileStats?.takeIf { it.isNotEmpty() } ?: awaitFiles(torrent.hash)
-        val fileId = TorrentFileSelector.select(files, index, videoTitle) ?: index
+        val fileId = TorrentFileSelector.select(files, index, videoTitle) ?: index.fallbackId
         return getTorrentPlayLink(torrent.copy(fileStats = files), fileId)
     }
 
