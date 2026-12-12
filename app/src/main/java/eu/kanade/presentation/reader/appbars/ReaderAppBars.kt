@@ -88,6 +88,7 @@ fun ReaderAppBars(
     onClickCropBorder: () -> Unit,
     onClickSettings: () -> Unit,
     // SY -->
+    showExhTools: Boolean,
     isExhToolsVisible: Boolean,
     onSetExhUtilsVisibility: (Boolean) -> Unit,
     isAutoScroll: Boolean,
@@ -186,19 +187,21 @@ fun ReaderAppBars(
                         },
                     )
                     // SY -->
-                    ExhUtils(
-                        isVisible = isExhToolsVisible,
-                        onSetExhUtilsVisibility = onSetExhUtilsVisibility,
-                        backgroundColor = backgroundColor,
-                        isAutoScroll = isAutoScroll,
-                        isAutoScrollEnabled = isAutoScrollEnabled,
-                        onToggleAutoscroll = onToggleAutoscroll,
-                        autoScrollFrequency = autoScrollFrequency,
-                        onSetAutoScrollFrequency = onSetAutoScrollFrequency,
-                        onClickAutoScrollHelp = onClickAutoScrollHelp,
-                        onClickRetryAll = onClickRetryAll,
-                        onClickRetryAllHelp = onClickRetryAllHelp,
-                    )
+                    if (showExhTools) {
+                        ExhUtils(
+                            isVisible = isExhToolsVisible,
+                            onSetExhUtilsVisibility = onSetExhUtilsVisibility,
+                            backgroundColor = backgroundColor,
+                            isAutoScroll = isAutoScroll,
+                            isAutoScrollEnabled = isAutoScrollEnabled,
+                            onToggleAutoscroll = onToggleAutoscroll,
+                            autoScrollFrequency = autoScrollFrequency,
+                            onSetAutoScrollFrequency = onSetAutoScrollFrequency,
+                            onClickAutoScrollHelp = onClickAutoScrollHelp,
+                            onClickRetryAll = onClickRetryAll,
+                            onClickRetryAllHelp = onClickRetryAllHelp,
+                        )
+                    }
                 }
                 // SY <--
             } // SY <--
