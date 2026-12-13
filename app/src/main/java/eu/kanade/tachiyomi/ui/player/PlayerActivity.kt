@@ -649,7 +649,7 @@ class PlayerActivity : BaseActivity() {
 
     private fun copyAssets(mpvDir: UniFile) {
         val assetManager = assets
-        val files = arrayOf("subfont.ttf", "cacert.pem")
+        val files = arrayOf("cacert.pem")
         for (filename in files) {
             var ins: InputStream? = null
             var out: OutputStream? = null
