@@ -90,6 +90,11 @@ class DownloadPreferences(
         "download_parallel_any_source",
         true,
     )
+
+    val retryWithFreshLink: Preference<Boolean> = preferenceStore.getBoolean(
+        "download_retry_fresh_link",
+        true,
+    )
     val downloadSpeedLimit: Preference<Int> = preferenceStore.getInt("download_speed_limit", 0)
 
     val parallelSourceLimit: Preference<Int> = preferenceStore.getInt("download_parallel_source_limit", 5)

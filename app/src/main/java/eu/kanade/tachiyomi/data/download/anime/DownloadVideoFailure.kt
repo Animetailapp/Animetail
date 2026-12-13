@@ -23,6 +23,15 @@ fun Throwable.isVideoFailure(): Boolean {
     }
 }
 
+/**
+ * Whether a new link from the same server may get past [this]: the video failed, but not because the
+ * host limits this client (429, or MEGA's 509 transfer quota), which a new link only makes worse.
+ */
+fun Throwable.freshLinkMayHelp(): Boolean = isVideoFailure() && !CLIENT_LIMITED.containsMatchIn(message.orEmpty())
+
+// "HTTP error 429" from OkHttp, "HTTP 429" from the download relay
+private val CLIENT_LIMITED = Regex("""\bHTTP (error )?(429|509)\b""")
+
 /** What the download queue shows as the reason of a failure. */
 fun Throwable.failureReason(): String = when (this) {
     is FFmpegFailedException -> reason

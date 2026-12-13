@@ -22,6 +22,16 @@ class DownloadVideoFailureTest {
         assertEquals(isVideoFailure, error.isVideoFailure(), description)
     }
 
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("freshLinkCases")
+    fun `asks for a fresh link only when the link itself may be at fault`(
+        description: String,
+        error: Throwable,
+        mayHelp: Boolean,
+    ) {
+        assertEquals(mayHelp, error.freshLinkMayHelp(), description)
+    }
+
     @ParameterizedTest(name = "{0} / {1} -> {2}")
     @MethodSource("labels")
     fun `names a video by its hoster and title`(hosterName: String, videoTitle: String, label: String) {
@@ -58,6 +68,18 @@ class DownloadVideoFailureTest {
     }
 
     companion object {
+        @JvmStatic
+        fun freshLinkCases() = listOf(
+            Arguments.of("expired link", relayFailure("HTTP 403"), true),
+            Arguments.of("unreadable video", FFmpegFailedException("Couldn't open the video"), true),
+            Arguments.of("rate limited", HttpException(429), false),
+            Arguments.of("MEGA transfer quota", relayFailure("HTTP 509"), false),
+            Arguments.of("full disk", FFmpegFailedException("No space left on device"), false),
+        )
+
+        private fun relayFailure(reason: String) =
+            StreamRelayException("Couldn't fetch https://host/video.mp4: $reason", IOException(reason))
+
         @JvmStatic
         fun afterFailureCases() = listOf(
             AfterFailureCase(
