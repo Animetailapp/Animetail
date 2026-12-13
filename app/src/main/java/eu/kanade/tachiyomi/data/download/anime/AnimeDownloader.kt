@@ -1397,8 +1397,13 @@ class AnimeDownloader(
         }
     }
 
+    /**
+     * Replaces the queue with [downloads], e.g. reordered or with some removed. The downloader isn't
+     * paused: the selection of active downloads follows the queue, so only the downloads that leave
+     * it or lose their slot to a download moved ahead of them are stopped, and the others keep going.
+     */
     fun updateQueue(downloads: List<AnimeDownload>) {
-        if (queueState == downloads) return
+        if (queueState.value == downloads) return
 
         if (downloads.isEmpty()) {
             clearQueue()
@@ -1406,14 +1411,20 @@ class AnimeDownloader(
             return
         }
 
-        val wasRunning = isRunning
-
-        pause()
-        internalClearQueue()
-        addAllToQueue(downloads)
-
-        if (wasRunning) {
-            start()
+        _queueState.update { queue ->
+            val kept = downloads.toSet()
+            val queued = queue.toSet()
+            queue.filter { it !in kept }.forEach { download ->
+                if (download.status == AnimeDownload.State.DOWNLOADING ||
+                    download.status == AnimeDownload.State.QUEUE
+                ) {
+                    download.status = AnimeDownload.State.NOT_DOWNLOADED
+                }
+            }
+            downloads.filter { it !in queued && it.failure == null }.forEach { it.status = AnimeDownload.State.QUEUE }
+            store.clear()
+            store.addAll(downloads)
+            downloads
         }
     }
 
