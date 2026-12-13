@@ -11,6 +11,7 @@ import eu.kanade.tachiyomi.data.download.manga.MangaDownloadManager
 import eu.kanade.tachiyomi.data.download.manga.model.MangaDownload
 import eu.kanade.tachiyomi.ui.download.DownloadQueueEntry
 import eu.kanade.tachiyomi.ui.download.DownloadQueueSection
+import eu.kanade.tachiyomi.ui.download.moveToEdge
 import eu.kanade.tachiyomi.ui.download.reconcileQueueOrder
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -51,17 +52,10 @@ class MangaDownloadQueueViewModel(
     fun cancel(downloads: List<MangaDownload>) = downloadManager.cancelQueuedDownloads(downloads)
 
     fun move(download: MangaDownload, toTop: Boolean) {
-        reorder(
-            composeState.value.flatMap { section ->
-                val downloads = section.downloads.map { (it as DownloadQueueEntry.Manga).download }
-                if (download in downloads) {
-                    val others = downloads - download
-                    if (toTop) listOf(download) + others else others + download
-                } else {
-                    downloads
-                }
-            },
-        )
+        val sections = composeState.value.map { section ->
+            section.downloads.map { (it as DownloadQueueEntry.Manga).download }
+        }
+        reorder(moveToEdge(sections, download, toTop))
     }
 
     fun moveSeries(download: MangaDownload, toTop: Boolean) {
