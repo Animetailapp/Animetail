@@ -1047,7 +1047,7 @@ class AnimeDownloader(
                             // The file has a gap where the relay gave up; don't copy or keep it.
                             localTmpFile?.delete()
                             continuation.resumeWithException(relayFailure)
-                        } else if (it.returnCode.isValueSuccess) {
+                        } else if (it.getReturnCode()?.isValueSuccess() == true) {
                             continuation.resume(it)
                         } else {
                             localTmpFile?.delete()
@@ -1190,10 +1190,10 @@ class AnimeDownloader(
                     val session = FFprobeKit.executeWithArgumentsAsync(
                         arrayOf("-o", outputFile.absolutePath) + ffprobeCommand,
                         {
-                            if (it.returnCode.isValueSuccess) {
+                            if (it.getReturnCode()?.isValueSuccess() == true) {
                                 continuation.resume(it)
                             } else {
-                                continuation.resumeWithException(Exception(it.output))
+                                continuation.resumeWithException(Exception(it.getOutput()))
                             }
                         },
                         executor,
@@ -1213,10 +1213,11 @@ class AnimeDownloader(
      * callback (see [runFFprobe]), so the common return codes are explained too.
      */
     private fun FFmpegSession.failureReason(): String {
-        return allLogs
+        val returnCode = getReturnCode()
+        return getAllLogs()
             .filter { it.level <= Level.AV_LOG_ERROR }
             .firstNotNullOfOrNull { it.message?.trim()?.takeIf(String::isNotEmpty) }
-            ?: ffmpegExitCodeText(returnCode.value)?.let { "exit code $returnCode ($it)" }
+            ?: returnCode?.let { ffmpegExitCodeText(it.value) }?.let { "exit code $returnCode ($it)" }
             ?: "exit code $returnCode"
     }
 
