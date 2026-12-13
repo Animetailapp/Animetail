@@ -997,7 +997,7 @@ class AnimeDownloader(
             }
         }
 
-        val probeCommand = "${SourceProbe.FFPROBE_ARGS} \"${relay.relayUrl(video.videoUrl)}\""
+        val probeCommand = "${SourceProbe.FFPROBE_ARGS} $HLS_SEGMENT_NAMES \"${relay.relayUrl(video.videoUrl)}\""
         val probeOutput = try {
             runFFprobe(FFmpegKitConfig.parseArguments(probeCommand))
         } catch (e: Exception) {
@@ -1010,7 +1010,8 @@ class AnimeDownloader(
         duration = probe.durationSeconds?.toLong() ?: 0L
         relay.clearFailure()
         val frameRate = probe.videoFrameRate
-        val ffmpegOptions = getFFmpegOptions(video, relay, ffmpegFilename(), probe.variantProgramId)
+        val hlsAudioUrls = video.audioTracks.map { it.url }.filter { isHlsInput(relay.relayUrl(it)) }.toSet()
+        val ffmpegOptions = getFFmpegOptions(video, relay, ffmpegFilename(), probe, hlsAudioUrls)
 
         // FFmpeg keeps running while a source stalls (reconnects retry, HLS skips failing segments),
         // so an attempt that writes nothing for STALL_TIMEOUT fails and is retried instead of holding
@@ -1117,17 +1118,22 @@ class AnimeDownloader(
     }
 
     /**
-     * @param variantProgramId the program of the HLS variant to download (see [SourceProbe]), or null
-     *   to download all video and audio of the input.
+     * @param probe what ffprobe found about the source: whether it is HLS and which variant to
+     *   download, if any (otherwise all video and audio of the input).
+     * @param hlsAudioUrls the audio tracks that ffprobe found to be HLS.
      */
     private fun getFFmpegOptions(
         video: Video,
         relay: DownloadStreamRelay,
         ffmpegFilename: String,
-        variantProgramId: Int?,
+        probe: SourceProbe,
+        hlsAudioUrls: Set<String>,
     ): Array<String> {
+        // FFmpeg refuses the option for inputs that aren't HLS. Subtitle tracks aren't probed.
         fun formatInputs(tracks: List<Track>) = tracks.joinToString(" ", postfix = " ") {
-            "-i \"${relay.relayUrl(it.url)}\""
+            val isHls = it.url in hlsAudioUrls || ".m3u8" in it.url
+            val segmentNames = if (isHls) "$HLS_SEGMENT_NAMES " else ""
+            "$segmentNames-i \"${relay.relayUrl(it.url)}\""
         }
 
         fun formatMaps(tracks: List<Track>, type: String, offset: Int = 0) = tracks.indices.joinToString(" ") {
@@ -1155,11 +1161,12 @@ class AnimeDownloader(
 
         val videoInput = buildList {
             add(sourceStreamOptions)
+            if (probe.isHls) add(HLS_SEGMENT_NAMES)
             add("-i")
             add("\"${relay.relayUrl(video.videoUrl)}\"")
         }.filter(String::isNotBlank).joinToString(" ")
 
-        val videoSource = variantProgramId?.let { "0:p:$it" } ?: "0"
+        val videoSource = probe.variantProgramId?.let { "0:p:$it" } ?: "0"
         val command = listOf(
             TIMESTAMP_JUMP_OPTIONS,
             videoInput, subtitleInputs, audioInputs,
@@ -1172,6 +1179,21 @@ class AnimeDownloader(
             .joinToString(" ")
 
         return FFmpegKitConfig.parseArguments(command)
+    }
+
+    /**
+     * Whether ffprobe reads [url] as HLS. Hosts serve playlists named like text files (EarnVids'
+     * audio is `index-...-a1.txt`), so the URL alone doesn't tell. A failed probe counts as not HLS.
+     */
+    private suspend fun isHlsInput(url: String): Boolean {
+        val command = "-v quiet $HLS_SEGMENT_NAMES -show_entries format=format_name " +
+            "-of default=noprint_wrappers=1:nokey=1 \"$url\""
+        return try {
+            runFFprobe(FFmpegKitConfig.parseArguments(command)).trim() == "hls"
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            false
+        }
     }
 
     private suspend fun getDuration(ffprobeCommand: Array<String>): Float? {
@@ -1598,3 +1620,6 @@ private val STALL_TIMEOUT = 3.minutes
 // fMP4 segments carry a whole segment of video before its audio, so segments longer than that
 // (zilla-networks has 19 s ones) looked like jumps and left the audio seconds out of sync.
 private const val TIMESTAMP_JUMP_OPTIONS = "-dts_delta_threshold 60"
+
+// Some hosts name their HLS segments after images or fonts, which FFmpeg refuses by default
+private const val HLS_SEGMENT_NAMES = "-extension_picky 0"
