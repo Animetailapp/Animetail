@@ -5,8 +5,10 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.io.IOException
 
 class SourceServerLeasesTest {
 
@@ -58,5 +60,14 @@ class SourceServerLeasesTest {
 
         assertFalse(sourceServer.isRunning())
         assertTrue(otherSourceServer.isRunning())
+    }
+
+    @Test
+    fun `a source server that throws on start is reported as not started`() {
+        val failingServer = object : HttpServer() {
+            override fun start() = throw IOException("Address already in use")
+        }
+
+        assertNull(SourceServerLeases.acquire(cast, failingServer))
     }
 }

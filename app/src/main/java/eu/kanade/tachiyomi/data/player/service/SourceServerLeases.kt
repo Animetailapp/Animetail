@@ -1,6 +1,8 @@
 package eu.kanade.tachiyomi.data.player.service
 
 import eu.kanade.tachiyomi.animesource.model.HttpServer
+import logcat.LogPriority
+import tachiyomi.core.common.util.system.logcat
 import java.util.Collections
 import java.util.IdentityHashMap
 
@@ -25,7 +27,7 @@ object SourceServerLeases {
     @Synchronized
     fun acquire(holder: Any, server: HttpServer): Int? {
         release(holder, except = server)
-        if (!server.isRunning()) server.start()
+        if (!server.isRunning()) startQuietly(server)
         if (!server.isRunning()) {
             holders.remove(server)
             return null
@@ -47,6 +49,15 @@ object SourceServerLeases {
             if (server === except || !serverHolders.remove(holder) || serverHolders.isNotEmpty()) continue
             iterator.remove()
             server.stop()
+        }
+    }
+
+    // Sources can hand out their own HttpServer subclass, whose start() may throw
+    private fun startQuietly(server: HttpServer) {
+        try {
+            server.start()
+        } catch (e: Exception) {
+            logcat(LogPriority.ERROR, e) { "Failed to start a source's http server" }
         }
     }
 
