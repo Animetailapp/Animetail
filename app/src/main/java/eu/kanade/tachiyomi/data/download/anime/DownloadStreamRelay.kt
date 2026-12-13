@@ -374,7 +374,7 @@ class DownloadStreamRelay(
         private val URI_ATTRIBUTE = Regex("""URI="([^"]*)"""")
 
         private fun isPlaylist(response: okhttp3.Response): Boolean {
-            val head = response.peekBody(PLAYLIST_PEEK_BYTES).string().removePrefix("").trimStart()
+            val head = response.peekBody(PLAYLIST_PEEK_BYTES).string().removePrefix("\uFEFF").trimStart()
             return head.startsWith("#EXTM3U")
         }
 
