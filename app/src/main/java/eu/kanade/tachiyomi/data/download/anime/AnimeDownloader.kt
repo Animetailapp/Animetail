@@ -36,6 +36,7 @@ import eu.kanade.tachiyomi.data.torrent.service.TorrentServerService
 import eu.kanade.tachiyomi.network.HttpException
 import eu.kanade.tachiyomi.ui.main.MainActivity
 import eu.kanade.tachiyomi.ui.player.cache.VideoCacheProxy
+import eu.kanade.tachiyomi.ui.player.controls.components.sheets.HosterState
 import eu.kanade.tachiyomi.ui.player.loader.EpisodeLoader
 import eu.kanade.tachiyomi.ui.player.loader.HosterLoader
 import eu.kanade.tachiyomi.ui.player.utils.DownloadSegmentStamps.Companion.toSegmentType
@@ -547,9 +548,11 @@ class AnimeDownloader(
 
         try {
             var hosterName = ""
+            var currentHoster: Hoster? = null
             suspend fun pickNextVideo(): Boolean {
                 val (hoster, video) = pickBestVideo(download, failedVideos) ?: return false
                 hosterName = hoster.hosterName
+                currentHoster = hoster
                 download.video = video
                 return true
             }
@@ -569,8 +572,29 @@ class AnimeDownloader(
                 getOrDownloadVideoFile(download, tmpDir, retryVideoFailures = !canSwitchVideo)
             }
             var lastVideoRetried = false
+            // Each server gets one new link before the download moves on: links expire, and a
+            // cached one may already be stale when the download starts.
+            val refreshedHosters = mutableSetOf<String>()
             while (canSwitchVideo && !isDownloadSuccessful(download, tmpDir)) {
                 val failedVideo = hosterName to download.video!!.videoTitle
+                val freshVideo = currentHoster
+                    ?.takeIf { error?.freshLinkMayHelp() == true && preferences.retryWithFreshLink.get() }
+                    ?.takeIf { refreshedHosters.add(hosterName) }
+                    ?.let { freshVideo(download, it, failedVideo.second) }
+                if (freshVideo != null) {
+                    val failed = videoLabel(failedVideo.first, failedVideo.second)
+                    issueLog.add(
+                        download,
+                        AnimeDownload.Failure(videoFailureReason(error), listOf(failed)),
+                        AnimeDownloadIssue.Outcome.RETRIED,
+                    )
+                    logcat(LogPriority.WARN) {
+                        "${download.episode.name}: $failed failed (${error?.message}), retrying it with a fresh link"
+                    }
+                    download.video = freshVideo
+                    error = withIOContext { getOrDownloadVideoFile(download, tmpDir, retryVideoFailures = false) }
+                    continue
+                }
                 failedVideos += failedVideo
                 val switched = when (afterVideoFailure(error, lastVideoRetried) { pickNextVideo() }) {
                     AfterVideoFailure.GIVE_UP -> break
@@ -694,6 +718,31 @@ class AnimeDownloader(
             downloads.forEach { it.resetForRetry(video, videoLabel) }
             retries.update { it + 1 }
         }
+    }
+
+    /**
+     * Extracts [videoTitle] from [hoster] again, skipping the link cache. Videos that came with the
+     * hoster list only get new links by fetching the episode's hosters again.
+     */
+    private suspend fun freshVideo(download: AnimeDownload, hoster: Hoster, videoTitle: String): Video? {
+        EpisodeLoader.invalidateCache(context, hoster, download.source)
+        val freshHoster = if (hoster.videoList != null) {
+            EpisodeLoader.getHosters(context, download.episode, download.anime, download.source, useCache = false)
+                .firstOrNull { it.hosterName == hoster.hosterName }
+                ?: return null
+        } else {
+            hoster
+        }
+        val state = EpisodeLoader.loadHosterVideos(
+            context,
+            download.source,
+            freshHoster,
+            force = true,
+            useCache = false,
+        )
+        val video = (state as? HosterState.Ready)?.videoList?.firstOrNull { it.videoTitle == videoTitle }
+            ?: return null
+        return HosterLoader.getResolvedVideo(download.source, video)?.takeIf { it.videoUrl.isNotEmpty() }
     }
 
     /** @return the best video that hasn't failed yet and its hoster, or null if none is left. */
@@ -1398,8 +1447,13 @@ class AnimeDownloader(
         }
     }
 
+    /**
+     * Replaces the queue with [downloads], e.g. reordered or with some removed. The downloader isn't
+     * paused: the selection of active downloads follows the queue, so only the downloads that leave
+     * it or lose their slot to a download moved ahead of them are stopped, and the others keep going.
+     */
     fun updateQueue(downloads: List<AnimeDownload>) {
-        if (queueState == downloads) return
+        if (queueState.value == downloads) return
 
         if (downloads.isEmpty()) {
             clearQueue()
@@ -1407,14 +1461,20 @@ class AnimeDownloader(
             return
         }
 
-        val wasRunning = isRunning
-
-        pause()
-        internalClearQueue()
-        addAllToQueue(downloads)
-
-        if (wasRunning) {
-            start()
+        _queueState.update { queue ->
+            val kept = downloads.toSet()
+            val queued = queue.toSet()
+            queue.filter { it !in kept }.forEach { download ->
+                if (download.status == AnimeDownload.State.DOWNLOADING ||
+                    download.status == AnimeDownload.State.QUEUE
+                ) {
+                    download.status = AnimeDownload.State.NOT_DOWNLOADED
+                }
+            }
+            downloads.filter { it !in queued && it.failure == null }.forEach { it.status = AnimeDownload.State.QUEUE }
+            store.clear()
+            store.addAll(downloads)
+            downloads
         }
     }
 
