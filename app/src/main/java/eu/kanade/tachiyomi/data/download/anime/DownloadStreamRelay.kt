@@ -303,6 +303,8 @@ class DownloadStreamRelay(
 
         private fun resume(cause: IOException) {
             current.close()
+            // Interrupted when the relay stops, e.g. a cancelled read ahead: nothing to resume
+            if (Thread.currentThread().isInterrupted) throw cause
             if (end == null || resumes >= MAX_RESUMES) {
                 if (reportsFailure) fail(url, cause)
                 throw cause
