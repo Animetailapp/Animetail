@@ -131,6 +131,15 @@ class DownloadStreamRelayTest {
     }
 
     @Test
+    fun `a playlist that starts with a byte order mark is still rewritten`() {
+        startAll()
+
+        val playlist = get("${host.url}/hls/bom.m3u8").use { it.body.string() }
+
+        playlist.lines().single { it.startsWith("http") }.toHttpUrl().host shouldBe "127.0.0.1"
+    }
+
+    @Test
     fun `every URI of a playlist is rewritten, except ones that aren't http`() {
         val base = "https://cdn.example.org/show/ep1/index.m3u8".toHttpUrl()
         val playlist = """
@@ -198,11 +207,14 @@ class DownloadStreamRelayTest {
         val url get() = "http://127.0.0.1:$listeningPort"
 
         override fun serve(session: IHTTPSession): Response {
-            if (session.uri == "/hls/index.m3u8") {
+            if (session.uri == "/hls/index.m3u8" || session.uri == "/hls/bom.m3u8") {
+                val bom = if (session.uri == "/hls/bom.m3u8") "\uFEFF" else ""
+                val playlist = "$bom#EXTM3U\n#EXTINF:6.0,\n../seg005.ts\n#EXT-X-ENDLIST\n".toByteArray()
                 return newFixedLengthResponse(
                     Response.Status.OK,
                     "application/vnd.apple.mpegurl",
-                    "#EXTM3U\n#EXTINF:6.0,\n../seg005.ts\n#EXT-X-ENDLIST\n",
+                    playlist.inputStream(),
+                    playlist.size.toLong(),
                 )
             }
             if (session.uri !=

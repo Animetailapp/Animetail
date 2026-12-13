@@ -398,6 +398,8 @@
   <string name="pref_parallel_downloads_any_source">Descargar en paralelo de cualquier fuente</string>
   <string name="pref_download_retry_fresh_link">Reintentar descargas con un enlace nuevo</string>
   <string name="pref_download_retry_fresh_link_summary">Si el enlace de un servidor falla, por ejemplo porque venció, se pide uno nuevo al mismo servidor una vez antes de probar otro servidor</string>
+  <string name="pref_download_read_ahead">Descargar por adelantado con varias conexiones</string>
+  <string name="pref_download_read_ahead_summary">Baja las siguientes partes del episodio a la vez, lo que acelera los servidores que son lentos por conexión, como MP4Upload. Desactívalo si un servidor rechaza varias conexiones</string>
   <string name="pref_parallel_downloads_any_source_summary">Llena el máximo de descargas con cualquier episodio de la cola, sin importar la fuente o el anime. Algunos servidores solo permiten una descarga a la vez y hacen esperar a las demás</string>
   <string name="pref_play_finished_download">Reproducir descargas al terminar</string>
   <string name="pref_play_finished_download_summary">Un video descargado desde la hoja de calidades sigue reproduciéndose desde el archivo descargado, en la misma posición</string>
