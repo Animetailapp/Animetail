@@ -69,7 +69,6 @@ import eu.kanade.domain.connections.service.ConnectionsPreferences
 import eu.kanade.presentation.theme.TachiyomiTheme
 import eu.kanade.tachiyomi.animesource.model.ChapterType
 import eu.kanade.tachiyomi.animesource.model.Hoster
-import eu.kanade.tachiyomi.animesource.model.HttpServer
 import eu.kanade.tachiyomi.animesource.model.SerializableHoster.Companion.serialize
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
@@ -77,6 +76,7 @@ import eu.kanade.tachiyomi.data.connections.discord.DiscordRPCService
 import eu.kanade.tachiyomi.data.connections.discord.PlayerData
 import eu.kanade.tachiyomi.data.notification.NotificationReceiver
 import eu.kanade.tachiyomi.data.notification.Notifications
+import eu.kanade.tachiyomi.data.player.service.SourceServerLeases
 import eu.kanade.tachiyomi.data.torrent.service.TorrentServerService
 import eu.kanade.tachiyomi.databinding.PlayerLayoutBinding
 import eu.kanade.tachiyomi.network.NetworkPreferences
@@ -185,7 +185,6 @@ class PlayerActivity : BaseActivity() {
     }
 
     private var pipReceiver: BroadcastReceiver? = null
-    private var httpServer: HttpServer? = null
 
     private val noisyReceiver = object : BroadcastReceiver() {
         var initialized = false
@@ -475,8 +474,8 @@ class PlayerActivity : BaseActivity() {
     override fun onDestroy() {
         player.isExiting = true
 
-        httpServer?.stop()
-        httpServer = null
+        // The view model holds the server, so a video kept playing across recreation keeps it
+        if (!isChangingConfigurations) SourceServerLeases.release(viewModel)
 
         audioFocusRequest?.let {
             AudioManagerCompat.abandonAudioFocusRequest(audioManager, it)
@@ -500,7 +499,6 @@ class PlayerActivity : BaseActivity() {
             Thread { runCatching { mpv.close() } }.start()
         }
         castManager.cleanup()
-        viewModel.stopHttpServer()
 
         // AM (DISCORD) -->
         updateDiscordRPC(exitingPlayer = true)
@@ -649,7 +647,7 @@ class PlayerActivity : BaseActivity() {
 
     private fun copyAssets(mpvDir: UniFile) {
         val assetManager = assets
-        val files = arrayOf("subfont.ttf", "cacert.pem")
+        val files = arrayOf("cacert.pem")
         for (filename in files) {
             var ins: InputStream? = null
             var out: OutputStream? = null
@@ -1290,8 +1288,8 @@ class PlayerActivity : BaseActivity() {
         if (player.isExiting) return
         if (video == null) return
         val playbackId = viewModel.onVideoHandedToPlayer()
-        httpServer?.stop()
-        httpServer = null
+        // Taking the server for the next video releases this one's, without restarting a shared one
+        if (!video.usesHttpServer()) SourceServerLeases.release(viewModel)
 
         setHttpOptions(video)
         player.resetTrackSelection()
@@ -1339,19 +1337,17 @@ class PlayerActivity : BaseActivity() {
                 val httpSource = viewModel.currentSource.value as? AnimeHttpSource
                 var videoUrl: String = video.videoUrl
                 if (video.usesHttpServer() && httpSource != null) {
-                    val port = try {
-                        httpServer = httpSource.createHttpServer()
-                        httpServer?.start()
-                        httpServer?.listeningPort ?: 0
-                    } catch (e: Exception) {
-                        logcat(LogPriority.ERROR, e) { "Failed to start http server" }
+                    val server = httpSource.createHttpServer()
+                    val port = server?.let { SourceServerLeases.acquire(viewModel, it) }
+                    if (server != null && port == null) {
+                        logcat(LogPriority.ERROR) { "Failed to start http server" }
                         launchUI {
                             toast(AYMR.strings.http_server_start_failure)
                         }
                         return@launchIO
                     }
 
-                    val newVideo = video.copyHttpServer(port)
+                    val newVideo = video.copyHttpServer(port ?: 0)
                     videoUrl = newVideo.videoUrl
                     viewModel.updateVideo(newVideo)
                 }

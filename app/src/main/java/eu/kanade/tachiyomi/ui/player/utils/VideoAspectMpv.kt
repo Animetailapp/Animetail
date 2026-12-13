@@ -10,11 +10,12 @@ import `is`.xyz.mpv.MPV
  *   depends on it, so it must be re-applied whenever the surface is resized (fold, rotation, tabletop).
  */
 fun MPV.applyVideoAspect(aspect: VideoAspect, surfaceAspect: Double) {
-    val (panscan, aspectOverride) = when (aspect) {
-        VideoAspect.Crop -> 1.0 to -1.0
-        VideoAspect.Fit -> 0.0 to -1.0
-        VideoAspect.Stretch -> 0.0 to surfaceAspect
-    }
+    val panscan = if (aspect == VideoAspect.Crop) 1.0 else 0.0
     setPropertyDouble("panscan", panscan)
-    setPropertyDouble("video-aspect-override", aspectOverride)
+    // mpv deprecated -1 for "keep the video's own aspect" in favor of "no"
+    if (aspect == VideoAspect.Stretch) {
+        setPropertyDouble("video-aspect-override", surfaceAspect)
+    } else {
+        setPropertyString("video-aspect-override", "no")
+    }
 }

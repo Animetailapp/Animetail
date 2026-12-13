@@ -1374,14 +1374,6 @@ class PlayerViewModel(
             seekTo(lastPosition.toInt()) // Mueve el reproductor local a la última posición
         }
     }
-    fun stopHttpServer() {
-        val server = (currentSource.value as? AnimeHttpSource)?.server
-            ?: return
-
-        if (server.isRunning()) {
-            server.stop()
-        }
-    }
 
     // ====== OLD ======
 

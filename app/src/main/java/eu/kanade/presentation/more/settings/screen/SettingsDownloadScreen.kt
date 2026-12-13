@@ -129,6 +129,11 @@ data object SettingsDownloadScreen : SearchableSettings {
                 title = stringResource(TLMR.strings.pref_download_retry_fresh_link),
                 subtitle = stringResource(TLMR.strings.pref_download_retry_fresh_link_summary),
             ),
+            Preference.PreferenceItem.SwitchPreference(
+                preference = downloadPreferences.downloadReadAhead,
+                title = stringResource(TLMR.strings.pref_download_read_ahead),
+                subtitle = stringResource(TLMR.strings.pref_download_read_ahead_summary),
+            ),
             getDeleteChaptersGroup(
                 downloadPreferences = downloadPreferences,
                 animeCategories = allAnimeCategories.toList(),
