@@ -14,6 +14,22 @@ data class DownloadQueueSection(
     val downloads: List<DownloadQueueEntry>,
 )
 
+/**
+ * The queue with [moved] at its very top or bottom. The queue is shown grouped by source, so [moved]
+ * goes to the edge of its group and its group to the edge of the queue: moving it within its group
+ * alone leaves it behind the downloads of the other sources.
+ *
+ * @param groups the queue's downloads grouped as shown, in order.
+ */
+internal fun <Item> moveToEdge(groups: List<List<Item>>, moved: Item, toTop: Boolean): List<Item> {
+    val groupIndex = groups.indexOfFirst { moved in it }
+    if (groupIndex == -1) return groups.flatten()
+    val rest = groups[groupIndex] - moved
+    val movedGroup = if (toTop) listOf(moved) + rest else rest + moved
+    val others = groups.filterIndexed { index, _ -> index != groupIndex }
+    return (if (toTop) listOf(movedGroup) + others else others + listOf(movedGroup)).flatten()
+}
+
 internal fun <Item, Key> reconcileQueueOrder(
     requested: List<Item>,
     current: List<Item>,
