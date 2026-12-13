@@ -1008,6 +1008,7 @@ class AnimeDownloader(
         val probe = SourceProbe.parse(probeOutput)
         duration = probe.durationSeconds?.toLong() ?: 0L
         relay.clearFailure()
+        relay.readAhead = preferences.downloadReadAhead.get()
         val frameRate = probe.videoFrameRate
         val ffmpegOptions = getFFmpegOptions(video, relay, ffmpegFilename(), probe.variantProgramId)
 
