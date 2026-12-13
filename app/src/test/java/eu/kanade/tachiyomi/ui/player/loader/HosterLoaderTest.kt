@@ -77,6 +77,9 @@ class HosterLoaderTest {
         assertEquals(true, HosterLoader.failsWholeHoster("loading failed: HTTP error 429 Too Many Requests"))
         assertEquals(false, HosterLoader.isRateLimited("Failed to open http://localhost:42912/_kp/1/video.m3u8"))
         assertEquals(true, HosterLoader.isRateLimited("http: HTTP error 429"))
+        assertEquals(true, HosterLoader.isRateLimited("loading failed: HTTP error 509"))
+        assertEquals(true, HosterLoader.isRateLimited("HTTP error 509 Bandwidth Limit Exceeded"))
+        assertEquals(false, HosterLoader.isRateLimited("Failed to open http://127.0.0.1:50912/a.mp4"))
         assertEquals(1 to 0, HosterLoader.selectNextInOrder(states))
     }
 
