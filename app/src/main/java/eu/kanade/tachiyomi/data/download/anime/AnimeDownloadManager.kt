@@ -400,20 +400,14 @@ class AnimeDownloadManager(
         }
     }
 
+    /**
+     * Removes [episodes] from the queue. Only their downloads are cancelled: the others keep running.
+     */
     private fun removeFromDownloadQueue(episodes: List<Episode>) {
-        val wasRunning = downloader.isRunning
-        if (wasRunning) {
-            downloader.pause()
-        }
-
         downloader.removeFromQueue(episodes)
 
-        if (wasRunning) {
-            if (queueState.value.isEmpty()) {
-                downloader.stop()
-            } else if (queueState.value.isNotEmpty()) {
-                downloader.start()
-            }
+        if (downloader.isRunning && queueState.value.isEmpty()) {
+            downloader.stop()
         }
     }
 

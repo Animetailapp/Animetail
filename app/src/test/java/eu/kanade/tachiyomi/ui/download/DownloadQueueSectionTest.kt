@@ -130,4 +130,13 @@ class DownloadQueueSectionTest {
         verify { manager.reorderQueue(listOf(third, first, second)) }
         verify { manager.cancelQueuedDownloads(listOf(first, third)) }
     }
+
+    @Test
+    fun `moving to the top or bottom takes the download's source along`() {
+        val groups = listOf(listOf("a1", "a2"), listOf("b1"), listOf("c1", "c2"))
+
+        assertEquals(listOf("c2", "c1", "a1", "a2", "b1"), moveToEdge(groups, "c2", toTop = true))
+        assertEquals(listOf("b1", "c1", "c2", "a2", "a1"), moveToEdge(groups, "a1", toTop = false))
+        assertEquals(listOf("a1", "a2", "b1", "c1", "c2"), moveToEdge(groups, "x", toTop = true))
+    }
 }
