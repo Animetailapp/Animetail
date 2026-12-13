@@ -3,13 +3,12 @@ package eu.kanade.tachiyomi.ui.player.cast
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
-import eu.kanade.tachiyomi.animesource.model.HttpServer
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
+import eu.kanade.tachiyomi.data.player.service.SourceServerLeases
 import eu.kanade.tachiyomi.ui.player.cache.VideoCacheProxy
 import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
-import java.io.IOException
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.NetworkInterface
@@ -19,8 +18,6 @@ import java.net.NetworkInterface
  * access to the phone's loopback, so videos are sent through a proxy on the local network.
  */
 object CastVideoUrl {
-
-    private var sourceServer: HttpServer? = null
 
     /**
      * URL of [video] through the cast proxy, which adds [video]'s headers or the ones of [source],
@@ -37,8 +34,7 @@ object CastVideoUrl {
     /** Stops the servers started for casting, once the session ends. */
     @Synchronized
     fun stop() {
-        sourceServer?.stop()
-        sourceServer = null
+        SourceServerLeases.release(this)
         VideoCacheProxy.stopCastProxy()
     }
 
@@ -48,15 +44,12 @@ object CastVideoUrl {
     private fun withSourceServer(video: Video, source: AnimeHttpSource?): Video? {
         if (!video.usesHttpServer()) return video
         val server = source?.createHttpServer() ?: return null
-        sourceServer?.takeIf { it !== server }?.stop()
-        return try {
-            if (!server.isAlive) server.start()
-            sourceServer = server
-            video.copyHttpServer(server.listeningPort)
-        } catch (e: IOException) {
-            logcat(LogPriority.ERROR, e) { "Couldn't start the source's server for casting" }
-            null
+        val port = SourceServerLeases.acquire(this, server)
+        if (port == null) {
+            logcat(LogPriority.ERROR) { "Couldn't start the source's server for casting" }
+            return null
         }
+        return video.copyHttpServer(port)
     }
 
     /**
