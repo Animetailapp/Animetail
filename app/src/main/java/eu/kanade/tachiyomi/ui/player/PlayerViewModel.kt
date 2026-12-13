@@ -111,6 +111,7 @@ import eu.kanade.tachiyomi.ui.player.utils.AudioLanguageTarget
 import eu.kanade.tachiyomi.ui.player.utils.ChapterSkipMode
 import eu.kanade.tachiyomi.ui.player.utils.ChapterSkipPlanner
 import eu.kanade.tachiyomi.ui.player.utils.ChapterUtils.Companion.getStringRes
+import eu.kanade.tachiyomi.ui.player.utils.EpisodeCompletionTracker
 import eu.kanade.tachiyomi.ui.player.utils.EpisodeProgressSaver
 import eu.kanade.tachiyomi.ui.player.utils.LanguageTags
 import eu.kanade.tachiyomi.ui.player.utils.PartialSubtitles
@@ -1704,6 +1705,7 @@ class PlayerViewModel(
     }
 
     private fun updateEpisode(episode: Episode) {
+        episodeCompletion.onEpisodeLoaded(episode.id)
         mediaTitle.update { _ -> episode.name }
         _isEpisodeOnline.update { _ -> isEpisodeOnline() == true }
         mpv.setPropertyDouble("user-data/current-anime/episode-number", episode.episode_number.toDouble())
@@ -2570,8 +2572,6 @@ class PlayerViewModel(
      * Called every time a second is reached in the player. Used to mark the flag of episode being
      * seen, update tracking services, enqueue downloaded episode deletion and download next episode.
      */
-    private var completedEpisodeId: Long? = null
-
     private fun onSecondReached(position: Int, duration: Int) {
         if (isLoadingEpisode.value) return
         val currentEp = currentEpisode.value ?: return
@@ -2588,10 +2588,7 @@ class PlayerViewModel(
 
         val progress = playerPreferences.progressPreference().get()
         val shouldTrack = !incognitoMode || hasTrackers
-        // Positions keep coming past the threshold; completing more than once would update the
-        // trackers on every tick, and a tracker that can't find the entry gets hammered until the end
-        if (seconds >= totalSeconds * progress && shouldTrack && completedEpisodeId != currentEp.id) {
-            completedEpisodeId = currentEp.id
+        if (seconds >= totalSeconds * progress && shouldTrack && episodeCompletion.complete(currentEp.id)) {
             // Mark it seen now: saveWatchingProgress() below persists the flag from its own
             // coroutine, which can run before updateEpisodeProgressOnComplete() sets it
             if (!isNetworkStreamSession) currentEp.seen = true
@@ -2727,6 +2724,7 @@ class PlayerViewModel(
         }
     }
 
+    private val episodeCompletion = EpisodeCompletionTracker()
     private val episodeProgressSaver = EpisodeProgressSaver { updateEpisode.await(it) }
 
     /**
