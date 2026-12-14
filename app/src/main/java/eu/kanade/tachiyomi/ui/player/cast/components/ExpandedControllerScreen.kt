@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Forward30
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SkipNext
@@ -156,6 +157,22 @@ fun ExpandedControllerScreen(
         subtitle = ""
     }
 
+    fun keepFinished(client: RemoteMediaClient) {
+        val media = client.mediaInfo ?: return clearNowPlaying()
+        GoogleCastStoppedQueue.save(
+            GoogleCastStoppedQueue.Stopped(
+                media = media,
+                positionMs = 0L,
+                items = castManager.queueItems.value,
+                currentItemId = client.mediaStatus?.currentItemId,
+                repeatMode = client.mediaStatus?.queueRepeatMode ?: MediaStatus.REPEAT_MODE_REPEAT_OFF,
+                finished = true,
+            ),
+        )
+        isPlaying = false
+        currentPosition = 0L
+    }
+
     // Position under the finger while dragging the seek bar; the device is only told on release.
     var dragPosition by remember { mutableStateOf<Float?>(null) }
 
@@ -172,6 +189,12 @@ fun ExpandedControllerScreen(
                     }
                     if (safeClient.endedWithoutMedia()) {
                         clearNowPlaying()
+                        return
+                    }
+                    // A finished receiver drops its media session, so play, seek and speed requests
+                    // fail from here on. The video is kept like Stop keeps it and Play starts it over.
+                    if (safeClient.finishedPlaying()) {
+                        keepFinished(safeClient)
                         return
                     }
                     isPlaying = safeClient.isPlaying
@@ -415,7 +438,7 @@ fun ExpandedControllerScreen(
                                     dragPosition = null
                                 },
                                 valueRange = 0f..duration.toFloat().coerceAtLeast(1f),
-                                enabled = duration > 0,
+                                enabled = duration > 0 && stoppedMedia == null,
                                 modifier = Modifier.fillMaxWidth(),
                                 colors = SliderDefaults.colors(
                                     thumbColor = MaterialTheme.colorScheme.primary,
@@ -510,11 +533,15 @@ fun ExpandedControllerScreen(
                             modifier = Modifier.size(56.dp),
                         ) {
                             Icon(
-                                imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                contentDescription = if (isPlaying) {
-                                    stringResource(TLMR.strings.cast_pause)
-                                } else {
-                                    stringResource(TLMR.strings.cast_play)
+                                imageVector = when {
+                                    isPlaying -> Icons.Default.Pause
+                                    stoppedMedia?.finished == true -> Icons.Default.Replay
+                                    else -> Icons.Default.PlayArrow
+                                },
+                                contentDescription = when {
+                                    isPlaying -> stringResource(TLMR.strings.cast_pause)
+                                    stoppedMedia?.finished == true -> stringResource(TLMR.strings.cast_play_again)
+                                    else -> stringResource(TLMR.strings.cast_play)
                                 },
                                 tint = MaterialTheme.colorScheme.onPrimary,
                                 modifier = Modifier.size(32.dp),
@@ -595,7 +622,7 @@ fun ExpandedControllerScreen(
                         }
 
                         FilledIconButton(
-                            enabled = hasMedia,
+                            enabled = hasMedia && stoppedMedia == null,
                             onClick = { showTracksDialog = true },
                             colors = IconButtonDefaults.filledIconButtonColors(
                                 containerColor = MaterialTheme.colorScheme.surfaceVariant,
@@ -722,7 +749,8 @@ fun ExpandedControllerScreen(
                                 .fillMaxWidth()
                                 .clickable {
                                     currentSpeed = speed
-                                    client?.let { castSpeed.choose(it, speed) }
+                                    // A stopped receiver gets the speed with the load that resumes it.
+                                    client?.takeIf { stoppedMedia == null }?.let { castSpeed.choose(it, speed) }
                                     showSpeedDialog = false
                                 }
                                 .padding(vertical = 12.dp, horizontal = 16.dp),
@@ -968,6 +996,12 @@ private fun RemoteMediaClient.playsOtherThan(media: MediaInfo): Boolean =
         playerState != MediaStatus.PLAYER_STATE_IDLE &&
         playerState != MediaStatus.PLAYER_STATE_UNKNOWN &&
         mediaInfo?.contentId != media.contentId
+
+private fun RemoteMediaClient.finishedPlaying(): Boolean {
+    val status = mediaStatus ?: return false
+    return status.playerState == MediaStatus.PLAYER_STATE_IDLE &&
+        status.idleReason == MediaStatus.IDLE_REASON_FINISHED
+}
 
 /** The receiver dropped its media without finishing it: stopped from elsewhere, or it failed. */
 private fun RemoteMediaClient.endedWithoutMedia(): Boolean {
