@@ -622,6 +622,7 @@
     <string name="pref_play_finished_download">Play downloads once finished</string>
     <string name="pref_play_finished_download_summary">A video downloaded from the quality sheet keeps playing from the downloaded file, at the same position</string>
     <string name="cast_episode_no_video">No video found to cast this episode</string>
+    <string name="cast_library_nothing_to_watch">The selected anime have no episodes left to watch</string>
     <string name="cast_loading_video">Loading the video to cast…</string>
     <string name="cast_sending_episodes">Loading the links of %1$d episodes and adding them to the queue…</string>
     <string name="cast_episodes_sent">%1$d of %2$d episodes sent to the device</string>

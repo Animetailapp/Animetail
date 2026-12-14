@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import eu.kanade.presentation.entries.anime.components.cast.CastEpisode
 import eu.kanade.presentation.entries.anime.components.cast.CastSendState
 import eu.kanade.presentation.entries.anime.components.cast.rememberCastSendState
 import eu.kanade.tachiyomi.ui.player.CastManager
@@ -42,7 +43,7 @@ class AnimeCastController internal constructor(
         private set
 
     // Episodes asked for before a cast device was picked, sent once it connects.
-    private var episodesAwaitingDevice: Pair<Anime, List<Episode>>? = null
+    private var episodesAwaitingDevice: List<CastEpisode>? = null
 
     // Google Cast's own dialog, if the user turned off the cast sheet for it.
     private val usesGooglePicker
@@ -74,21 +75,25 @@ class AnimeCastController internal constructor(
     }
 
     /** Sends [episodes], asking play now or queue even when a choice was saved if [ask]. */
-    fun send(anime: Anime, episodes: List<Episode>, ask: Boolean = false) {
+    fun send(anime: Anime, episodes: List<Episode>, ask: Boolean = false) =
+        send(episodes.map { CastEpisode(anime, it) }, ask)
+
+    /** Sends [episodes], which may belong to different anime, connecting to a device first if needed. */
+    fun send(episodes: List<CastEpisode>, ask: Boolean = false) {
         if (!isConnected && !usesGooglePicker) {
-            episodesAwaitingDevice = anime to episodes
+            episodesAwaitingDevice = episodes
             showDevicePicker = true
             return
         }
-        sendState.send(anime, episodes, ask = ask)
+        sendState.send(episodes, ask = ask)
     }
 
     internal fun onConnectionChanged() {
         if (!isConnected) return
         showDevicePicker = false
-        val (anime, episodes) = episodesAwaitingDevice ?: return
+        val episodes = episodesAwaitingDevice ?: return
         episodesAwaitingDevice = null
-        sendState.send(anime, episodes)
+        sendState.send(episodes)
     }
 }
 

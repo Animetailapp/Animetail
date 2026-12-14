@@ -327,6 +327,7 @@ fun LibraryBottomActionMenu(
     // SY <--
     isManga: Boolean,
     modifier: Modifier = Modifier,
+    onCastClicked: (() -> Unit)? = null,
 ) {
     AnimatedVisibility(
         visible = visible,
@@ -404,6 +405,15 @@ fun LibraryBottomActionMenu(
                             isManga = isManga,
                         )
                     }
+                }
+                if (onCastClicked != null) {
+                    Button(
+                        title = stringResource(TLMR.strings.action_cast),
+                        icon = Icons.Outlined.Cast,
+                        toConfirm = confirm[4],
+                        onLongClick = { onLongClickItem(4) },
+                        onClick = onCastClicked,
+                    )
                 }
                 if (showOverflow) {
                     Button(

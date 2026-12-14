@@ -36,7 +36,7 @@ import tachiyomi.presentation.core.i18n.stringResource
 fun CastSendDialog(state: CastSendState) {
     val pending = state.pending ?: return
     CastSendDialog(
-        episodesLabel = pending.episodes.first().name,
+        episodesLabel = pending.episodes.first().episode.name,
         onConfirm = state::confirm,
         onDismissRequest = state::dismiss,
     )
