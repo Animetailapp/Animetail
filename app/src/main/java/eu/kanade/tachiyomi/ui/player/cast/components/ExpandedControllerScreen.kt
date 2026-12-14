@@ -631,6 +631,8 @@ fun ExpandedControllerScreen(
                                                 positionMs = currentPosition,
                                                 items = castManager.queueItems.value,
                                                 currentItemId = safeClient.mediaStatus?.currentItemId,
+                                                repeatMode = safeClient.mediaStatus?.queueRepeatMode
+                                                    ?: MediaStatus.REPEAT_MODE_REPEAT_OFF,
                                             ),
                                         )
                                     }
