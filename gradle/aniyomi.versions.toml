@@ -1,8 +1,8 @@
 [versions]
-aniyomi-mpv-lib = "0.1.14"
+aniyomi-mpv-lib = "0.2.1"
 arthenica-smartexceptions = "0.2.1"
 constraint-layout = "1.1.0"
-ffmpeg-kit = "1.18"
+ffmpeg-kit = "9.1.0"
 media = "1.7.0"
 nanohttpd = "2.3.1"
 seeker = "1.2.2"
@@ -10,10 +10,10 @@ torrserver = "0.1.1"
 truetypeparser = "2.1.4"
 
 [libraries]
-aniyomi-mpv = { module = "io.github.secozzi:mpv-android-lib", version.ref = "aniyomi-mpv-lib" }
+aniyomi-mpv = { module = "io.github.angelkrak:mpv-android-lib", version.ref = "aniyomi-mpv-lib" }
 arthenica-smartexceptions = { module = "com.arthenica:smart-exception-java", version.ref = "arthenica-smartexceptions" }
 compose-constraintlayout = { module = "androidx.constraintlayout:constraintlayout-compose", version.ref = "constraint-layout" }
-ffmpeg-kit = { module = "com.github.jmir1:ffmpeg-kit", version.ref = "ffmpeg-kit" }
+ffmpeg-kit = { module = "io.github.angelkrak:ffmpeg-kit-next", version.ref = "ffmpeg-kit" }
 mediasession = { module = "androidx.media:media", version.ref = "media" }
 nanohttpd = { module = "org.nanohttpd:nanohttpd", version.ref = "nanohttpd" }
 seeker = { module = "io.github.2307vivek:seeker", version.ref = "seeker" }

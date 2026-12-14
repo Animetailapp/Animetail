@@ -136,9 +136,9 @@ class AniyomiMPVView(context: Context, attributes: AttributeSet?) : BaseMPVView(
                 // segment cut short leaves the decoder without reference frames until the next
                 // keyframe: playback jumps and the picture breaks up. Waiting longer is better.
                 "reconnect=1,reconnect_on_network_error=1,reconnect_on_http_error=5xx," +
-                    "reconnect_delay_max=15,seg_max_retry=10"
+                    "reconnect_delay_max=15,seg_max_retry=10,$HLS_SEGMENT_NAMES"
             } else {
-                "reconnect=1,reconnect_on_network_error=1,reconnect_delay_max=5"
+                "reconnect=1,reconnect_on_network_error=1,reconnect_delay_max=5,$HLS_SEGMENT_NAMES"
             },
         )
 
@@ -327,3 +327,7 @@ class AniyomiMPVView(context: Context, attributes: AttributeSet?) : BaseMPVView(
 // Enough to read the codec setup of a couple of seconds of 1080p video.
 private const val FAST_START_PROBE_BYTES = 2 * 1024 * 1024
 private const val FAST_START_ANALYZE_SECONDS = 2
+
+// Some hosts name their HLS segments after fonts or images. The proxy renames them, but without it
+// FFmpeg refuses any segment whose extension doesn't match its format.
+private const val HLS_SEGMENT_NAMES = "extension_picky=0"
