@@ -31,8 +31,6 @@ data class CastEpisodeInfo(
     val animeTitle: String,
     val episodeName: String,
     val thumbnailUrl: String?,
-    /** 0 when unknown; the receiver then reports it. */
-    val durationMs: Long = 0,
 )
 
 /** Builds the media sent to cast devices, serving downloads and torrents over the LAN. */
@@ -83,7 +81,8 @@ class CastMediaBuilder(context: Context) {
             }
             .addMetadata(episode)
             .addTracks(video)
-            .apply { if (episode.durationMs > 0) setStreamDuration(episode.durationMs) }
+            // No duration: the local player's may belong to another video (another quality or server, or
+            // the previous episode), and a longer one made forward seeks near the end overshoot it.
             .setCustomData(CastProgressSync.episodeData(episode.episodeId, episode.source?.id))
             .build()
     }

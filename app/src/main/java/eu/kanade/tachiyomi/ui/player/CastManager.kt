@@ -129,7 +129,6 @@ class CastManager(
             animeTitle = viewModel.currentAnime.value?.title.orEmpty(),
             episodeName = viewModel.currentEpisode.value?.name.orEmpty(),
             thumbnailUrl = viewModel.currentAnime.value?.thumbnailUrl,
-            durationMs = (mpv?.getPropertyInt("duration") ?: 0).toLong() * 1000,
         )
     }
 
