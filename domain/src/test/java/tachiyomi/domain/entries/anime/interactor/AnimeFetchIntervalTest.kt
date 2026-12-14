@@ -1,12 +1,14 @@
 package tachiyomi.domain.entries.anime.interactor
 
 import io.kotest.matchers.shouldBe
+import io.mockk.coEvery
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.parallel.Execution
 import org.junit.jupiter.api.parallel.ExecutionMode
 import tachiyomi.domain.entries.anime.model.Anime
+import tachiyomi.domain.items.episode.interactor.GetEpisodesByAnimeId
 import tachiyomi.domain.items.episode.model.Episode
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
@@ -27,7 +29,8 @@ class AnimeFetchIntervalTest {
         dateUpload = testTime.toEpochSecond() * 1000,
     )
 
-    private val fetchInterval = AnimeFetchInterval(mockk())
+    private val getEpisodesByAnimeId = mockk<GetEpisodesByAnimeId>()
+    private val fetchInterval = AnimeFetchInterval(getEpisodesByAnimeId)
 
     @Test
     fun `returns default interval of 7 days when not enough distinct days`() {
@@ -146,6 +149,31 @@ class AnimeFetchIntervalTest {
         val update = fetchInterval.toAnimeUpdate(anime, testTime, fetchInterval.getWindow(testTime))
 
         update.nextUpdate shouldBe testTime.plusDays(1).toEpochSecond() * 1000
+    }
+
+    @Test
+    fun `daily custom interval moves nextUpdate forward when it is inside the window`() = runTest {
+        val anime = Anime.create().copy(
+            fetchInterval = -1,
+            nextUpdate = testTime.toEpochSecond() * 1000,
+        )
+
+        val update = fetchInterval.toAnimeUpdate(anime, testTime, fetchInterval.getWindow(testTime))
+
+        update.nextUpdate shouldBe testTime.plusDays(1).toEpochSecond() * 1000
+    }
+
+    @Test
+    fun `automatic interval keeps nextUpdate when it is inside the window`() = runTest {
+        val anime = Anime.create().copy(
+            fetchInterval = 3,
+            nextUpdate = testTime.toEpochSecond() * 1000,
+        )
+        coEvery { getEpisodesByAnimeId.await(any()) } returns emptyList()
+
+        val update = fetchInterval.toAnimeUpdate(anime, testTime, fetchInterval.getWindow(testTime))
+
+        update.nextUpdate shouldBe anime.nextUpdate
     }
 
     @Test

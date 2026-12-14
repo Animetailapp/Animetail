@@ -106,16 +106,16 @@ class AnimeFetchInterval(
         dateTime: ZonedDateTime,
         window: Pair<Long, Long>,
     ): Long {
-        if (anime.nextUpdate in window.first.rangeTo(window.second + 1)) {
-            return anime.nextUpdate
-        }
-
         // A user-chosen interval counts from this check. Counting from the last new episode, like
         // an estimated one, lands a day past the window whenever the check falls on a due day.
         if (interval < 0) {
             return dateTime.toLocalDate().atStartOfDay(dateTime.zone)
                 .plusDays(interval.absoluteValue.toLong())
                 .toEpochSecond() * 1000
+        }
+
+        if (anime.nextUpdate in window.first.rangeTo(window.second + 1)) {
+            return anime.nextUpdate
         }
 
         val latestDate = ZonedDateTime.ofInstant(

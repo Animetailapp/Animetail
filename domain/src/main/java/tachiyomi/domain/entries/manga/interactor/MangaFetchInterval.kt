@@ -119,14 +119,14 @@ class MangaFetchInterval(
         timeZone: TimeZone,
         window: Pair<Long, Long>,
     ): Long {
-        if (manga.nextUpdate in window.first.rangeTo(window.second + 1)) {
-            return manga.nextUpdate
-        }
-
         // A user-chosen interval counts from this check. Counting from the last new chapter, like
         // an estimated one, lands a day past the window whenever the check falls on a due day.
         if (interval < 0) {
             return (dateTime.date.atStartOfDayIn(timeZone) + interval.absoluteValue.days).toEpochMilliseconds()
+        }
+
+        if (manga.nextUpdate in window.first.rangeTo(window.second + 1)) {
+            return manga.nextUpdate
         }
 
         val instant = if (manga.lastUpdate > 0) Instant.fromEpochMilliseconds(manga.lastUpdate) else Clock.System.now()
