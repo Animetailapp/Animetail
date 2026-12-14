@@ -80,7 +80,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import coil3.compose.AsyncImage
 import com.google.android.gms.cast.MediaInfo
-import com.google.android.gms.cast.MediaLoadRequestData
 import com.google.android.gms.cast.MediaMetadata
 import com.google.android.gms.cast.MediaQueueItem
 import com.google.android.gms.cast.MediaSeekOptions
@@ -90,6 +89,7 @@ import com.google.android.gms.cast.framework.CastContext
 import com.google.android.gms.cast.framework.media.RemoteMediaClient
 import eu.kanade.tachiyomi.ui.player.CastManager
 import eu.kanade.tachiyomi.ui.player.cast.CastPlaybackSpeed
+import eu.kanade.tachiyomi.ui.player.cast.GoogleCastStoppedQueue
 import eu.kanade.tachiyomi.ui.player.cast.canPickCastDevice
 import eu.kanade.tachiyomi.ui.player.cast.castWhenConnected
 import eu.kanade.tachiyomi.ui.player.cast.components.google.GoogleCastQueueSheet
@@ -136,7 +136,7 @@ fun ExpandedControllerScreen(
     var showQueueDialog by remember { mutableStateOf(false) }
     val castQueue = rememberGoogleCastQueue(client, castManager)
     // What Stop ended, so Play can load it again where it was: a stopped receiver has nothing to resume.
-    var stoppedMedia by remember { mutableStateOf<Pair<MediaInfo, Long>?>(null) }
+    val stoppedMedia by GoogleCastStoppedQueue.stopped.collectAsState()
 
     fun showMetadataOf(client: RemoteMediaClient) {
         val metadata = client.mediaInfo?.metadata ?: return
@@ -146,7 +146,8 @@ fun ExpandedControllerScreen(
     }
 
     fun clearNowPlaying() {
-        stoppedMedia = null
+        GoogleCastStoppedQueue.clear()
+        mediaStatus = null
         isPlaying = false
         currentPosition = 0L
         duration = 0L
@@ -162,8 +163,13 @@ fun ExpandedControllerScreen(
         object : RemoteMediaClient.Callback() {
             override fun onStatusUpdated() {
                 client?.let { safeClient ->
-                    // While stopped, the screen keeps the stopped video so Play can bring it back.
-                    if (stoppedMedia != null) return
+                    // While stopped, the screen keeps the stopped video so Play can bring it back,
+                    // until another video is loaded on the receiver. A status sent just before the
+                    // stop still shows the stopped one.
+                    stoppedMedia?.let { stopped ->
+                        if (!safeClient.playsOtherThan(stopped.media)) return
+                        GoogleCastStoppedQueue.clear()
+                    }
                     if (safeClient.endedWithoutMedia()) {
                         clearNowPlaying()
                         return
@@ -185,6 +191,8 @@ fun ExpandedControllerScreen(
     }
 
     val isConnected = rememberConnectedCast() == ConnectedCast.GOOGLE_CAST
+    // Without a session or a video there is nothing for the buttons to act on.
+    val hasMedia = client != null && (mediaStatus != null || stoppedMedia != null)
 
     fun attachClient() {
         try {
@@ -207,7 +215,8 @@ fun ExpandedControllerScreen(
         } else {
             client?.unregisterCallback(mediaCallback)
             client = null
-            isPlaying = false
+            clearNowPlaying()
+            castManager.updateQueueItems(emptyList())
             if (!canPickCastDevice(context)) onBackPressed()
         }
     }
@@ -454,6 +463,7 @@ fun ExpandedControllerScreen(
                             )
                         }
                         FilledIconButton(
+                            enabled = hasMedia && stoppedMedia == null,
                             onClick = {
                                 client?.seek(
                                     MediaSeekOptions.Builder()
@@ -473,21 +483,20 @@ fun ExpandedControllerScreen(
                         }
 
                         FilledIconButton(
+                            enabled = hasMedia,
                             onClick = {
                                 val stopped = stoppedMedia
                                 val safeClient = client
                                 if (stopped != null && safeClient != null) {
-                                    val (media, position) = stopped
                                     isPlaying = true
                                     safeClient.load(
-                                        MediaLoadRequestData.Builder()
-                                            .setMediaInfo(media)
-                                            .setCurrentTime(position)
-                                            .setAutoplay(true)
-                                            .setPlaybackRate(currentSpeed.toDouble())
-                                            .build(),
+                                        GoogleCastStoppedQueue.resumeRequest(stopped, currentSpeed.toDouble()),
                                     ).setResultCallback { result ->
-                                        if (result.status.isSuccess) stoppedMedia = null else clearNowPlaying()
+                                        if (result.status.isSuccess) {
+                                            GoogleCastStoppedQueue.clear()
+                                        } else {
+                                            clearNowPlaying()
+                                        }
                                     }
                                 } else {
                                     val request = if (isPlaying) safeClient?.pause() else safeClient?.play()
@@ -513,6 +522,7 @@ fun ExpandedControllerScreen(
                         }
 
                         FilledIconButton(
+                            enabled = hasMedia && stoppedMedia == null,
                             onClick = {
                                 client?.seek(
                                     MediaSeekOptions.Builder()
@@ -571,6 +581,7 @@ fun ExpandedControllerScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         FilledIconButton(
+                            enabled = hasMedia,
                             onClick = { showSpeedDialog = true },
                             colors = IconButtonDefaults.filledIconButtonColors(
                                 containerColor = MaterialTheme.colorScheme.surfaceVariant,
@@ -584,6 +595,7 @@ fun ExpandedControllerScreen(
                         }
 
                         FilledIconButton(
+                            enabled = hasMedia,
                             onClick = { showTracksDialog = true },
                             colors = IconButtonDefaults.filledIconButtonColors(
                                 containerColor = MaterialTheme.colorScheme.surfaceVariant,
@@ -612,7 +624,16 @@ fun ExpandedControllerScreen(
                         FilledIconButton(
                             onClick = {
                                 client?.let { safeClient ->
-                                    stoppedMedia = safeClient.mediaInfo?.let { it to currentPosition }
+                                    safeClient.mediaInfo?.let { media ->
+                                        GoogleCastStoppedQueue.save(
+                                            GoogleCastStoppedQueue.Stopped(
+                                                media = media,
+                                                positionMs = currentPosition,
+                                                items = castManager.queueItems.value,
+                                                currentItemId = safeClient.mediaStatus?.currentItemId,
+                                            ),
+                                        )
+                                    }
                                     isPlaying = false
                                     safeClient.stop()
                                 }
@@ -939,6 +960,12 @@ private fun formatDuration(milliseconds: Long): String {
 // while unknown.
 private fun receiverDuration(client: RemoteMediaClient): Long =
     client.streamDuration.takeIf { it > 0 } ?: client.mediaInfo?.streamDuration?.coerceAtLeast(0L) ?: 0L
+
+private fun RemoteMediaClient.playsOtherThan(media: MediaInfo): Boolean =
+    hasMediaSession() &&
+        playerState != MediaStatus.PLAYER_STATE_IDLE &&
+        playerState != MediaStatus.PLAYER_STATE_UNKNOWN &&
+        mediaInfo?.contentId != media.contentId
 
 /** The receiver dropped its media without finishing it: stopped from elsewhere, or it failed. */
 private fun RemoteMediaClient.endedWithoutMedia(): Boolean {
