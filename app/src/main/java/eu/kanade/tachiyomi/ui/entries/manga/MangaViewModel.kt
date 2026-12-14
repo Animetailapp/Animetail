@@ -666,12 +666,7 @@ class MangaViewModel(
 
     fun setFetchInterval(manga: Manga, interval: Int) {
         viewModelScope.launchIO {
-            if (
-                updateManga.awaitUpdateFetchInterval(
-                    // Custom intervals are negative
-                    manga.copy(fetchInterval = -interval),
-                )
-            ) {
+            if (updateManga.awaitSetCustomFetchInterval(manga, interval)) {
                 val updatedManga = mangaRepository.getMangaById(manga.id)
                 updateSuccessState { it.copy(manga = updatedManga) }
             }

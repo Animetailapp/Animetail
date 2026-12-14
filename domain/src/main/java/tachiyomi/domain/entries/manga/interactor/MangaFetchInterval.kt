@@ -45,6 +45,18 @@ class MangaFetchInterval(
         }
     }
 
+    /**
+     * Sets a user-chosen interval of [days]. The manga is due on the next update, so the new
+     * interval counts from a check instead of from whenever the old one would have come.
+     */
+    fun customInterval(manga: Manga, days: Int, dateTime: LocalDateTime, timeZone: TimeZone): MangaUpdate {
+        val today = dateTime.date.atStartOfDayIn(timeZone).toEpochMilliseconds()
+        return MangaUpdate(manga.id) {
+            fetchInterval = -days
+            nextUpdate = today
+        }
+    }
+
     fun getWindow(localDateTime: LocalDate, timeZone: TimeZone): Pair<Long, Long> {
         val today = localDateTime.atStartOfDayIn(timeZone)
         val lowerBound = today - GRACE_PERIOD.days
@@ -107,6 +119,12 @@ class MangaFetchInterval(
         timeZone: TimeZone,
         window: Pair<Long, Long>,
     ): Long {
+        // A user-chosen interval counts from this check. Counting from the last new chapter, like
+        // an estimated one, lands a day past the window whenever the check falls on a due day.
+        if (interval < 0) {
+            return (dateTime.date.atStartOfDayIn(timeZone) + interval.absoluteValue.days).toEpochMilliseconds()
+        }
+
         if (manga.nextUpdate in window.first.rangeTo(window.second + 1)) {
             return manga.nextUpdate
         }

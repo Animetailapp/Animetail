@@ -1,10 +1,14 @@
 package tachiyomi.domain.entries.anime.interactor
 
 import io.kotest.matchers.shouldBe
+import io.mockk.coEvery
 import io.mockk.mockk
+import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.parallel.Execution
 import org.junit.jupiter.api.parallel.ExecutionMode
+import tachiyomi.domain.entries.anime.model.Anime
+import tachiyomi.domain.items.episode.interactor.GetEpisodesByAnimeId
 import tachiyomi.domain.items.episode.model.Episode
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
@@ -25,7 +29,8 @@ class AnimeFetchIntervalTest {
         dateUpload = testTime.toEpochSecond() * 1000,
     )
 
-    private val fetchInterval = AnimeFetchInterval(mockk())
+    private val getEpisodesByAnimeId = mockk<GetEpisodesByAnimeId>()
+    private val fetchInterval = AnimeFetchInterval(getEpisodesByAnimeId)
 
     @Test
     fun `returns default interval of 7 days when not enough distinct days`() {
@@ -131,6 +136,54 @@ class AnimeFetchIntervalTest {
             episodeWithTime(episode, (43 * it).hours)
         }
         fetchInterval.calculateInterval(episodes, testZoneId) shouldBe 1
+    }
+
+    @Test
+    fun `custom interval counts from the check, not from the last new episode`() = runTest {
+        // Last new episode 2 days ago: counting from it put the next check a day past today's window
+        val anime = Anime.create().copy(
+            fetchInterval = -1,
+            lastUpdate = testTime.minusDays(2).toEpochSecond() * 1000,
+        )
+
+        val update = fetchInterval.toAnimeUpdate(anime, testTime, fetchInterval.getWindow(testTime))
+
+        update.nextUpdate shouldBe testTime.plusDays(1).toEpochSecond() * 1000
+    }
+
+    @Test
+    fun `daily custom interval moves nextUpdate forward when it is inside the window`() = runTest {
+        val anime = Anime.create().copy(
+            fetchInterval = -1,
+            nextUpdate = testTime.toEpochSecond() * 1000,
+        )
+
+        val update = fetchInterval.toAnimeUpdate(anime, testTime, fetchInterval.getWindow(testTime))
+
+        update.nextUpdate shouldBe testTime.plusDays(1).toEpochSecond() * 1000
+    }
+
+    @Test
+    fun `automatic interval keeps nextUpdate when it is inside the window`() = runTest {
+        val anime = Anime.create().copy(
+            fetchInterval = 3,
+            nextUpdate = testTime.toEpochSecond() * 1000,
+        )
+        coEvery { getEpisodesByAnimeId.await(any()) } returns emptyList()
+
+        val update = fetchInterval.toAnimeUpdate(anime, testTime, fetchInterval.getWindow(testTime))
+
+        update.nextUpdate shouldBe anime.nextUpdate
+    }
+
+    @Test
+    fun `setting a custom interval makes the anime due today`() {
+        val anime = Anime.create().copy(nextUpdate = testTime.plusDays(5).toEpochSecond() * 1000)
+
+        val update = fetchInterval.customInterval(anime, days = 3, dateTime = testTime.plusHours(15))
+
+        update.fetchInterval shouldBe -3
+        update.nextUpdate shouldBe testTime.toEpochSecond() * 1000
     }
 
     private fun episodeWithTime(episode: Episode, duration: Duration): Episode {
