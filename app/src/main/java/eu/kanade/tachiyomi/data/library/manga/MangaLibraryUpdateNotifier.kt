@@ -159,7 +159,7 @@ class MangaLibraryUpdateNotifier(
             .sortedByDescending { it.value }
             .map { (reason, count) -> "$count · $reason" }
         context.notify(
-            Notifications.ID_LIBRARY_SKIPPED,
+            Notifications.ID_MANGA_LIBRARY_SKIPPED,
             Notifications.CHANNEL_LIBRARY_PROGRESS,
         ) {
             setContentTitle(
