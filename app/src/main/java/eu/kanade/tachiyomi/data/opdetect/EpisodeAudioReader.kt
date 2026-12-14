@@ -112,13 +112,13 @@ class EpisodeAudioReader(
             val session = FFprobeKit.executeWithArgumentsAsync(args) { continuation.resume(it) }
             continuation.invokeOnCancellation { session.cancel() }
         }
-        val output = session.output.orEmpty()
+        val output = session.getOutput().orEmpty()
         output.lineSequence().mapNotNull { it.trim().toDoubleOrNull() }.lastOrNull()?.takeIf { it > 0 }
             ?.let { return it }
 
         val retrieved = retrieverDuration(file)
         logcat(LogPriority.WARN) {
-            "OP/ED detection: ffprobe found no duration for ${file.name} (${session.returnCode}): " +
+            "OP/ED detection: ffprobe found no duration for ${file.name} (${session.getReturnCode()}): " +
                 output.trim().takeLast(500).ifEmpty { "no output" } +
                 "; MediaMetadataRetriever: ${retrieved ?: "none"}"
         }
@@ -151,10 +151,10 @@ class EpisodeAudioReader(
                 durationSeconds = range.endInclusive - range.start,
             )
             val session = runFFmpeg(args)
-            if (!ReturnCode.isSuccess(session.returnCode)) {
+            if (!ReturnCode.isSuccess(session.getReturnCode())) {
                 logcat(LogPriority.WARN) {
-                    "OP/ED detection: decoding ${file.name} failed (${session.returnCode}): " +
-                        session.output?.takeLast(500)
+                    "OP/ED detection: decoding ${file.name} failed (${session.getReturnCode()}): " +
+                        session.getOutput()?.takeLast(500)
                 }
                 return null
             }

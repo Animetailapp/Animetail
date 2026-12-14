@@ -996,9 +996,11 @@ class AnimeDownloader(
             }
         }
 
-        val probeCommand = "${SourceProbe.FFPROBE_ARGS} \"${relay.relayUrl(video.videoUrl)}\""
         val probeOutput = try {
-            runFFprobe(FFmpegKitConfig.parseArguments(probeCommand))
+            HlsSegmentNames.probe { inputOptions ->
+                val probeCommand = "${SourceProbe.FFPROBE_ARGS} $inputOptions \"${relay.relayUrl(video.videoUrl)}\""
+                runFFprobe(FFmpegKitConfig.parseArguments(probeCommand))
+            }
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             logcat(LogPriority.WARN) { "${download.episode.name}: ffprobe failed: ${e.message}" }
@@ -1010,7 +1012,8 @@ class AnimeDownloader(
         relay.clearFailure()
         relay.readAhead = preferences.downloadReadAhead.get()
         val frameRate = probe.videoFrameRate
-        val ffmpegOptions = getFFmpegOptions(video, relay, ffmpegFilename(), probe.variantProgramId)
+        val hlsAudioUrls = video.audioTracks.map { it.url }.filter { isHlsInput(relay.relayUrl(it)) }.toSet()
+        val ffmpegOptions = getFFmpegOptions(video, relay, ffmpegFilename(), probe, hlsAudioUrls)
 
         // FFmpeg keeps running while a source stalls (reconnects retry, HLS skips failing segments),
         // so an attempt that writes nothing for STALL_TIMEOUT fails and is retried instead of holding
@@ -1047,7 +1050,7 @@ class AnimeDownloader(
                             // The file has a gap where the relay gave up; don't copy or keep it.
                             localTmpFile?.delete()
                             continuation.resumeWithException(relayFailure)
-                        } else if (it.returnCode.isValueSuccess) {
+                        } else if (it.getReturnCode()?.isValueSuccess() == true) {
                             continuation.resume(it)
                         } else {
                             localTmpFile?.delete()
@@ -1117,17 +1120,21 @@ class AnimeDownloader(
     }
 
     /**
-     * @param variantProgramId the program of the HLS variant to download (see [SourceProbe]), or null
-     *   to download all video and audio of the input.
+     * @param probe what ffprobe found about the source: whether it is HLS and which variant to
+     *   download, if any (otherwise all video and audio of the input).
+     * @param hlsAudioUrls the audio tracks that ffprobe found to be HLS.
      */
     private fun getFFmpegOptions(
         video: Video,
         relay: DownloadStreamRelay,
         ffmpegFilename: String,
-        variantProgramId: Int?,
+        probe: SourceProbe,
+        hlsAudioUrls: Set<String>,
     ): Array<String> {
+        // Subtitle tracks aren't probed
         fun formatInputs(tracks: List<Track>) = tracks.joinToString(" ", postfix = " ") {
-            "-i \"${relay.relayUrl(it.url)}\""
+            val isHls = it.url in hlsAudioUrls || ".m3u8" in it.url
+            "${HlsSegmentNames.inputOptions(isHls)} -i \"${relay.relayUrl(it.url)}\"".trimStart()
         }
 
         fun formatMaps(tracks: List<Track>, type: String, offset: Int = 0) = tracks.indices.joinToString(" ") {
@@ -1155,11 +1162,12 @@ class AnimeDownloader(
 
         val videoInput = buildList {
             add(sourceStreamOptions)
+            add(HlsSegmentNames.inputOptions(probe.isHls))
             add("-i")
             add("\"${relay.relayUrl(video.videoUrl)}\"")
         }.filter(String::isNotBlank).joinToString(" ")
 
-        val videoSource = variantProgramId?.let { "0:p:$it" } ?: "0"
+        val videoSource = probe.variantProgramId?.let { "0:p:$it" } ?: "0"
         val command = listOf(
             TIMESTAMP_JUMP_OPTIONS,
             videoInput, subtitleInputs, audioInputs,
@@ -1172,6 +1180,24 @@ class AnimeDownloader(
             .joinToString(" ")
 
         return FFmpegKitConfig.parseArguments(command)
+    }
+
+    /**
+     * Whether ffprobe reads [url] as HLS. Hosts serve playlists named like text files (EarnVids'
+     * audio is `index-...-a1.txt`), so the URL alone doesn't tell. A failed probe counts as not HLS.
+     */
+    private suspend fun isHlsInput(url: String): Boolean {
+        return try {
+            val formatName = HlsSegmentNames.probe { inputOptions ->
+                val command = "-v quiet $inputOptions -show_entries format=format_name " +
+                    "-of default=noprint_wrappers=1:nokey=1 \"$url\""
+                runFFprobe(FFmpegKitConfig.parseArguments(command))
+            }
+            formatName.trim() == "hls"
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            false
+        }
     }
 
     private suspend fun getDuration(ffprobeCommand: Array<String>): Float? {
@@ -1190,10 +1216,10 @@ class AnimeDownloader(
                     val session = FFprobeKit.executeWithArgumentsAsync(
                         arrayOf("-o", outputFile.absolutePath) + ffprobeCommand,
                         {
-                            if (it.returnCode.isValueSuccess) {
+                            if (it.getReturnCode()?.isValueSuccess() == true) {
                                 continuation.resume(it)
                             } else {
-                                continuation.resumeWithException(Exception(it.output))
+                                continuation.resumeWithException(Exception(it.getOutput()))
                             }
                         },
                         executor,
@@ -1213,10 +1239,11 @@ class AnimeDownloader(
      * callback (see [runFFprobe]), so the common return codes are explained too.
      */
     private fun FFmpegSession.failureReason(): String {
-        return allLogs
+        val returnCode = getReturnCode()
+        return getAllLogs()
             .filter { it.level <= Level.AV_LOG_ERROR }
             .firstNotNullOfOrNull { it.message?.trim()?.takeIf(String::isNotEmpty) }
-            ?: ffmpegExitCodeText(returnCode.value)?.let { "exit code $returnCode ($it)" }
+            ?: returnCode?.let { ffmpegExitCodeText(it.value) }?.let { "exit code $returnCode ($it)" }
             ?: "exit code $returnCode"
     }
 
