@@ -14,6 +14,7 @@ import eu.kanade.tachiyomi.source.MangaSource
 import eu.kanade.tachiyomi.util.size
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -31,6 +32,7 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
@@ -92,6 +94,7 @@ class MangaDownloadCache(
     /**
      * The last time the cache was refreshed.
      */
+    @Volatile
     private var lastRenew = 0L
     private var renewalJob: Job? = null
     private val initJob: Job
@@ -345,26 +348,29 @@ class MangaDownloadCache(
     }
 
     fun invalidateCache() {
-        lastRenew = 0L
-        renewalJob?.cancel()
-        diskCacheFile.delete()
-        renewCache()
+        renewCache(force = true)
     }
 
     /**
      * Renews the downloads cache.
      */
-    private fun renewCache() {
+    @Synchronized
+    private fun renewCache(force: Boolean = false) {
         // Avoid renewing cache if in the process nor too often
-        if (lastRenew + renewInterval >= System.currentTimeMillis() || renewalJob?.isActive == true) {
+        if (!force && (lastRenew + renewInterval >= System.currentTimeMillis() || renewalJob != null)) {
             return
         }
 
-        renewalJob = scope.launchIO {
+        val previousRenewal = renewalJob
+        val renewal = scope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
+            previousRenewal?.join()
             // The disk index is older than this scan and would replace it if read afterwards
             initJob.join()
 
-            if (lastRenew == 0L) {
+            if (force) {
+                diskCacheFile.delete()
+            }
+            if (force || lastRenew == 0L) {
                 _isInitializing.emit(true)
             }
 
@@ -418,20 +424,28 @@ class MangaDownloadCache(
                     }
                         .awaitAll()
 
+                    ensureActive()
                     rootDownloadsDir = updatedRootDir
                 }
             } finally {
                 _isInitializing.value = false
             }
-        }.also {
-            it.invokeOnCompletion(onCancelling = true) { exception ->
-                if (exception != null && exception !is CancellationException) {
-                    logcat(LogPriority.ERROR, exception) { "DownloadCache: failed to create cache" }
-                }
+        }
+        renewalJob = renewal
+        renewal.invokeOnCompletion { exception ->
+            if (exception != null && exception !is CancellationException) {
+                logcat(LogPriority.ERROR, exception) { "DownloadCache: failed to create cache" }
+            }
+            synchronized(this) {
+                if (renewalJob !== renewal) return@synchronized
+                renewalJob = null
+                if (exception is CancellationException) return@synchronized
                 lastRenew = System.currentTimeMillis()
                 notifyChanges()
             }
         }
+        if (force) previousRenewal?.cancel()
+        renewal.start()
 
         // Mainly to notify the indexing notifier UI
         notifyChanges()
