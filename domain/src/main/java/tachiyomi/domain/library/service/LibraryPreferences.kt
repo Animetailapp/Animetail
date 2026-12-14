@@ -85,11 +85,16 @@ class LibraryPreferences(
         false,
     )
 
-    /** The entry restrictions an update applies; [manual] tells an update the user started from a scheduled one. */
-    fun entryUpdateRestrictions(manual: Boolean): Set<String> {
+    /**
+     * The entry restrictions an update applies.
+     *
+     * @param manual whether the user started the update, rather than the schedule.
+     * @param checkEveryEntry whether the user asked this update to skip the release period check.
+     */
+    fun entryUpdateRestrictions(manual: Boolean, checkEveryEntry: Boolean = false): Set<String> {
         val restrictions = autoUpdateMangaRestrictions.get()
-        if (!manual || !manualUpdateIgnoresReleasePeriod.get()) return restrictions
-        return restrictions - ENTRY_OUTSIDE_RELEASE_PERIOD
+        val ignoreReleasePeriod = checkEveryEntry || (manual && manualUpdateIgnoresReleasePeriod.get())
+        return if (ignoreReleasePeriod) restrictions - ENTRY_OUTSIDE_RELEASE_PERIOD else restrictions
     }
 
     val autoUpdateMetadata: Preference<Boolean> = preferenceStore.getBoolean("auto_update_metadata", false)
