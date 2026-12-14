@@ -506,4 +506,6 @@
   <string name="cast_receiver_error">La TV no pudo reproducir este video: %1$s</string>
   <string name="cast_quality">Calidad</string>
   <string name="cast_forward_10s">Adelantar 10 s</string>
+  <string name="pref_manual_update_ignores_release_period">Revisar todo al actualizar manualmente</string>
+  <string name="pref_manual_update_ignores_release_period_summary">Las actualizaciones que inicias tú no omiten las entradas fuera de su fecha de estreno prevista. Las programadas sí.</string>
 </resources>

@@ -283,7 +283,7 @@ class MangaLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
             // SY <--
         }
 
-        val restrictions = libraryPreferences.autoUpdateMangaRestrictions.get()
+        val restrictions = libraryPreferences.entryUpdateRestrictions(manual = !tags.contains(WORK_NAME_AUTO))
         val skippedUpdates = mutableListOf<Pair<Manga, String?>>()
         val timeZone = TimeZone.currentSystemDefault()
         val (_, fetchWindowUpperBound) = mangaFetchInterval.getWindow(

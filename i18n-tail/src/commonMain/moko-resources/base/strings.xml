@@ -776,4 +776,6 @@
     <string name="cast_send_current_video">Send this video</string>
     <string name="cast_quality">Quality</string>
     <string name="cast_forward_10s">Forward 10s</string>
+    <string name="pref_manual_update_ignores_release_period">Check every entry when updating manually</string>
+    <string name="pref_manual_update_ignores_release_period_summary">Updates you start yourself don\'t skip entries outside their predicted release time. Scheduled updates still do.</string>
 </resources>

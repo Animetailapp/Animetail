@@ -76,6 +76,22 @@ class LibraryPreferences(
         ),
     )
 
+    /**
+     * Whether an update the user starts checks every entry, ignoring [ENTRY_OUTSIDE_RELEASE_PERIOD]:
+     * the predicted release counts from the last check, so it can be days behind the real one.
+     */
+    val manualUpdateIgnoresReleasePeriod: Preference<Boolean> = preferenceStore.getBoolean(
+        "library_manual_update_ignores_release_period",
+        false,
+    )
+
+    /** The entry restrictions an update applies; [manual] tells an update the user started from a scheduled one. */
+    fun entryUpdateRestrictions(manual: Boolean): Set<String> {
+        val restrictions = autoUpdateMangaRestrictions.get()
+        if (!manual || !manualUpdateIgnoresReleasePeriod.get()) return restrictions
+        return restrictions - ENTRY_OUTSIDE_RELEASE_PERIOD
+    }
+
     val autoUpdateMetadata: Preference<Boolean> = preferenceStore.getBoolean("auto_update_metadata", false)
 
     val showContinueReadingButton: Preference<Boolean> =
