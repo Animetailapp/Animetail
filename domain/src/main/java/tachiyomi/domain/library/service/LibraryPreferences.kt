@@ -85,6 +85,12 @@ class LibraryPreferences(
         false,
     )
 
+    /** Whether an update the user starts reports the entries it skipped, by reason. */
+    val notifySkippedUpdates: Preference<Boolean> = preferenceStore.getBoolean(
+        "library_notify_skipped_updates",
+        false,
+    )
+
     /**
      * The entry restrictions an update applies.
      *

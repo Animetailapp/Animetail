@@ -785,4 +785,6 @@
     <string name="library_menu_check_every_entry_summary">Updates the library without skipping entries not expected to release today</string>
     <string name="library_menu_sync_summary">Sends and receives your library and progress through your sync service</string>
     <string name="library_menu_random_summary">Opens a random entry from this tab</string>
+    <string name="pref_notify_skipped_updates">Notify skipped entries</string>
+    <string name="pref_notify_skipped_updates_summary">After an update you start yourself, show how many entries it skipped and why</string>
 </resources>

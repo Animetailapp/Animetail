@@ -351,6 +351,11 @@ data object SettingsLibraryScreen : SearchableSettings {
                     enabled = ENTRY_OUTSIDE_RELEASE_PERIOD in autoUpdateRestrictions,
                 ),
                 Preference.PreferenceItem.SwitchPreference(
+                    preference = libraryPreferences.notifySkippedUpdates,
+                    title = stringResource(TLMR.strings.pref_notify_skipped_updates),
+                    subtitle = stringResource(TLMR.strings.pref_notify_skipped_updates_summary),
+                ),
+                Preference.PreferenceItem.SwitchPreference(
                     preference = libraryPreferences.newShowUpdatesCount,
                     title = stringResource(AYMR.strings.pref_library_update_show_tab_badge),
                 ),

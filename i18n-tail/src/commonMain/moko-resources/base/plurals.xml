@@ -25,4 +25,8 @@
         <item quantity="one">%1$d in history</item>
         <item quantity="other">%1$d in history</item>
     </plurals>
+    <plurals name="library_update_skipped">
+        <item quantity="one">%1$d entry skipped</item>
+        <item quantity="other">%1$d entries skipped</item>
+    </plurals>
 </resources>
