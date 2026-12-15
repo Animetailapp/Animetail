@@ -81,16 +81,22 @@ class AnimeCastController internal constructor(
     /**
      * Sends [episodes], which may belong to different anime, connecting to a device first if needed.
      *
-     * @param onDispatched runs once the episodes are actually sent, not when the device picker is
-     * dismissed.
+     * @param onDispatched runs once the episodes are actually sent, not when the device picker,
+     * the cast sheet or Google's own, is dismissed.
      */
     fun send(episodes: List<CastEpisode>, ask: Boolean = false, onDispatched: () -> Unit = {}) {
-        if (!isConnected && !usesGooglePicker) {
-            awaitingDevice = AwaitingDevice(episodes, onDispatched)
-            showDevicePicker = true
-            return
+        when {
+            isConnected -> sendState.send(episodes, ask = ask, onDispatched = onDispatched)
+
+            usesGooglePicker -> castWhenConnected(context) {
+                sendState.send(episodes, ask = ask, onDispatched = onDispatched)
+            }
+
+            else -> {
+                awaitingDevice = AwaitingDevice(episodes, onDispatched)
+                showDevicePicker = true
+            }
         }
-        sendState.send(episodes, ask = ask, onDispatched = onDispatched)
     }
 
     internal fun onConnectionChanged() {
