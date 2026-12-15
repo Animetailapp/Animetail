@@ -32,6 +32,7 @@ import eu.kanade.tachiyomi.ui.player.cast.CastProgressSync
 import eu.kanade.tachiyomi.ui.player.cast.CastSessionListener
 import eu.kanade.tachiyomi.ui.player.cast.ExpandedControlsActivity
 import eu.kanade.tachiyomi.ui.player.cast.GoogleCastQueueHistory
+import eu.kanade.tachiyomi.ui.player.cast.StaleCastSessions
 import eu.kanade.tachiyomi.ui.player.cast.components.BorderStyle
 import eu.kanade.tachiyomi.ui.player.cast.components.SubtitleSettings
 import eu.kanade.tachiyomi.ui.player.cast.direct.CastV2Protocol
@@ -336,7 +337,12 @@ class CastManager(
         })
     }
 
-    fun onSessionEnded() {
+    /** @param session the session that ended; a stale one ended by [connectToDevice] leaves the new connection alone. */
+    fun onSessionEnded(session: CastSession? = null) {
+        if (session != null && !staleSessions.endDisconnects(session, _castState.value)) {
+            if (castSession === session) castSession = null
+            return
+        }
         castProgressJob?.cancel()
         val lastPosition = getCurrentCastPosition()
         if (lastPosition > 0) viewModel?.updateCastProgress(lastPosition.toFloat() / 1000)
@@ -826,6 +832,7 @@ class CastManager(
     }
 
     private var connectionJob: Job? = null
+    private val staleSessions = StaleCastSessions<CastSession>()
 
     fun connectToDevice(deviceId: String) {
         if (backend == CastBackend.DIRECT) return connectDirect(deviceId)
@@ -841,7 +848,7 @@ class CastManager(
             connectionJob = activity.lifecycleScope.launch {
                 try {
                     _castState.value = CastState.CONNECTING
-                    castContext?.sessionManager?.endStaleSession()
+                    castContext?.sessionManager?.endStaleSession()?.let(staleSessions::markEnding)
                     mediaRouter.selectRoute(route)
 
                     var attempts = 0

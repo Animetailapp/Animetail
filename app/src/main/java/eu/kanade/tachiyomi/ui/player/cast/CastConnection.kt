@@ -39,13 +39,14 @@ fun castWhenConnected(context: Context, onConnected: (CastSession) -> Unit) {
 /**
  * Ends a session that lost its device without the framework ending it, as when the phone slept
  * while casting: its route stays selected, so picking the device again did nothing until the user
- * disconnected by hand. The receiver keeps playing.
+ * disconnected by hand. The receiver keeps playing. Returns the session it ended, if any.
  */
-fun SessionManager.endStaleSession() {
-    val session = currentCastSession ?: return
-    if (session.isConnected || session.isConnecting) return
+fun SessionManager.endStaleSession(): CastSession? {
+    val session = currentCastSession ?: return null
+    if (session.isConnected || session.isConnecting) return null
     logcat(LogPriority.INFO) { "Ending a cast session that lost its device" }
     endCurrentSession(false)
+    return session
 }
 
 /** Whether a Google Cast device can be picked here: Play services work and a cast route selector exists. */
