@@ -469,9 +469,15 @@ class AnimeLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
             !tags.contains(WORK_NAME_AUTO) &&
             libraryPreferences.notifySkippedUpdates.get()
         ) {
-            writeSkippedFile(skippedUpdates)?.let { file ->
-                notifier.showSkippedNotification(skippedUpdates.map { it.second }, file.getUriCompat(context))
-            }
+            showSkippedNotification()
+        }
+    }
+
+    private suspend fun showSkippedNotification() {
+        val secretIds = secretEntryIds()
+        val visible = skippedUpdates.filterNot { it.first.id in secretIds }.takeIf { it.isNotEmpty() } ?: return
+        writeSkippedFile(visible)?.let { file ->
+            notifier.showSkippedNotification(visible.map { it.second }, file.getUriCompat(context))
         }
     }
 
