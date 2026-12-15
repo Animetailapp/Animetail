@@ -17,11 +17,12 @@ internal data class SourceProbe(
     val durationSeconds: Double?,
     val variantProgramId: Int?,
     val videoFrameRate: Double? = null,
+    val isHls: Boolean = false,
 ) {
     companion object {
         /** ffprobe arguments that print what [parse] reads. */
         const val FFPROBE_ARGS = "-v quiet -show_entries " +
-            "format=duration:program=program_id:program_stream=index:" +
+            "format=duration,format_name:program=program_id:program_stream=index:" +
             "stream=index,codec_type,width,height,avg_frame_rate:stream_tags=variant_bitrate " +
             "-of json"
 
@@ -36,6 +37,7 @@ internal data class SourceProbe(
                 durationSeconds = result.format?.duration?.toDoubleOrNull()?.takeIf { it > 0 },
                 variantProgramId = variantProgramId,
                 videoFrameRate = result.downloadedVideo(variantProgramId)?.avgFrameRate?.let(::parseFrameRate),
+                isHls = result.format?.formatName == "hls",
             )
         }
 
@@ -109,5 +111,8 @@ internal data class SourceProbe(
     )
 
     @Serializable
-    private data class Format(val duration: String? = null)
+    private data class Format(
+        val duration: String? = null,
+        @SerialName("format_name") val formatName: String? = null,
+    )
 }
