@@ -780,4 +780,15 @@
     <string name="label_library_update_errors_count">Library update errors (%d)</string>
     <string name="library_update_errors_empty">No library update errors</string>
     <string name="action_clear_library_update_errors">Clear errors</string>
+    <string name="pref_manual_update_ignores_release_period">Check every entry when updating manually</string>
+    <string name="pref_manual_update_ignores_release_period_summary">Updates you start yourself don\'t skip entries outside their predicted release time. Scheduled updates still do.</string>
+    <string name="library_menu_update_library_summary">Look for new episodes or chapters in every category</string>
+    <string name="library_menu_update_category">Update “%1$s”</string>
+    <string name="library_menu_update_category_summary">Only the entries in this tab</string>
+    <string name="library_menu_check_every_entry">Check everything now</string>
+    <string name="library_menu_check_every_entry_summary">Updates the library without skipping entries not expected to release today</string>
+    <string name="library_menu_sync_summary">Sends and receives your library and progress through your sync service</string>
+    <string name="library_menu_random_summary">Opens a random entry from this tab</string>
+    <string name="pref_notify_skipped_updates">Notify skipped entries</string>
+    <string name="pref_notify_skipped_updates_summary">After an update you start yourself, show how many entries it skipped and why</string>
 </resources>

@@ -183,6 +183,7 @@ data object SettingsLibraryScreen : SearchableSettings {
         val context = LocalContext.current
 
         val autoUpdateIntervalPref = libraryPreferences.autoUpdateInterval
+        val autoUpdateRestrictions by libraryPreferences.autoUpdateMangaRestrictions.collectAsState()
         val autoUpdateInterval by autoUpdateIntervalPref.collectAsState()
 
         val animeAutoUpdateCategoriesPref = libraryPreferences.animeUpdateCategories
@@ -342,6 +343,17 @@ data object SettingsLibraryScreen : SearchableSettings {
                         ENTRY_OUTSIDE_RELEASE_PERIOD to stringResource(MR.strings.pref_update_only_in_release_period),
                     ),
                     title = stringResource(MR.strings.pref_library_update_smart_update),
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = libraryPreferences.manualUpdateIgnoresReleasePeriod,
+                    title = stringResource(TLMR.strings.pref_manual_update_ignores_release_period),
+                    subtitle = stringResource(TLMR.strings.pref_manual_update_ignores_release_period_summary),
+                    enabled = ENTRY_OUTSIDE_RELEASE_PERIOD in autoUpdateRestrictions,
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = libraryPreferences.notifySkippedUpdates,
+                    title = stringResource(TLMR.strings.pref_notify_skipped_updates),
+                    subtitle = stringResource(TLMR.strings.pref_notify_skipped_updates_summary),
                 ),
                 Preference.PreferenceItem.SwitchPreference(
                     preference = libraryPreferences.newShowUpdatesCount,
