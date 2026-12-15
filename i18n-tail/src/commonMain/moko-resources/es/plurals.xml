@@ -20,4 +20,8 @@
     <item quantity="one">%1$d en el historial</item>
     <item quantity="other">%1$d en el historial</item>
   </plurals>
+  <plurals name="library_update_skipped">
+    <item quantity="one">%1$d entrada omitida</item>
+    <item quantity="other">%1$d entradas omitidas</item>
+  </plurals>
 </resources>

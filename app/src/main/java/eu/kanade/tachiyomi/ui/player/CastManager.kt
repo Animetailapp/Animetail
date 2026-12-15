@@ -28,10 +28,12 @@ import eu.kanade.tachiyomi.ui.player.cast.CastBackend
 import eu.kanade.tachiyomi.ui.player.cast.CastCodecProbe
 import eu.kanade.tachiyomi.ui.player.cast.CastEpisodeInfo
 import eu.kanade.tachiyomi.ui.player.cast.CastMediaBuilder
+import eu.kanade.tachiyomi.ui.player.cast.CastPlaybackSpeed
 import eu.kanade.tachiyomi.ui.player.cast.CastProgressSync
 import eu.kanade.tachiyomi.ui.player.cast.CastSessionListener
 import eu.kanade.tachiyomi.ui.player.cast.ExpandedControlsActivity
 import eu.kanade.tachiyomi.ui.player.cast.GoogleCastQueueHistory
+import eu.kanade.tachiyomi.ui.player.cast.GoogleCastQueueTracker
 import eu.kanade.tachiyomi.ui.player.cast.GoogleCastStoppedQueue
 import eu.kanade.tachiyomi.ui.player.cast.StaleCastSessions
 import eu.kanade.tachiyomi.ui.player.cast.components.BorderStyle
@@ -349,6 +351,7 @@ class CastManager(
         if (lastPosition > 0) viewModel?.updateCastProgress(lastPosition.toFloat() / 1000)
         castSession = null
         GoogleCastStoppedQueue.clear()
+        GoogleCastQueueTracker.clear()
         _queueItems.value = emptyList()
         updateCastState(CastState.DISCONNECTED)
         viewModel?.resumeFromCast()
@@ -422,7 +425,7 @@ class CastManager(
         val item = GoogleCastQueueHistory.take(itemId) ?: return
         val client = remoteClient() ?: return
         val items = _queueItems.value
-        val currentIndex = items.indexOfFirst { it.itemId == client.mediaStatus?.currentItemId }
+        val currentIndex = items.indexOfFirst { it.itemId == GoogleCastQueueTracker.currentItemId(client) }
         val insertBefore = items.getOrNull(currentIndex + 1)?.itemId ?: MediaQueueItem.INVALID_ITEM_ID
         client.queueInsertAndPlayItem(item.asNewQueueItem(), insertBefore, null)
             .setResultCallback { updateQueueItems() }
@@ -431,10 +434,32 @@ class CastManager(
     // The receiver gives every inserted item a new id; reusing the old one makes it refuse the item.
     private fun MediaQueueItem.asNewQueueItem(): MediaQueueItem = MediaQueueItem.Builder(this).clearItemId().build()
 
+    /** Plays a queued or already played video now. */
     fun jumpToQueueItem(itemId: Int) {
-        remoteClient()?.queueJumpToItem(itemId, null)?.setResultCallback { result ->
+        val client = remoteClient() ?: return
+        val stopped = GoogleCastStoppedQueue.stopped.value
+        if (stopped != null) return resumeStoppedQueueAt(client, stopped, itemId)
+        client.queueJumpToItem(itemId, null).setResultCallback { result ->
             if (result.status.isSuccess) {
                 updateQueueItems()
+            }
+        }
+    }
+
+    // A stopped receiver has no queue to jump in, so the kept one is loaded at the chosen video.
+    private fun resumeStoppedQueueAt(
+        client: RemoteMediaClient,
+        stopped: GoogleCastStoppedQueue.Stopped,
+        itemId: Int,
+    ) {
+        val speed = CastPlaybackSpeed(context.appGraph.playerPreferences).current
+        val request = GoogleCastStoppedQueue.resumeRequest(stopped.startingAt(itemId) ?: return, speed.toDouble())
+        client.load(request).setResultCallback { result ->
+            if (result.status.isSuccess) {
+                GoogleCastStoppedQueue.clear()
+                updateQueueItems()
+            } else {
+                showLoadErrorToast()
             }
         }
     }
@@ -599,19 +624,11 @@ class CastManager(
         _queueItems.value = items ?: currentQueueItems()
     }
 
-    // The cast controls screen has its own manager that never saw the session start, so the
-    // session is also taken from the cast context. The device's status only lists the items
-    // around the current one, so MediaQueue gives the order and fetches what the status lacks.
-    private fun currentQueueItems(): List<MediaQueueItem> {
-        val client = remoteClient() ?: return emptyList()
-        val statusItems = client.mediaStatus?.queueItems.orEmpty()
-        val queue = client.mediaQueue
-        val queuedItems = queue.itemIds.withIndex().mapNotNull { (index, itemId) ->
-            statusItems.find { it.itemId == itemId } ?: queue.getItemAtIndex(index)
-        }
-        return queuedItems.ifEmpty { statusItems }
-    }
+    private fun currentQueueItems(): List<MediaQueueItem> =
+        remoteClient()?.let(GoogleCastQueueTracker::items).orEmpty()
 
+    // The cast controls screen has its own manager that never saw the session start, so the
+    // session is also taken from the cast context.
     private fun remoteClient(): RemoteMediaClient? {
         val session = castSession
             ?: runCatching { CastContext.getSharedInstance(context.applicationContext).sessionManager }
@@ -621,6 +638,10 @@ class CastManager(
 
     private val queueCallback = object : MediaQueue.Callback() {
         override fun mediaQueueChanged() {
+            updateQueueItems()
+        }
+
+        override fun itemsUpdatedAtIndexes(indexes: IntArray) {
             updateQueueItems()
         }
     }
@@ -634,6 +655,7 @@ class CastManager(
         mediaQueue.clear()
         GoogleCastQueueHistory.clear()
         GoogleCastStoppedQueue.clear()
+        GoogleCastQueueTracker.clear()
         _queueItems.value = emptyList()
         _isLoading.value = false
         _castState.value = CastState.DISCONNECTED
@@ -986,32 +1008,24 @@ class CastManager(
 
     fun nextVideo() {
         if (backend == CastBackend.DIRECT) return directCommand { directController?.skipToNext() }
-        castSession?.remoteMediaClient?.let { client ->
-            val queue = client.mediaQueue
-            val currentItemId = client.currentItem?.itemId ?: return@let
-            val currentIndex = (0 until queue.itemCount).find {
-                queue.getItemAtIndex(it)?.itemId == currentItemId
-            } ?: return@let
-
-            if (currentIndex < queue.itemCount - 1) {
-                client.queueJumpToItem(queue.getItemAtIndex(currentIndex + 1)?.itemId ?: return@let, null)
-            }
-        }
+        jumpToNeighbor(offset = 1)
     }
 
     fun previousVideo() {
         if (backend == CastBackend.DIRECT) return directCommand { directController?.skipToPrevious() }
-        castSession?.remoteMediaClient?.let { client ->
-            val queue = client.mediaQueue
-            val currentItemId = client.currentItem?.itemId ?: return@let
-            val currentIndex = (0 until queue.itemCount).find {
-                queue.getItemAtIndex(it)?.itemId == currentItemId
-            } ?: return@let
+        jumpToNeighbor(offset = -1)
+    }
 
-            if (currentIndex > 0) {
-                client.queueJumpToItem(queue.getItemAtIndex(currentIndex - 1)?.itemId ?: return@let, null)
-            }
+    private fun jumpToNeighbor(offset: Int) {
+        val client = remoteClient() ?: return
+        val stopped = GoogleCastStoppedQueue.stopped.value
+        val neighborId = if (stopped != null) {
+            stopped.neighborOfCurrent(offset)
+        } else {
+            updateQueueItems()
+            GoogleCastQueueTracker.neighborOf(GoogleCastQueueTracker.currentItemId(client), offset)
         }
+        neighborId?.let(::jumpToQueueItem)
     }
 
     fun endSession() {
