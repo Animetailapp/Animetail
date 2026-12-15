@@ -404,6 +404,7 @@
   <string name="pref_play_finished_download">Reproducir descargas al terminar</string>
   <string name="pref_play_finished_download_summary">Un video descargado desde la hoja de calidades sigue reproduciéndose desde el archivo descargado, en la misma posición</string>
   <string name="cast_episode_no_video">No se encontró un video para transmitir este episodio</string>
+  <string name="cast_library_nothing_to_watch">Los anime seleccionados no tienen episodios pendientes</string>
   <string name="cast_loading_video">Cargando el video para transmitir…</string>
   <string name="cast_sending_episodes">Cargando los enlaces de %1$d episodios y añadiéndolos a la cola…</string>
   <string name="cast_episodes_sent">%1$d de %2$d episodios enviados al dispositivo</string>

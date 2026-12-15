@@ -26,6 +26,7 @@ import androidx.navigation3.runtime.result.ResultEffect
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.category.components.ChangeCategoryDialog
 import eu.kanade.presentation.category.visualName
+import eu.kanade.presentation.entries.anime.components.cast.CastEpisode
 import eu.kanade.presentation.entries.components.LibraryBottomActionMenu
 import eu.kanade.presentation.library.DeleteLibraryEntryDialog
 import eu.kanade.presentation.library.anime.AnimeLibraryContent
@@ -36,6 +37,8 @@ import eu.kanade.tachiyomi.data.connections.discord.DiscordRPCService
 import eu.kanade.tachiyomi.data.connections.discord.DiscordScreen
 import eu.kanade.tachiyomi.data.library.anime.AnimeLibraryUpdateJob
 import eu.kanade.tachiyomi.data.sync.SyncDataJob
+import eu.kanade.tachiyomi.ui.entries.anime.cast.AnimeCastDialogs
+import eu.kanade.tachiyomi.ui.entries.anime.cast.rememberAnimeCastController
 import eu.kanade.tachiyomi.ui.home.ShowBottomNavEvent
 import eu.kanade.tachiyomi.ui.home.TopLevelRoute
 import eu.kanade.tachiyomi.ui.library.requestSecretCategoryUnlock
@@ -51,6 +54,7 @@ import mihon.core.navigation.GlobalAnimeSearchRoute
 import mihon.core.navigation.LocalNavigator
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.lang.launchIO
+import tachiyomi.core.common.util.lang.withUIContext
 import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.entries.anime.model.Anime
 import tachiyomi.domain.items.episode.model.Episode
@@ -82,6 +86,7 @@ fun AnimeLibraryTab() {
     val state by viewModel.state.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
+    val cast = rememberAnimeCastController()
 
     val libraryPreferences = context.appGraph.libraryPreferences
     val updateRestrictions by libraryPreferences.autoUpdateMangaRestrictions.collectAsState()
@@ -128,6 +133,21 @@ fun AnimeLibraryTab() {
             episode.id,
             extPlayer,
         )
+    }
+
+    fun castSelection() {
+        scope.launchIO {
+            val episodes = viewModel.nextUnseenEpisodesOfSelection().map { (anime, episode) ->
+                CastEpisode(anime, episode)
+            }
+            withUIContext {
+                if (episodes.isEmpty()) {
+                    context.toast(TLMR.strings.cast_library_nothing_to_watch)
+                    return@withUIContext
+                }
+                cast.send(episodes, onDispatched = viewModel::clearSelection)
+            }
+        }
     }
 
     val defaultTitle = stringResource(AYMR.strings.label_anime_library)
@@ -222,6 +242,7 @@ fun AnimeLibraryTab() {
                 },
                 onClickResetInfo = viewModel::resetInfo.takeIf { state.showResetInfo },
                 isManga = false,
+                onCastClicked = ::castSelection.takeIf { cast.canSendEpisodes },
             )
         },
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
@@ -259,8 +280,12 @@ fun AnimeLibraryTab() {
                     onAnimeClicked = { navigator.push(AnimeRoute(it)) },
                     onContinueWatchingClicked = { it: LibraryAnime ->
                         scope.launchIO {
-                            val episode = viewModel.getNextUnseenEpisode(it.anime)
-                            if (episode != null) openEpisode(episode)
+                            val episode = viewModel.getNextUnseenEpisode(it.anime) ?: return@launchIO
+                            if (cast.castsTappedEpisodes) {
+                                withUIContext { cast.send(it.anime, listOf(episode)) }
+                            } else {
+                                openEpisode(episode)
+                            }
                         }
                         Unit
                     }.takeIf { state.showAnimeContinueButton },
@@ -286,6 +311,8 @@ fun AnimeLibraryTab() {
             }
         }
     }
+
+    AnimeCastDialogs(cast)
 
     val onDismissRequest = viewModel::closeDialog
     when (val dialog = state.dialog) {
