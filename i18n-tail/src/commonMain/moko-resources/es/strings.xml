@@ -404,6 +404,7 @@
   <string name="pref_play_finished_download">Reproducir descargas al terminar</string>
   <string name="pref_play_finished_download_summary">Un video descargado desde la hoja de calidades sigue reproduciéndose desde el archivo descargado, en la misma posición</string>
   <string name="cast_episode_no_video">No se encontró un video para transmitir este episodio</string>
+  <string name="cast_library_nothing_to_watch">Los anime seleccionados no tienen episodios pendientes</string>
   <string name="cast_loading_video">Cargando el video para transmitir…</string>
   <string name="cast_sending_episodes">Cargando los enlaces de %1$d episodios y añadiéndolos a la cola…</string>
   <string name="cast_episodes_sent">%1$d de %2$d episodios enviados al dispositivo</string>
@@ -522,6 +523,10 @@
   <string name="progress_banner_seconds">~%d s</string>
   <string name="progress_banner_minutes">~%d min</string>
   <string name="progress_banner_calculating">Calculando…</string>
+  <string name="label_library_update_errors">Errores de actualización de la biblioteca</string>
+  <string name="label_library_update_errors_count">Errores de actualización (%d)</string>
+  <string name="library_update_errors_empty">No hay errores de actualización de la biblioteca</string>
+  <string name="action_clear_library_update_errors">Borrar errores</string>
   <string name="pref_manual_update_ignores_release_period">Revisar todo al actualizar manualmente</string>
   <string name="pref_manual_update_ignores_release_period_summary">Las actualizaciones que inicias tú no omiten las entradas fuera de su fecha de estreno prevista. Las programadas sí.</string>
   <string name="library_menu_update_library_summary">Busca episodios o capítulos nuevos en todas las categorías</string>

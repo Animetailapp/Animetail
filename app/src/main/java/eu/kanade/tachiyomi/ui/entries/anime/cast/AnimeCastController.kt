@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import eu.kanade.presentation.entries.anime.components.cast.CastEpisode
 import eu.kanade.presentation.entries.anime.components.cast.CastSendState
 import eu.kanade.presentation.entries.anime.components.cast.rememberCastSendState
 import eu.kanade.tachiyomi.ui.player.CastManager
@@ -42,7 +43,7 @@ class AnimeCastController internal constructor(
         private set
 
     // Episodes asked for before a cast device was picked, sent once it connects.
-    private var episodesAwaitingDevice: Pair<Anime, List<Episode>>? = null
+    private var awaitingDevice: AwaitingDevice? = null
 
     // Google Cast's own dialog, if the user turned off the cast sheet for it.
     private val usesGooglePicker
@@ -70,26 +71,43 @@ class AnimeCastController internal constructor(
 
     fun dismissDevicePicker() {
         showDevicePicker = false
-        episodesAwaitingDevice = null
+        awaitingDevice = null
     }
 
     /** Sends [episodes], asking play now or queue even when a choice was saved if [ask]. */
-    fun send(anime: Anime, episodes: List<Episode>, ask: Boolean = false) {
-        if (!isConnected && !usesGooglePicker) {
-            episodesAwaitingDevice = anime to episodes
-            showDevicePicker = true
-            return
+    fun send(anime: Anime, episodes: List<Episode>, ask: Boolean = false) =
+        send(episodes.map { CastEpisode(anime, it) }, ask)
+
+    /**
+     * Sends [episodes], which may belong to different anime, connecting to a device first if needed.
+     *
+     * @param onDispatched runs once the episodes are actually sent, not when the device picker,
+     * the cast sheet or Google's own, is dismissed.
+     */
+    fun send(episodes: List<CastEpisode>, ask: Boolean = false, onDispatched: () -> Unit = {}) {
+        when {
+            isConnected -> sendState.send(episodes, ask = ask, onDispatched = onDispatched)
+
+            usesGooglePicker -> castWhenConnected(context) {
+                sendState.send(episodes, ask = ask, onDispatched = onDispatched)
+            }
+
+            else -> {
+                awaitingDevice = AwaitingDevice(episodes, onDispatched)
+                showDevicePicker = true
+            }
         }
-        sendState.send(anime, episodes, ask = ask)
     }
 
     internal fun onConnectionChanged() {
         if (!isConnected) return
         showDevicePicker = false
-        val (anime, episodes) = episodesAwaitingDevice ?: return
-        episodesAwaitingDevice = null
-        sendState.send(anime, episodes)
+        val request = awaitingDevice ?: return
+        awaitingDevice = null
+        sendState.send(request.episodes, onDispatched = request.onDispatched)
     }
+
+    private class AwaitingDevice(val episodes: List<CastEpisode>, val onDispatched: () -> Unit)
 }
 
 @Composable

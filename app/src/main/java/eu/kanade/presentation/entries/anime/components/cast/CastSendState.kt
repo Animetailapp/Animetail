@@ -34,8 +34,8 @@ class CastSendState internal constructor(private val context: Context) {
         private set
 
     /**
-     * Sends [episodes] in order. [ask] shows the choice even when the user saved one, as when
-     * they asked to cast from an episode's menu.
+     * Sends [episodes] of [anime] in order. [ask] shows the choice even when the user saved one, as
+     * when they asked to cast from an episode's menu.
      */
     fun send(
         anime: Anime,
@@ -43,9 +43,17 @@ class CastSendState internal constructor(private val context: Context) {
         video: Video? = null,
         ask: Boolean = false,
         onDispatched: () -> Unit = {},
+    ) = send(episodes.map { CastEpisode(anime, it) }, video, ask, onDispatched)
+
+    /** Sends [episodes], which may belong to different anime, in order. */
+    fun send(
+        episodes: List<CastEpisode>,
+        video: Video? = null,
+        ask: Boolean = false,
+        onDispatched: () -> Unit = {},
     ) {
         if (episodes.isEmpty()) return
-        val request = PendingCast(anime, episodes, video, onDispatched)
+        val request = PendingCast(episodes, video, onDispatched)
         val savedMode = preferences.castSendMode().get()
         if (episodes.size > 1) {
             // Several episodes go to the queue in order; the first starts only when nothing is loaded.
@@ -83,10 +91,10 @@ class CastSendState internal constructor(private val context: Context) {
             },
         )
         ProcessLifecycleOwner.get().lifecycleScope.launch {
-            val sent = episodes.withIndex().count { (index, episode) ->
+            val sent = episodes.withIndex().count { (index, item) ->
                 sender.send(
-                    anime = request.anime,
-                    episode = episode,
+                    anime = item.anime,
+                    episode = item.episode,
                     mode = if (index == 0) mode else CastSendMode.ADD_TO_QUEUE,
                     video = request.video.takeIf { index == 0 },
                     quiet = several,
@@ -97,9 +105,11 @@ class CastSendState internal constructor(private val context: Context) {
     }
 }
 
+/** An episode to cast with the anime it belongs to. */
+data class CastEpisode(val anime: Anime, val episode: Episode)
+
 data class PendingCast(
-    val anime: Anime,
-    val episodes: List<Episode>,
+    val episodes: List<CastEpisode>,
     val video: Video?,
     val onDispatched: () -> Unit,
 )

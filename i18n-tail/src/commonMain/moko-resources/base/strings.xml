@@ -622,6 +622,7 @@
     <string name="pref_play_finished_download">Play downloads once finished</string>
     <string name="pref_play_finished_download_summary">A video downloaded from the quality sheet keeps playing from the downloaded file, at the same position</string>
     <string name="cast_episode_no_video">No video found to cast this episode</string>
+    <string name="cast_library_nothing_to_watch">The selected anime have no episodes left to watch</string>
     <string name="cast_loading_video">Loading the video to cast…</string>
     <string name="cast_sending_episodes">Loading the links of %1$d episodes and adding them to the queue…</string>
     <string name="cast_episodes_sent">%1$d of %2$d episodes sent to the device</string>
@@ -792,6 +793,10 @@
     <string name="progress_banner_seconds">~%d s</string>
     <string name="progress_banner_minutes">~%d min</string>
     <string name="progress_banner_calculating">Calculating…</string>
+    <string name="label_library_update_errors">Library update errors</string>
+    <string name="label_library_update_errors_count">Library update errors (%d)</string>
+    <string name="library_update_errors_empty">No library update errors</string>
+    <string name="action_clear_library_update_errors">Clear errors</string>
     <string name="pref_manual_update_ignores_release_period">Check every entry when updating manually</string>
     <string name="pref_manual_update_ignores_release_period_summary">Updates you start yourself don\'t skip entries outside their predicted release time. Scheduled updates still do.</string>
     <string name="library_menu_update_library_summary">Look for new episodes or chapters in every category</string>

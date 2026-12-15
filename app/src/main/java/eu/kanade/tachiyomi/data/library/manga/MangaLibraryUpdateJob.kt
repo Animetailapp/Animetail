@@ -29,6 +29,8 @@ import eu.kanade.domain.sync.SyncPreferences
 import eu.kanade.tachiyomi.data.cache.MangaCoverCache
 import eu.kanade.tachiyomi.data.download.manga.MangaDownloadManager
 import eu.kanade.tachiyomi.data.library.LibraryJobProgress
+import eu.kanade.tachiyomi.data.library.LibraryUpdateError
+import eu.kanade.tachiyomi.data.library.LibraryUpdateErrorLog
 import eu.kanade.tachiyomi.data.library.LibraryUpdateKind
 import eu.kanade.tachiyomi.data.library.LibraryUpdateProgress
 import eu.kanade.tachiyomi.data.library.UpdatingEntries
@@ -48,7 +50,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -88,6 +92,7 @@ import tachiyomi.domain.source.manga.service.MangaSourceManager
 import tachiyomi.domain.track.manga.interactor.GetMangaTracks
 import tachiyomi.i18n.MR
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -128,6 +133,8 @@ class MangaLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
     @Inject private lateinit var notifier: MangaLibraryUpdateNotifier
 
     @Inject private lateinit var libraryJobProgress: LibraryJobProgress
+
+    @Inject private lateinit var updateErrorLog: LibraryUpdateErrorLog
 
     private var mangaToUpdate: List<LibraryManga> = mutableListOf()
 
@@ -198,7 +205,7 @@ class MangaLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
         )
     }
 
-    private suspend fun categoriesOf(manga: Manga): List<Category> = getMangaCategories.await(manga.id)
+    private fun categoriesOf(manga: Manga): Flow<List<Category>> = getMangaCategories.subscribe(manga.id)
 
     private suspend fun secretEntryIds(): Set<Long> {
         val rows = getLibraryManga.await()
@@ -383,9 +390,12 @@ class MangaLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
     private suspend fun updateChapterList() {
         val semaphore = Semaphore(5)
         val progressCount = AtomicInteger(0)
-        val currentlyUpdatingManga = UpdatingEntries(::categoriesOf)
         val newUpdates = CopyOnWriteArrayList<Pair<Manga, Array<Chapter>>>()
         val failedUpdates = CopyOnWriteArrayList<Pair<Manga, String?>>()
+        val checkedIds = ConcurrentHashMap.newKeySet<Long>()
+        val currentlyUpdatingManga = UpdatingEntries(::categoriesOf) { updatingManga ->
+            showProgress(updatingManga, progressCount.get(), newUpdates, failedUpdates)
+        }
         val hasDownloads = AtomicBoolean(false)
         val timeZone = TimeZone.currentSystemDefault()
         val fetchWindow = mangaFetchInterval.getWindow(Clock.System.now().toLocalDateTime(timeZone).date, timeZone)
@@ -405,13 +415,7 @@ class MangaLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
                                     return@forEach
                                 }
 
-                                withUpdateNotification(
-                                    currentlyUpdatingManga,
-                                    progressCount,
-                                    manga,
-                                    newUpdates,
-                                    failedUpdates,
-                                ) {
+                                withUpdateNotification(currentlyUpdatingManga, progressCount, manga) {
                                     try {
                                         val newChapters = updateManga(manga, fetchWindow)
                                             .sortedByDescending { it.sourceOrder }
@@ -443,6 +447,7 @@ class MangaLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
                                         }
                                         failedUpdates.add(manga to errorMessage)
                                     }
+                                    checkedIds.add(manga.id)
                                 }
                             }
                         }
@@ -465,10 +470,19 @@ class MangaLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
             }
         }
 
-        if (failedUpdates.isNotEmpty()) {
-            val errorFile = writeErrorFile(failedUpdates)
+        // Neither the error list nor the notification's report may name entries in a secret category
+        val visibleFailures = if (failedUpdates.isEmpty()) {
+            emptyList()
+        } else {
+            val secretIds = secretEntryIds()
+            failedUpdates.filterNot { it.first.id in secretIds }
+        }
+        recordErrors(checkedIds, visibleFailures)
+
+        if (visibleFailures.isNotEmpty()) {
+            val errorFile = writeErrorFile(visibleFailures)
             notifier.showUpdateErrorNotification(
-                failedUpdates.size,
+                visibleFailures.size,
                 errorFile.getUriCompat(context),
             )
         }
@@ -481,6 +495,25 @@ class MangaLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
         ) {
             showSkippedNotification()
         }
+    }
+
+    private suspend fun recordErrors(checkedIds: Set<Long>, failedUpdates: List<Pair<Manga, String?>>) {
+        val now = System.currentTimeMillis()
+        val failures = failedUpdates
+            .map { (manga, message) ->
+                LibraryUpdateError(
+                    entryId = manga.id,
+                    type = LibraryUpdateError.EntryType.MANGA,
+                    title = manga.title,
+                    sourceId = manga.source,
+                    sourceName = sourceManager.getOrStub(manga.source).name,
+                    thumbnailUrl = manga.thumbnailUrl,
+                    coverLastModified = manga.coverLastModified,
+                    message = message ?: context.stringResource(MR.strings.unknown_error),
+                    time = now,
+                )
+            }
+        updateErrorLog.record(LibraryUpdateError.EntryType.MANGA, checkedIds, failures)
     }
 
     private suspend fun showSkippedNotification() {
@@ -561,22 +594,11 @@ class MangaLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
         updatingManga: UpdatingEntries<Manga>,
         completed: AtomicInteger,
         manga: Manga,
-        newUpdates: Collection<*>,
-        failedUpdates: Collection<*>,
         block: suspend () -> Unit,
-    ) = coroutineScope {
-        ensureActive()
-
-        updatingManga.start(manga)
-        showProgress(updatingManga.visible, completed.get(), newUpdates, failedUpdates)
-
+    ) = updatingManga.during(manga) {
         block()
-
-        ensureActive()
-
-        updatingManga.finish(manga)
+        currentCoroutineContext().ensureActive()
         completed.getAndIncrement()
-        showProgress(updatingManga.visible, completed.get(), newUpdates, failedUpdates)
     }
 
     /**

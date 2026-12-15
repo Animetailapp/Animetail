@@ -1,52 +1,81 @@
 package eu.kanade.tachiyomi.data.library
 
 import io.kotest.matchers.shouldBe
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.category.model.Category
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class UpdatingEntriesTest {
 
     private val watching = category(id = 1, secret = false)
     private val private = category(id = 2, secret = true)
 
+    private var reported = emptyList<String>()
+
     @Test
     fun `an entry in a secret category is never named`() = runTest {
-        val updating = UpdatingEntries<String> { title ->
-            when (title) {
-                "Secret" -> listOf(private)
-                "Secret and watching" -> listOf(watching, private)
-                else -> listOf(watching)
-            }
+        val everReported = mutableSetOf<String>()
+        val updating = UpdatingEntries<String>(
+            categoriesOf = { title ->
+                when (title) {
+                    "Secret" -> flowOf(listOf(private))
+                    "Secret and watching" -> flowOf(listOf(watching, private))
+                    else -> flowOf(listOf(watching))
+                }
+            },
+            report = {
+                reported = it
+                everReported += it
+            },
+        )
+        val checked = CompletableDeferred<Unit>()
+
+        listOf("Frieren", "Secret", "Secret and watching").forEach { title ->
+            launch { updating.during(title) { checked.await() } }
         }
+        runCurrent()
 
-        listOf("Frieren", "Secret", "Secret and watching").forEach { updating.start(it) }
-
-        updating.visible shouldBe listOf("Frieren")
-        updating.finish("Secret")
-        updating.visible shouldBe listOf("Frieren")
-        updating.finish("Frieren")
-        updating.visible shouldBe emptyList()
+        reported shouldBe listOf("Frieren")
+        checked.complete(Unit)
+        runCurrent()
+        reported shouldBe emptyList()
+        everReported shouldBe setOf("Frieren")
     }
 
     @Test
     fun `an entry without categories is named`() = runTest {
-        val updating = UpdatingEntries<String> { emptyList() }
+        val updating = UpdatingEntries<String>({ flowOf(emptyList()) }, { reported = it })
+        val checked = CompletableDeferred<Unit>()
 
-        updating.start("Mushishi")
+        launch { updating.during("Mushishi") { checked.await() } }
+        runCurrent()
 
-        updating.visible shouldBe listOf("Mushishi")
+        reported shouldBe listOf("Mushishi")
+        checked.complete(Unit)
     }
 
     @Test
-    fun `an entry made secret during the update is not named once its check starts`() = runTest {
-        var categories = listOf(watching)
-        val updating = UpdatingEntries<String> { categories }
+    fun `an entry made secret while it is being checked stops being named`() = runTest {
+        val categories = MutableStateFlow(listOf(watching))
+        val updating = UpdatingEntries<String>({ categories }, { reported = it })
+        val checked = CompletableDeferred<Unit>()
 
-        categories = listOf(private)
-        updating.start("Bocchi")
+        launch { updating.during("Bocchi") { checked.await() } }
+        runCurrent()
+        reported shouldBe listOf("Bocchi")
 
-        updating.visible shouldBe emptyList()
+        categories.value = listOf(private)
+        runCurrent()
+
+        reported shouldBe emptyList()
+        checked.complete(Unit)
     }
 
     private fun category(id: Long, secret: Boolean) =
