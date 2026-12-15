@@ -120,6 +120,12 @@ class UpdateAnime(
         )
     }
 
+    /** Sets the user-chosen update interval of [anime] to [days], or back to the estimated one when 0. */
+    suspend fun awaitSetCustomFetchInterval(anime: Anime, days: Int): Boolean {
+        if (days == 0) return awaitUpdateFetchInterval(anime.copy(fetchInterval = 0))
+        return animeRepository.updateAnime(animeFetchInterval.customInterval(anime, days, ZonedDateTime.now()))
+    }
+
     suspend fun awaitUpdateLastUpdate(animeId: Long): Boolean {
         return animeRepository.updateAnime(AnimeUpdate(id = animeId, lastUpdate = Instant.now().toEpochMilli()))
     }

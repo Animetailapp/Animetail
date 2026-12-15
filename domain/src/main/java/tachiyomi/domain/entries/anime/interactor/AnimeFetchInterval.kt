@@ -35,6 +35,16 @@ class AnimeFetchInterval(
         return AnimeUpdate(id = anime.id, nextUpdate = nextUpdate, fetchInterval = interval)
     }
 
+    /**
+     * Sets a user-chosen interval of [days]. The anime is due on the next update, so the new
+     * interval counts from a check instead of from whenever the old one would have come.
+     */
+    fun customInterval(anime: Anime, days: Int, dateTime: ZonedDateTime): AnimeUpdate = AnimeUpdate(
+        id = anime.id,
+        fetchInterval = -days,
+        nextUpdate = dateTime.toLocalDate().atStartOfDay(dateTime.zone).toEpochSecond() * 1000,
+    )
+
     fun getWindow(dateTime: ZonedDateTime): Pair<Long, Long> {
         val today = dateTime.toLocalDate().atStartOfDay(dateTime.zone)
         val lowerBound = today.minusDays(GRACE_PERIOD)
@@ -96,6 +106,14 @@ class AnimeFetchInterval(
         dateTime: ZonedDateTime,
         window: Pair<Long, Long>,
     ): Long {
+        // A user-chosen interval counts from this check. Counting from the last new episode, like
+        // an estimated one, lands a day past the window whenever the check falls on a due day.
+        if (interval < 0) {
+            return dateTime.toLocalDate().atStartOfDay(dateTime.zone)
+                .plusDays(interval.absoluteValue.toLong())
+                .toEpochSecond() * 1000
+        }
+
         if (anime.nextUpdate in window.first.rangeTo(window.second + 1)) {
             return anime.nextUpdate
         }

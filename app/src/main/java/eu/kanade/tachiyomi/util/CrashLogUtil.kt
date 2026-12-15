@@ -81,15 +81,10 @@ class CrashLogUtil(
             Device model: ${Build.MODEL}
             WebView: ${WebViewUtil.getVersion(context)}
             Current time: ${now.toLocalDateTime(tz)}${tz.offsetAt(now)}
-            MPV version: 6764488
-            Libplacebo version: v7.349.0
-            FFmpeg version: n7.1
+            MPV version: ${NativeLibraryVersions.mpv}
+            Libplacebo version: ${NativeLibraryVersions.libPlacebo}
+            FFmpeg version: ${NativeLibraryVersions.ffmpeg}
         """.trimIndent()
-        // TODO: Use this again (from aniyomi-mpv-lib 1.17.n onwards):
-
-        //    MPV version: ${Utils.VERSIONS.mpv}
-        //    Libplacebo version: ${Utils.VERSIONS.libPlacebo}
-        //    FFmpeg version: ${Utils.VERSIONS.ffmpeg}
     }
 
     private suspend fun getMangaExtensionsInfo(): String? {

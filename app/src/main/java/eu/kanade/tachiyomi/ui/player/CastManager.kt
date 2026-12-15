@@ -32,6 +32,7 @@ import eu.kanade.tachiyomi.ui.player.cast.CastProgressSync
 import eu.kanade.tachiyomi.ui.player.cast.CastSessionListener
 import eu.kanade.tachiyomi.ui.player.cast.ExpandedControlsActivity
 import eu.kanade.tachiyomi.ui.player.cast.GoogleCastQueueHistory
+import eu.kanade.tachiyomi.ui.player.cast.GoogleCastStoppedQueue
 import eu.kanade.tachiyomi.ui.player.cast.components.BorderStyle
 import eu.kanade.tachiyomi.ui.player.cast.components.SubtitleSettings
 import eu.kanade.tachiyomi.ui.player.cast.direct.CastV2Protocol
@@ -129,7 +130,6 @@ class CastManager(
             animeTitle = viewModel.currentAnime.value?.title.orEmpty(),
             episodeName = viewModel.currentEpisode.value?.name.orEmpty(),
             thumbnailUrl = viewModel.currentAnime.value?.thumbnailUrl,
-            durationMs = (mpv?.getPropertyInt("duration") ?: 0).toLong() * 1000,
         )
     }
 
@@ -340,6 +340,8 @@ class CastManager(
         val lastPosition = getCurrentCastPosition()
         if (lastPosition > 0) viewModel?.updateCastProgress(lastPosition.toFloat() / 1000)
         castSession = null
+        GoogleCastStoppedQueue.clear()
+        _queueItems.value = emptyList()
         updateCastState(CastState.DISCONNECTED)
         viewModel?.resumeFromCast()
     }
@@ -623,6 +625,7 @@ class CastManager(
     fun reset() {
         mediaQueue.clear()
         GoogleCastQueueHistory.clear()
+        GoogleCastStoppedQueue.clear()
         _queueItems.value = emptyList()
         _isLoading.value = false
         _castState.value = CastState.DISCONNECTED

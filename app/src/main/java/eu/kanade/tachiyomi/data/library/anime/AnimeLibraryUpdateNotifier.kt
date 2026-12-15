@@ -33,6 +33,7 @@ import eu.kanade.tachiyomi.util.system.notify
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import tachiyomi.core.common.i18n.pluralStringResource
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.domain.entries.anime.model.Anime
 import tachiyomi.domain.items.episode.model.Episode
@@ -40,6 +41,7 @@ import tachiyomi.domain.library.anime.LibraryAnime
 import tachiyomi.domain.source.anime.service.AnimeSourceManager
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
+import tachiyomi.i18n.tail.TLMR
 import java.math.RoundingMode
 import java.text.NumberFormat
 
@@ -160,6 +162,32 @@ class AnimeLibraryUpdateNotifier(
             setSmallIcon(R.drawable.ic_warning_white_24dp)
             setTimeoutAfter(AnimeDownloader.WARNING_NOTIF_TIMEOUT_MS)
             setContentIntent(NotificationHandler.openUrl(context, HELP_WARNING_URL))
+        }
+    }
+
+    /**
+     * Shows how many entries an update skipped, counted by reason, opening the full list on tap.
+     *
+     * @param reasons why each skipped entry was skipped.
+     * @param uri the file listing every skipped title by reason.
+     */
+    fun showSkippedNotification(reasons: List<String?>, uri: Uri) {
+        val countsByReason = reasons.groupingBy { it }.eachCount()
+            .entries
+            .sortedByDescending { it.value }
+            .map { (reason, count) -> "$count · $reason" }
+        context.notify(
+            Notifications.ID_ANIME_LIBRARY_SKIPPED,
+            Notifications.CHANNEL_LIBRARY_PROGRESS,
+        ) {
+            setContentTitle(
+                context.pluralStringResource(TLMR.plurals.library_update_skipped, reasons.size, reasons.size),
+            )
+            setContentText(countsByReason.first())
+            setStyle(NotificationCompat.BigTextStyle().bigText(countsByReason.joinToString("\n")))
+            setSmallIcon(R.drawable.ic_ani)
+            setAutoCancel(true)
+            setContentIntent(NotificationReceiver.openErrorLogPendingActivity(context, uri))
         }
     }
 
