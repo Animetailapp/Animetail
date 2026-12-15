@@ -14,6 +14,7 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import dev.zacsweers.metro.Inject
 import eu.kanade.tachiyomi.data.backup.BackupNotifier
+import eu.kanade.tachiyomi.data.library.LibraryJobProgress
 import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.util.system.cancelNotification
 import eu.kanade.tachiyomi.util.system.isRunning
@@ -35,6 +36,8 @@ class BackupRestoreJob(private val context: Context, workerParams: WorkerParamet
     @Inject private lateinit var backupRestorerFactory: BackupRestorer.Factory
 
     @Inject private lateinit var notifier: BackupNotifier
+
+    @Inject private lateinit var libraryJobProgress: LibraryJobProgress
 
     override suspend fun doWork(): Result {
         graph.inject(this)
@@ -68,6 +71,7 @@ class BackupRestoreJob(private val context: Context, workerParams: WorkerParamet
             }
         } finally {
             context.cancelNotification(Notifications.ID_RESTORE_PROGRESS)
+            libraryJobProgress.finishRestore()
         }
     }
 

@@ -26,6 +26,9 @@ import eu.kanade.tachiyomi.animesource.model.AnimeUpdateStrategy
 import eu.kanade.tachiyomi.animesource.model.FetchType
 import eu.kanade.tachiyomi.animesource.model.SAnime
 import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadManager
+import eu.kanade.tachiyomi.data.library.LibraryJobProgress
+import eu.kanade.tachiyomi.data.library.LibraryUpdateKind
+import eu.kanade.tachiyomi.data.library.LibraryUpdateProgress
 import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.data.sync.SyncDataJob
 import eu.kanade.tachiyomi.data.track.TrackStatus
@@ -115,7 +118,11 @@ class AnimeLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
 
     @Inject private lateinit var notifier: AnimeLibraryUpdateNotifier
 
+    @Inject private lateinit var libraryJobProgress: LibraryJobProgress
+
     private var animeToUpdate: List<LibraryAnime> = mutableListOf()
+
+    private val startedAt = System.currentTimeMillis()
 
     override suspend fun doWork(): Result {
         graph.inject(this)
@@ -158,6 +165,7 @@ class AnimeLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
                 }
             } finally {
                 notifier.cancelProgressNotification()
+                libraryJobProgress.finishUpdate(LibraryUpdateKind.ANIME)
             }
         }
     }
@@ -397,6 +405,8 @@ class AnimeLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
                                     currentlyUpdatingAnime,
                                     progressCount,
                                     anime,
+                                    newUpdates,
+                                    failedUpdates,
                                 ) {
                                     try {
                                         val newEpisodes = updateAnime(anime, fetchWindow)
@@ -440,6 +450,7 @@ class AnimeLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
         }
 
         notifier.cancelProgressNotification()
+        libraryJobProgress.finishUpdate(LibraryUpdateKind.ANIME)
 
         if (newUpdates.isNotEmpty()) {
             // Entries in a secret category update quietly, their titles and covers would give them away
@@ -488,20 +499,39 @@ class AnimeLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
         return if (update.anime.favorite) update.newEpisodes else emptyList()
     }
 
+    private fun showProgress(
+        updatingAnime: List<Anime>,
+        completed: Int,
+        newUpdates: Collection<*>,
+        failedUpdates: Collection<*>,
+    ) {
+        notifier.showProgressNotification(updatingAnime, completed, animeToUpdate.size)
+        libraryJobProgress.reportUpdate(
+            LibraryUpdateKind.ANIME,
+            LibraryUpdateProgress(
+                completed = completed,
+                total = animeToUpdate.size,
+                updatingTitles = updatingAnime.map { it.title },
+                withNewItems = newUpdates.size,
+                failed = failedUpdates.size,
+                startedAt = startedAt,
+                reportedAt = System.currentTimeMillis(),
+            ),
+        )
+    }
+
     private suspend fun withUpdateNotification(
         updatingAnime: CopyOnWriteArrayList<Anime>,
         completed: AtomicInteger,
         anime: Anime,
+        newUpdates: Collection<*>,
+        failedUpdates: Collection<*>,
         block: suspend () -> Unit,
     ) = coroutineScope {
         ensureActive()
 
         updatingAnime.add(anime)
-        notifier.showProgressNotification(
-            updatingAnime,
-            completed.get(),
-            animeToUpdate.size,
-        )
+        showProgress(updatingAnime, completed.get(), newUpdates, failedUpdates)
 
         block()
 
@@ -509,11 +539,7 @@ class AnimeLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
 
         updatingAnime.remove(anime)
         completed.getAndIncrement()
-        notifier.showProgressNotification(
-            updatingAnime,
-            completed.get(),
-            animeToUpdate.size,
-        )
+        showProgress(updatingAnime, completed.get(), newUpdates, failedUpdates)
     }
 
     /**

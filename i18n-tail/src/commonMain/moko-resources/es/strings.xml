@@ -506,4 +506,20 @@
   <string name="cast_receiver_error">La TV no pudo reproducir este video: %1$s</string>
   <string name="cast_quality">Calidad</string>
   <string name="cast_forward_10s">Adelantar 10 s</string>
+  <string name="pref_library_progress_banner">Mostrar banner de progreso</string>
+  <string name="pref_library_progress_banner_summary">Muestra arriba de la app las actualizaciones y sincronizaciones de la biblioteca</string>
+  <string name="pref_library_progress_banner_style">Estilo del banner de progreso</string>
+  <string name="progress_banner_simple">Simple</string>
+  <string name="progress_banner_detailed">Detallado</string>
+  <string name="progress_banner_show_details">Mostrar detalles</string>
+  <string name="progress_banner_hide_details">Ocultar detalles</string>
+  <string name="progress_banner_counts">%1$d de %2$d</string>
+  <string name="progress_banner_checking_label">Revisando</string>
+  <string name="progress_banner_tile_checked">Revisados</string>
+  <string name="progress_banner_tile_updates">Con novedades</string>
+  <string name="progress_banner_tile_failed">Con error</string>
+  <string name="progress_banner_tile_left">Restante</string>
+  <string name="progress_banner_seconds">~%d s</string>
+  <string name="progress_banner_minutes">~%d min</string>
+  <string name="progress_banner_calculating">Calculando…</string>
 </resources>
