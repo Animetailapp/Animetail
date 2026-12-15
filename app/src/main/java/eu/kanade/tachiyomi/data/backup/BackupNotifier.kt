@@ -7,6 +7,8 @@ import com.hippo.unifile.UniFile
 import dev.zacsweers.metro.Inject
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.core.security.SecurityPreferences
+import eu.kanade.tachiyomi.data.library.LibraryJobProgress
+import eu.kanade.tachiyomi.data.library.RestoreProgress
 import eu.kanade.tachiyomi.data.notification.NotificationReceiver
 import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.util.storage.getUriCompat
@@ -23,6 +25,7 @@ import kotlin.time.Duration.Companion.milliseconds
 class BackupNotifier(
     private val context: Context,
     private val preferences: SecurityPreferences,
+    private val libraryJobProgress: LibraryJobProgress,
 ) {
     private val progressNotificationBuilder = context.notificationBuilder(
         Notifications.CHANNEL_BACKUP_RESTORE_PROGRESS,
@@ -120,6 +123,9 @@ class BackupNotifier(
         }
 
         builder.show(Notifications.ID_RESTORE_PROGRESS)
+        libraryJobProgress.reportRestore(
+            RestoreProgress(isSync = sync, current = progress, total = maxAmount),
+        )
 
         return builder
     }

@@ -18,6 +18,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,6 +32,9 @@ import androidx.compose.ui.util.fastForEach
 import androidx.compose.ui.util.fastMap
 import androidx.compose.ui.util.fastMaxBy
 import dev.icerock.moko.resources.StringResource
+import eu.kanade.presentation.components.libraryprogress.LibraryProgressBanner
+import eu.kanade.tachiyomi.data.library.LibraryJobState
+import tachiyomi.domain.library.service.LibraryPreferences.ProgressBannerStyle
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
 
@@ -58,37 +62,70 @@ fun WarningBanner(
     )
 }
 
+/**
+ * Stacks the app state banners under the status bar. Only the topmost visible banner pads for the
+ * status bar.
+ *
+ * @param libraryJobs running library updates, syncs, backups and restores; `null` hides their banner.
+ */
 @Composable
 fun AppStateBanners(
     downloadedOnlyMode: Boolean,
     incognitoMode: Boolean,
     indexing: Boolean,
+    libraryJobs: LibraryJobState?,
+    progressBannerStyle: ProgressBannerStyle,
+    progressBannerExpanded: Boolean,
+    onProgressBannerExpandedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
     val mainInsets = WindowInsets.statusBars
     val mainInsetsTop = mainInsets.getTop(density)
+    // The banner keeps the last running jobs while it slides away, instead of an empty state.
+    var lastRunningJobs by remember { mutableStateOf(LibraryJobState()) }
+    val runningJobs = libraryJobs?.takeUnless { it.isIdle }
+    LaunchedEffect(runningJobs) { runningJobs?.let { lastRunningJobs = it } }
+
     SubcomposeLayout(modifier = modifier) { constraints ->
-        val indexingPlaceable = subcompose(0) {
+        val progressPlaceable = subcompose(0) {
+            AnimatedVisibility(
+                visible = runningJobs != null,
+                enter = expandVertically(),
+                exit = shrinkVertically(),
+            ) {
+                LibraryProgressBanner(
+                    state = runningJobs ?: lastRunningJobs,
+                    style = progressBannerStyle,
+                    expanded = progressBannerExpanded,
+                    onExpandedChange = onProgressBannerExpandedChange,
+                    modifier = Modifier.windowInsetsPadding(mainInsets),
+                )
+            }
+        }.fastMap { it.measure(constraints) }
+        val progressHeight = progressPlaceable.fastMaxBy { it.height }?.height ?: 0
+
+        val indexingPlaceable = subcompose(1) {
             AnimatedVisibility(
                 visible = indexing,
                 enter = expandVertically(),
                 exit = shrinkVertically(),
             ) {
+                val top = (mainInsetsTop - progressHeight).coerceAtLeast(0)
                 IndexingDownloadBanner(
-                    modifier = Modifier.windowInsetsPadding(mainInsets),
+                    modifier = Modifier.windowInsetsPadding(WindowInsets(top = top)),
                 )
             }
         }.fastMap { it.measure(constraints) }
         val indexingHeight = indexingPlaceable.fastMaxBy { it.height }?.height ?: 0
 
-        val downloadedOnlyPlaceable = subcompose(1) {
+        val downloadedOnlyPlaceable = subcompose(2) {
             AnimatedVisibility(
                 visible = downloadedOnlyMode,
                 enter = expandVertically(),
                 exit = shrinkVertically(),
             ) {
-                val top = (mainInsetsTop - indexingHeight).coerceAtLeast(0)
+                val top = (mainInsetsTop - progressHeight - indexingHeight).coerceAtLeast(0)
                 DownloadedOnlyModeBanner(
                     modifier = Modifier.windowInsetsPadding(WindowInsets(top = top)),
                 )
@@ -96,13 +133,13 @@ fun AppStateBanners(
         }.fastMap { it.measure(constraints) }
         val downloadedOnlyHeight = downloadedOnlyPlaceable.fastMaxBy { it.height }?.height ?: 0
 
-        val incognitoPlaceable = subcompose(2) {
+        val incognitoPlaceable = subcompose(3) {
             AnimatedVisibility(
                 visible = incognitoMode,
                 enter = expandVertically(),
                 exit = shrinkVertically(),
             ) {
-                val top = (mainInsetsTop - indexingHeight - downloadedOnlyHeight).coerceAtLeast(0)
+                val top = (mainInsetsTop - progressHeight - indexingHeight - downloadedOnlyHeight).coerceAtLeast(0)
                 IncognitoModeBanner(
                     modifier = Modifier.windowInsetsPadding(WindowInsets(top = top)),
                 )
@@ -110,16 +147,14 @@ fun AppStateBanners(
         }.fastMap { it.measure(constraints) }
         val incognitoHeight = incognitoPlaceable.fastMaxBy { it.height }?.height ?: 0
 
-        layout(constraints.maxWidth, indexingHeight + downloadedOnlyHeight + incognitoHeight) {
-            indexingPlaceable.fastForEach {
-                it.place(0, 0)
-            }
-            downloadedOnlyPlaceable.fastForEach {
-                it.place(0, indexingHeight)
-            }
-            incognitoPlaceable.fastForEach {
-                it.place(0, indexingHeight + downloadedOnlyHeight)
-            }
+        val indexingTop = progressHeight
+        val downloadedOnlyTop = indexingTop + indexingHeight
+        val incognitoTop = downloadedOnlyTop + downloadedOnlyHeight
+        layout(constraints.maxWidth, incognitoTop + incognitoHeight) {
+            progressPlaceable.fastForEach { it.place(0, 0) }
+            indexingPlaceable.fastForEach { it.place(0, indexingTop) }
+            downloadedOnlyPlaceable.fastForEach { it.place(0, downloadedOnlyTop) }
+            incognitoPlaceable.fastForEach { it.place(0, incognitoTop) }
         }
     }
 }

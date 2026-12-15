@@ -28,8 +28,12 @@ import eu.kanade.domain.items.chapter.model.toSChapter
 import eu.kanade.domain.sync.SyncPreferences
 import eu.kanade.tachiyomi.data.cache.MangaCoverCache
 import eu.kanade.tachiyomi.data.download.manga.MangaDownloadManager
+import eu.kanade.tachiyomi.data.library.LibraryJobProgress
 import eu.kanade.tachiyomi.data.library.LibraryUpdateError
 import eu.kanade.tachiyomi.data.library.LibraryUpdateErrorLog
+import eu.kanade.tachiyomi.data.library.LibraryUpdateKind
+import eu.kanade.tachiyomi.data.library.LibraryUpdateProgress
+import eu.kanade.tachiyomi.data.library.UpdatingEntries
 import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.data.sync.SyncDataJob
 import eu.kanade.tachiyomi.data.track.TrackStatus
@@ -46,7 +50,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -126,11 +132,15 @@ class MangaLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
 
     @Inject private lateinit var notifier: MangaLibraryUpdateNotifier
 
+    @Inject private lateinit var libraryJobProgress: LibraryJobProgress
+
     @Inject private lateinit var updateErrorLog: LibraryUpdateErrorLog
 
     private var mangaToUpdate: List<LibraryManga> = mutableListOf()
 
     private val skippedUpdates = mutableListOf<Pair<Manga, String?>>()
+
+    private val startedAt = System.currentTimeMillis()
 
     override suspend fun doWork(): Result {
         graph.inject(this)
@@ -178,6 +188,7 @@ class MangaLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
                 }
             } finally {
                 notifier.cancelProgressNotification()
+                libraryJobProgress.finishUpdate(LibraryUpdateKind.MANGA)
             }
         }
     }
@@ -193,6 +204,8 @@ class MangaLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
             },
         )
     }
+
+    private fun categoriesOf(manga: Manga): Flow<List<Category>> = getMangaCategories.subscribe(manga.id)
 
     private suspend fun secretEntryIds(): Set<Long> {
         val rows = getLibraryManga.await()
@@ -377,10 +390,12 @@ class MangaLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
     private suspend fun updateChapterList() {
         val semaphore = Semaphore(5)
         val progressCount = AtomicInteger(0)
-        val currentlyUpdatingManga = CopyOnWriteArrayList<Manga>()
         val newUpdates = CopyOnWriteArrayList<Pair<Manga, Array<Chapter>>>()
         val failedUpdates = CopyOnWriteArrayList<Pair<Manga, String?>>()
         val checkedIds = ConcurrentHashMap.newKeySet<Long>()
+        val currentlyUpdatingManga = UpdatingEntries(::categoriesOf) { updatingManga ->
+            showProgress(updatingManga, progressCount.get(), newUpdates, failedUpdates)
+        }
         val hasDownloads = AtomicBoolean(false)
         val timeZone = TimeZone.currentSystemDefault()
         val fetchWindow = mangaFetchInterval.getWindow(Clock.System.now().toLocalDateTime(timeZone).date, timeZone)
@@ -400,11 +415,7 @@ class MangaLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
                                     return@forEach
                                 }
 
-                                withUpdateNotification(
-                                    currentlyUpdatingManga,
-                                    progressCount,
-                                    manga,
-                                ) {
+                                withUpdateNotification(currentlyUpdatingManga, progressCount, manga) {
                                     try {
                                         val newChapters = updateManga(manga, fetchWindow)
                                             .sortedByDescending { it.sourceOrder }
@@ -446,6 +457,7 @@ class MangaLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
         }
 
         notifier.cancelProgressNotification()
+        libraryJobProgress.finishUpdate(LibraryUpdateKind.MANGA)
 
         if (newUpdates.isNotEmpty()) {
             // Entries in a secret category update quietly, their titles and covers would give them away
@@ -557,32 +569,36 @@ class MangaLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
         return syncChaptersWithSource.await(mangaUpdate.chapters, dbManga, source, false, fetchWindow)
     }
 
+    private fun showProgress(
+        updatingManga: List<Manga>,
+        completed: Int,
+        newUpdates: Collection<*>,
+        failedUpdates: Collection<*>,
+    ) {
+        notifier.showProgressNotification(updatingManga, completed, mangaToUpdate.size)
+        libraryJobProgress.reportUpdate(
+            LibraryUpdateKind.MANGA,
+            LibraryUpdateProgress(
+                completed = completed,
+                total = mangaToUpdate.size,
+                updatingTitles = updatingManga.map { it.title },
+                withNewItems = newUpdates.size,
+                failed = failedUpdates.size,
+                startedAt = startedAt,
+                reportedAt = System.currentTimeMillis(),
+            ),
+        )
+    }
+
     private suspend fun withUpdateNotification(
-        updatingManga: CopyOnWriteArrayList<Manga>,
+        updatingManga: UpdatingEntries<Manga>,
         completed: AtomicInteger,
         manga: Manga,
         block: suspend () -> Unit,
-    ) = coroutineScope {
-        ensureActive()
-
-        updatingManga.add(manga)
-        notifier.showProgressNotification(
-            updatingManga,
-            completed.get(),
-            mangaToUpdate.size,
-        )
-
+    ) = updatingManga.during(manga) {
         block()
-
-        ensureActive()
-
-        updatingManga.remove(manga)
+        currentCoroutineContext().ensureActive()
         completed.getAndIncrement()
-        notifier.showProgressNotification(
-            updatingManga,
-            completed.get(),
-            mangaToUpdate.size,
-        )
     }
 
     /**
