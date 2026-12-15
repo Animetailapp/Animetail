@@ -10,8 +10,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * What a Google Cast receiver played when the user stopped it. Stopping drops the receiver's whole
- * queue, so the queue is kept here, shared by every cast screen, until Play loads it back.
+ * What a Google Cast receiver played when the user stopped it, or when it finished the last video.
+ * Either way the receiver drops its whole queue, so the queue is kept here, shared by every cast
+ * screen, until Play loads it back.
  */
 object GoogleCastStoppedQueue {
 
@@ -19,6 +20,7 @@ object GoogleCastStoppedQueue {
      * @property items the receiver's queue, played and upcoming videos alike.
      * @property currentItemId the queue item that was playing, absent for a video loaded on its own.
      * @property repeatMode one of the `MediaStatus.REPEAT_MODE_*` values the queue was set to.
+     * @property finished the receiver played to the end on its own, rather than being stopped.
      */
     data class Stopped(
         val media: MediaInfo,
@@ -26,7 +28,20 @@ object GoogleCastStoppedQueue {
         val items: List<MediaQueueItem>,
         val currentItemId: Int?,
         val repeatMode: Int = MediaStatus.REPEAT_MODE_REPEAT_OFF,
-    )
+        val finished: Boolean = false,
+    ) {
+        /** The same queue set to play [itemId] from its start, or null if it isn't there. */
+        fun startingAt(itemId: Int): Stopped? {
+            val item = items.firstOrNull { it.itemId == itemId } ?: return null
+            return copy(media = item.media ?: return null, positionMs = 0, currentItemId = itemId)
+        }
+
+        /** The id of the video [offset] places after the one that was playing. */
+        fun neighborOfCurrent(offset: Int): Int? {
+            val index = items.indexOfFirst { it.itemId == currentItemId }
+            return if (index < 0) null else items.getOrNull(index + offset)?.itemId
+        }
+    }
 
     private val _stopped = MutableStateFlow<Stopped?>(null)
     val stopped: StateFlow<Stopped?> = _stopped.asStateFlow()

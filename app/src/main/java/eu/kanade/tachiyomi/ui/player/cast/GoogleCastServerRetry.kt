@@ -71,7 +71,7 @@ internal class GoogleCastServerRetry(
 
     private fun mediaOf(itemId: Int): MediaInfo? =
         client.mediaStatus?.getQueueItemById(itemId)?.media
-            ?: client.mediaQueue.let { queue -> queue.getItemAtIndex(queue.indexOfItemWithId(itemId), false)?.media }
+            ?: GoogleCastQueueTracker.mediaOf(itemId)
             ?: client.mediaInfo.takeIf { client.mediaStatus?.currentItemId == itemId }
 
     private suspend fun retry(episodeId: Long, failedItemId: Int) {

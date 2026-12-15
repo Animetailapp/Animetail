@@ -142,6 +142,16 @@ class LibraryPreferences(
     val newShowUpdatesCount: Preference<Boolean> = preferenceStore.getBoolean("library_show_updates_count", true)
     val newUpdatesCount: Preference<Int> = preferenceStore.getInt("library_unread_updates_count", 0)
 
+    val showProgressBanner: Preference<Boolean> = preferenceStore.getBoolean("library_show_progress_banner", true)
+
+    val progressBannerStyle: Preference<ProgressBannerStyle> = preferenceStore.getEnum(
+        "library_progress_banner_style",
+        ProgressBannerStyle.SIMPLE,
+    )
+
+    val progressBannerExpanded: Preference<Boolean> =
+        preferenceStore.getBoolean("library_progress_banner_expanded", true)
+
     // Common Cache
 
     val autoClearItemCache = preferenceStore.getBoolean("auto_clear_chapter_cache", false)
@@ -441,6 +451,11 @@ class LibraryPreferences(
     val markDuplicateSeenEpisodeAsSeen = preferenceStore.getStringSet("mark_duplicate_seen_episode_seen", emptySet())
 
     // endregion
+
+    enum class ProgressBannerStyle {
+        SIMPLE,
+        DETAILED,
+    }
 
     enum class EpisodeSwipeAction {
         ToggleSeen,

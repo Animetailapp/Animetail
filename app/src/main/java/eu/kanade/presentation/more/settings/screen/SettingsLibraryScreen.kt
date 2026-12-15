@@ -46,6 +46,7 @@ import tachiyomi.domain.library.service.LibraryPreferences.Companion.MARK_DUPLIC
 import tachiyomi.domain.library.service.LibraryPreferences.Companion.MARK_DUPLICATE_CHAPTER_READ_NEW
 import tachiyomi.domain.library.service.LibraryPreferences.Companion.MARK_DUPLICATE_EPISODE_SEEN_EXISTING
 import tachiyomi.domain.library.service.LibraryPreferences.Companion.MARK_DUPLICATE_EPISODE_SEEN_NEW
+import tachiyomi.domain.library.service.LibraryPreferences.ProgressBannerStyle
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.i18n.tail.TLMR
@@ -185,6 +186,7 @@ data object SettingsLibraryScreen : SearchableSettings {
         val autoUpdateIntervalPref = libraryPreferences.autoUpdateInterval
         val autoUpdateRestrictions by libraryPreferences.autoUpdateMangaRestrictions.collectAsState()
         val autoUpdateInterval by autoUpdateIntervalPref.collectAsState()
+        val showProgressBanner by libraryPreferences.showProgressBanner.collectAsState()
 
         val animeAutoUpdateCategoriesPref = libraryPreferences.animeUpdateCategories
         val animeAutoUpdateCategoriesExcludePref =
@@ -358,6 +360,20 @@ data object SettingsLibraryScreen : SearchableSettings {
                 Preference.PreferenceItem.SwitchPreference(
                     preference = libraryPreferences.newShowUpdatesCount,
                     title = stringResource(AYMR.strings.pref_library_update_show_tab_badge),
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = libraryPreferences.showProgressBanner,
+                    title = stringResource(TLMR.strings.pref_library_progress_banner),
+                    subtitle = stringResource(TLMR.strings.pref_library_progress_banner_summary),
+                ),
+                Preference.PreferenceItem.ListPreference(
+                    preference = libraryPreferences.progressBannerStyle,
+                    entries = mapOf(
+                        ProgressBannerStyle.SIMPLE to stringResource(TLMR.strings.progress_banner_simple),
+                        ProgressBannerStyle.DETAILED to stringResource(TLMR.strings.progress_banner_detailed),
+                    ),
+                    title = stringResource(TLMR.strings.pref_library_progress_banner_style),
+                    enabled = showProgressBanner,
                 ),
             ),
         )

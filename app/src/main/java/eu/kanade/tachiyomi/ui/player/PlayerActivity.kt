@@ -53,6 +53,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewModelScope
 import androidx.media.AudioAttributesCompat
@@ -105,11 +106,14 @@ import `is`.xyz.mpv.MPVNode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.job
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import logcat.LogPriority
@@ -147,6 +151,7 @@ class PlayerActivity : BaseActivity() {
     /** Set once the user picks a rotation in the player; it then applies even on near-square screens. */
     private var orientationChosenInPlayer = false
     private val mpv by lazy { viewModel.mpv }
+    private var stopCommand: Job? = null
     val windowInsetsController by lazy { WindowCompat.getInsetsController(window, window.decorView) }
     val audioManager by lazy { getSystemService(Context.AUDIO_SERVICE) as AudioManager }
 
@@ -496,7 +501,7 @@ class PlayerActivity : BaseActivity() {
         mpv.removeObserver(playerObserver)
         // On a configuration change the view model, and its mpv, are kept for the recreated activity
         if (!isChangingConfigurations) {
-            Thread { runCatching { mpv.close() } }.start()
+            closeMpvOnceUnused()
         }
         castManager.cleanup()
 
@@ -504,6 +509,25 @@ class PlayerActivity : BaseActivity() {
         updateDiscordRPC(exitingPlayer = true)
         // <-- AM (DISCORD)
         super.onDestroy()
+    }
+
+    /**
+     * Stops the video right away, but closes mpv only after the player's coroutines end. Cancelling
+     * them doesn't interrupt one that is already running, like the AniSkip request of a video that
+     * just loaded, and using a closed mpv exits the whole app.
+     */
+    private fun closeMpvOnceUnused() {
+        val mpvUsers = listOfNotNull(
+            stopCommand,
+            lifecycleScope.coroutineContext.job,
+            viewModel.viewModelScope.coroutineContext.job,
+        )
+        ProcessLifecycleOwner.get().lifecycleScope.launchIO {
+            // Leaving picture-in-picture doesn't stop it in onPause
+            runCatching { mpv.command("stop") }
+            mpvUsers.joinAll()
+            runCatching { mpv.close() }
+        }
     }
 
     override fun onPause() {
@@ -522,7 +546,9 @@ class PlayerActivity : BaseActivity() {
         viewModel.suspendStallWatchdog()
         if (isFinishing) {
             viewModel.deletePendingEpisodes()
-            Thread { runCatching { mpv.command("stop") } }.start()
+            stopCommand = ProcessLifecycleOwner.get().lifecycleScope.launchIO {
+                runCatching { mpv.command("stop") }
+            }
         } else {
             viewModel.pause()
         }

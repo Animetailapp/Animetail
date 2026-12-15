@@ -14,6 +14,7 @@ import androidx.work.WorkQuery
 import androidx.work.WorkerParameters
 import dev.zacsweers.metro.Inject
 import eu.kanade.domain.sync.SyncPreferences
+import eu.kanade.tachiyomi.data.library.LibraryJobProgress
 import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.util.system.cancelNotification
 import eu.kanade.tachiyomi.util.system.isRunning
@@ -35,6 +36,8 @@ class SyncDataJob(private val context: Context, workerParams: WorkerParameters) 
 
     @Inject private lateinit var notifier: SyncNotifier
 
+    @Inject private lateinit var libraryJobProgress: LibraryJobProgress
+
     @Suppress("TooGenericExceptionCaught")
     override suspend fun doWork(): Result {
         graph.inject(this)
@@ -48,6 +51,7 @@ class SyncDataJob(private val context: Context, workerParams: WorkerParameters) 
 
         setForegroundSafely()
 
+        libraryJobProgress.setSyncing(true)
         return try {
             syncManager.syncData()
             Result.success()
@@ -57,6 +61,7 @@ class SyncDataJob(private val context: Context, workerParams: WorkerParameters) 
             Result.failure()
         } finally {
             context.cancelNotification(Notifications.ID_RESTORE_PROGRESS)
+            libraryJobProgress.setSyncing(false)
         }
     }
 

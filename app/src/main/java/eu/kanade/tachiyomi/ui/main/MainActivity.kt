@@ -86,6 +86,7 @@ import eu.kanade.presentation.components.AppStateBanners
 import eu.kanade.presentation.components.DownloadedOnlyBannerBackgroundColor
 import eu.kanade.presentation.components.IncognitoModeBannerBackgroundColor
 import eu.kanade.presentation.components.IndexingBannerBackgroundColor
+import eu.kanade.presentation.components.libraryprogress.LibraryProgressBannerBackgroundColor
 import eu.kanade.presentation.more.AppMigratingScreen
 import eu.kanade.presentation.more.settings.screen.browse.ExtensionStoreDeepLinkEvent
 import eu.kanade.presentation.more.settings.screen.openSettings
@@ -99,6 +100,7 @@ import eu.kanade.tachiyomi.data.connections.discord.DiscordRpcManager
 import eu.kanade.tachiyomi.data.connections.discord.DiscordScreen
 import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadCache
 import eu.kanade.tachiyomi.data.download.manga.MangaDownloadCache
+import eu.kanade.tachiyomi.data.library.LibraryJobProgress
 import eu.kanade.tachiyomi.data.notification.NotificationReceiver
 import eu.kanade.tachiyomi.data.player.service.HttpServerService
 import eu.kanade.tachiyomi.data.updater.AppUpdateChecker
@@ -201,6 +203,8 @@ class MainActivity : BaseActivity() {
 
     @Inject lateinit var libraryPreferences: LibraryPreferences
 
+    @Inject lateinit var libraryJobProgress: LibraryJobProgress
+
     @Inject lateinit var preferences: BasePreferences
 
     @Inject lateinit var animeDownloadCache: AnimeDownloadCache
@@ -301,9 +305,15 @@ class MainActivity : BaseActivity() {
             val downloadOnly by preferences.downloadedOnly.collectAsState()
             val indexing by downloadCache.isInitializing.collectAsState()
             val indexingAnime by animeDownloadCache.isInitializing.collectAsState()
+            val showProgressBanner by libraryPreferences.showProgressBanner.collectAsState()
+            val progressBannerStyle by libraryPreferences.progressBannerStyle.collectAsState()
+            val progressBannerExpanded by libraryPreferences.progressBannerExpanded.collectAsState()
+            val libraryJobs by libraryJobProgress.state.collectAsState()
+            val progressBannerVisible = showProgressBanner && !libraryJobs.isIdle
 
             val isSystemInDarkTheme = isSystemInDarkTheme()
             val statusBarBackgroundColor = when {
+                progressBannerVisible -> LibraryProgressBannerBackgroundColor
                 indexing || indexingAnime -> IndexingBannerBackgroundColor
                 downloadOnly -> DownloadedOnlyBannerBackgroundColor
                 incognito || incognitoAnime -> IncognitoModeBannerBackgroundColor
@@ -363,6 +373,10 @@ class MainActivity : BaseActivity() {
                             downloadedOnlyMode = downloadOnly,
                             incognitoMode = incognito || incognitoAnime,
                             indexing = indexing || indexingAnime,
+                            libraryJobs = libraryJobs.takeIf { showProgressBanner },
+                            progressBannerStyle = progressBannerStyle,
+                            progressBannerExpanded = progressBannerExpanded,
+                            onProgressBannerExpandedChange = libraryPreferences.progressBannerExpanded::set,
                             modifier = Modifier.windowInsetsPadding(scaffoldInsets),
                         )
                     },

@@ -14,6 +14,7 @@ import com.google.android.gms.cast.framework.media.MediaQueue
 import com.google.android.gms.cast.framework.media.RemoteMediaClient
 import eu.kanade.tachiyomi.ui.player.CastManager
 import eu.kanade.tachiyomi.ui.player.cast.GoogleCastQueueHistory
+import eu.kanade.tachiyomi.ui.player.cast.GoogleCastQueueTracker
 import eu.kanade.tachiyomi.ui.player.cast.GoogleCastStoppedQueue
 import eu.kanade.tachiyomi.ui.player.cast.components.queue.CastQueueEntry
 import eu.kanade.tachiyomi.ui.player.cast.components.queue.CastQueueSnapshot
@@ -25,12 +26,12 @@ internal fun rememberGoogleCastQueue(client: RemoteMediaClient?, castManager: Ca
     val removed by GoogleCastQueueHistory.removed.collectAsState()
     val failedItemIds by GoogleCastQueueHistory.failedItemIds.collectAsState()
     val stopped by GoogleCastStoppedQueue.stopped.collectAsState()
-    var currentItemId by remember { mutableStateOf(client?.mediaStatus?.currentItemId) }
+    var currentItemId by remember { mutableStateOf(client?.let(GoogleCastQueueTracker::currentItemId)) }
     var currentMedia by remember { mutableStateOf(client?.mediaInfo) }
 
     fun refresh() {
         castManager.updateQueueItems()
-        currentItemId = client?.mediaStatus?.currentItemId
+        currentItemId = client?.let(GoogleCastQueueTracker::currentItemId)
         currentMedia = client?.mediaInfo
     }
 
