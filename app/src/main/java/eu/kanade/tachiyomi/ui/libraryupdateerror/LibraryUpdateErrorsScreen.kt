@@ -21,13 +21,15 @@ import tachiyomi.i18n.tail.TLMR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
+import tachiyomi.presentation.core.screens.LoadingScreen
 
 /** The entries whose last library update failed, grouped by error. */
 @Composable
 fun LibraryUpdateErrorsScreen() {
     val navigator = LocalNavigator.current
     val viewModel = metroViewModel<LibraryUpdateErrorsViewModel>()
-    val groups by viewModel.groups.collectAsStateWithLifecycle()
+    val loadedGroups by viewModel.groups.collectAsStateWithLifecycle()
+    val groups = loadedGroups.orEmpty()
     val errorCount = groups.sumOf { it.errors.size }
 
     Scaffold(
@@ -51,6 +53,10 @@ fun LibraryUpdateErrorsScreen() {
             )
         },
     ) { contentPadding ->
+        if (loadedGroups == null) {
+            LoadingScreen(Modifier.padding(contentPadding))
+            return@Scaffold
+        }
         if (groups.isEmpty()) {
             EmptyScreen(
                 stringRes = TLMR.strings.library_update_errors_empty,

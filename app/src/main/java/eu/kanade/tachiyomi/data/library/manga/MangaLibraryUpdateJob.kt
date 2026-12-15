@@ -458,12 +458,19 @@ class MangaLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
             }
         }
 
-        recordErrors(checkedIds, failedUpdates)
+        // Neither the error list nor the notification's report may name entries in a secret category
+        val visibleFailures = if (failedUpdates.isEmpty()) {
+            emptyList()
+        } else {
+            val secretIds = secretEntryIds()
+            failedUpdates.filterNot { it.first.id in secretIds }
+        }
+        recordErrors(checkedIds, visibleFailures)
 
-        if (failedUpdates.isNotEmpty()) {
-            val errorFile = writeErrorFile(failedUpdates)
+        if (visibleFailures.isNotEmpty()) {
+            val errorFile = writeErrorFile(visibleFailures)
             notifier.showUpdateErrorNotification(
-                failedUpdates.size,
+                visibleFailures.size,
                 errorFile.getUriCompat(context),
             )
         }
@@ -479,11 +486,8 @@ class MangaLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
     }
 
     private suspend fun recordErrors(checkedIds: Set<Long>, failedUpdates: List<Pair<Manga, String?>>) {
-        // Entries in a secret category stay out of the error list, it would give them away
-        val secretIds = if (failedUpdates.isEmpty()) emptySet() else secretEntryIds()
         val now = System.currentTimeMillis()
         val failures = failedUpdates
-            .filterNot { (manga, _) -> manga.id in secretIds }
             .map { (manga, message) ->
                 LibraryUpdateError(
                     entryId = manga.id,

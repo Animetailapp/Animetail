@@ -192,6 +192,9 @@ class AnimeLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
         return rows.mapTo(HashSet()) { it.id } - visibleIds
     }
 
+    // A season has no library row of its own, it's as secret as the anime it belongs to
+    private fun Anime.isSecret(secretIds: Set<Long>): Boolean = id in secretIds || parentId in secretIds
+
     /**
      * Adds list of anime to be updated.
      *
@@ -454,7 +457,7 @@ class AnimeLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
         if (newUpdates.isNotEmpty()) {
             // Entries in a secret category update quietly, their titles and covers would give them away
             val secretIds = secretEntryIds()
-            newUpdates.filterNot { it.first.id in secretIds }
+            newUpdates.filterNot { it.first.isSecret(secretIds) }
                 .takeIf { it.isNotEmpty() }
                 ?.let { notifier.showUpdateNotifications(it) }
             if (hasDownloads.get()) {
@@ -462,12 +465,19 @@ class AnimeLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
             }
         }
 
-        recordErrors(checkedIds, failedUpdates)
+        // Neither the error list nor the notification's report may name entries in a secret category
+        val visibleFailures = if (failedUpdates.isEmpty()) {
+            emptyList()
+        } else {
+            val secretIds = secretEntryIds()
+            failedUpdates.filterNot { it.first.isSecret(secretIds) }
+        }
+        recordErrors(checkedIds, visibleFailures)
 
-        if (failedUpdates.isNotEmpty()) {
-            val errorFile = writeErrorFile(failedUpdates)
+        if (visibleFailures.isNotEmpty()) {
+            val errorFile = writeErrorFile(visibleFailures)
             notifier.showUpdateErrorNotification(
-                failedUpdates.size,
+                visibleFailures.size,
                 errorFile.getUriCompat(context),
             )
         }
@@ -482,15 +492,13 @@ class AnimeLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
         }
     }
 
-    private suspend fun recordErrors(checkedIds: Set<Long>, failedUpdates: List<Pair<Anime, String?>>) {
-        // Entries in a secret category stay out of the error list, it would give them away
-        val secretIds = if (failedUpdates.isEmpty()) emptySet() else secretEntryIds()
+    private fun recordErrors(checkedIds: Set<Long>, failedUpdates: List<Pair<Anime, String?>>) {
         val now = System.currentTimeMillis()
         val failures = failedUpdates
-            .filterNot { (anime, _) -> anime.id in secretIds }
             .map { (anime, message) ->
                 LibraryUpdateError(
                     entryId = anime.id,
+                    parentId = anime.parentId,
                     type = LibraryUpdateError.EntryType.ANIME,
                     title = anime.title,
                     sourceId = anime.source,
@@ -506,7 +514,7 @@ class AnimeLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
 
     private suspend fun showSkippedNotification() {
         val secretIds = secretEntryIds()
-        val visible = skippedUpdates.filterNot { it.first.id in secretIds }.takeIf { it.isNotEmpty() } ?: return
+        val visible = skippedUpdates.filterNot { it.first.isSecret(secretIds) }.takeIf { it.isNotEmpty() } ?: return
         writeSkippedFile(visible)?.let { file ->
             notifier.showSkippedNotification(visible.map { it.second }, file.getUriCompat(context))
         }

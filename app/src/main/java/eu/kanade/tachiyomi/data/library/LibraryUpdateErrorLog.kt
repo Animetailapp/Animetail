@@ -82,7 +82,11 @@ internal fun mergeUpdateErrors(
     return (kept + failures).sortedBy { it.title.lowercase() }
 }
 
-/** The last failed library update of one entry. */
+/**
+ * The last failed library update of one entry.
+ *
+ * @property parentId the anime a season belongs to.
+ */
 @Serializable
 data class LibraryUpdateError(
     val entryId: Long,
@@ -94,6 +98,7 @@ data class LibraryUpdateError(
     val coverLastModified: Long,
     val message: String,
     val time: Long,
+    val parentId: Long? = null,
 ) {
     enum class EntryType { ANIME, MANGA }
 }
