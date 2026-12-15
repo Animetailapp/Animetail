@@ -43,7 +43,7 @@ class AnimeCastController internal constructor(
         private set
 
     // Episodes asked for before a cast device was picked, sent once it connects.
-    private var episodesAwaitingDevice: List<CastEpisode>? = null
+    private var awaitingDevice: AwaitingDevice? = null
 
     // Google Cast's own dialog, if the user turned off the cast sheet for it.
     private val usesGooglePicker
@@ -71,30 +71,37 @@ class AnimeCastController internal constructor(
 
     fun dismissDevicePicker() {
         showDevicePicker = false
-        episodesAwaitingDevice = null
+        awaitingDevice = null
     }
 
     /** Sends [episodes], asking play now or queue even when a choice was saved if [ask]. */
     fun send(anime: Anime, episodes: List<Episode>, ask: Boolean = false) =
         send(episodes.map { CastEpisode(anime, it) }, ask)
 
-    /** Sends [episodes], which may belong to different anime, connecting to a device first if needed. */
-    fun send(episodes: List<CastEpisode>, ask: Boolean = false) {
+    /**
+     * Sends [episodes], which may belong to different anime, connecting to a device first if needed.
+     *
+     * @param onDispatched runs once the episodes are actually sent, not when the device picker is
+     * dismissed.
+     */
+    fun send(episodes: List<CastEpisode>, ask: Boolean = false, onDispatched: () -> Unit = {}) {
         if (!isConnected && !usesGooglePicker) {
-            episodesAwaitingDevice = episodes
+            awaitingDevice = AwaitingDevice(episodes, onDispatched)
             showDevicePicker = true
             return
         }
-        sendState.send(episodes, ask = ask)
+        sendState.send(episodes, ask = ask, onDispatched = onDispatched)
     }
 
     internal fun onConnectionChanged() {
         if (!isConnected) return
         showDevicePicker = false
-        val episodes = episodesAwaitingDevice ?: return
-        episodesAwaitingDevice = null
-        sendState.send(episodes)
+        val request = awaitingDevice ?: return
+        awaitingDevice = null
+        sendState.send(request.episodes, onDispatched = request.onDispatched)
     }
+
+    private class AwaitingDevice(val episodes: List<CastEpisode>, val onDispatched: () -> Unit)
 }
 
 @Composable

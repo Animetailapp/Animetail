@@ -132,8 +132,7 @@ fun AnimeLibraryTab() {
                     context.toast(TLMR.strings.cast_library_nothing_to_watch)
                     return@withUIContext
                 }
-                viewModel.clearSelection()
-                cast.send(episodes)
+                cast.send(episodes, onDispatched = viewModel::clearSelection)
             }
         }
     }
