@@ -32,7 +32,7 @@ class CastSessionListener(
 
     override fun onSessionResumeFailed(session: CastSession, error: Int) {
         logcat(LogPriority.WARN) { "Cast session couldn't resume (error $error)" }
-        castManager.onSessionEnded()
+        castManager.onSessionEnded(session)
     }
 
     override fun onSessionStarting(session: CastSession) {
