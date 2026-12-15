@@ -33,13 +33,13 @@ import eu.kanade.tachiyomi.ui.player.cast.CastSessionListener
 import eu.kanade.tachiyomi.ui.player.cast.ExpandedControlsActivity
 import eu.kanade.tachiyomi.ui.player.cast.GoogleCastQueueHistory
 import eu.kanade.tachiyomi.ui.player.cast.GoogleCastStoppedQueue
+import eu.kanade.tachiyomi.ui.player.cast.StaleCastSessions
 import eu.kanade.tachiyomi.ui.player.cast.components.BorderStyle
 import eu.kanade.tachiyomi.ui.player.cast.components.SubtitleSettings
 import eu.kanade.tachiyomi.ui.player.cast.direct.CastV2Protocol
 import eu.kanade.tachiyomi.ui.player.cast.direct.DirectCastActivity
 import eu.kanade.tachiyomi.ui.player.cast.direct.DirectCastController
 import eu.kanade.tachiyomi.ui.player.cast.direct.DirectCastSession
-import eu.kanade.tachiyomi.ui.player.cast.StaleCastSessions
 import eu.kanade.tachiyomi.ui.player.cast.direct.DirectCastState
 import eu.kanade.tachiyomi.ui.player.cast.endStaleSession
 import eu.kanade.tachiyomi.ui.player.cast.isPlayServicesAvailable
