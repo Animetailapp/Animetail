@@ -49,6 +49,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -160,6 +161,9 @@ class AnimeLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
         val group = inputData.getInt(KEY_GROUP, AnimeLibraryGroup.BY_DEFAULT)
         val groupExtra = inputData.getString(KEY_GROUP_EXTRA)
         // SY <--
+
+        // WorkManager can start the app just for this job, before the extensions are loaded
+        sourceManager.isInitialized.first { it }
         addAnimeToQueue(categoryId, group, groupExtra)
 
         return withIOContext {
