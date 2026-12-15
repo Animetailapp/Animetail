@@ -124,7 +124,7 @@ class BackupNotifier(
 
         builder.show(Notifications.ID_RESTORE_PROGRESS)
         libraryJobProgress.reportRestore(
-            RestoreProgress(isSync = sync, current = progress, total = maxAmount, item = content),
+            RestoreProgress(isSync = sync, current = progress, total = maxAmount),
         )
 
         return builder

@@ -47,15 +47,14 @@ class LibraryJobProgress {
 
 /**
  * A backup being restored. A sync applies the remote data the same way, so it reports here too.
+ * It has no titles: the entries may belong to a secret category that isn't restored yet.
  *
  * @property isSync the restore applies synced data rather than a backup file.
- * @property item the entry being restored, empty until the first one.
  */
 data class RestoreProgress(
     val isSync: Boolean,
     val current: Int = 0,
     val total: Int = 0,
-    val item: String = "",
 ) {
     /** Share restored, or `null` while the restorer hasn't counted what it restores yet. */
     val fraction: Float? get() = if (total <= 0) null else (current.toFloat() / total).coerceIn(0f, 1f)

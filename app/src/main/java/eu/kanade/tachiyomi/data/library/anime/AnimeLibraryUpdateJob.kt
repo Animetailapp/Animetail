@@ -29,6 +29,7 @@ import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadManager
 import eu.kanade.tachiyomi.data.library.LibraryJobProgress
 import eu.kanade.tachiyomi.data.library.LibraryUpdateKind
 import eu.kanade.tachiyomi.data.library.LibraryUpdateProgress
+import eu.kanade.tachiyomi.data.library.UpdatingEntries
 import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.data.sync.SyncDataJob
 import eu.kanade.tachiyomi.data.track.TrackStatus
@@ -183,6 +184,10 @@ class AnimeLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
             },
         )
     }
+
+    // A season isn't filed in categories itself, it's as secret as the anime it belongs to
+    private suspend fun categoriesOf(anime: Anime): List<Category> =
+        getAnimeCategories.await(anime.id) + anime.parentId?.let { getAnimeCategories.await(it) }.orEmpty()
 
     private suspend fun secretEntryIds(): Set<Long> {
         val rows = getLibraryAnime.await()
@@ -383,7 +388,7 @@ class AnimeLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
     private suspend fun updateEpisodeList() {
         val semaphore = Semaphore(5)
         val progressCount = AtomicInteger(0)
-        val currentlyUpdatingAnime = CopyOnWriteArrayList<Anime>()
+        val currentlyUpdatingAnime = UpdatingEntries(::categoriesOf)
         val newUpdates = CopyOnWriteArrayList<Pair<Anime, Array<Episode>>>()
         val failedUpdates = CopyOnWriteArrayList<Pair<Anime, String?>>()
         val hasDownloads = AtomicBoolean(false)
@@ -554,7 +559,7 @@ class AnimeLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
     }
 
     private suspend fun withUpdateNotification(
-        updatingAnime: CopyOnWriteArrayList<Anime>,
+        updatingAnime: UpdatingEntries<Anime>,
         completed: AtomicInteger,
         anime: Anime,
         newUpdates: Collection<*>,
@@ -563,16 +568,16 @@ class AnimeLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
     ) = coroutineScope {
         ensureActive()
 
-        updatingAnime.add(anime)
-        showProgress(updatingAnime, completed.get(), newUpdates, failedUpdates)
+        updatingAnime.start(anime)
+        showProgress(updatingAnime.visible, completed.get(), newUpdates, failedUpdates)
 
         block()
 
         ensureActive()
 
-        updatingAnime.remove(anime)
+        updatingAnime.finish(anime)
         completed.getAndIncrement()
-        showProgress(updatingAnime, completed.get(), newUpdates, failedUpdates)
+        showProgress(updatingAnime.visible, completed.get(), newUpdates, failedUpdates)
     }
 
     /**

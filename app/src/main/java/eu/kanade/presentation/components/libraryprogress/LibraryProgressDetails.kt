@@ -89,7 +89,6 @@ private fun SectionContent(section: Section, state: LibraryJobState, contentColo
                     )
                 },
             ),
-            workingOn = listOfNotNull(section.progress.item.takeIf { it.isNotBlank() }),
         )
 
         // Nothing to add when it runs alone: the header already says what it is.

@@ -31,6 +31,7 @@ import eu.kanade.tachiyomi.data.download.manga.MangaDownloadManager
 import eu.kanade.tachiyomi.data.library.LibraryJobProgress
 import eu.kanade.tachiyomi.data.library.LibraryUpdateKind
 import eu.kanade.tachiyomi.data.library.LibraryUpdateProgress
+import eu.kanade.tachiyomi.data.library.UpdatingEntries
 import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.data.sync.SyncDataJob
 import eu.kanade.tachiyomi.data.track.TrackStatus
@@ -196,6 +197,8 @@ class MangaLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
             },
         )
     }
+
+    private suspend fun categoriesOf(manga: Manga): List<Category> = getMangaCategories.await(manga.id)
 
     private suspend fun secretEntryIds(): Set<Long> {
         val rows = getLibraryManga.await()
@@ -380,7 +383,7 @@ class MangaLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
     private suspend fun updateChapterList() {
         val semaphore = Semaphore(5)
         val progressCount = AtomicInteger(0)
-        val currentlyUpdatingManga = CopyOnWriteArrayList<Manga>()
+        val currentlyUpdatingManga = UpdatingEntries(::categoriesOf)
         val newUpdates = CopyOnWriteArrayList<Pair<Manga, Array<Chapter>>>()
         val failedUpdates = CopyOnWriteArrayList<Pair<Manga, String?>>()
         val hasDownloads = AtomicBoolean(false)
@@ -555,7 +558,7 @@ class MangaLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
     }
 
     private suspend fun withUpdateNotification(
-        updatingManga: CopyOnWriteArrayList<Manga>,
+        updatingManga: UpdatingEntries<Manga>,
         completed: AtomicInteger,
         manga: Manga,
         newUpdates: Collection<*>,
@@ -564,16 +567,16 @@ class MangaLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
     ) = coroutineScope {
         ensureActive()
 
-        updatingManga.add(manga)
-        showProgress(updatingManga, completed.get(), newUpdates, failedUpdates)
+        updatingManga.start(manga)
+        showProgress(updatingManga.visible, completed.get(), newUpdates, failedUpdates)
 
         block()
 
         ensureActive()
 
-        updatingManga.remove(manga)
+        updatingManga.finish(manga)
         completed.getAndIncrement()
-        showProgress(updatingManga, completed.get(), newUpdates, failedUpdates)
+        showProgress(updatingManga.visible, completed.get(), newUpdates, failedUpdates)
     }
 
     /**
