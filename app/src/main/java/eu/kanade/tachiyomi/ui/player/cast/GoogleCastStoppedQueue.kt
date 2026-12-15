@@ -29,7 +29,19 @@ object GoogleCastStoppedQueue {
         val currentItemId: Int?,
         val repeatMode: Int = MediaStatus.REPEAT_MODE_REPEAT_OFF,
         val finished: Boolean = false,
-    )
+    ) {
+        /** The same queue set to play [itemId] from its start, or null if it isn't there. */
+        fun startingAt(itemId: Int): Stopped? {
+            val item = items.firstOrNull { it.itemId == itemId } ?: return null
+            return copy(media = item.media ?: return null, positionMs = 0, currentItemId = itemId)
+        }
+
+        /** The id of the video [offset] places after the one that was playing. */
+        fun neighborOfCurrent(offset: Int): Int? {
+            val index = items.indexOfFirst { it.itemId == currentItemId }
+            return if (index < 0) null else items.getOrNull(index + offset)?.itemId
+        }
+    }
 
     private val _stopped = MutableStateFlow<Stopped?>(null)
     val stopped: StateFlow<Stopped?> = _stopped.asStateFlow()

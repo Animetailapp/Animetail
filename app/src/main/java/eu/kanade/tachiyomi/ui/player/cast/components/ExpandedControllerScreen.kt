@@ -90,6 +90,7 @@ import com.google.android.gms.cast.framework.CastContext
 import com.google.android.gms.cast.framework.media.RemoteMediaClient
 import eu.kanade.tachiyomi.ui.player.CastManager
 import eu.kanade.tachiyomi.ui.player.cast.CastPlaybackSpeed
+import eu.kanade.tachiyomi.ui.player.cast.GoogleCastQueueTracker
 import eu.kanade.tachiyomi.ui.player.cast.GoogleCastStoppedQueue
 import eu.kanade.tachiyomi.ui.player.cast.canPickCastDevice
 import eu.kanade.tachiyomi.ui.player.cast.castWhenConnected
@@ -159,12 +160,13 @@ fun ExpandedControllerScreen(
 
     fun keepFinished(client: RemoteMediaClient) {
         val media = client.mediaInfo ?: return clearNowPlaying()
+        castManager.updateQueueItems()
         GoogleCastStoppedQueue.save(
             GoogleCastStoppedQueue.Stopped(
                 media = media,
                 positionMs = 0L,
                 items = castManager.queueItems.value,
-                currentItemId = client.mediaStatus?.currentItemId,
+                currentItemId = GoogleCastQueueTracker.currentItemId(client),
                 repeatMode = client.mediaStatus?.queueRepeatMode ?: MediaStatus.REPEAT_MODE_REPEAT_OFF,
                 finished = true,
             ),
@@ -457,22 +459,7 @@ fun ExpandedControllerScreen(
                     ) {
                         FilledIconButton(
                             enabled = castQueue.played.isNotEmpty(),
-                            onClick = {
-                                client?.let { remoteClient ->
-                                    val queue = remoteClient.mediaQueue
-                                    val currentItemId = remoteClient.currentItem?.itemId ?: return@let
-                                    val currentIndex = (0 until queue.itemCount).find {
-                                        queue.getItemAtIndex(it)?.itemId == currentItemId
-                                    } ?: return@let
-
-                                    if (currentIndex > 0) {
-                                        remoteClient.queueJumpToItem(
-                                            queue.getItemAtIndex(currentIndex - 1)?.itemId ?: return@let,
-                                            null,
-                                        )
-                                    }
-                                }
-                            },
+                            onClick = { castManager.previousVideo() },
                             colors = IconButtonDefaults.filledIconButtonColors(
                                 containerColor = MaterialTheme.colorScheme.surfaceVariant,
                             ),
@@ -570,22 +557,7 @@ fun ExpandedControllerScreen(
 
                         FilledIconButton(
                             enabled = castQueue.upcoming.isNotEmpty(),
-                            onClick = {
-                                client?.let { remoteClient ->
-                                    val queue = remoteClient.mediaQueue
-                                    val currentItemId = remoteClient.currentItem?.itemId ?: return@let
-                                    val currentIndex = (0 until queue.itemCount).find {
-                                        queue.getItemAtIndex(it)?.itemId == currentItemId
-                                    } ?: return@let
-
-                                    if (currentIndex < queue.itemCount - 1) {
-                                        remoteClient.queueJumpToItem(
-                                            queue.getItemAtIndex(currentIndex + 1)?.itemId ?: return@let,
-                                            null,
-                                        )
-                                    }
-                                }
-                            },
+                            onClick = { castManager.nextVideo() },
                             colors = IconButtonDefaults.filledIconButtonColors(
                                 containerColor = MaterialTheme.colorScheme.surfaceVariant,
                             ),
@@ -657,7 +629,7 @@ fun ExpandedControllerScreen(
                                                 media = media,
                                                 positionMs = currentPosition,
                                                 items = castManager.queueItems.value,
-                                                currentItemId = safeClient.mediaStatus?.currentItemId,
+                                                currentItemId = GoogleCastQueueTracker.currentItemId(safeClient),
                                                 repeatMode = safeClient.mediaStatus?.queueRepeatMode
                                                     ?: MediaStatus.REPEAT_MODE_REPEAT_OFF,
                                             ),
