@@ -122,6 +122,8 @@ class AnimeLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
 
     private var animeToUpdate: List<LibraryAnime> = mutableListOf()
 
+    private val skippedUpdates = mutableListOf<Pair<Anime, String?>>()
+
     private val startedAt = System.currentTimeMillis()
 
     override suspend fun doWork(): Result {
@@ -299,8 +301,10 @@ class AnimeLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
             }
         }
 
-        val restrictions = libraryPreferences.autoUpdateMangaRestrictions.get()
-        val skippedUpdates = mutableListOf<Pair<Anime, String?>>()
+        val restrictions = libraryPreferences.entryUpdateRestrictions(
+            manual = !tags.contains(WORK_NAME_AUTO),
+            checkEveryEntry = inputData.getBoolean(KEY_CHECK_EVERY_ENTRY, false),
+        )
         val (_, fetchWindowUpperBound) = animeFetchInterval.getWindow(ZonedDateTime.now())
 
         animeToUpdate = lastToUpdateWithSeasons
@@ -358,7 +362,6 @@ class AnimeLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
         }
 
         if (skippedUpdates.isNotEmpty()) {
-            // TODO: surface skipped reasons to user?
             logcat {
                 skippedUpdates
                     .groupBy { it.second }
@@ -470,7 +473,37 @@ class AnimeLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
                 errorFile.getUriCompat(context),
             )
         }
+
+        // Scheduled updates skip the same entries every time, so only the ones the user starts tell
+        if (
+            skippedUpdates.isNotEmpty() &&
+            !tags.contains(WORK_NAME_AUTO) &&
+            libraryPreferences.notifySkippedUpdates.get()
+        ) {
+            showSkippedNotification()
+        }
     }
+
+    private suspend fun showSkippedNotification() {
+        val secretIds = secretEntryIds()
+        val visible = skippedUpdates.filterNot { it.first.id in secretIds }.takeIf { it.isNotEmpty() } ?: return
+        writeSkippedFile(visible)?.let { file ->
+            notifier.showSkippedNotification(visible.map { it.second }, file.getUriCompat(context))
+        }
+    }
+
+    /** Writes the titles an update skipped, by reason, to the cache dir. */
+    private fun writeSkippedFile(skipped: List<Pair<Anime, String?>>): File? = runCatching {
+        context.createFileInCacheDir("animetail_update_skipped.txt").apply {
+            bufferedWriter().use { out ->
+                skipped.groupBy({ it.second }, { it.first.title }).forEach { (reason, titles) ->
+                    out.write("! $reason\n")
+                    titles.sorted().forEach { out.write("    - $it\n") }
+                    out.write("\n")
+                }
+            }
+        }
+    }.getOrNull()
 
     private suspend fun downloadEpisodes(anime: Anime, episodes: List<Episode>) {
         // We don't want to start downloading while the library is updating, because websites
@@ -595,6 +628,8 @@ class AnimeLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
          */
         const val KEY_GROUP = "group"
         const val KEY_GROUP_EXTRA = "group_extra"
+
+        private const val KEY_CHECK_EVERY_ENTRY = "check_every_entry"
         // SY <--
 
         fun cancelAllWorks(context: Context) {
@@ -658,6 +693,7 @@ class AnimeLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
             group: Int = AnimeLibraryGroup.BY_DEFAULT,
             groupExtra: String? = null,
             // SY <--
+            checkEveryEntry: Boolean = false,
         ): Boolean {
             val wm = context.workManager
             // Check if the AnimeLibraryUpdateJob is already running
@@ -671,6 +707,7 @@ class AnimeLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
                 // SY -->
                 KEY_GROUP to group,
                 KEY_GROUP_EXTRA to groupExtra,
+                KEY_CHECK_EVERY_ENTRY to checkEveryEntry,
                 // SY <--
             )
 

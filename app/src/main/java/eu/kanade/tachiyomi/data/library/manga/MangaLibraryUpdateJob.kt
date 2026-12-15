@@ -130,6 +130,8 @@ class MangaLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
 
     private var mangaToUpdate: List<LibraryManga> = mutableListOf()
 
+    private val skippedUpdates = mutableListOf<Pair<Manga, String?>>()
+
     private val startedAt = System.currentTimeMillis()
 
     override suspend fun doWork(): Result {
@@ -291,8 +293,10 @@ class MangaLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
             // SY <--
         }
 
-        val restrictions = libraryPreferences.autoUpdateMangaRestrictions.get()
-        val skippedUpdates = mutableListOf<Pair<Manga, String?>>()
+        val restrictions = libraryPreferences.entryUpdateRestrictions(
+            manual = !tags.contains(WORK_NAME_AUTO),
+            checkEveryEntry = inputData.getBoolean(KEY_CHECK_EVERY_ENTRY, false),
+        )
         val timeZone = TimeZone.currentSystemDefault()
         val (_, fetchWindowUpperBound) = mangaFetchInterval.getWindow(
             Clock.System.now().toLocalDateTime(timeZone).date,
@@ -355,7 +359,6 @@ class MangaLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
         }
 
         if (skippedUpdates.isNotEmpty()) {
-            // TODO: surface skipped reasons to user?
             logcat {
                 skippedUpdates
                     .groupBy { it.second }
@@ -466,7 +469,37 @@ class MangaLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
                 errorFile.getUriCompat(context),
             )
         }
+
+        // Scheduled updates skip the same entries every time, so only the ones the user starts tell
+        if (
+            skippedUpdates.isNotEmpty() &&
+            !tags.contains(WORK_NAME_AUTO) &&
+            libraryPreferences.notifySkippedUpdates.get()
+        ) {
+            showSkippedNotification()
+        }
     }
+
+    private suspend fun showSkippedNotification() {
+        val secretIds = secretEntryIds()
+        val visible = skippedUpdates.filterNot { it.first.id in secretIds }.takeIf { it.isNotEmpty() } ?: return
+        writeSkippedFile(visible)?.let { file ->
+            notifier.showSkippedNotification(visible.map { it.second }, file.getUriCompat(context))
+        }
+    }
+
+    /** Writes the titles an update skipped, by reason, to the cache dir. */
+    private fun writeSkippedFile(skipped: List<Pair<Manga, String?>>): File? = runCatching {
+        context.createFileInCacheDir("animetail_manga_update_skipped.txt").apply {
+            bufferedWriter().use { out ->
+                skipped.groupBy({ it.second }, { it.first.title }).forEach { (reason, titles) ->
+                    out.write("! $reason\n")
+                    titles.sorted().forEach { out.write("    - $it\n") }
+                    out.write("\n")
+                }
+            }
+        }
+    }.getOrNull()
 
     private suspend fun downloadChapters(manga: Manga, chapters: List<Chapter>) {
         // We don't want to start downloading while the library is updating, because websites
@@ -594,6 +627,8 @@ class MangaLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
          */
         const val KEY_GROUP = "group"
         const val KEY_GROUP_EXTRA = "group_extra"
+
+        private const val KEY_CHECK_EVERY_ENTRY = "check_every_entry"
         // SY <--
 
         fun cancelAllWorks(context: Context) {
@@ -659,6 +694,7 @@ class MangaLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
             group: Int = MangaLibraryGroup.BY_DEFAULT,
             groupExtra: String? = null,
             // SY <--
+            checkEveryEntry: Boolean = false,
         ): Boolean {
             val wm = context.workManager
             // Check if the MangaLibraryUpdateJob is already running
@@ -672,6 +708,7 @@ class MangaLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
                 // SY -->
                 KEY_GROUP to group,
                 KEY_GROUP_EXTRA to groupExtra,
+                KEY_CHECK_EVERY_ENTRY to checkEveryEntry,
                 // SY <--
             )
 

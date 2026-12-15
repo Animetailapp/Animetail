@@ -522,4 +522,15 @@
   <string name="progress_banner_seconds">~%d s</string>
   <string name="progress_banner_minutes">~%d min</string>
   <string name="progress_banner_calculating">Calculando…</string>
+  <string name="pref_manual_update_ignores_release_period">Revisar todo al actualizar manualmente</string>
+  <string name="pref_manual_update_ignores_release_period_summary">Las actualizaciones que inicias tú no omiten las entradas fuera de su fecha de estreno prevista. Las programadas sí.</string>
+  <string name="library_menu_update_library_summary">Busca episodios o capítulos nuevos en todas las categorías</string>
+  <string name="library_menu_update_category">Actualizar «%1$s»</string>
+  <string name="library_menu_update_category_summary">Solo las entradas de esta pestaña</string>
+  <string name="library_menu_check_every_entry">Revisar todo ahora</string>
+  <string name="library_menu_check_every_entry_summary">Actualiza la biblioteca sin omitir lo que no se espera que salga hoy</string>
+  <string name="library_menu_sync_summary">Envía y recibe tu biblioteca y progreso con tu servicio de sincronización</string>
+  <string name="library_menu_random_summary">Abre una entrada al azar de esta pestaña</string>
+  <string name="pref_notify_skipped_updates">Notificar entradas omitidas</string>
+  <string name="pref_notify_skipped_updates_summary">Al terminar una actualización que inicias tú, muestra cuántas entradas omitió y por qué</string>
 </resources>
