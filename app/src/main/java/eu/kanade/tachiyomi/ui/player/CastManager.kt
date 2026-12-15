@@ -339,7 +339,8 @@ class CastManager(
 
     /** @param session the session that ended; a stale one ended by [connectToDevice] leaves the new connection alone. */
     fun onSessionEnded(session: CastSession? = null) {
-        if (session != null && !staleSessions.endDisconnects(session, _castState.value)) {
+        val connectedSession = castContext?.sessionManager?.currentCastSession?.takeIf { it.isConnected }
+        if (session != null && !staleSessions.endDisconnects(session, _castState.value, connectedSession)) {
             if (castSession === session) castSession = null
             return
         }

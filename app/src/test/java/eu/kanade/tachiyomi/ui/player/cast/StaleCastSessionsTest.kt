@@ -14,7 +14,7 @@ class StaleCastSessionsTest {
         val sessions = StaleCastSessions<Any>()
         sessions.markEnding(staleSession)
 
-        sessions.endDisconnects(staleSession, CastState.CONNECTING) shouldBe false
+        sessions.endDisconnects(staleSession, CastState.CONNECTING, connected = null) shouldBe false
     }
 
     @Test
@@ -22,17 +22,17 @@ class StaleCastSessionsTest {
         val sessions = StaleCastSessions<Any>()
         sessions.markEnding(staleSession)
 
-        sessions.endDisconnects(otherSession, CastState.CONNECTING) shouldBe true
-        sessions.endDisconnects(otherSession, CastState.CONNECTED) shouldBe true
+        sessions.endDisconnects(otherSession, CastState.CONNECTING, connected = null) shouldBe true
+        sessions.endDisconnects(otherSession, CastState.CONNECTED, connected = null) shouldBe true
     }
 
     @Test
     fun `a stale session is only ignored once`() {
         val sessions = StaleCastSessions<Any>()
         sessions.markEnding(staleSession)
-        sessions.endDisconnects(staleSession, CastState.CONNECTING)
+        sessions.endDisconnects(staleSession, CastState.CONNECTING, connected = null)
 
-        sessions.endDisconnects(staleSession, CastState.CONNECTING) shouldBe true
+        sessions.endDisconnects(staleSession, CastState.CONNECTING, connected = null) shouldBe true
     }
 
     @Test
@@ -40,6 +40,29 @@ class StaleCastSessionsTest {
         val sessions = StaleCastSessions<Any>()
         sessions.markEnding(staleSession)
 
-        sessions.endDisconnects(staleSession, CastState.DISCONNECTED) shouldBe true
+        sessions.endDisconnects(staleSession, CastState.DISCONNECTED, connected = null) shouldBe true
+    }
+
+    @Test
+    fun `a stale session ending once the new one is connected leaves it alone`() {
+        val sessions = StaleCastSessions<Any>()
+        sessions.markEnding(staleSession)
+
+        sessions.endDisconnects(staleSession, CastState.CONNECTED, connected = otherSession) shouldBe false
+    }
+
+    @Test
+    fun `a stale session ending before the new one is listed leaves it alone`() {
+        val sessions = StaleCastSessions<Any>()
+        sessions.markEnding(staleSession)
+
+        sessions.endDisconnects(staleSession, CastState.CONNECTED, connected = null) shouldBe false
+    }
+
+    @Test
+    fun `a replaced session is ignored by the managers that did not end it`() {
+        val sessions = StaleCastSessions<Any>()
+
+        sessions.endDisconnects(staleSession, CastState.CONNECTED, connected = otherSession) shouldBe false
     }
 }
