@@ -3,6 +3,8 @@ package eu.kanade.tachiyomi.ui.player.cast
 import com.google.android.gms.cast.framework.CastSession
 import com.google.android.gms.cast.framework.SessionManagerListener
 import eu.kanade.tachiyomi.ui.player.CastManager
+import logcat.LogPriority
+import tachiyomi.core.common.util.system.logcat
 
 class CastSessionListener(
     private val castManager: CastManager,
@@ -15,7 +17,8 @@ class CastSessionListener(
     }
 
     override fun onSessionEnded(session: CastSession, error: Int) {
-        castManager.onSessionEnded()
+        logcat(LogPriority.INFO) { "Cast session ended (error $error)" }
+        castManager.onSessionEnded(session)
     }
 
     override fun onSessionResumed(session: CastSession, wasSuspended: Boolean) {
@@ -28,7 +31,8 @@ class CastSessionListener(
     }
 
     override fun onSessionResumeFailed(session: CastSession, error: Int) {
-        castManager.onSessionEnded()
+        logcat(LogPriority.WARN) { "Cast session couldn't resume (error $error)" }
+        castManager.onSessionEnded(session)
     }
 
     override fun onSessionStarting(session: CastSession) {
@@ -40,7 +44,9 @@ class CastSessionListener(
     }
 
     override fun onSessionEnding(session: CastSession) {}
-    override fun onSessionSuspended(session: CastSession, reason: Int) {}
+    override fun onSessionSuspended(session: CastSession, reason: Int) {
+        logcat(LogPriority.INFO) { "Cast session suspended (reason $reason)" }
+    }
     override fun onSessionResuming(session: CastSession, sessionId: String) {
         castManager.updateCastState(CastManager.CastState.CONNECTING)
     }

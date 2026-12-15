@@ -42,7 +42,9 @@ import eu.kanade.tachiyomi.ui.player.cast.direct.DirectCastActivity
 import eu.kanade.tachiyomi.ui.player.cast.direct.DirectCastController
 import eu.kanade.tachiyomi.ui.player.cast.direct.DirectCastSession
 import eu.kanade.tachiyomi.ui.player.cast.direct.DirectCastState
+import eu.kanade.tachiyomi.ui.player.cast.endStaleSession
 import eu.kanade.tachiyomi.ui.player.cast.isPlayServicesAvailable
+import eu.kanade.tachiyomi.ui.player.cast.staleCastSessions
 import eu.kanade.tachiyomi.ui.player.settings.CastSubtitlePreferences
 import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
 import eu.kanade.tachiyomi.util.system.toast
@@ -337,7 +339,14 @@ class CastManager(
         })
     }
 
-    fun onSessionEnded() {
+    /** @param session the session that ended; a stale one that was replaced leaves the new connection alone. */
+    fun onSessionEnded(session: CastSession? = null) {
+        val connectedSession = castContext?.sessionManager?.currentCastSession?.takeIf { it.isConnected }
+            ?: castSession?.takeIf { it.isConnected }
+        if (session != null && !staleCastSessions.endDisconnects(session, _castState.value, connectedSession)) {
+            if (castSession === session) castSession = null
+            return
+        }
         castProgressJob?.cancel()
         val lastPosition = getCurrentCastPosition()
         if (lastPosition > 0) viewModel?.updateCastProgress(lastPosition.toFloat() / 1000)
@@ -865,6 +874,7 @@ class CastManager(
             connectionJob = activity.lifecycleScope.launch {
                 try {
                     _castState.value = CastState.CONNECTING
+                    castContext?.sessionManager?.endStaleSession()
                     mediaRouter.selectRoute(route)
 
                     var attempts = 0
