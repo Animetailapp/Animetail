@@ -26,6 +26,8 @@ import eu.kanade.tachiyomi.animesource.model.AnimeUpdateStrategy
 import eu.kanade.tachiyomi.animesource.model.FetchType
 import eu.kanade.tachiyomi.animesource.model.SAnime
 import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadManager
+import eu.kanade.tachiyomi.data.library.LibraryUpdateError
+import eu.kanade.tachiyomi.data.library.LibraryUpdateErrorLog
 import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.data.sync.SyncDataJob
 import eu.kanade.tachiyomi.data.track.TrackStatus
@@ -81,6 +83,7 @@ import tachiyomi.i18n.aniyomi.AYMR
 import java.io.File
 import java.time.Instant
 import java.time.ZonedDateTime
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -114,6 +117,8 @@ class AnimeLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
     @Inject private lateinit var updateAnimeFromRemote: UpdateAnimeFromRemote
 
     @Inject private lateinit var notifier: AnimeLibraryUpdateNotifier
+
+    @Inject private lateinit var updateErrorLog: LibraryUpdateErrorLog
 
     private var animeToUpdate: List<LibraryAnime> = mutableListOf()
 
@@ -186,6 +191,9 @@ class AnimeLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
         ).mapTo(HashSet()) { it.id }
         return rows.mapTo(HashSet()) { it.id } - visibleIds
     }
+
+    // A season has no library row of its own, it's as secret as the anime it belongs to
+    private fun Anime.isSecret(secretIds: Set<Long>): Boolean = id in secretIds || parentId in secretIds
 
     /**
      * Adds list of anime to be updated.
@@ -378,6 +386,7 @@ class AnimeLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
         val currentlyUpdatingAnime = CopyOnWriteArrayList<Anime>()
         val newUpdates = CopyOnWriteArrayList<Pair<Anime, Array<Episode>>>()
         val failedUpdates = CopyOnWriteArrayList<Pair<Anime, String?>>()
+        val checkedIds = ConcurrentHashMap.newKeySet<Long>()
         val hasDownloads = AtomicBoolean(false)
         val fetchWindow = animeFetchInterval.getWindow(ZonedDateTime.now())
 
@@ -434,6 +443,7 @@ class AnimeLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
                                         }
                                         failedUpdates.add(anime to errorMessage)
                                     }
+                                    checkedIds.add(anime.id)
                                 }
                             }
                         }
@@ -447,7 +457,7 @@ class AnimeLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
         if (newUpdates.isNotEmpty()) {
             // Entries in a secret category update quietly, their titles and covers would give them away
             val secretIds = secretEntryIds()
-            newUpdates.filterNot { it.first.id in secretIds }
+            newUpdates.filterNot { it.first.isSecret(secretIds) }
                 .takeIf { it.isNotEmpty() }
                 ?.let { notifier.showUpdateNotifications(it) }
             if (hasDownloads.get()) {
@@ -455,10 +465,19 @@ class AnimeLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
             }
         }
 
-        if (failedUpdates.isNotEmpty()) {
-            val errorFile = writeErrorFile(failedUpdates)
+        // Neither the error list nor the notification's report may name entries in a secret category
+        val visibleFailures = if (failedUpdates.isEmpty()) {
+            emptyList()
+        } else {
+            val secretIds = secretEntryIds()
+            failedUpdates.filterNot { it.first.isSecret(secretIds) }
+        }
+        recordErrors(checkedIds, visibleFailures)
+
+        if (visibleFailures.isNotEmpty()) {
+            val errorFile = writeErrorFile(visibleFailures)
             notifier.showUpdateErrorNotification(
-                failedUpdates.size,
+                visibleFailures.size,
                 errorFile.getUriCompat(context),
             )
         }
@@ -473,9 +492,29 @@ class AnimeLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
         }
     }
 
+    private fun recordErrors(checkedIds: Set<Long>, failedUpdates: List<Pair<Anime, String?>>) {
+        val now = System.currentTimeMillis()
+        val failures = failedUpdates
+            .map { (anime, message) ->
+                LibraryUpdateError(
+                    entryId = anime.id,
+                    parentId = anime.parentId,
+                    type = LibraryUpdateError.EntryType.ANIME,
+                    title = anime.title,
+                    sourceId = anime.source,
+                    sourceName = sourceManager.getOrStub(anime.source).name,
+                    thumbnailUrl = anime.thumbnailUrl,
+                    coverLastModified = anime.coverLastModified,
+                    message = message ?: context.stringResource(MR.strings.unknown_error),
+                    time = now,
+                )
+            }
+        updateErrorLog.record(LibraryUpdateError.EntryType.ANIME, checkedIds, failures)
+    }
+
     private suspend fun showSkippedNotification() {
         val secretIds = secretEntryIds()
-        val visible = skippedUpdates.filterNot { it.first.id in secretIds }.takeIf { it.isNotEmpty() } ?: return
+        val visible = skippedUpdates.filterNot { it.first.isSecret(secretIds) }.takeIf { it.isNotEmpty() } ?: return
         writeSkippedFile(visible)?.let { file ->
             notifier.showSkippedNotification(visible.map { it.second }, file.getUriCompat(context))
         }
