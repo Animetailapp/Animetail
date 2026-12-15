@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.ui.player.cast
 import android.os.SystemClock
 import android.text.TextUtils
 import com.google.android.gms.cast.framework.CastSession
+import com.google.android.gms.cast.framework.SessionManager
 import eu.kanade.tachiyomi.ui.player.CastManager
 import eu.kanade.tachiyomi.ui.player.CastManager.CastState
 import io.kotest.matchers.shouldBe
@@ -46,5 +47,25 @@ class CastSessionListenerTest {
         CastSessionListener(castManager).onSessionResumeFailed(replacedSession, 0)
 
         disconnected shouldBe false
+    }
+
+    @Test
+    fun `a session ended before picking a device leaves the connection in progress alone`() {
+        val staleSession = mockk<CastSession> {
+            every { isConnected } returns false
+            every { isConnecting } returns false
+        }
+        var knownWhenEnded = false
+        val sessionManager = mockk<SessionManager> {
+            every { currentCastSession } returns staleSession
+            every { endCurrentSession(false) } answers {
+                knownWhenEnded = !staleCastSessions.endDisconnects(staleSession, CastState.CONNECTING, connected = null)
+            }
+        }
+
+        sessionManager.endStaleSession()
+
+        knownWhenEnded shouldBe true
+        staleCastSessions.endDisconnects(staleSession, CastState.CONNECTING, connected = null) shouldBe false
     }
 }

@@ -35,7 +35,6 @@ import eu.kanade.tachiyomi.ui.player.cast.ExpandedControlsActivity
 import eu.kanade.tachiyomi.ui.player.cast.GoogleCastQueueHistory
 import eu.kanade.tachiyomi.ui.player.cast.GoogleCastQueueTracker
 import eu.kanade.tachiyomi.ui.player.cast.GoogleCastStoppedQueue
-import eu.kanade.tachiyomi.ui.player.cast.StaleCastSessions
 import eu.kanade.tachiyomi.ui.player.cast.components.BorderStyle
 import eu.kanade.tachiyomi.ui.player.cast.components.SubtitleSettings
 import eu.kanade.tachiyomi.ui.player.cast.direct.CastV2Protocol
@@ -45,6 +44,7 @@ import eu.kanade.tachiyomi.ui.player.cast.direct.DirectCastSession
 import eu.kanade.tachiyomi.ui.player.cast.direct.DirectCastState
 import eu.kanade.tachiyomi.ui.player.cast.endStaleSession
 import eu.kanade.tachiyomi.ui.player.cast.isPlayServicesAvailable
+import eu.kanade.tachiyomi.ui.player.cast.staleCastSessions
 import eu.kanade.tachiyomi.ui.player.settings.CastSubtitlePreferences
 import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
 import eu.kanade.tachiyomi.util.system.toast
@@ -339,10 +339,11 @@ class CastManager(
         })
     }
 
-    /** @param session the session that ended; a stale one ended by [connectToDevice] leaves the new connection alone. */
+    /** @param session the session that ended; a stale one that was replaced leaves the new connection alone. */
     fun onSessionEnded(session: CastSession? = null) {
         val connectedSession = castContext?.sessionManager?.currentCastSession?.takeIf { it.isConnected }
-        if (session != null && !staleSessions.endDisconnects(session, _castState.value, connectedSession)) {
+            ?: castSession?.takeIf { it.isConnected }
+        if (session != null && !staleCastSessions.endDisconnects(session, _castState.value, connectedSession)) {
             if (castSession === session) castSession = null
             return
         }
@@ -858,7 +859,6 @@ class CastManager(
     }
 
     private var connectionJob: Job? = null
-    private val staleSessions = StaleCastSessions<CastSession>()
 
     fun connectToDevice(deviceId: String) {
         if (backend == CastBackend.DIRECT) return connectDirect(deviceId)
@@ -874,7 +874,7 @@ class CastManager(
             connectionJob = activity.lifecycleScope.launch {
                 try {
                     _castState.value = CastState.CONNECTING
-                    castContext?.sessionManager?.endStaleSession()?.let(staleSessions::markEnding)
+                    castContext?.sessionManager?.endStaleSession()
                     mediaRouter.selectRoute(route)
 
                     var attempts = 0

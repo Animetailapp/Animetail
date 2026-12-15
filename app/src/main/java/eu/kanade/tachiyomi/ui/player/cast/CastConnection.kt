@@ -9,6 +9,9 @@ import com.google.android.gms.cast.framework.SessionManagerListener
 import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
 
+/** Shared by every screen: each has its own cast manager, and all of them hear a replaced session end. */
+val staleCastSessions = StaleCastSessions<CastSession>()
+
 /**
  * Runs [onConnected] with the current cast session, first letting the user pick a device when
  * none is connected. Nothing happens if the picker is dismissed or the connection fails.
@@ -39,14 +42,14 @@ fun castWhenConnected(context: Context, onConnected: (CastSession) -> Unit) {
 /**
  * Ends a session that lost its device without the framework ending it, as when the phone slept
  * while casting: its route stays selected, so picking the device again did nothing until the user
- * disconnected by hand. The receiver keeps playing. Returns the session it ended, if any.
+ * disconnected by hand. The receiver keeps playing.
  */
-fun SessionManager.endStaleSession(): CastSession? {
-    val session = currentCastSession ?: return null
-    if (session.isConnected || session.isConnecting) return null
+fun SessionManager.endStaleSession() {
+    val session = currentCastSession ?: return
+    if (session.isConnected || session.isConnecting) return
     logcat(LogPriority.INFO) { "Ending a cast session that lost its device" }
+    staleCastSessions.markEnding(session)
     endCurrentSession(false)
-    return session
 }
 
 /** Whether a Google Cast device can be picked here: Play services work and a cast route selector exists. */

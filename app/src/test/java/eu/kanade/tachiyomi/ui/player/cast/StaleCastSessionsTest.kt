@@ -27,12 +27,13 @@ class StaleCastSessionsTest {
     }
 
     @Test
-    fun `a stale session is only ignored once`() {
+    fun `every manager ignores the same stale session`() {
         val sessions = StaleCastSessions<Any>()
         sessions.markEnding(staleSession)
-        sessions.endDisconnects(staleSession, CastState.CONNECTING, connected = null)
 
-        sessions.endDisconnects(staleSession, CastState.CONNECTING, connected = null) shouldBe true
+        repeat(2) {
+            sessions.endDisconnects(staleSession, CastState.CONNECTING, connected = null) shouldBe false
+        }
     }
 
     @Test
@@ -52,11 +53,11 @@ class StaleCastSessionsTest {
     }
 
     @Test
-    fun `a stale session ending before the new one is listed leaves it alone`() {
+    fun `a stale session ending while the device picker is open disconnects`() {
         val sessions = StaleCastSessions<Any>()
         sessions.markEnding(staleSession)
 
-        sessions.endDisconnects(staleSession, CastState.CONNECTED, connected = null) shouldBe false
+        sessions.endDisconnects(staleSession, CastState.CONNECTED, connected = null) shouldBe true
     }
 
     @Test
