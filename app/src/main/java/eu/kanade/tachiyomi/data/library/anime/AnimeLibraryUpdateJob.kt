@@ -83,6 +83,7 @@ import tachiyomi.domain.library.service.LibraryPreferences.Companion.ENTRY_HAS_U
 import tachiyomi.domain.library.service.LibraryPreferences.Companion.ENTRY_NON_COMPLETED
 import tachiyomi.domain.library.service.LibraryPreferences.Companion.ENTRY_NON_VIEWED
 import tachiyomi.domain.library.service.LibraryPreferences.Companion.ENTRY_OUTSIDE_RELEASE_PERIOD
+import tachiyomi.domain.library.service.isExpectedReleaseDay
 import tachiyomi.domain.source.anime.model.AnimeSourceNotInstalledException
 import tachiyomi.domain.source.anime.service.AnimeSourceManager
 import tachiyomi.domain.track.anime.interactor.GetAnimeTracks
@@ -324,11 +325,18 @@ class AnimeLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
             }
         }
 
+        val manual = !tags.contains(WORK_NAME_AUTO)
         val restrictions = libraryPreferences.entryUpdateRestrictions(
-            manual = !tags.contains(WORK_NAME_AUTO),
+            manual = manual,
             checkEveryEntry = inputData.getBoolean(KEY_CHECK_EVERY_ENTRY, false),
         )
-        val (_, fetchWindowUpperBound) = animeFetchInterval.getWindow(ZonedDateTime.now())
+        val now = ZonedDateTime.now()
+        val (_, fetchWindowUpperBound) = animeFetchInterval.getWindow(now)
+        fun outsideReleasePeriod(entry: LibraryAnime): Boolean {
+            if (entry.anime.nextUpdate <= fetchWindowUpperBound) return false
+            return !manual ||
+                !isExpectedReleaseDay(entry.latestUpload, entry.anime.fetchInterval, now.toLocalDate(), now.zone)
+        }
 
         animeToUpdate = lastToUpdateWithSeasons
             // SY -->
@@ -364,7 +372,7 @@ class AnimeLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
                         false
                     }
 
-                    ENTRY_OUTSIDE_RELEASE_PERIOD in restrictions && it.anime.nextUpdate > fetchWindowUpperBound -> {
+                    ENTRY_OUTSIDE_RELEASE_PERIOD in restrictions && outsideReleasePeriod(it) -> {
                         skippedUpdates.add(
                             it.anime to context.stringResource(MR.strings.skipped_reason_not_in_release_period),
                         )
@@ -790,6 +798,9 @@ class AnimeLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
 
         fun stop(context: Context) {
             val wm = context.workManager
+            // A manual update waits behind a sync while syncing is enabled; cancelling the unique work
+            // also drops that sync and an update still waiting for it.
+            wm.cancelUniqueWork(WORK_NAME_MANUAL)
             val workQuery = WorkQuery.Builder.fromTags(listOf(TAG))
                 .addStates(listOf(WorkInfo.State.RUNNING))
                 .build()
@@ -798,9 +809,6 @@ class AnimeLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
                 .forEach {
                     wm.cancelWorkById(it.id)
 
-            // A manual update waits behind a sync while syncing is enabled; cancelling the unique work
-            // also drops that sync and an update still waiting for it.
-            wm.cancelUniqueWork(WORK_NAME_MANUAL)
                     // Re-enqueue cancelled scheduled work
                     if (it.tags.contains(WORK_NAME_AUTO)) {
                         setupTask(context)

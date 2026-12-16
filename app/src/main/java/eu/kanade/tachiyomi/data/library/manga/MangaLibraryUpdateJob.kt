@@ -87,11 +87,14 @@ import tachiyomi.domain.library.service.LibraryPreferences.Companion.ENTRY_HAS_U
 import tachiyomi.domain.library.service.LibraryPreferences.Companion.ENTRY_NON_COMPLETED
 import tachiyomi.domain.library.service.LibraryPreferences.Companion.ENTRY_NON_VIEWED
 import tachiyomi.domain.library.service.LibraryPreferences.Companion.ENTRY_OUTSIDE_RELEASE_PERIOD
+import tachiyomi.domain.library.service.isExpectedReleaseDay
 import tachiyomi.domain.source.manga.model.SourceNotInstalledException
 import tachiyomi.domain.source.manga.service.MangaSourceManager
 import tachiyomi.domain.track.manga.interactor.GetMangaTracks
 import tachiyomi.i18n.MR
 import java.io.File
+import java.time.LocalDate
+import java.time.ZoneId
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
@@ -303,8 +306,9 @@ class MangaLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
             // SY <--
         }
 
+        val manual = !tags.contains(WORK_NAME_AUTO)
         val restrictions = libraryPreferences.entryUpdateRestrictions(
-            manual = !tags.contains(WORK_NAME_AUTO),
+            manual = manual,
             checkEveryEntry = inputData.getBoolean(KEY_CHECK_EVERY_ENTRY, false),
         )
         val timeZone = TimeZone.currentSystemDefault()
@@ -312,6 +316,12 @@ class MangaLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
             Clock.System.now().toLocalDateTime(timeZone).date,
             timeZone,
         )
+        val zone = ZoneId.systemDefault()
+        val today = LocalDate.now(zone)
+        fun outsideReleasePeriod(entry: LibraryManga): Boolean {
+            if (entry.manga.nextUpdate <= fetchWindowUpperBound) return false
+            return !manual || !isExpectedReleaseDay(entry.latestUpload, entry.manga.fetchInterval, today, zone)
+        }
 
         mangaToUpdate = listToUpdate
             // SY -->
@@ -347,7 +357,7 @@ class MangaLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
                         false
                     }
 
-                    ENTRY_OUTSIDE_RELEASE_PERIOD in restrictions && it.manga.nextUpdate > fetchWindowUpperBound -> {
+                    ENTRY_OUTSIDE_RELEASE_PERIOD in restrictions && outsideReleasePeriod(it) -> {
                         skippedUpdates.add(
                             it.manga to context.stringResource(MR.strings.skipped_reason_not_in_release_period),
                         )
@@ -777,6 +787,9 @@ class MangaLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
 
         fun stop(context: Context) {
             val workManager = context.workManager
+            // A manual update waits behind a sync while syncing is enabled; cancelling the unique work
+            // also drops that sync and an update still waiting for it.
+            workManager.cancelUniqueWork(WORK_NAME_MANUAL)
             val workQuery = WorkQuery.Builder.fromTags(listOf(TAG))
                 .addStates(listOf(WorkInfo.State.RUNNING))
                 .build()
@@ -787,9 +800,6 @@ class MangaLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
 
                     // Re-enqueue cancelled scheduled work
                     if (it.tags.contains(WORK_NAME_AUTO)) {
-            // A manual update waits behind a sync while syncing is enabled; cancelling the unique work
-            // also drops that sync and an update still waiting for it.
-            workManager.cancelUniqueWork(WORK_NAME_MANUAL)
                         setupTask(context)
                     }
                 }
