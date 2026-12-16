@@ -1266,11 +1266,14 @@ class PlayerViewModel(
             return
         }
 
+        val queueIndex = downloadQueue.indexOfFirst { it.second == currentEpisode.value?.id }
+        val target = if (queueIndex >= 0) downloadQueue.getOrNull(queueIndex + if (previous) -1 else 1) else null
         eventChannel.trySend(
-            Event.ChangeEpisode(
-                episodeId = getAdjacentEpisodeId(previous = previous),
-                autoPlay = autoPlay,
-            ),
+            if (target != null && target.first != currentAnime.value?.id) {
+                Event.ChangeDownloadTitle(target.first, target.second)
+            } else {
+                Event.ChangeEpisode(target?.second ?: getAdjacentEpisodeId(previous), autoPlay)
+            },
         )
     }
 
@@ -1412,7 +1415,13 @@ class PlayerViewModel(
 
     private var episodeToDownload: AnimeDownload? = null
 
+    private var downloadQueue = emptyList<Pair<Long, Long>>()
+
     private fun filterEpisodeList(episodes: List<Episode>): List<Episode> {
+        if (downloadQueue.isNotEmpty()) {
+            val byId = episodes.associateBy { it.id }
+            return downloadQueue.mapNotNull { (_, id) -> byId[id] }
+        }
         val anime = currentAnime.value ?: return episodes
         val selectedEpisode = episodes.find { it.id == episodeId }
             ?: error("Requested episode of id $episodeId not found in episode list")
@@ -1485,6 +1494,17 @@ class PlayerViewModel(
         }
     }
 
+    fun updateEpisodeNavigation() {
+        val queueIndex = downloadQueue.indexOfFirst { it.second == currentEpisode.value?.id }
+        val (index, lastIndex) = if (queueIndex >= 0) {
+            queueIndex to downloadQueue.lastIndex
+        } else {
+            getCurrentEpisodeIndex() to currentPlaylist.value.lastIndex
+        }
+        updateHasPreviousEpisode(index > 0)
+        updateHasNextEpisode(index < lastIndex)
+    }
+
     fun updateHasNextEpisode(value: Boolean) {
         _hasNextEpisode.update { _ -> value }
     }
@@ -1544,10 +1564,15 @@ class PlayerViewModel(
         hostList: String,
         hostIndex: Int,
         vidIndex: Int,
+        downloads: List<Pair<Long, Long>> = emptyList(),
     ): Pair<InitResult, Result<Boolean>> {
         val defaultResult = InitResult(currentHosterList, qualityIndex, null)
         isNetworkStreamSession = false
-        if (!needsInit(animeId, initialEpisodeId)) return Pair(defaultResult, Result.success(true))
+        if (!needsInit(animeId, initialEpisodeId) && downloadQueue == downloads) {
+            return Pair(defaultResult, Result.success(true))
+        }
+        downloadQueue = downloads
+        if (downloadQueue.isNotEmpty()) qualityIndex = Pair(-1, -1)
         return try {
             val anime = getAnime.await(animeId)
             if (anime != null) {
@@ -1572,8 +1597,7 @@ class PlayerViewModel(
 
                 updateEpisode(episode)
 
-                _hasPreviousEpisode.update { _ -> getCurrentEpisodeIndex() != 0 }
-                _hasNextEpisode.update { _ -> getCurrentEpisodeIndex() != currentPlaylist.value.size - 1 }
+                updateEpisodeNavigation()
 
                 // Write to mpv table
                 val parentTitle = anime.parentId?.let { getAnime.await(it)?.title } ?: ""
@@ -1599,7 +1623,7 @@ class PlayerViewModel(
                     }
                     qualityIndex = Pair(hostIndex, vidIndex)
                 } else {
-                    EpisodeLoader.getHosters(context, currentEp.toDomainEpisode()!!, anime, source)
+                    episodeHosters(currentEp, anime, source)
                         .takeIf { it.isNotEmpty() }
                         ?.also { currentHosterList = it }
                         ?: run {
@@ -1637,6 +1661,7 @@ class PlayerViewModel(
     suspend fun prepareNetworkStream(request: NetworkStreamRequest) {
         cancelHosterVideoLinksJob()
         isNetworkStreamSession = true
+        downloadQueue = emptyList()
         audioTarget = null
         isLoading.update { false }
         updateIsLoadingEpisode(false)
@@ -1705,6 +1730,7 @@ class PlayerViewModel(
 
     private fun initEpisodeList(anime: Anime): List<Episode> {
         val episodes = runBlocking { getEpisodesByAnimeId.await(anime.id) }
+        if (downloadQueue.isNotEmpty()) return episodes.map { it.toDbEpisode() }
 
         return episodes
             .sortedWith(getEpisodeSort(anime, sortDescending = false))
@@ -2519,6 +2545,15 @@ class PlayerViewModel(
         val source: AnimeSource,
     )
 
+    private suspend fun episodeHosters(episode: Episode, anime: Anime, source: AnimeSource): List<Hoster> {
+        val item = episode.toDomainEpisode()!!
+        return if (downloadQueue.isNotEmpty()) {
+            withIOContext { EpisodeLoader.getHostersOnDownloaded(context, item, anime, source) }
+        } else {
+            EpisodeLoader.getHosters(context, item, anime, source)
+        }
+    }
+
     suspend fun loadEpisode(episodeId: Long?): EpisodeLoadResult? {
         videoBeforeManualPick = null
         // Segments listed for the episode being left aren't needed anymore.
@@ -2537,12 +2572,7 @@ class PlayerViewModel(
                 val currentEpisode =
                     currentEpisode.value
                         ?: throw ExceptionWithStringResource("No episode loaded", AYMR.strings.no_episode_loaded)
-                currentHosterList = EpisodeLoader.getHosters(
-                    context,
-                    currentEpisode.toDomainEpisode()!!,
-                    anime,
-                    source,
-                )
+                currentHosterList = episodeHosters(currentEpisode, anime, source)
 
                 this@PlayerViewModel.episodeId = currentEpisode.id!!
             } catch (e: Exception) {
@@ -3141,6 +3171,7 @@ class PlayerViewModel(
         data class ShareImage(val uri: Uri, val seconds: String) : Event()
         data class ShowToast(val text: String) : Event()
         data class ChangeEpisode(val episodeId: Long, val autoPlay: Boolean) : Event()
+        data class ChangeDownloadTitle(val animeId: Long, val episodeId: Long) : Event()
         data class SetVideo(val video: Video, val position: Long? = null) : Event()
 
         /** Stops the video handed to mpv as [playbackId], unless another one replaced it already. */

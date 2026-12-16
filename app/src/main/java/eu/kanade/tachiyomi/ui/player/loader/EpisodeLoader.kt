@@ -160,7 +160,7 @@ class EpisodeLoader {
          * @param anime the anime of the episode.
          * @param source the source of the anime.
          */
-        private fun getHostersOnDownloaded(
+        internal fun getHostersOnDownloaded(
             context: Context,
             episode: Episode,
             anime: Anime,
