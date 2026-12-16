@@ -66,4 +66,42 @@ class StaleCastSessionsTest {
 
         sessions.endDisconnects(staleSession, CastState.CONNECTED, connected = otherSession) shouldBe false
     }
+
+    @Test
+    fun `isEnding reports whether a session was marked stale`() {
+        val sessions = StaleCastSessions<Any>()
+        sessions.isEnding(staleSession) shouldBe false
+
+        sessions.markEnding(staleSession)
+
+        sessions.isEnding(staleSession) shouldBe true
+        sessions.isEnding(otherSession) shouldBe false
+    }
+
+    @Test
+    fun `shouldStopCastProxy only stops when no session is taking over or active`() {
+        CastProgressSync.shouldStopCastProxy(
+            activeOtherGoogleSession = false,
+            staleEnding = false,
+            directSessionActive = false,
+        ) shouldBe true
+
+        CastProgressSync.shouldStopCastProxy(
+            activeOtherGoogleSession = true,
+            staleEnding = false,
+            directSessionActive = false,
+        ) shouldBe false
+
+        CastProgressSync.shouldStopCastProxy(
+            activeOtherGoogleSession = false,
+            staleEnding = true,
+            directSessionActive = false,
+        ) shouldBe false
+
+        CastProgressSync.shouldStopCastProxy(
+            activeOtherGoogleSession = false,
+            staleEnding = false,
+            directSessionActive = true,
+        ) shouldBe false
+    }
 }

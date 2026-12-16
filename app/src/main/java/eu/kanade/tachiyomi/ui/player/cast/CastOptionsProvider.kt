@@ -102,6 +102,8 @@ open class CastOptionsProvider : OptionsProvider {
         return CastOptions.Builder()
             .setReceiverApplicationId(getReceiverApplicationId(context))
             .setCastMediaOptions(mediaOptions)
+            .setEnableReconnectionService(true)
+            .setResumeSavedSession(true)
             .build()
     }
 

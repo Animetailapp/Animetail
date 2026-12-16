@@ -7,6 +7,7 @@ import com.google.android.gms.cast.framework.CastSession
 import com.google.android.gms.cast.framework.SessionManagerListener
 import com.google.android.gms.cast.framework.media.RemoteMediaClient
 import eu.kanade.tachiyomi.ui.player.cast.direct.DirectCastState
+import eu.kanade.tachiyomi.util.LocalHttpServerService
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -42,6 +43,7 @@ object CastProgressSync {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var started = false
+    private var trackedSession: CastSession? = null
     private var trackedClient: RemoteMediaClient? = null
     private var progressListener: RemoteMediaClient.ProgressListener? = null
     private var statusCallback: RemoteMediaClient.Callback? = null
@@ -118,6 +120,10 @@ object CastProgressSync {
 
     @Synchronized
     private fun track(context: Context, session: CastSession) {
+        trackedSession = session
+        if (!LocalHttpServerService.running.value) {
+            CastProxyService.start(context)
+        }
         val client = session.remoteMediaClient ?: return
         if (client == trackedClient) return
         progressListener?.let { trackedClient?.removeProgressListener(it) }
@@ -164,21 +170,36 @@ object CastProgressSync {
         speedCallback = callback
     }
 
-    // The session's client is gone with it; the LAN servers started for casting are closed too.
+    // The session's client is gone with it; the LAN servers stay up if another session took over.
     @Synchronized
-    private fun untrack() {
-        progressListener?.let { trackedClient?.removeProgressListener(it) }
-        statusCallback?.let { trackedClient?.unregisterCallback(it) }
-        speedCallback?.let { trackedClient?.unregisterCallback(it) }
-        serverRetry?.let { trackedClient?.unregisterCallback(it) }
-        serverRetry = null
-        trackedClient = null
-        progressListener = null
-        statusCallback = null
-        speedCallback = null
-        googleCastPosition = null
-        CastVideoUrl.stop()
+    private fun onGoogleSessionEnded(context: Context, session: CastSession) {
+        val activeOtherGoogleSession = runCatching {
+            CastContext.getSharedInstance(context).sessionManager.currentCastSession
+        }.getOrNull()?.let { it !== session && (it.isConnected || it.isConnecting) } == true
+        if (trackedSession === session || (trackedSession == null && !activeOtherGoogleSession)) {
+            progressListener?.let { trackedClient?.removeProgressListener(it) }
+            statusCallback?.let { trackedClient?.unregisterCallback(it) }
+            speedCallback?.let { trackedClient?.unregisterCallback(it) }
+            serverRetry?.let { trackedClient?.unregisterCallback(it) }
+            serverRetry = null
+            trackedSession = null
+            trackedClient = null
+            progressListener = null
+            statusCallback = null
+            speedCallback = null
+            googleCastPosition = null
+        }
+        val directSessionActive = context.appGraph.directCastController.session.value != null
+        if (shouldStopCastProxy(activeOtherGoogleSession, staleCastSessions.isEnding(session), directSessionActive)) {
+            CastVideoUrl.stop(context)
+        }
     }
+
+    internal fun shouldStopCastProxy(
+        activeOtherGoogleSession: Boolean,
+        staleEnding: Boolean,
+        directSessionActive: Boolean,
+    ): Boolean = !activeOtherGoogleSession && !staleEnding && !directSessionActive
 
     private suspend fun savePosition(context: Context, position: Position) {
         save(context, position, finished = false)
@@ -210,7 +231,7 @@ object CastProgressSync {
         override fun onSessionStarting(session: CastSession) = Unit
         override fun onSessionStartFailed(session: CastSession, error: Int) = Unit
         override fun onSessionEnding(session: CastSession) = Unit
-        override fun onSessionEnded(session: CastSession, error: Int) = untrack()
+        override fun onSessionEnded(session: CastSession, error: Int) = onGoogleSessionEnded(context, session)
         override fun onSessionResuming(session: CastSession, sessionId: String) = Unit
         override fun onSessionResumeFailed(session: CastSession, error: Int) = Unit
         override fun onSessionSuspended(session: CastSession, reason: Int) = Unit

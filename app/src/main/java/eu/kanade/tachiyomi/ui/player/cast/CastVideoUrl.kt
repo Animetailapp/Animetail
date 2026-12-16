@@ -29,13 +29,15 @@ object CastVideoUrl {
         val lanAddress = localIpAddress(context) ?: return null
         return VideoCacheProxy.castProxy(context, lanAddress)
             .proxyUrl(playable.videoUrl, requiredHeaders = playable.headers ?: source?.headers)
+            ?.also { CastProxyService.start(context) }
     }
 
     /** Stops the servers started for casting, once the session ends. */
     @Synchronized
-    fun stop() {
+    fun stop(context: Context? = null) {
         SourceServerLeases.release(this)
         VideoCacheProxy.stopCastProxy()
+        context?.let(CastProxyService::stop)
     }
 
     // Some sources serve their videos from a server of their own on the phone. The player starts it
