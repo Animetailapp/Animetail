@@ -37,6 +37,7 @@ internal fun DirectCastDeviceSheet(
     castManager: CastManager,
     viewModel: PlayerViewModel?,
     onDismissRequest: () -> Unit,
+    onOpenDlna: (() -> Unit)?,
 ) {
     val context = LocalContext.current
     val devices by castManager.availableDevices.collectAsState()
@@ -79,6 +80,11 @@ internal fun DirectCastDeviceSheet(
                     onSearchAgain = castManager::startDeviceDiscovery,
                     modifier = Modifier.padding(bottom = 8.dp),
                 )
+                if (onOpenDlna != null) {
+                    TextButton(onClick = onOpenDlna) {
+                        Text(stringResource(TLMR.strings.cast_dlna_devices))
+                    }
+                }
                 if (connected) {
                     ConnectedCastActions(
                         onOpenControls = openControls,

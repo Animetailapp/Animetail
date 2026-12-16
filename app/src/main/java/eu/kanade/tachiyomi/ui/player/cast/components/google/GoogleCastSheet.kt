@@ -9,6 +9,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -34,6 +35,7 @@ internal fun GoogleCastSheet(
     castManager: CastManager,
     viewModel: PlayerViewModel?,
     onDismissRequest: () -> Unit,
+    onOpenDlna: (() -> Unit)?,
 ) {
     val context = LocalContext.current
     val devices by castManager.availableDevices.collectAsState()
@@ -64,6 +66,11 @@ internal fun GoogleCastSheet(
                     searching = searching,
                     onSearchAgain = castManager::startDeviceDiscovery,
                 )
+                if (onOpenDlna != null) {
+                    TextButton(onClick = onOpenDlna) {
+                        Text(stringResource(TLMR.strings.cast_dlna_devices))
+                    }
+                }
                 val connectedDevice = devices.firstOrNull { it.isConnected }
                 if (connected && connectedDevice != null) {
                     GoogleCastNowPlayingCard(

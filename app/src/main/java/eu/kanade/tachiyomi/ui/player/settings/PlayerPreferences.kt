@@ -112,6 +112,7 @@ class PlayerPreferences(
     // External player
 
     fun enableCast() = preferenceStore.getBoolean("pref_enable_cast", false)
+    fun enableDlnaCast() = preferenceStore.getBoolean("pref_enable_dlna_cast", false)
 
     fun castControls() = preferenceStore.getEnum("pref_cast_controls", CastControls.MINI_PLAYER)
 

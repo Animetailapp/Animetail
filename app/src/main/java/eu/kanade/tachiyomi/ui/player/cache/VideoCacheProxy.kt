@@ -810,6 +810,10 @@ class VideoCacheProxy(
         fun castProxy(context: Context, lanAddress: String): VideoCacheProxy {
             castInstance?.takeIf { it.host == lanAddress }?.let { return it }
             castInstance?.stop()
+            return newLanProxy(context, lanAddress).also { castInstance = it }
+        }
+
+        internal fun newLanProxy(context: Context, lanAddress: String): VideoCacheProxy {
             val shared = instance(context)
             val castClient = shared.client.newBuilder()
                 .readTimeout(CAST_UPSTREAM_READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
@@ -823,7 +827,6 @@ class VideoCacheProxy(
                 host = lanAddress,
                 socketReadTimeoutMillis = CAST_SOCKET_READ_TIMEOUT_MILLIS,
             )
-                .also { castInstance = it }
         }
 
         private fun instance(context: Context): VideoCacheProxy {

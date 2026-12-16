@@ -641,4 +641,11 @@
     <string name="downloads_frame_rate">%1$s fps</string>
     <string name="downloads_sample_rate_khz">%1$s kHz</string>
     <string name="label_recent_download_issues">Problemas recientes de descarga</string>
+    <string name="pref_enable_dlna_cast">Activar la transmisión por DLNA</string>
+    <string name="pref_enable_dlna_cast_summary">Busca televisores compatibles desde el menú de transmisión del reproductor</string>
+    <string name="cast_dlna_devices">Dispositivos DLNA</string>
+    <string name="cast_dlna_no_devices">No se encontraron receptores DLNA en esta red</string>
+    <string name="cast_dlna_back">Otros dispositivos de transmisión</string>
+    <string name="cast_dlna_error">No se pudo completar la solicitud DLNA. Revisa el televisor y vuelve a intentarlo.</string>
+    <string name="cast_dlna_video_unavailable">Selecciona un video en línea antes de transmitir por DLNA.</string>
 </resources>

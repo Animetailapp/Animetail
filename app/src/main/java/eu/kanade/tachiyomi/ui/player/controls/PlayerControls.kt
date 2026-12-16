@@ -548,7 +548,8 @@ fun PlayerControls(
                         onCastClick = { showCastSheet = true },
                         isCastEnabled = { playerPreferences.enableCast().get() },
                         useGoogleCastButton = castManager.backend == CastBackend.GOOGLE_CAST &&
-                            !playerPreferences.googleCastCustomPicker().get(),
+                            !playerPreferences.googleCastCustomPicker().get() &&
+                            !playerPreferences.enableDlnaCast().get(),
                         onSendToCastClick = { castManager.loadRemoteMedia() },
                         isSendingToCast = isSendingToCast,
                     )

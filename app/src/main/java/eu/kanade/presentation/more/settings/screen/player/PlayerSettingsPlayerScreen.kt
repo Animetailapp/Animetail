@@ -553,6 +553,12 @@ data object PlayerSettingsPlayerScreen : SearchableSettings {
                     preference = enableCast,
                     title = stringResource(TLMR.strings.pref_enable_cast),
                 ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = playerPreferences.enableDlnaCast(),
+                    title = stringResource(TLMR.strings.pref_enable_dlna_cast),
+                    subtitle = stringResource(TLMR.strings.pref_enable_dlna_cast_summary),
+                    enabled = castEnabled,
+                ),
                 Preference.PreferenceItem.ListPreference(
                     preference = playerPreferences.castControls(),
                     entries = persistentMapOf(
