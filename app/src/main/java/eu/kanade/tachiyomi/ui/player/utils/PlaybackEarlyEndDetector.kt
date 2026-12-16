@@ -18,13 +18,13 @@ class PlaybackEarlyEndDetector(
 
     private var lastPosition: Float? = null
     private var seekRequested = false
-    private var jumpedFrom: Float? = null
+    private var jumpedToEnd = false
 
     @Synchronized
     fun start() {
         lastPosition = null
         seekRequested = false
-        jumpedFrom = null
+        jumpedToEnd = false
     }
 
     /**
@@ -40,12 +40,13 @@ class PlaybackEarlyEndDetector(
     @Synchronized
     fun onSeekRequested() {
         seekRequested = true
+        jumpedToEnd = false
     }
 
     /** mpv is ready to play from [position], after loading the file or a seek. */
     @Synchronized
-    fun onPlaybackRestart(position: Float) {
-        if (!isUnaskedJump(position)) {
+    fun onPlaybackRestart(position: Float, duration: Float) {
+        if (!isUnaskedJumpToEnd(position, duration)) {
             seekRequested = false
             lastPosition = position
         }
@@ -56,26 +57,26 @@ class PlaybackEarlyEndDetector(
      * watched time.
      */
     @Synchronized
-    fun onPosition(position: Float): Boolean {
-        if (isUnaskedJump(position)) return false
+    fun onPosition(position: Float, duration: Float): Boolean {
+        if (isUnaskedJumpToEnd(position, duration)) return false
         if (lastPosition != null) lastPosition = position
         return true
     }
 
-    // mpv's jump to the last frame comes with a playback restart of its own, before or after the
-    // position change, so both paths check it.
-    private fun isUnaskedJump(position: Float): Boolean {
-        if (jumpedFrom != null) return true
+    // Lua can seek directly in mpv. A large jump is only suspect when it lands on the final frame.
+    // time-pos is observed in whole seconds, so allow for that rounding.
+    private fun isUnaskedJumpToEnd(position: Float, duration: Float): Boolean {
+        if (jumpedToEnd) return true
         val last = lastPosition ?: return false
         if (seekRequested || position - last <= maxJumpSeconds) return false
-        jumpedFrom = last
-        return true
+        jumpedToEnd = duration > 0 && position >= duration - 1f
+        return jumpedToEnd
     }
 
     /** Whether the end of file mpv reported came before the video's last [endMarginSeconds]. */
     @Synchronized
     fun endedEarly(duration: Float): Boolean {
-        if (jumpedFrom != null) return true
+        if (jumpedToEnd) return true
         val last = lastPosition ?: return false
         return duration > 0 && duration - last > endMarginSeconds
     }

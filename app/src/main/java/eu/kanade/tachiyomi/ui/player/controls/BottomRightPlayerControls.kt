@@ -47,7 +47,6 @@ fun BottomRightPlayerControls(
             FilledControlsButton(
                 text = skipIntroButton,
                 onClick = onPressSkipIntroButton,
-                onLongClick = {},
             )
         } else if (customButton != null) {
             FilledControlsButton(
