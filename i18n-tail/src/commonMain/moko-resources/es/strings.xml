@@ -535,6 +535,7 @@
   <string name="library_menu_update_category">Actualizar «%1$s»</string>
   <string name="library_menu_update_category_summary">Solo las entradas de esta pestaña</string>
   <string name="library_menu_check_every_entry">Revisar todo ahora</string>
+  <string name="library_update_nothing_due">Nada que revisar hoy: ninguna entrada espera novedades.</string>
   <string name="library_menu_check_every_entry_summary">Actualiza la biblioteca sin omitir lo que no se espera que salga hoy</string>
   <string name="library_menu_sync_summary">Envía y recibe tu biblioteca y progreso con tu servicio de sincronización</string>
   <string name="library_menu_random_summary">Abre una entrada al azar de esta pestaña</string>

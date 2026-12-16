@@ -5,6 +5,7 @@ import android.content.pm.ServiceInfo
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.os.Build
+import android.widget.Toast
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
@@ -40,6 +41,7 @@ import eu.kanade.tachiyomi.util.storage.getUriCompat
 import eu.kanade.tachiyomi.util.system.createFileInCacheDir
 import eu.kanade.tachiyomi.util.system.isConnectedToWifi
 import eu.kanade.tachiyomi.util.system.isRunning
+import eu.kanade.tachiyomi.util.system.toast
 import eu.kanade.tachiyomi.util.system.workManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
@@ -62,6 +64,7 @@ import mihon.domain.source.interactor.UpdateAnimeFromRemote
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.preference.getAndSet
 import tachiyomi.core.common.util.lang.withIOContext
+import tachiyomi.core.common.util.lang.withUIContext
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.category.anime.interactor.GetAnimeCategories
 import tachiyomi.domain.category.model.Category
@@ -89,6 +92,7 @@ import tachiyomi.domain.source.anime.service.AnimeSourceManager
 import tachiyomi.domain.track.anime.interactor.GetAnimeTracks
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
+import tachiyomi.i18n.tail.TLMR
 import java.io.File
 import java.time.Instant
 import java.time.ZonedDateTime
@@ -166,6 +170,14 @@ class AnimeLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
         // WorkManager can start the app just for this job, before the extensions are loaded
         sourceManager.isInitialized.first { it }
         addAnimeToQueue(categoryId, group, groupExtra)
+
+        // Entries checked earlier today aren't due again, so a second manual update can find nothing
+        // to check and end without a sign of having run.
+        if (animeToUpdate.isEmpty() && !tags.contains(WORK_NAME_AUTO) &&
+            !libraryJobProgress.reportNothingDue(LibraryUpdateKind.ANIME)
+        ) {
+            withUIContext { context.toast(TLMR.strings.library_update_nothing_due, Toast.LENGTH_LONG) }
+        }
 
         return withIOContext {
             try {

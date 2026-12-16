@@ -805,6 +805,7 @@
     <string name="library_menu_update_category">Update “%1$s”</string>
     <string name="library_menu_update_category_summary">Only the entries in this tab</string>
     <string name="library_menu_check_every_entry">Check everything now</string>
+    <string name="library_update_nothing_due">Nothing due today: no entry expects something new.</string>
     <string name="library_menu_check_every_entry_summary">Updates the library without skipping entries not expected to release today</string>
     <string name="library_menu_sync_summary">Sends and receives your library and progress through your sync service</string>
     <string name="library_menu_random_summary">Opens a random entry from this tab</string>
