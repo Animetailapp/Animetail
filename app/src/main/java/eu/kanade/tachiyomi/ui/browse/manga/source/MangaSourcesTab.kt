@@ -12,6 +12,7 @@ import eu.kanade.presentation.components.TabContent
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import mihon.core.navigation.BrowseMangaSourceRoute
+import mihon.core.navigation.DownloadedTitlesRoute
 import mihon.core.navigation.GlobalMangaSearchRoute
 import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.MangaSourcesFilterRoute
@@ -49,6 +50,7 @@ fun mangaSourcesTab(): TabContent {
                 onClickItem = { source, listing ->
                     navigator.push(BrowseMangaSourceRoute(source.id, listing.query))
                 },
+                onClickDownloads = { navigator.push(DownloadedTitlesRoute(anime = false)) },
                 onClickPin = viewModel::togglePin,
                 onLongClickItem = viewModel::showSourceDialog,
             )

@@ -24,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import eu.kanade.presentation.browse.DownloadsSourceItem
 import eu.kanade.presentation.browse.anime.components.BaseAnimeSourceItem
 import eu.kanade.tachiyomi.ui.browse.anime.source.AnimeSourcesViewModel
 import eu.kanade.tachiyomi.ui.browse.anime.source.browse.BrowseAnimeSourceViewModel.Listing
@@ -38,7 +39,6 @@ import tachiyomi.presentation.core.components.material.SECONDARY_ALPHA
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.components.material.topSmallPaddingValues
 import tachiyomi.presentation.core.i18n.stringResource
-import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.screens.LoadingScreen
 import tachiyomi.presentation.core.theme.header
 import tachiyomi.presentation.core.util.plus
@@ -49,16 +49,12 @@ fun AnimeSourcesScreen(
     state: AnimeSourcesViewModel.State,
     contentPadding: PaddingValues,
     onClickItem: (AnimeSource, Listing) -> Unit,
+    onClickDownloads: () -> Unit,
     onClickPin: (AnimeSource) -> Unit,
     onLongClickItem: (AnimeSource) -> Unit,
 ) {
     when {
         state.isLoading -> LoadingScreen(Modifier.padding(contentPadding))
-
-        state.isEmpty -> EmptyScreen(
-            stringRes = MR.strings.source_empty_screen,
-            modifier = Modifier.padding(contentPadding),
-        )
 
         else -> {
             ScrollbarLazyColumn(
@@ -68,12 +64,14 @@ fun AnimeSourcesScreen(
                     items = state.items,
                     contentType = {
                         when (it) {
+                            AnimeSourceUiModel.Downloads -> "downloads"
                             is AnimeSourceUiModel.Header -> "header"
                             is AnimeSourceUiModel.Item -> "item"
                         }
                     },
                     key = {
                         when (it) {
+                            AnimeSourceUiModel.Downloads -> "downloads"
                             is AnimeSourceUiModel.Header -> "header-${it.hashCode()}"
                             is AnimeSourceUiModel.Item -> "source-${it.source.key()}"
                         }
@@ -90,6 +88,11 @@ fun AnimeSourcesScreen(
 
                             )
                         }
+
+                        AnimeSourceUiModel.Downloads -> DownloadsSourceItem(
+                            onClick = onClickDownloads,
+                            modifier = Modifier.animateItem(),
+                        )
 
                         is AnimeSourceUiModel.Item -> AnimeSourceItem(
                             modifier = Modifier.animateItem(),
@@ -236,6 +239,7 @@ fun AnimeSourceOptionsDialog(
 }
 
 sealed interface AnimeSourceUiModel {
+    data object Downloads : AnimeSourceUiModel
     data class Item(val source: AnimeSource) : AnimeSourceUiModel
     data class Header(val language: String, val isCategory: Boolean) : AnimeSourceUiModel
 }
