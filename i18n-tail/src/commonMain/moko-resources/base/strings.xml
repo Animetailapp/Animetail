@@ -543,6 +543,7 @@
 
     <!-- Video fallback -->
     <string name="player_video_stalled">No playback progress for %d seconds</string>
+    <string name="player_custom_button_runtime_error">Custom button error: %s</string>
     <!-- Download queue progress -->
     <string name="download_state_queued">Queued</string>
     <string name="download_state_starting">Finding a working server…</string>

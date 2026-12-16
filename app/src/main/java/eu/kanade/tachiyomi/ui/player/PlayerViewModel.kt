@@ -789,8 +789,9 @@ class PlayerViewModel(
     /** Returns false when [pos] is a jump mpv made by itself, which isn't watched time. */
     fun updatePlayBackPos(pos: Float): Boolean {
         stallDetector.onPosition(pos)
-        if (!earlyEndDetector.onPosition(pos)) return false
-        onSecondReached(pos.toInt(), duration.value.toInt())
+        val videoDuration = duration.value
+        if (!earlyEndDetector.onPosition(pos, videoDuration)) return false
+        onSecondReached(pos.toInt(), videoDuration.toInt())
         _pos.update { pos }
         return true
     }
@@ -1073,6 +1074,15 @@ class PlayerViewModel(
 
         when (property.substringAfterLast("/")) {
             "show_text" -> playerUpdate.update { PlayerUpdates.ShowText(data) }
+
+            "button_error" -> {
+                val message = context.stringResource(TLMR.strings.player_custom_button_runtime_error, data)
+                if (sheetShown.value == Sheets.More) {
+                    playerUpdate.value = PlayerUpdates.ShowText(message)
+                } else {
+                    eventChannel.trySend(Event.ShowToast(message))
+                }
+            }
 
             "toggle_ui" -> {
                 when (data) {
@@ -2176,10 +2186,10 @@ class PlayerViewModel(
     }
 
     /** mpv is ready to play the video handed to it as [playbackId] from [position], after loading it or a seek. */
-    fun onPlaybackRestart(playbackId: Int, position: Float) {
+    fun onPlaybackRestart(playbackId: Int, position: Float, duration: Float) {
         if (playbackId != this.playbackId) return
         stallDetector.onPlaybackRestart(position)
-        earlyEndDetector.onPlaybackRestart(position)
+        earlyEndDetector.onPlaybackRestart(position, duration)
     }
 
     /** The video just handed to mpv starts playing from [seconds]. */

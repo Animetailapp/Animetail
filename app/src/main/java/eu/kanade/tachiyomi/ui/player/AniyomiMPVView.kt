@@ -258,6 +258,7 @@ class AniyomiMPVView(context: Context, attributes: AttributeSet?) : BaseMPVView(
         "hwdec-current" to MPV.mpvFormat.MPV_FORMAT_STRING,
 
         "user-data/aniyomi/show_text" to MPV.mpvFormat.MPV_FORMAT_STRING,
+        "user-data/aniyomi/button_error" to MPV.mpvFormat.MPV_FORMAT_STRING,
         "user-data/aniyomi/toggle_ui" to MPV.mpvFormat.MPV_FORMAT_STRING,
         "user-data/aniyomi/show_panel" to MPV.mpvFormat.MPV_FORMAT_STRING,
         "user-data/aniyomi/software_keyboard" to MPV.mpvFormat.MPV_FORMAT_STRING,

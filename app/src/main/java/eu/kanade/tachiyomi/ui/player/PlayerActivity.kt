@@ -967,7 +967,11 @@ class PlayerActivity : BaseActivity() {
                 // as true, so its change never arrives and the spinner from the seek event stayed.
                 viewModel.isLoading.update { false }
                 // Read from mpv: the observed position can still be the previous file's
-                viewModel.onPlaybackRestart(playbackId, mpv.getPropertyDouble("time-pos")?.toFloat() ?: 0f)
+                viewModel.onPlaybackRestart(
+                    playbackId,
+                    mpv.getPropertyDouble("time-pos")?.toFloat() ?: 0f,
+                    mpv.getPropertyDouble("duration")?.toFloat() ?: 0f,
+                )
             }
 
             MPV.mpvEvent.MPV_EVENT_END_FILE -> {
