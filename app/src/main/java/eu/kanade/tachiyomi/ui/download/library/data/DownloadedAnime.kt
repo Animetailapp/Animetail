@@ -5,6 +5,7 @@ import eu.kanade.domain.items.episode.interactor.SetSeenStatus
 import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadCache
 import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadManager
 import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadProvider
+import eu.kanade.tachiyomi.ui.download.library.domain.inPlaybackOrder
 import eu.kanade.tachiyomi.ui.download.library.domain.visibleDownload
 import eu.kanade.tachiyomi.ui.download.library.domain.visibleDownloads
 import eu.kanade.tachiyomi.ui.download.library.model.DownloadedFiles
@@ -80,7 +81,7 @@ internal class DownloadedAnime(
         }
         return combine(files, flow { emitAll(episodes.getEpisodeByAnimeIdAsFlow(id)) }) { entry, items ->
             entry?.let { (title, card, files) ->
-                val downloaded = items.sortedByDescending { it.sourceOrder }.mapNotNull { episode ->
+                val downloaded = items.inPlaybackOrder { it.sourceOrder }.mapNotNull { episode ->
                     if (!cache.isEpisodeDownloaded(
                             episode.name,
                             episode.scanlator,
@@ -130,8 +131,7 @@ internal class DownloadedAnime(
     override suspend fun downloadedSelection(titleIds: List<Long>): Map<Long, List<Long>> =
         titleIds.associateWith { id ->
             val title = getAnime.await(id) ?: return@associateWith emptyList()
-            // Sources list the newest first: playback goes the other way, like the title screen.
-            episodes.getEpisodeByAnimeId(id).sortedByDescending { it.sourceOrder }.filter { episode ->
+            episodes.getEpisodeByAnimeId(id).inPlaybackOrder { it.sourceOrder }.filter { episode ->
                 downloads.isEpisodeDownloaded(
                     episode.name,
                     episode.scanlator,

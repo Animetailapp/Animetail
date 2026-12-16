@@ -10,6 +10,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import eu.kanade.tachiyomi.ui.download.library.data.externalDownloadPlaylist
+import eu.kanade.tachiyomi.ui.download.library.domain.DownloadOpenTarget
+import eu.kanade.tachiyomi.ui.download.library.domain.downloadOpenTarget
 import eu.kanade.tachiyomi.ui.download.library.model.DownloadedItem
 import eu.kanade.tachiyomi.ui.entries.anime.cast.AnimeCastController
 import eu.kanade.tachiyomi.ui.entries.anime.cast.AnimeCastDialogs
@@ -81,7 +83,8 @@ internal class DownloadBatchActions(
      */
     fun open(anime: Boolean, titleId: Long, item: DownloadedItem, external: Boolean?): Boolean {
         val controller = castController
-        if (anime && external == null && controller?.castsTappedEpisodes == true) {
+        val target = downloadOpenTarget(anime, external, controller?.castsTappedEpisodes == true)
+        if (target == DownloadOpenTarget.Cast && controller != null) {
             return run(openError) { sendToCast(controller, mapOf(titleId to listOf(item.id)), ask = false) {} }
         }
         return play(anime, titleId, item, external)

@@ -12,6 +12,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import eu.kanade.presentation.download.library.title.DownloadItemActions
 import eu.kanade.presentation.download.library.title.DownloadItemMetadataReader
+import eu.kanade.tachiyomi.ui.download.library.domain.selectionInPlaybackOrder
 import eu.kanade.tachiyomi.ui.download.library.model.DownloadedTitleDetails
 import eu.kanade.tachiyomi.ui.download.library.model.DownloadsState
 
@@ -150,7 +151,7 @@ internal fun rememberDownloadedTitleController(
     val selection = selectionState.value
     val selected = remember(selection, loadedIds) { selection.filterTo(linkedSetOf()) { it in loadedIds } }
     val playbackOrder = remember(loaded) { loaded.map { it.id } }
-    val orderedSelection = remember(playbackOrder, selected) { playbackOrder.filter { it in selected } }
+    val orderedSelection = remember(playbackOrder, selected) { selectionInPlaybackOrder(playbackOrder, selected) }
     val controller = DownloadedTitleController(
         viewModel = viewModel,
         batch = rememberDownloadBatchActions(viewModel, anime),

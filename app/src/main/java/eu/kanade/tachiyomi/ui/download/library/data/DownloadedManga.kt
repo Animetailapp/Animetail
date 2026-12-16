@@ -5,6 +5,7 @@ import eu.kanade.domain.items.chapter.interactor.SetReadStatus
 import eu.kanade.tachiyomi.data.download.manga.MangaDownloadCache
 import eu.kanade.tachiyomi.data.download.manga.MangaDownloadManager
 import eu.kanade.tachiyomi.data.download.manga.MangaDownloadProvider
+import eu.kanade.tachiyomi.ui.download.library.domain.inPlaybackOrder
 import eu.kanade.tachiyomi.ui.download.library.domain.visibleDownload
 import eu.kanade.tachiyomi.ui.download.library.domain.visibleDownloads
 import eu.kanade.tachiyomi.ui.download.library.model.DownloadedFiles
@@ -74,7 +75,7 @@ internal class DownloadedManga(
         }
         return combine(files, chapters.getChapterByMangaIdAsFlow(id)) { entry, items ->
             entry?.let { (title, card, files) ->
-                val downloaded = items.sortedByDescending { it.sourceOrder }.mapNotNull { chapter ->
+                val downloaded = items.inPlaybackOrder { it.sourceOrder }.mapNotNull { chapter ->
                     if (!cache.isChapterDownloaded(
                             chapter.name,
                             chapter.scanlator,

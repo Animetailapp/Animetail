@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import eu.kanade.tachiyomi.ui.download.library.domain.DownloadSort
+import eu.kanade.tachiyomi.ui.download.library.domain.downloadedTitleColumns
 import eu.kanade.tachiyomi.ui.download.library.domain.filterAndSortTitles
 import eu.kanade.tachiyomi.ui.download.library.domain.occupiedBytes
 import eu.kanade.tachiyomi.ui.download.library.domain.sourcesOf
@@ -148,13 +149,9 @@ internal fun DownloadedTitlesGrid(
     }
 }
 
-/**
- * Cards at least 200 dp wide, so a landscape phone doesn't split the titles into six thin columns, but never fewer than
- * two columns on a narrow portrait phone.
- */
 private object DownloadedTitleCells : GridCells {
     override fun Density.calculateCrossAxisCellSizes(availableSize: Int, spacing: Int): List<Int> {
-        val count = ((availableSize + spacing) / (200.dp.roundToPx() + spacing)).coerceAtLeast(2)
+        val count = downloadedTitleColumns(availableSize, 200.dp.roundToPx(), spacing)
         return with(GridCells.Fixed(count)) { calculateCrossAxisCellSizes(availableSize, spacing) }
     }
 }
