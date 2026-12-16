@@ -24,6 +24,20 @@ class DownloadPreferences(
         "",
     )
 
+    val downloadedEpisodeColumns: Preference<Int> = preferenceStore.getInt("downloaded_episode_columns", 1)
+
+    val downloadedEpisodeCardOverlay: Preference<Boolean> = preferenceStore.getBoolean(
+        "downloaded_episode_card_overlay",
+        true,
+    )
+
+    val downloadedChapterColumns: Preference<Int> = preferenceStore.getInt("downloaded_chapter_columns", 1)
+
+    val downloadedChapterCardOverlay: Preference<Boolean> = preferenceStore.getBoolean(
+        "downloaded_chapter_card_overlay",
+        true,
+    )
+
     val saveChaptersAsCBZ: Preference<Boolean> = preferenceStore.getBoolean("save_chapter_as_cbz", true)
 
     val includeHashInDownloadFilenames: Preference<Boolean> = preferenceStore.getBoolean(

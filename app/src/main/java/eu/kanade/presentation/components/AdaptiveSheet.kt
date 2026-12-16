@@ -2,6 +2,7 @@ package eu.kanade.presentation.components
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import mihon.presentation.core.util.isTabletUi
@@ -18,6 +19,7 @@ fun AdaptiveSheet(
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
     enableImplicitDismiss: Boolean = true,
+    swipeDismissThreshold: Dp? = null,
     content: @Composable () -> Unit,
 ) {
     val isTabletUi = isTabletUi()
@@ -30,6 +32,7 @@ fun AdaptiveSheet(
             modifier = modifier,
             isTabletUi = isTabletUi,
             enableImplicitDismiss = enableImplicitDismiss,
+            swipeDismissThreshold = swipeDismissThreshold,
             onDismissRequest = onDismissRequest,
         ) {
             content()

@@ -29,4 +29,16 @@
         <item quantity="one">%1$d entry skipped</item>
         <item quantity="other">%1$d entries skipped</item>
     </plurals>
+    <plurals name="downloads_episode_count">
+        <item quantity="one">%d episode</item>
+        <item quantity="other">%d episodes</item>
+    </plurals>
+    <plurals name="downloads_chapter_count">
+        <item quantity="one">%d chapter</item>
+        <item quantity="other">%d chapters</item>
+    </plurals>
+    <plurals name="downloads_title_count">
+        <item quantity="one">%d title</item>
+        <item quantity="other">%d titles</item>
+    </plurals>
 </resources>

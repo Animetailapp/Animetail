@@ -20,6 +20,12 @@ data object CategoryRoute : NavKey
 data object DownloadQueueRoute : NavKey
 
 @Serializable
+data class DownloadedTitlesRoute(val anime: Boolean) : NavKey
+
+@Serializable
+data class DownloadedTitleRoute(val anime: Boolean, val id: Long) : NavKey
+
+@Serializable
 data object AnimeDownloadIssuesRoute : NavKey
 
 @Serializable
