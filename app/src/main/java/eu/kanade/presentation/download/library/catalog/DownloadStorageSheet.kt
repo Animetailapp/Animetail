@@ -90,25 +90,23 @@ internal fun DownloadStorageSheet(
                 StorageBreakdown(anime, volume, usage, occupied, catalog.measuring)
                 if (titles.isNotEmpty()) {
                     Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                        // Sized by their labels rather than equal shares, so a long label only wraps when the row
+                        // is really too narrow for all three.
                         Row(
                             Modifier.fillMaxWidth().padding(12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             LibraryMetric(
                                 stringResource(TLMR.strings.downloads_in_library),
                                 inLibrary,
-                                Modifier.weight(0.95f),
+                                Modifier.padding(end = 14.dp),
                             )
                             LibraryMetric(
                                 stringResource(TLMR.strings.downloads_outside_library),
                                 titles.size - inLibrary,
-                                Modifier.weight(1.2f),
+                                Modifier.padding(end = 14.dp),
                             )
-                            LibraryMetric(
-                                stringResource(MR.strings.label_sources),
-                                sources,
-                                Modifier.weight(0.95f),
-                            )
+                            LibraryMetric(stringResource(MR.strings.label_sources), sources)
                         }
                     }
                 }

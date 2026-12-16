@@ -21,6 +21,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import eu.kanade.tachiyomi.ui.download.library.domain.DownloadSort
 import eu.kanade.tachiyomi.ui.download.library.domain.filterAndSortTitles
@@ -71,7 +72,7 @@ internal fun DownloadedTitlesGrid(
     val occupied = remember(titles) { occupiedBytes(titles) }
 
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = 150.dp),
+        columns = DownloadedTitleCells,
         state = gridState,
         contentPadding = PaddingValues(top = if (carousel == null) 8.dp else 0.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
@@ -144,5 +145,16 @@ internal fun DownloadedTitlesGrid(
             },
             onDismiss = { showStorage = false },
         )
+    }
+}
+
+/**
+ * Cards at least 200 dp wide, so a landscape phone doesn't split the titles into six thin columns, but never fewer than
+ * two columns on a narrow portrait phone.
+ */
+private object DownloadedTitleCells : GridCells {
+    override fun Density.calculateCrossAxisCellSizes(availableSize: Int, spacing: Int): List<Int> {
+        val count = ((availableSize + spacing) / (200.dp.roundToPx() + spacing)).coerceAtLeast(2)
+        return with(GridCells.Fixed(count)) { calculateCrossAxisCellSizes(availableSize, spacing) }
     }
 }
