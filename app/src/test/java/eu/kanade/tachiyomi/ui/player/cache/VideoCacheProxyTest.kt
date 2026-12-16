@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.ui.player.cache
 
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -8,9 +9,14 @@ import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.jupiter.api.Assertions.assertArrayEquals
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
+import java.io.IOException
+import java.util.concurrent.atomic.AtomicInteger
 
 class VideoCacheProxyTest {
 
@@ -56,6 +62,118 @@ class VideoCacheProxyTest {
 
         assertArrayEquals(cachedContent, played)
     }
+
+    @Test
+    fun `retries transient IOException on initial GET and HEAD when retryFailedParts is enabled`() {
+        val store = VideoCacheStore(dir, { Long.MAX_VALUE }, blockSize = 10)
+        val attempts = AtomicInteger()
+        val client = transientFailureClient(cachedContent, failuresBeforeSuccess = 1, attempts = attempts)
+
+        // Cached path
+        val cachedProxy = VideoCacheProxy(client, store, retryFailedParts = { true })
+        val cachedUrl = cachedProxy.proxyUrl("https://cdn.example/cached.mp4")!!
+        val headResponse = OkHttpClient().newCall(Request.Builder().url(cachedUrl).head().build()).execute()
+        assertEquals(200, headResponse.code)
+        assertEquals(2, attempts.get())
+        headResponse.close()
+
+        attempts.set(0)
+        val body = OkHttpClient().newCall(Request.Builder().url(cachedUrl).build()).execute()
+            .use { it.body.bytes() }
+        assertArrayEquals(cachedContent, body)
+        assertEquals(2, attempts.get())
+        cachedProxy.stop()
+
+        // Pass-through path (caching disabled)
+        attempts.set(0)
+        val passThroughProxy = VideoCacheProxy(
+            client,
+            store,
+            cachingEnabled = { false },
+            retryFailedParts = { true },
+        )
+        val passThroughUrl = passThroughProxy.proxyUrl("https://cdn.example/passthrough.mp4")!!
+        val passThroughBody = OkHttpClient().newCall(Request.Builder().url(passThroughUrl).build()).execute()
+            .use { it.body.bytes() }
+        assertArrayEquals(cachedContent, passThroughBody)
+        assertEquals(2, attempts.get())
+        passThroughProxy.stop()
+    }
+
+    @Test
+    fun `cached playlist is served immediately without retrying upstream failures`() {
+        val store = VideoCacheStore(dir, { Long.MAX_VALUE }, blockSize = 10)
+        val playlistUrl = "https://cdn.example/master.m3u8"
+        val playlistBody = "#EXTM3U\n#EXT-X-ENDLIST\n"
+        store.resource(playlistUrl.toHttpUrl().storageKey()).writePlaylist(
+            CachedPlaylist(playlistUrl, "application/vnd.apple.mpegurl", playlistBody),
+        )
+        val attempts = AtomicInteger()
+        val failingClient = OkHttpClient.Builder()
+            .addInterceptor { _ ->
+                attempts.incrementAndGet()
+                throw IOException("Offline")
+            }
+            .build()
+        val proxy = VideoCacheProxy(failingClient, store, retryFailedParts = { true })
+
+        val proxyUrl = proxy.proxyUrl(playlistUrl)!!
+        val response = OkHttpClient().newCall(Request.Builder().url(proxyUrl).build()).execute()
+
+        assertEquals(200, response.code)
+        assertEquals(1, attempts.get())
+        response.close()
+        proxy.stop()
+    }
+
+    @Test
+    fun `isIdle tracks request activity and server lifecycle`() {
+        val store = VideoCacheStore(dir, { Long.MAX_VALUE }, blockSize = 10)
+        val proxy = VideoCacheProxy(upstreamServing(cachedContent), store)
+        assertTrue(proxy.isIdle(60_000L))
+
+        val proxyUrl = proxy.proxyUrl("https://cdn.example/video.mp4")!!
+        OkHttpClient().newCall(Request.Builder().url(proxyUrl).build()).execute().use { it.body.bytes() }
+
+        assertFalse(proxy.isIdle(60_000L, nowMs = System.currentTimeMillis()))
+        assertTrue(proxy.isIdle(60_000L, nowMs = System.currentTimeMillis() + 61_000L))
+
+        proxy.stop()
+        assertTrue(proxy.isIdle(60_000L, nowMs = System.currentTimeMillis()))
+    }
+
+    private fun transientFailureClient(
+        content: ByteArray,
+        failuresBeforeSuccess: Int,
+        attempts: AtomicInteger,
+    ): OkHttpClient = OkHttpClient.Builder()
+        .addInterceptor { chain ->
+            if (attempts.incrementAndGet() <= failuresBeforeSuccess) {
+                throw IOException("Transient error")
+            }
+            val request = chain.request()
+            val response = Response.Builder().request(request).protocol(Protocol.HTTP_1_1).message("")
+            if (request.method == "HEAD") {
+                return@addInterceptor response.code(200)
+                    .header("Content-Length", content.size.toString())
+                    .body(ByteArray(0).toResponseBody(VIDEO))
+                    .build()
+            }
+            val range = request.header("Range")?.let(ByteRange::parse)
+            if (range != null) {
+                val end = minOf(range.end ?: content.lastIndex.toLong(), content.lastIndex.toLong())
+                response.code(206)
+                    .header("Content-Range", "bytes ${range.start}-$end/${content.size}")
+                    .body(content.copyOfRange(range.start.toInt(), end.toInt() + 1).toResponseBody(VIDEO))
+                    .build()
+            } else {
+                response.code(200)
+                    .header("Content-Length", content.size.toString())
+                    .body(content.toResponseBody(VIDEO))
+                    .build()
+            }
+        }
+        .build()
 
     // Answers HEAD and range requests for [content] the way video hosts do, without a network.
     private fun upstreamServing(

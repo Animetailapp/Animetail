@@ -1,9 +1,11 @@
 package eu.kanade.tachiyomi.ui.player.cast.direct
 
 import android.content.Context
+import com.google.android.gms.cast.framework.CastContext
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
+import eu.kanade.tachiyomi.ui.player.cast.CastProxyService
 import eu.kanade.tachiyomi.ui.player.cast.CastVideoUrl
 import eu.kanade.tachiyomi.ui.player.cast.EpisodeCastSender
 import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
@@ -160,6 +162,7 @@ class DirectCastController(
                 }
                 _session.value = session
                 discovery.stop()
+                CastProxyService.start(appContext)
                 scope.launch {
                     val ended = session.awaitEnd()
                     logcat(LogPriority.INFO) { "Direct cast session ended: ${ended.endReason}" }
@@ -169,7 +172,12 @@ class DirectCastController(
                         _queue.value = DirectCastQueue()
                         _stoppedAtSeconds.value = null
                         // The LAN servers started for this receiver are not needed any more.
-                        CastVideoUrl.stop()
+                        val googleActive = runCatching {
+                            CastContext.getSharedInstance(appContext).sessionManager.currentCastSession?.let {
+                                it.isConnected || it.isConnecting
+                            } == true
+                        }.getOrDefault(false)
+                        if (!googleActive) CastVideoUrl.stop(appContext)
                     }
                 }
             }

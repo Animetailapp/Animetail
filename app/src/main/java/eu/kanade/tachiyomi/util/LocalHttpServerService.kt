@@ -8,11 +8,13 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import com.google.android.gms.cast.framework.CastContext
 import eu.kanade.tachiyomi.R
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -43,6 +45,7 @@ class LocalHttpServerService : Service() {
 
         private const val IDLE_STOP_MS = 5 * 60 * 1000L
         private const val IDLE_CHECK_MS = 60 * 1000L
+        private const val SOCKET_READ_TIMEOUT = 3 * 60 * 1000
 
         private val _running = MutableStateFlow(false)
 
@@ -51,17 +54,20 @@ class LocalHttpServerService : Service() {
 
         fun start(context: Context) {
             val applicationContext = context.applicationContext
-            applicationContext.startService(
-                Intent(applicationContext, LocalHttpServerService::class.java).setAction(ACTION_START),
-            )
+            runCatching {
+                ContextCompat.startForegroundService(
+                    applicationContext,
+                    Intent(applicationContext, LocalHttpServerService::class.java).setAction(ACTION_START),
+                )
+            }.onFailure { e ->
+                logcat(LogPriority.WARN, e) { "Couldn't start the local HTTP server" }
+            }
         }
 
         fun stop(context: Context) {
             try {
                 val applicationContext = context.applicationContext
-                applicationContext.startService(
-                    Intent(applicationContext, LocalHttpServerService::class.java).setAction(ACTION_STOP),
-                )
+                applicationContext.stopService(Intent(applicationContext, LocalHttpServerService::class.java))
             } catch (e: Exception) {
                 logcat(LogPriority.WARN, e) { "Couldn't stop the local HTTP server" }
             }
@@ -70,6 +76,7 @@ class LocalHttpServerService : Service() {
 
     private val holder by lazy { applicationContext.appGraph.localHttpServerHolder }
     private var server: LocalHttpServer? = null
+    private var wifiLock: WifiManager.WifiLock? = null
     private val handler = Handler(Looper.getMainLooper())
 
     private val idleCheck = object : Runnable {
@@ -88,7 +95,9 @@ class LocalHttpServerService : Service() {
     private fun castDeviceConnected(): Boolean {
         val direct = applicationContext.appGraph.directCastController.session.value != null
         val google = runCatching {
-            CastContext.getSharedInstance(applicationContext).sessionManager.currentCastSession?.isConnected == true
+            CastContext.getSharedInstance(applicationContext).sessionManager.currentCastSession?.let {
+                it.isConnected || it.isConnecting
+            } == true
         }.getOrDefault(false)
         return direct || google
     }
@@ -101,6 +110,7 @@ class LocalHttpServerService : Service() {
         } else {
             startForeground(NOTIFICATION_ID, buildNotification())
         }
+        acquireWifiLock()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -118,7 +128,7 @@ class LocalHttpServerService : Service() {
         server?.stop()
         val port = holder.port().get()
         return try {
-            server = LocalHttpServer(port, contentResolver).apply { start() }
+            server = LocalHttpServer(port, contentResolver).apply { start(SOCKET_READ_TIMEOUT, true) }
             _running.value = true
             logcat(LogPriority.DEBUG) { "Local HTTP server started at $port" }
             true
@@ -136,8 +146,34 @@ class LocalHttpServerService : Service() {
         server?.stop()
         server = null
         _running.value = false
+        releaseWifiLock()
         logcat(LogPriority.DEBUG) { "Stopping local HTTP server" }
         super.onDestroy()
+    }
+
+    private fun acquireWifiLock() {
+        runCatching {
+            val wifiManager = getSystemService(WIFI_SERVICE) as? WifiManager ?: return
+            val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+            } else {
+                @Suppress("DEPRECATION")
+                WifiManager.WIFI_MODE_FULL_HIGH_PERF
+            }
+            wifiLock = wifiManager.createWifiLock(mode, "animetail_local_http_wifi_lock").apply {
+                setReferenceCounted(false)
+                acquire()
+            }
+        }.onFailure { e ->
+            logcat(LogPriority.WARN, e) { "Couldn't acquire Wi-Fi lock for LocalHttpServerService" }
+        }
+    }
+
+    private fun releaseWifiLock() {
+        runCatching {
+            if (wifiLock?.isHeld == true) wifiLock?.release()
+            wifiLock = null
+        }
     }
 
     override fun onBind(intent: Intent?): IBinder? = null

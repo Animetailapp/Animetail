@@ -43,7 +43,7 @@ private fun rememberGoogleCastConnected(context: Context): Boolean {
                 connected = true
             }
             override fun onSessionEnded(session: CastSession, error: Int) {
-                connected = false
+                connected = sessionManager.currentCastSession?.let { it !== session && it.isConnected } == true
             }
             override fun onSessionSuspended(session: CastSession, reason: Int) {
                 connected = false

@@ -16,6 +16,8 @@ class StaleCastSessions<S : Any> {
         ending += session
     }
 
+    fun isEnding(session: S): Boolean = session in ending
+
     /**
      * Whether the end of [session] means casting stopped.
      *

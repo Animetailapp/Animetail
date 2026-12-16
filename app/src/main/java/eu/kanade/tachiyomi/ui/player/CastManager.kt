@@ -147,6 +147,7 @@ class CastManager(
     private var castContext: CastContext? = null
     var castSession: CastSession? = null
     private var sessionListener: CastSessionListener? = null
+    private var observedMediaClient: RemoteMediaClient? = null
     private var castProgressJob: Job? = null
     private var discoveryRetryJob: Job? = null
     private var mediaRouterCallback: androidx.mediarouter.media.MediaRouter.Callback? = null
@@ -300,9 +301,13 @@ class CastManager(
     fun cleanup() {
         directController?.stopDiscovery()
         discoveryRetryJob?.cancel()
+        castProgressJob?.cancel()
+        qualitySelectionJob?.cancel()
+        connectionJob?.cancel()
         mediaRouterCallback?.let { mediaRouter.removeCallback(it) }
         mediaRouterCallback = null
         releaseMulticastLock()
+        observeMediaClient(null)
         unregisterSessionListener()
         castSession = null
     }
@@ -316,27 +321,7 @@ class CastManager(
         updateCurrentMedia()
         updateQueueItems()
         sendOncePerSession(session)
-
-        session.remoteMediaClient?.let(::followQueue)
-        session.remoteMediaClient?.registerCallback(object : RemoteMediaClient.Callback() {
-            override fun onStatusUpdated() {
-                updateCurrentMedia()
-                updateQueueItems()
-            }
-
-            override fun onMetadataUpdated() {
-                updateCurrentMedia()
-                updateQueueItems()
-            }
-
-            override fun onQueueStatusUpdated() {
-                updateQueueItems()
-            }
-
-            override fun onPreloadStatusUpdated() {
-                updateQueueItems()
-            }
-        })
+        observeMediaClient(session.remoteMediaClient)
     }
 
     /** @param session the session that ended; a stale one that was replaced leaves the new connection alone. */
@@ -348,6 +333,7 @@ class CastManager(
             return
         }
         castProgressJob?.cancel()
+        observeMediaClient(null)
         val lastPosition = getCurrentCastPosition()
         if (lastPosition > 0) viewModel?.updateCastProgress(lastPosition.toFloat() / 1000)
         castSession = null
@@ -637,6 +623,38 @@ class CastManager(
         return session?.remoteMediaClient
     }
 
+    private val remoteMediaCallback = object : RemoteMediaClient.Callback() {
+        override fun onStatusUpdated() {
+            updateCurrentMedia()
+            updateQueueItems()
+        }
+
+        override fun onMetadataUpdated() {
+            updateCurrentMedia()
+            updateQueueItems()
+        }
+
+        override fun onQueueStatusUpdated() {
+            updateQueueItems()
+        }
+
+        override fun onPreloadStatusUpdated() {
+            updateQueueItems()
+        }
+    }
+
+    private fun observeMediaClient(client: RemoteMediaClient?) {
+        observedMediaClient?.let { previous ->
+            previous.unregisterCallback(remoteMediaCallback)
+            previous.mediaQueue.unregisterCallback(queueCallback)
+        }
+        observedMediaClient = client
+        if (client != null) {
+            client.registerCallback(remoteMediaCallback)
+            followQueue(client)
+        }
+    }
+
     private val queueCallback = object : MediaQueue.Callback() {
         override fun mediaQueueChanged() {
             updateQueueItems()
@@ -661,6 +679,7 @@ class CastManager(
         _isLoading.value = false
         _castState.value = CastState.DISCONNECTED
         castProgressJob?.cancel()
+        observeMediaClient(null)
         castSession = null
     }
 
@@ -679,24 +698,7 @@ class CastManager(
                 updateQueueItems()
                 updateCurrentMedia()
                 castSession?.let(::sendOncePerSession)
-                castSession?.remoteMediaClient?.let(::followQueue)
-
-                castSession?.remoteMediaClient?.registerCallback(
-                    object : RemoteMediaClient.Callback() {
-                        override fun onStatusUpdated() {
-                            updateCurrentMedia()
-                            updateQueueItems()
-                        }
-
-                        override fun onQueueStatusUpdated() {
-                            updateQueueItems()
-                        }
-
-                        override fun onPreloadStatusUpdated() {
-                            updateQueueItems()
-                        }
-                    },
-                )
+                observeMediaClient(castSession?.remoteMediaClient)
             }
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, e)
@@ -826,7 +828,11 @@ class CastManager(
                 com.google.android.gms.cast.CastDevice.getFromBundle(route.extras)?.deviceId ?: route.name
             }
             .map { route ->
-                val isConnected = (connectedDeviceId != null && route.id == connectedDeviceId) ||
+                val routeDeviceId = com.google.android.gms.cast.CastDevice.getFromBundle(route.extras)?.deviceId
+                val isConnected = (
+                    connectedDeviceId != null &&
+                        (routeDeviceId == connectedDeviceId || route.id == connectedDeviceId)
+                    ) ||
                     (currentSession?.isConnected == true && route.isSelected)
                 CastDevice(
                     id = route.id,
@@ -844,11 +850,12 @@ class CastManager(
             }})",
         )
 
+        val sessionConnected = currentSession?.isConnected == true || castSession?.isConnected == true
         if (_availableDevices.value != newDevices) {
             _availableDevices.value = newDevices
 
             when {
-                newDevices.any { it.isConnected } -> _castState.value = CastState.CONNECTED
+                sessionConnected || newDevices.any { it.isConnected } -> _castState.value = CastState.CONNECTED
 
                 _castState.value == CastState.CONNECTING -> { /* keep waiting */ }
 

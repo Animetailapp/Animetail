@@ -67,12 +67,13 @@ class LocalHttpServer(
                 val length = end - start + 1
 
                 val inputStream = contentResolver.openInputStream(uri)?.let(::tracked)
-                inputStream?.skip(start)
-
-                val response = newFixedLengthResponse(Response.Status.PARTIAL_CONTENT, mimeType, inputStream, length)
-                response.addHeader("Content-Range", "bytes $start-$end/$fileLength")
-                response.addHeader("Accept-Ranges", "bytes")
-                return response
+                if (inputStream != null) {
+                    skipFully(inputStream, start)
+                    val response =
+                        newFixedLengthResponse(Response.Status.PARTIAL_CONTENT, mimeType, inputStream, length)
+                    response.addHeader("Content-Range", "bytes $start-$end/$fileLength")
+                    return withCorsHeaders(response)
+                }
             } catch (e: Exception) {
                 logcat(LogPriority.ERROR, e) { "Error processing Range header" }
             }
@@ -81,10 +82,28 @@ class LocalHttpServer(
         val inputStream = contentResolver.openInputStream(uri)?.let(::tracked)
         return if (inputStream != null) {
             val response = newChunkedResponse(Response.Status.OK, mimeType, inputStream)
-            response.addHeader("Accept-Ranges", "bytes")
-            response
+            withCorsHeaders(response)
         } else {
             newFixedLengthResponse(Response.Status.NOT_FOUND, "text/plain", "File not found")
+        }
+    }
+
+    private fun withCorsHeaders(response: Response): Response = response.apply {
+        addHeader("Accept-Ranges", "bytes")
+        addHeader("Access-Control-Allow-Origin", "*")
+        addHeader("Access-Control-Expose-Headers", "Content-Range, Content-Length, Accept-Ranges")
+    }
+
+    private fun skipFully(stream: InputStream, bytes: Long) {
+        var remaining = bytes
+        while (remaining > 0L) {
+            val skipped = stream.skip(remaining)
+            if (skipped > 0L) {
+                remaining -= skipped
+            } else {
+                if (stream.read() == -1) break
+                remaining--
+            }
         }
     }
 
