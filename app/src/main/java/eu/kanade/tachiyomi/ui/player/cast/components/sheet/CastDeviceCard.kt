@@ -34,15 +34,17 @@ internal enum class CastDeviceStatus { AVAILABLE, CONNECTING, CONNECTED }
 @Composable
 internal fun CastDeviceCard(
     name: String,
+    type: String,
     status: CastDeviceStatus,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     val connected = status == CastDeviceStatus.CONNECTED
     val scheme = MaterialTheme.colorScheme
     Surface(
         onClick = onClick,
-        enabled = status != CastDeviceStatus.CONNECTING,
+        enabled = enabled && status != CastDeviceStatus.CONNECTING,
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         color = if (connected) scheme.primaryContainer else scheme.surfaceContainerHigh,
@@ -63,7 +65,15 @@ internal fun CastDeviceCard(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = stringResource(status.description),
+                    text = if (status == CastDeviceStatus.AVAILABLE) {
+                        type
+                    } else {
+                        stringResource(
+                            TLMR.strings.cast_device_type_and_status,
+                            type,
+                            stringResource(status.description),
+                        )
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = if (connected) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
                 )

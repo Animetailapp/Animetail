@@ -17,6 +17,7 @@ internal class DlnaPlayback(private val context: Context, private val scope: Cor
 
     data class State(
         val renderer: DlnaRenderer? = null,
+        val connecting: DlnaRenderer? = null,
         val busy: Boolean = false,
         val failed: Boolean = false,
     )
@@ -27,7 +28,8 @@ internal class DlnaPlayback(private val context: Context, private val scope: Cor
     private var proxy: VideoCacheProxy? = null
 
     fun send(renderer: DlnaRenderer, video: Video, source: AnimeHttpSource?, onPlaying: () -> Unit) {
-        if (state.value.renderer != null) return
+        if (state.value.renderer != null || state.value.busy) return
+        _state.value = state.value.copy(connecting = renderer)
         operate {
             try {
                 val address = checkNotNull(CastVideoUrl.localIpAddress(context))
@@ -83,7 +85,7 @@ internal class DlnaPlayback(private val context: Context, private val scope: Cor
             } catch (_: Exception) {
                 _state.value = state.value.copy(failed = true)
             } finally {
-                _state.value = state.value.copy(busy = false)
+                _state.value = state.value.copy(busy = false, connecting = null)
             }
         }
     }

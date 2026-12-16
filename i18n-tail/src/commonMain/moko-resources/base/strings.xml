@@ -912,9 +912,11 @@
     <string name="downloads_sample_rate_khz">%1$s kHz</string>
     <string name="pref_enable_dlna_cast">Enable DLNA casting</string>
     <string name="pref_enable_dlna_cast_summary">Find compatible TVs from the player’s cast menu</string>
-    <string name="cast_dlna_devices">DLNA devices</string>
-    <string name="cast_dlna_no_devices">No DLNA receivers found on this network</string>
-    <string name="cast_dlna_back">Other cast devices</string>
     <string name="cast_dlna_error">Could not complete the DLNA request. Check the TV and try again.</string>
     <string name="cast_dlna_video_unavailable">Select an online video before casting to DLNA.</string>
+    <string name="cast_device_type_google_cast">Google Cast</string>
+    <string name="cast_device_type_dlna">DLNA</string>
+    <string name="cast_device_type_fire_tv">Fire TV · %1$s</string>
+    <string name="cast_device_type_samsung">Samsung · %1$s</string>
+    <string name="cast_device_type_and_status">%1$s · %2$s</string>
 </resources>

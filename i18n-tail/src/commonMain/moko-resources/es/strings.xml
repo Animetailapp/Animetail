@@ -643,9 +643,11 @@
     <string name="label_recent_download_issues">Problemas recientes de descarga</string>
     <string name="pref_enable_dlna_cast">Activar la transmisión por DLNA</string>
     <string name="pref_enable_dlna_cast_summary">Busca televisores compatibles desde el menú de transmisión del reproductor</string>
-    <string name="cast_dlna_devices">Dispositivos DLNA</string>
-    <string name="cast_dlna_no_devices">No se encontraron receptores DLNA en esta red</string>
-    <string name="cast_dlna_back">Otros dispositivos de transmisión</string>
     <string name="cast_dlna_error">No se pudo completar la solicitud DLNA. Revisa el televisor y vuelve a intentarlo.</string>
     <string name="cast_dlna_video_unavailable">Selecciona un video en línea antes de transmitir por DLNA.</string>
+    <string name="cast_device_type_google_cast">Google Cast</string>
+    <string name="cast_device_type_dlna">DLNA</string>
+    <string name="cast_device_type_fire_tv">Fire TV · %1$s</string>
+    <string name="cast_device_type_samsung">Samsung · %1$s</string>
+    <string name="cast_device_type_and_status">%1$s · %2$s</string>
 </resources>

@@ -9,6 +9,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -26,6 +27,8 @@ import eu.kanade.presentation.theme.TachiyomiTheme
 import eu.kanade.tachiyomi.ui.player.CastManager
 import eu.kanade.tachiyomi.ui.player.PlayerViewModel
 import eu.kanade.tachiyomi.ui.player.cast.components.CastQualityDialog
+import eu.kanade.tachiyomi.ui.player.cast.dlna.DlnaPickerStatus
+import eu.kanade.tachiyomi.ui.player.cast.dlna.rememberDlnaPicker
 import eu.kanade.tachiyomi.ui.player.cast.openCastControls
 import kotlinx.coroutines.delay
 import tachiyomi.i18n.tail.TLMR
@@ -37,13 +40,18 @@ internal fun DirectCastDeviceSheet(
     castManager: CastManager,
     viewModel: PlayerViewModel?,
     onDismissRequest: () -> Unit,
-    onOpenDlna: (() -> Unit)?,
 ) {
     val context = LocalContext.current
     val devices by castManager.availableDevices.collectAsState()
     val castState by castManager.castState.collectAsState()
     val isScanning by castManager.isScanning.collectAsState()
     val connected = castState == CastManager.CastState.CONNECTED
+    val dlna = rememberDlnaPicker(viewModel)
+    val searching = isScanning || dlna?.searching == true
+    val searchAgain: () -> Unit = {
+        castManager.startDeviceDiscovery()
+        dlna?.searchAgain?.invoke()
+    }
     var showQualityDialog by remember { mutableStateOf(false) }
     var showIpDialog by remember { mutableStateOf(false) }
 
@@ -74,17 +82,11 @@ internal fun DirectCastDeviceSheet(
                     .padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                val searching = isScanning
                 CastSheetHeader(
                     searching = searching,
-                    onSearchAgain = castManager::startDeviceDiscovery,
+                    onSearchAgain = searchAgain,
                     modifier = Modifier.padding(bottom = 8.dp),
                 )
-                if (onOpenDlna != null) {
-                    TextButton(onClick = onOpenDlna) {
-                        Text(stringResource(TLMR.strings.cast_dlna_devices))
-                    }
-                }
                 if (connected) {
                     ConnectedCastActions(
                         onOpenControls = openControls,
@@ -97,9 +99,18 @@ internal fun DirectCastDeviceSheet(
                     )
                 }
                 if (searching) CastSearchingIndicator()
+                if (dlna != null) DlnaPickerStatus(dlna)
+                if (dlna != null && (devices.isNotEmpty() || dlna.devices.isNotEmpty())) {
+                    Text(
+                        text = stringResource(TLMR.strings.cast_available_devices),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 devices.forEach { device ->
                     CastDeviceCard(
                         name = device.name,
+                        type = castDeviceType(device.name, device.model),
                         status = when {
                             device.isConnected -> CastDeviceStatus.CONNECTED
 
@@ -113,9 +124,22 @@ internal fun DirectCastDeviceSheet(
                         },
                     )
                 }
-                if (devices.isEmpty() && !searching) {
+                dlna?.devices?.forEach { renderer ->
+                    CastDeviceCard(
+                        name = renderer.name,
+                        type = castDeviceType(renderer.name, renderer.model, renderer.manufacturer, dlna = true),
+                        status = if (renderer.endpoint == dlna.state.connecting?.endpoint) {
+                            CastDeviceStatus.CONNECTING
+                        } else {
+                            CastDeviceStatus.AVAILABLE
+                        },
+                        enabled = dlna.hasVideo && !dlna.state.busy && dlna.state.renderer == null,
+                        onClick = { dlna.send(renderer) },
+                    )
+                }
+                if (devices.isEmpty() && dlna?.state?.renderer == null && dlna?.devices.isNullOrEmpty() && !searching) {
                     CastNoDevicesFound(
-                        onSearchAgain = castManager::startDeviceDiscovery,
+                        onSearchAgain = searchAgain,
                         onAddByIp = { showIpDialog = true },
                     )
                 } else if (!searching) {

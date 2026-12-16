@@ -30,14 +30,17 @@ import tachiyomi.presentation.core.i18n.stringResource
 @Composable
 internal fun GoogleCastDeviceTile(
     name: String,
+    type: String,
     status: CastDeviceStatus,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     val connected = status == CastDeviceStatus.CONNECTED
     val colors = MaterialTheme.colorScheme
     Surface(
         onClick = onClick,
+        enabled = enabled && status != CastDeviceStatus.CONNECTING,
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
         color = if (connected) colors.secondaryContainer else colors.surfaceContainerHigh,
@@ -59,13 +62,21 @@ internal fun GoogleCastDeviceTile(
             Column(modifier = Modifier.weight(1f)) {
                 Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
-                    text = stringResource(
-                        when (status) {
-                            CastDeviceStatus.AVAILABLE -> TLMR.strings.cast_device_tap_to_connect
-                            CastDeviceStatus.CONNECTING -> TLMR.strings.cast_status_connecting
-                            CastDeviceStatus.CONNECTED -> TLMR.strings.cast_device_connected
-                        },
-                    ),
+                    text = when (status) {
+                        CastDeviceStatus.AVAILABLE -> type
+
+                        CastDeviceStatus.CONNECTING -> stringResource(
+                            TLMR.strings.cast_device_type_and_status,
+                            type,
+                            stringResource(TLMR.strings.cast_status_connecting),
+                        )
+
+                        CastDeviceStatus.CONNECTED -> stringResource(
+                            TLMR.strings.cast_device_type_and_status,
+                            type,
+                            stringResource(TLMR.strings.cast_device_connected),
+                        )
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant,
                 )

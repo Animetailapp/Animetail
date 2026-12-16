@@ -30,7 +30,13 @@ import java.net.Proxy
 import java.net.SocketTimeoutException
 import java.util.concurrent.TimeUnit
 
-internal data class DlnaRenderer(val name: String, val endpoint: HttpUrl, val service: String)
+internal data class DlnaRenderer(
+    val name: String,
+    val endpoint: HttpUrl,
+    val service: String,
+    val model: String,
+    val manufacturer: String,
+)
 
 internal object DlnaClient {
     private const val RENDERER = "urn:schemas-upnp-org:device:MediaRenderer:1"
@@ -113,6 +119,8 @@ internal object DlnaClient {
             parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
             parser.setInput(source.inputStream(), null)
             var name = location.host
+            var model = ""
+            var manufacturer = ""
             var service = ""
             var control = ""
             var serviceDepth = 0
@@ -120,6 +128,10 @@ internal object DlnaClient {
                 when (parser.eventType) {
                     XmlPullParser.START_TAG -> when (parser.name) {
                         "friendlyName" -> name = parser.nextText().trim().ifBlank { name }
+
+                        "modelName" -> model = parser.nextText().trim()
+
+                        "manufacturer" -> manufacturer = parser.nextText().trim()
 
                         "service" -> {
                             serviceDepth = parser.depth
@@ -139,7 +151,7 @@ internal object DlnaClient {
                         ) {
                             val endpoint = control.takeIf(String::isNotBlank)?.let(location::resolve)
                             if (endpoint?.host == location.host && endpoint.isDeviceUrl()) {
-                                return DlnaRenderer(name, endpoint, service)
+                                return DlnaRenderer(name, endpoint, service, model, manufacturer)
                             }
                         }
                     }

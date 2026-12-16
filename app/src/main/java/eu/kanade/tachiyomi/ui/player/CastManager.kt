@@ -98,6 +98,7 @@ class CastManager(
         val name: String,
         val isConnected: Boolean = false,
         val isSelected: Boolean = false,
+        val model: String? = null,
     )
 
     data class CastMedia(
@@ -839,6 +840,7 @@ class CastManager(
                     name = route.name,
                     isConnected = isConnected,
                     isSelected = isConnected || route.isSelected,
+                    model = com.google.android.gms.cast.CastDevice.getFromBundle(route.extras)?.modelName,
                 )
             }
             .distinctBy { it.id }
@@ -1221,6 +1223,7 @@ class CastManager(
                     name = device.name,
                     isConnected = device.id == connectedId,
                     isSelected = device.id == current?.id,
+                    model = device.model,
                 )
             }
         }.onEach { _availableDevices.value = it }.launchIn(activity.lifecycleScope)
