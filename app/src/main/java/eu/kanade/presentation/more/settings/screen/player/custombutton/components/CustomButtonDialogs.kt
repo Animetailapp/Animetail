@@ -22,6 +22,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.input.TextFieldValue
+import animetail.feature.mpvfiles.CustomButtonLua
 import dev.icerock.moko.resources.StringResource
 import eu.kanade.presentation.more.settings.screen.player.editor.codeeditor.githubTheme
 import eu.kanade.presentation.more.settings.screen.player.editor.codeeditor.luaHighlight
@@ -75,6 +76,9 @@ fun CustomButtonButtonDialog(
 
     val focusRequester = remember { FocusRequester() }
     val titleAlreadyExists = remember(title) { buttonNames.contains(title) }
+    var contentError by remember { mutableStateOf<String?>(null) }
+    var longPressError by remember { mutableStateOf<String?>(null) }
+    var startupError by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
         onDismissRequest = onDismissRequest,
@@ -82,8 +86,23 @@ fun CustomButtonButtonDialog(
             TextButton(
                 enabled = title.isNotEmpty() && content.text.isNotEmpty() && !titleAlreadyExists,
                 onClick = {
-                    onAction(title, content.text, longPressContent.text, startUp.text)
-                    onDismissRequest()
+                    val button = CustomButton(
+                        id = initialState?.id ?: 0L,
+                        name = title,
+                        isFavorite = initialState?.isFavorite ?: false,
+                        sortIndex = initialState?.sortIndex ?: 0L,
+                        content = content.text,
+                        longPressContent = longPressContent.text,
+                        onStartup = startUp.text,
+                    )
+                    val primaryId = if (button.isFavorite) button.id else -1L
+                    contentError = CustomButtonLua.actionError(button.getButtonContent(primaryId))
+                    longPressError = CustomButtonLua.actionError(button.getButtonLongPressContent(primaryId))
+                    startupError = CustomButtonLua.startupError(button.getButtonOnStartup(primaryId))
+                    if (contentError == null && longPressError == null && startupError == null) {
+                        onAction(title, content.text, longPressContent.text, startUp.text)
+                        onDismissRequest()
+                    }
                 },
             ) {
                 Text(text = stringResource(actionRes))
@@ -134,39 +153,51 @@ fun CustomButtonButtonDialog(
 
                 OutlinedTextField(
                     value = content,
-                    onValueChange = { content = it.copy(luaHighlight.toAnnotatedString(it.text)) },
+                    onValueChange = {
+                        content = it.copy(luaHighlight.toAnnotatedString(it.text))
+                        contentError = null
+                    },
                     label = {
                         Text(text = stringResource(AYMR.strings.pref_player_custom_button_content))
                     },
                     supportingText = {
-                        Text(text = stringResource(MR.strings.information_required_plain))
+                        Text(text = contentError ?: stringResource(MR.strings.information_required_plain))
                     },
+                    isError = contentError != null,
                     minLines = 3,
                     maxLines = 5,
                 )
 
                 OutlinedTextField(
                     value = longPressContent,
-                    onValueChange = { longPressContent = it.copy(luaHighlight.toAnnotatedString(it.text)) },
+                    onValueChange = {
+                        longPressContent = it.copy(luaHighlight.toAnnotatedString(it.text))
+                        longPressError = null
+                    },
                     label = {
                         Text(text = stringResource(AYMR.strings.pref_player_custom_button_content_long))
                     },
                     supportingText = {
-                        Text(text = stringResource(AYMR.strings.pref_player_custom_button_optional))
+                        Text(text = longPressError ?: stringResource(AYMR.strings.pref_player_custom_button_optional))
                     },
+                    isError = longPressError != null,
                     minLines = 3,
                     maxLines = 5,
                 )
 
                 OutlinedTextField(
                     value = startUp,
-                    onValueChange = { startUp = it.copy(luaHighlight.toAnnotatedString(it.text)) },
+                    onValueChange = {
+                        startUp = it.copy(luaHighlight.toAnnotatedString(it.text))
+                        startupError = null
+                    },
                     label = {
                         Text(text = stringResource(AYMR.strings.pref_player_custom_button_startup))
                     },
                     supportingText = {
-                        Text(text = stringResource(AYMR.strings.pref_player_custom_button_optional))
+                        Text(text = startupError ?: stringResource(AYMR.strings.pref_player_custom_button_optional))
                     },
+                    isError = startupError != null,
                     minLines = 2,
                     maxLines = 4,
                 )

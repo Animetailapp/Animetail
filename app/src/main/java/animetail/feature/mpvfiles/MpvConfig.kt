@@ -103,6 +103,17 @@ class MpvConfig(
                     package.path = package.path .. ';' .. lua_modules .. '/?.lua;' .. lua_modules .. '/?/init.lua;' .. '${scriptsDir.filePath}' .. '/?.lua'
                 end
                 local aniyomi = require 'aniyomi'
+
+                local function register_button_action(message, action)
+                    mp.register_script_message(message, function()
+                        local ok, err = pcall(action)
+                        if not ok then
+                            local detail = tostring(err)
+                            mp.msg.error(message .. ': ' .. detail)
+                            mp.set_property('user-data/aniyomi/button_error', detail:match('^.-%.lua:%d+: (.+)$') or detail)
+                        end
+                    end)
+                end
                 """.trimIndent(),
             )
 
@@ -113,11 +124,11 @@ class MpvConfig(
                     function button${button.id}()
                         ${button.getButtonContent(primaryButtonId)}
                     end
-                    mp.register_script_message('call_button_${button.id}', button${button.id})
+                    register_button_action('call_button_${button.id}', button${button.id})
                     function button${button.id}long()
                         ${button.getButtonLongPressContent(primaryButtonId)}
                     end
-                    mp.register_script_message('call_button_${button.id}_long', button${button.id}long)
+                    register_button_action('call_button_${button.id}_long', button${button.id}long)
                     """.trimIndent(),
                 )
             }

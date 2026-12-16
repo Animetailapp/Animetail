@@ -27,3 +27,7 @@ target_compile_features(
         PUBLIC
         cxx_std_17
 )
+
+add_library(animetail_lua SHARED custom_button_lua.cpp)
+target_link_libraries(animetail_lua dl)
+target_compile_features(animetail_lua PRIVATE cxx_std_17)

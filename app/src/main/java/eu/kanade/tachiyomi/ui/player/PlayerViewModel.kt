@@ -1075,6 +1075,10 @@ class PlayerViewModel(
         when (property.substringAfterLast("/")) {
             "show_text" -> playerUpdate.update { PlayerUpdates.ShowText(data) }
 
+            "button_error" -> eventChannel.trySend(
+                Event.ShowToast(context.stringResource(TLMR.strings.player_custom_button_runtime_error, data)),
+            )
+
             "toggle_ui" -> {
                 when (data) {
                     "show" -> showControls()
