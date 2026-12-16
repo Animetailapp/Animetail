@@ -82,6 +82,10 @@ object DiskUtil {
         return getStorageVolume(f)?.let { getAvailableStorageSpace(it) } ?: -1L
     }
 
+    fun getTotalStorageSpace(f: UniFile): Long {
+        return getStorageVolume(f)?.let { getTotalStorageSpace(it) } ?: -1L
+    }
+
     /**
      * Returns a folder on the same disk as [f]: its own path for a file, or the root of its storage
      * volume for a document of the external storage provider, which is what folders picked with

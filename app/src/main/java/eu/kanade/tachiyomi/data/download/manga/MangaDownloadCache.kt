@@ -221,14 +221,12 @@ class MangaDownloadCache(
      *
      * @param manga the manga to check.
      */
-    fun getDownloadSize(manga: Manga): Long {
+    fun getDownloadSize(manga: Manga): Long = getDownloadDirectory(manga)?.size() ?: 0L
+
+    internal fun getDownloadDirectory(manga: Manga): UniFile? {
         renewCache()
 
-        return rootDownloadsDir.sourceDirs[manga.source]?.mangaDirs?.get(
-            provider.getMangaDirName(
-                manga.title,
-            ),
-        )?.dir?.size() ?: 0
+        return rootDownloadsDir.sourceDirs[manga.source]?.mangaDirs?.get(provider.getMangaDirName(manga.title))?.dir
     }
 
     /**
@@ -347,15 +345,21 @@ class MangaDownloadCache(
         notifyChanges()
     }
 
-    fun invalidateCache() {
-        renewCache(force = true)
+    suspend fun awaitIndex() {
+        initJob.join()
+        renewCache()
+        renewalJob?.join()
+    }
+
+    fun invalidateCache(notifyOnIndexStart: Boolean = true) {
+        renewCache(force = true, notifyOnIndexStart = notifyOnIndexStart)
     }
 
     /**
      * Renews the downloads cache.
      */
     @Synchronized
-    private fun renewCache(force: Boolean = false) {
+    private fun renewCache(force: Boolean = false, notifyOnIndexStart: Boolean = true) {
         // Avoid renewing cache if in the process nor too often
         if (!force && (lastRenew + renewInterval >= System.currentTimeMillis() || renewalJob != null)) {
             return
@@ -446,9 +450,7 @@ class MangaDownloadCache(
         }
         if (force) previousRenewal?.cancel()
         renewal.start()
-
-        // Mainly to notify the indexing notifier UI
-        notifyChanges()
+        if (notifyOnIndexStart) notifyChanges()
     }
 
     private suspend fun getSources(): List<MangaSource> {

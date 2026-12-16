@@ -22,3 +22,9 @@ VALUES (:animeId, :categoryId);
 deleteAnimeCategoryByAnimeId:
 DELETE FROM animes_categories
 WHERE anime_id = :animeId;
+
+getSecretAnimeIds:
+SELECT DISTINCT AC.anime_id
+FROM animes_categories AS AC
+JOIN categories AS C ON C._id = AC.category_id
+WHERE C.secret = 1;
