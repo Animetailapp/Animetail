@@ -24,6 +24,9 @@ import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.ui.player.PlayerViewModel
 import eu.kanade.tachiyomi.ui.player.cast.components.sheet.castDeviceType
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import tachiyomi.i18n.tail.TLMR
 import tachiyomi.presentation.core.i18n.stringResource
 
@@ -33,7 +36,6 @@ internal data class DlnaPicker(
     val devices: List<DlnaRenderer>,
     val searching: Boolean,
     val failed: Boolean,
-    val hasVideo: Boolean,
     val searchAgain: () -> Unit,
     val send: (DlnaRenderer) -> Unit,
 )
@@ -45,8 +47,6 @@ internal fun rememberDlnaPicker(viewModel: PlayerViewModel?): DlnaPicker? {
     val context = LocalContext.current.applicationContext
     val playback = viewModel.dlnaPlayback
     val state by playback.state.collectAsState()
-    val video by viewModel.currentVideo.collectAsState()
-    val playable = video?.takeIf { it.usesHttpServer() || it.videoUrl.startsWith("http") }
     var search by remember { mutableIntStateOf(0) }
     var searching by remember { mutableStateOf(true) }
     var discoveryFailed by remember { mutableStateOf(false) }
@@ -73,12 +73,14 @@ internal fun rememberDlnaPicker(viewModel: PlayerViewModel?): DlnaPicker? {
         devices = devices.filterNot { it.endpoint == state.renderer?.endpoint },
         searching = searching,
         failed = discoveryFailed || state.failed,
-        hasVideo = playable != null,
         searchAgain = { search++ },
         send = { renderer ->
-            if (playable != null) {
-                playback.send(renderer, playable, viewModel.currentSource.value as? AnimeHttpSource, viewModel::pause)
-            }
+            playback.send(
+                renderer,
+                getVideo = { withTimeoutOrNull(10_000) { viewModel.currentVideo.filterNotNull().first() } },
+                source = { viewModel.currentSource.value as? AnimeHttpSource },
+                onPlaying = viewModel::pause,
+            )
         },
     )
 }
@@ -88,7 +90,7 @@ internal fun DlnaPickerStatus(picker: DlnaPicker) {
     if (picker.failed) {
         Text(stringResource(TLMR.strings.cast_dlna_error), color = MaterialTheme.colorScheme.error)
     }
-    if (!picker.hasVideo && picker.devices.isNotEmpty()) {
+    if (picker.state.videoUnavailable) {
         Text(stringResource(TLMR.strings.cast_dlna_video_unavailable), style = MaterialTheme.typography.bodySmall)
     }
     val renderer = picker.state.renderer ?: return

@@ -60,17 +60,20 @@ internal object DlnaClient {
             try {
                 DatagramSocket(InetSocketAddress(address, 0)).use { socket ->
                     socket.soTimeout = 200
-                    val request = listOf(
-                        "M-SEARCH * HTTP/1.1",
-                        "HOST: $SSDP_HOST:$SSDP_PORT",
-                        "MAN: \"ssdp:discover\"",
-                        "MX: 2",
-                        "ST: $RENDERER",
-                        "",
-                        "",
-                    ).joinToString("\r\n").toByteArray(Charsets.US_ASCII)
                     val target = InetAddress.getByName(SSDP_HOST)
-                    socket.send(DatagramPacket(request, request.size, target, SSDP_PORT))
+                    // Some renderers answer their service type or the general search only.
+                    for (searchType in listOf(RENDERER, "${AV_TRANSPORT}1", "ssdp:all")) {
+                        val request = listOf(
+                            "M-SEARCH * HTTP/1.1",
+                            "HOST: $SSDP_HOST:$SSDP_PORT",
+                            "MAN: \"ssdp:discover\"",
+                            "MX: 2",
+                            "ST: $searchType",
+                            "",
+                            "",
+                        ).joinToString("\r\n").toByteArray(Charsets.US_ASCII)
+                        socket.send(DatagramPacket(request, request.size, target, SSDP_PORT))
+                    }
                     val locations = linkedSetOf<HttpUrl>()
                     val packet = DatagramPacket(ByteArray(8192), 8192)
                     val deadline = SystemClock.elapsedRealtime() + 3200
@@ -83,9 +86,24 @@ internal object DlnaClient {
                             continue
                         }
                         val reply = String(packet.data, packet.offset, packet.length, Charsets.US_ASCII)
-                        val location = reply.lineSequence().firstOrNull {
-                            it.substringBefore(':').equals("location", ignoreCase = true)
-                        }?.substringAfter(':')?.trim()?.toHttpUrlOrNull() ?: continue
+                        val headers = reply.lineSequence().drop(1).mapNotNull { line ->
+                            val separator = line.indexOf(':')
+                            if (separator <
+                                0
+                            ) {
+                                null
+                            } else {
+                                line.substring(0, separator).lowercase() to
+                                    line.substring(separator + 1).trim()
+                            }
+                        }.toMap()
+                        val type = headers["st"].orEmpty()
+                        if (type != "upnp:rootdevice" && !type.contains(":device:MediaRenderer:", ignoreCase = true) &&
+                            !type.startsWith(AV_TRANSPORT, ignoreCase = true)
+                        ) {
+                            continue
+                        }
+                        val location = headers["location"]?.toHttpUrlOrNull() ?: continue
                         // Keep description and control requests on the responding device.
                         if (location.host == packet.address.hostAddress && location.isDeviceUrl()) {
                             locations.add(location)
@@ -121,6 +139,7 @@ internal object DlnaClient {
             var name = location.host
             var model = ""
             var manufacturer = ""
+            var baseUrl = location
             var service = ""
             var control = ""
             var serviceDepth = 0
@@ -129,7 +148,17 @@ internal object DlnaClient {
                     XmlPullParser.START_TAG -> when (parser.name) {
                         "friendlyName" -> name = parser.nextText().trim().ifBlank { name }
 
-                        "modelName" -> model = parser.nextText().trim()
+                        "modelName" -> model = parser.nextText().trim().ifBlank { model }
+
+                        "modelNumber" -> {
+                            val number = parser.nextText().trim()
+                            if (model.isBlank() || number.startsWith("AFT", ignoreCase = true)) model = number
+                        }
+
+                        "URLBase" -> {
+                            val advertised = parser.nextText().trim().toHttpUrlOrNull()
+                            if (advertised?.host == location.host && advertised.isDeviceUrl()) baseUrl = advertised
+                        }
 
                         "manufacturer" -> manufacturer = parser.nextText().trim()
 
@@ -149,7 +178,7 @@ internal object DlnaClient {
                         if (service.startsWith(AV_TRANSPORT) &&
                             service.removePrefix(AV_TRANSPORT).toIntOrNull() != null
                         ) {
-                            val endpoint = control.takeIf(String::isNotBlank)?.let(location::resolve)
+                            val endpoint = control.takeIf(String::isNotBlank)?.let(baseUrl::resolve)
                             if (endpoint?.host == location.host && endpoint.isDeviceUrl()) {
                                 return DlnaRenderer(name, endpoint, service, model, manufacturer)
                             }

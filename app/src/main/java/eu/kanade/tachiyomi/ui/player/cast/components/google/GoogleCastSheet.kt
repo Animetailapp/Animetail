@@ -122,7 +122,7 @@ internal fun GoogleCastSheet(
                         } else {
                             CastDeviceStatus.AVAILABLE
                         },
-                        enabled = dlna.hasVideo && !dlna.state.busy && dlna.state.renderer == null,
+                        enabled = !dlna.state.busy,
                         onClick = { dlna.send(renderer) },
                     )
                 }
