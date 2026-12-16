@@ -23,6 +23,7 @@ import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.download.library.components.DeleteDownloadSelectionDialog
 import eu.kanade.presentation.download.library.components.DownloadSelectionToolbar
+import eu.kanade.presentation.download.library.components.DownloadsCastMiniPlayer
 import eu.kanade.presentation.download.library.components.DownloadsLoadError
 import eu.kanade.presentation.download.library.components.downloadArtworkToolbar
 import eu.kanade.presentation.download.library.components.downloadCountText
@@ -82,6 +83,7 @@ fun DownloadedTitleScreen(anime: Boolean, id: Long) {
             }
         },
         snackbarHost = { SnackbarHost(batch.snackbar) },
+        bottomBar = { batch.castMiniPlayer?.takeUnless { controller.selecting }?.let { DownloadsCastMiniPlayer(it) } },
     ) { padding ->
         val contentPadding = if (details == null) padding else PaddingValues(bottom = padding.calculateBottomPadding())
         Box(

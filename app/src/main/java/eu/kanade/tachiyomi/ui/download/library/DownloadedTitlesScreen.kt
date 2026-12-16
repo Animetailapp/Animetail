@@ -28,6 +28,7 @@ import eu.kanade.presentation.download.library.catalog.DownloadedTitlesGrid
 import eu.kanade.presentation.download.library.catalog.DownloadedTitlesOverflowMenu
 import eu.kanade.presentation.download.library.catalog.DownloadedTitlesSearchBar
 import eu.kanade.presentation.download.library.components.DownloadSelectionToolbar
+import eu.kanade.presentation.download.library.components.DownloadsCastMiniPlayer
 import eu.kanade.presentation.download.library.components.DownloadsLoadError
 import eu.kanade.presentation.download.library.components.downloadArtworkToolbar
 import eu.kanade.presentation.download.library.components.downloadedItemTexts
@@ -65,6 +66,11 @@ fun DownloadedTitlesScreen(initialAnime: Boolean) {
 
         Scaffold(
             snackbarHost = { SnackbarHost(controller.batch.snackbar) },
+            bottomBar = {
+                controller.batch.castMiniPlayer?.takeUnless {
+                    controller.selecting
+                }?.let { DownloadsCastMiniPlayer(it) }
+            },
             topBar = {
                 if (controller.selecting) {
                     DownloadSelectionToolbar(
@@ -92,6 +98,8 @@ fun DownloadedTitlesScreen(initialAnime: Boolean) {
                         onOpenQueue = { navigator.push(DownloadQueueRoute) },
                     ) {
                         DownloadedTitlesOverflowMenu(
+                            castConnected = controller.batch.castConnected,
+                            onCast = controller.batch::openCast,
                             refreshEnabled = controller.canRefresh,
                             selectAllEnabled = controller.canSelectAll,
                             deleteAllEnabled = controller.canDeleteAll,

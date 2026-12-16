@@ -542,6 +542,7 @@
     <!-- Downloaded titles -->
     <string name="downloads_library_title">Descargas</string>
     <string name="downloads_library_refresh">Volver a buscar descargas</string>
+    <string name="downloads_cast_connect">Conectar dispositivo Cast</string>
     <string name="downloads_library_empty">Todavía no hay descargas completadas</string>
     <string name="downloads_all_titles">Todos los títulos</string>
     <string name="downloads_in_library">En la biblioteca</string>

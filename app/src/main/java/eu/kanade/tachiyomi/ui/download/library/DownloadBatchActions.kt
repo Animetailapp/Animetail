@@ -61,10 +61,33 @@ internal class DownloadBatchActions(
     val snackbar = SnackbarHostState()
     private var running by mutableStateOf(false)
     val castEnabled get() = castController?.canSendEpisodes == true
+
+    /** Whether a cast device is connected, or null when cast is off or this media can't be cast. */
+    val castConnected get() = castController?.takeIf { it.showsButton }?.isConnected
+
+    /** Picks a cast device, or opens the controls of the connected one, like the anime screen's cast button. */
+    fun openCast() {
+        castController?.onCastButtonClicked()
+    }
+
+    /** The cast controls to show as a mini player, as in the anime screen, or null when it's hidden. */
+    val castMiniPlayer get() = castController?.takeIf { it.showsMiniPlayer }
     val busy get() = running || castController?.showDevicePicker == true ||
         castController?.sendState?.isQueueingDownloads == true
 
-    fun open(anime: Boolean, titleId: Long, item: DownloadedItem, external: Boolean?) = run(openError) {
+    /**
+     * Opens [item] in the player or reader. With a cast device connected and tap to cast on, an episode goes to the
+     * device instead, as in the library; [external] picks a player and so always plays on the phone.
+     */
+    fun open(anime: Boolean, titleId: Long, item: DownloadedItem, external: Boolean?): Boolean {
+        val controller = castController
+        if (anime && external == null && controller?.castsTappedEpisodes == true) {
+            return run(openError) { sendToCast(controller, mapOf(titleId to listOf(item.id)), ask = false) {} }
+        }
+        return play(anime, titleId, item, external)
+    }
+
+    private fun play(anime: Boolean, titleId: Long, item: DownloadedItem, external: Boolean?) = run(openError) {
         if (!withIOContext { viewModel.isOnDisk(anime, titleId, item.id) }) {
             unavailable(anime)
         } else if (anime) {
@@ -120,18 +143,38 @@ internal class DownloadBatchActions(
         controller.whenConnected {
             run(openError) {
                 val selection = withIOContext { resolve() }
-                val videos = withIOContext { viewModel.castDownloads(selection) }
-                val requested = selection.values.sumOf { it.size }
-                // Same as playing: a queue with gaps would skip episodes without telling.
-                if (videos.isEmpty() || videos.size != requested) return@run unavailable(anime = true)
-                if (askSingle && requested == 1) {
-                    val (title, episode, video) = videos.single()
-                    controller.sendState.send(title, listOf(episode), video, ask = true, onDispatched = onDispatched)
+                if (askSingle) {
+                    sendToCast(controller, selection, ask = true, onDispatched)
                 } else {
-                    controller.sendState.enqueueDownloads(videos, requested, onQueued = onDispatched)
+                    queueOnCast(controller, selection, onDispatched)
                 }
             }
         }
+    }
+
+    /** Sends one episode with the play now or queue choice, [ask]ing even when one was saved; more are queued. */
+    private suspend fun sendToCast(
+        controller: AnimeCastController,
+        selection: Map<Long, List<Long>>,
+        ask: Boolean,
+        onDispatched: () -> Unit,
+    ) {
+        if (selection.values.sumOf { it.size } != 1) return queueOnCast(controller, selection, onDispatched)
+        val (title, episode, video) = withIOContext { viewModel.castDownloads(selection) }.singleOrNull()
+            ?: return unavailable(anime = true)
+        controller.sendState.send(title, listOf(episode), video, ask = ask, onDispatched = onDispatched)
+    }
+
+    private suspend fun queueOnCast(
+        controller: AnimeCastController,
+        selection: Map<Long, List<Long>>,
+        onDispatched: () -> Unit,
+    ) {
+        val videos = withIOContext { viewModel.castDownloads(selection) }
+        val requested = selection.values.sumOf { it.size }
+        // Same as playing: a queue with gaps would skip episodes without telling.
+        if (videos.isEmpty() || videos.size != requested) return unavailable(anime = true)
+        controller.sendState.enqueueDownloads(videos, requested, onQueued = onDispatched)
     }
 
     fun finish(anime: Boolean, finished: Boolean, resolve: suspend () -> Map<Long, List<Long>>, onDone: () -> Unit) =

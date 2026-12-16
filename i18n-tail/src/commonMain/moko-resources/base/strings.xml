@@ -812,6 +812,7 @@
     <!-- Downloaded titles -->
     <string name="downloads_library_title">Downloads</string>
     <string name="downloads_library_refresh">Rescan downloads</string>
+    <string name="downloads_cast_connect">Connect a Cast device</string>
     <string name="downloads_library_empty">No completed downloads yet</string>
     <string name="downloads_all_titles">All titles</string>
     <string name="downloads_in_library">In library</string>
