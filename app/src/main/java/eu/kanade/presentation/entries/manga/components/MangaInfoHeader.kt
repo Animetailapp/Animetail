@@ -286,7 +286,6 @@ fun MangaActionRow(
             icon = if (trackingCount == 0) MaterialSymbols.Rounded.Sync else MaterialSymbols.Rounded.Done,
             color = if (trackingCount == 0) inactiveColor else appleColors.accent,
             active = trackingCount > 0,
-            badgeCount = trackingCount.takeIf { it > 0 },
             onClick = onTrackingClicked,
         )
         MangaActionButton(

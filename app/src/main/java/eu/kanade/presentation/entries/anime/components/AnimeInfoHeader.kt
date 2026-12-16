@@ -293,12 +293,6 @@ fun AnimeActionRow(
                             tint = appleColors.accent,
                             modifier = Modifier.size(18.dp),
                         )
-                        Pill(
-                            text = trackingCount.toString(),
-                            color = appleColors.accent.copy(alpha = 0.18f),
-                            contentColor = appleColors.accent,
-                            style = AppleTypography.caption2.tabular(),
-                        )
                     }
                 } else {
                     Icon(
