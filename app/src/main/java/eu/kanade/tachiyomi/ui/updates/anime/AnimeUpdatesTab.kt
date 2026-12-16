@@ -19,7 +19,6 @@ import eu.kanade.tachiyomi.data.connections.discord.DiscordScreen
 import eu.kanade.tachiyomi.ui.home.ShowBottomNavEvent
 import eu.kanade.tachiyomi.ui.main.MainActivity
 import kotlinx.collections.immutable.persistentListOf
-import kotlinx.coroutines.flow.collectLatest
 import mihon.app.di.appGraph
 import mihon.core.navigation.AnimeRoute
 import mihon.core.navigation.EpisodeOptionsDialogRoute
@@ -46,6 +45,7 @@ fun animeUpdatesTab(
     val viewModel = metroViewModel<AnimeUpdatesViewModel>()
     val scope = rememberCoroutineScope()
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val refreshFailed by viewModel.refreshFailed.collectAsStateWithLifecycle()
 
     val navigateUp: (() -> Unit)? = if (fromMore) {
         { navigator.pop() }
@@ -71,7 +71,7 @@ fun animeUpdatesTab(
         content = { contentPadding, _ ->
             AnimeUpdateScreen(
                 state = state,
-                snackbarHostState = viewModel.snackbarHostState,
+                refreshFailed = refreshFailed,
                 lastUpdated = viewModel.lastUpdated,
                 onClickCover = { item -> navigator.push(AnimeRoute(item.update.animeId)) },
                 onSelectAll = viewModel::toggleAllSelection,
@@ -122,17 +122,6 @@ fun animeUpdatesTab(
                 // AM (DISCORD) -->
                 DiscordRPCService.setScreen(context, DiscordScreen.UPDATES)
                 // <-- AM (DISCORD)
-                viewModel.events.collectLatest { event ->
-                    when (event) {
-                        AnimeUpdatesViewModel.Event.InternalError -> viewModel.snackbarHostState.showSnackbar(
-                            context.stringResource(
-                                MR.strings.internal_error,
-                            ),
-                        )
-
-                        is AnimeUpdatesViewModel.Event.LibraryUpdateTriggered -> Unit
-                    }
-                }
             }
 
             LaunchedEffect(state.selectionMode) {

@@ -2,7 +2,6 @@ package eu.kanade.tachiyomi.ui.updates.anime
 
 import android.app.Application
 import android.content.Context
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -26,8 +25,6 @@ import eu.kanade.tachiyomi.data.library.anime.AnimeLibraryUpdateJob
 import eu.kanade.tachiyomi.ui.player.cache.VideoCacheProxy
 import eu.kanade.tachiyomi.util.lang.toLocalDate
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -35,12 +32,13 @@ import kotlinx.coroutines.flow.WhileSubscribed
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.merge
-import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.minus
@@ -57,6 +55,8 @@ import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.source.anime.service.AnimeSourceManager
 import tachiyomi.domain.updates.anime.interactor.GetAnimeUpdates
 import tachiyomi.domain.updates.anime.model.AnimeUpdatesWithRelations
+import eu.kanade.tachiyomi.util.system.workManager
+import androidx.work.WorkInfo
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
 
@@ -77,10 +77,8 @@ class AnimeUpdatesViewModel(
     downloadPreferences: DownloadPreferences,
 ) : ViewModel() {
 
-    val snackbarHostState: SnackbarHostState = SnackbarHostState()
-
-    private val _events: Channel<Event> = Channel(Int.MAX_VALUE)
-    val events: Flow<Event> = _events.receiveAsFlow()
+    private val _refreshFailed = MutableStateFlow(false)
+    val refreshFailed: StateFlow<Boolean> = _refreshFailed
 
     val lastUpdated by libraryPreferences.lastUpdatedTimestamp.asState(viewModelScope)
 
@@ -197,8 +195,21 @@ class AnimeUpdatesViewModel(
 
     fun updateLibrary(): Boolean {
         val started = AnimeLibraryUpdateJob.startNow(context)
-        viewModelScope.launch {
-            _events.send(Event.LibraryUpdateTriggered(started))
+        if (started) {
+            _refreshFailed.value = false
+            viewModelScope.launch {
+                val infos = context.workManager
+                    .getWorkInfosForUniqueWorkFlow("AnimeLibraryUpdate-manual")
+                    .first { workInfos ->
+                        workInfos.any { it.state == WorkInfo.State.FAILED } ||
+                            (workInfos.isNotEmpty() && workInfos.all { it.state.isFinished })
+                    }
+                if (infos.any { it.state == WorkInfo.State.FAILED }) {
+                    _refreshFailed.value = true
+                    delay(4.seconds)
+                    _refreshFailed.value = false
+                }
+            }
         }
         return started
     }
@@ -464,10 +475,6 @@ class AnimeUpdatesViewModel(
         ) : Dialog
     }
 
-    sealed interface Event {
-        data object InternalError : Event
-        data class LibraryUpdateTriggered(val started: Boolean) : Event
-    }
 }
 
 @Immutable

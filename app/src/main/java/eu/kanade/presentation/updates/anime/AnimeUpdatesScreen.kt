@@ -9,8 +9,6 @@ import androidx.compose.material.icons.automirrored.outlined.Input
 import androidx.compose.material.icons.automirrored.outlined.LabelOff
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.NewLabel
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -55,7 +53,7 @@ import kotlin.time.Duration.Companion.seconds
 @Composable
 fun AnimeUpdateScreen(
     state: AnimeUpdatesViewModel.State,
-    snackbarHostState: SnackbarHostState,
+    refreshFailed: Boolean,
     lastUpdated: Long,
     onClickCover: (AnimeUpdatesItem) -> Unit,
     onSelectAll: (Boolean) -> Unit,
@@ -87,7 +85,6 @@ fun AnimeUpdateScreen(
                 onOpenEpisode = onOpenEpisode,
             )
         },
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
     ) { contentPadding ->
         when {
             state.isLoading -> LoadingScreen(Modifier.padding(contentPadding))
@@ -110,6 +107,7 @@ fun AnimeUpdateScreen(
 
                 PullRefresh(
                     refreshing = isRefreshing,
+                    errorMessage = if (refreshFailed) stringResource(MR.strings.internal_error) else null,
                     onRefresh = {
                         val started = onUpdateLibrary()
                         if (!started) return@PullRefresh
