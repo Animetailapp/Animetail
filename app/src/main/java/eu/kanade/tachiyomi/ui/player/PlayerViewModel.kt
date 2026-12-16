@@ -1075,9 +1075,14 @@ class PlayerViewModel(
         when (property.substringAfterLast("/")) {
             "show_text" -> playerUpdate.update { PlayerUpdates.ShowText(data) }
 
-            "button_error" -> eventChannel.trySend(
-                Event.ShowToast(context.stringResource(TLMR.strings.player_custom_button_runtime_error, data)),
-            )
+            "button_error" -> {
+                val message = context.stringResource(TLMR.strings.player_custom_button_runtime_error, data)
+                if (sheetShown.value == Sheets.More) {
+                    playerUpdate.value = PlayerUpdates.ShowText(message)
+                } else {
+                    eventChannel.trySend(Event.ShowToast(message))
+                }
+            }
 
             "toggle_ui" -> {
                 when (data) {
