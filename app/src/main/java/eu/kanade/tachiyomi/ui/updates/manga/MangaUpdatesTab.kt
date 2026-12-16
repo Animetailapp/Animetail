@@ -117,14 +117,7 @@ fun mangaUpdatesTab(
                             ),
                         )
 
-                        is MangaUpdatesViewModel.Event.LibraryUpdateTriggered -> {
-                            val msg = if (event.started) {
-                                MR.strings.updating_library
-                            } else {
-                                MR.strings.update_already_running
-                            }
-                            viewModel.snackbarHostState.showSnackbar(context.stringResource(msg))
-                        }
+                        is MangaUpdatesViewModel.Event.LibraryUpdateTriggered -> Unit
                     }
                 }
             }

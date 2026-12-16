@@ -130,14 +130,7 @@ fun animeUpdatesTab(
                             ),
                         )
 
-                        is AnimeUpdatesViewModel.Event.LibraryUpdateTriggered -> {
-                            val msg = if (event.started) {
-                                MR.strings.updating_library
-                            } else {
-                                MR.strings.update_already_running
-                            }
-                            viewModel.snackbarHostState.showSnackbar(context.stringResource(msg))
-                        }
+                        is AnimeUpdatesViewModel.Event.LibraryUpdateTriggered -> Unit
                     }
                 }
             }
