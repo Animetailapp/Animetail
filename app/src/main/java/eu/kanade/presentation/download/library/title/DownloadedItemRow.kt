@@ -20,7 +20,6 @@ import androidx.compose.material.icons.outlined.Bookmark
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -30,13 +29,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -46,6 +44,7 @@ import eu.kanade.presentation.download.library.components.DownloadLibraryColors
 import eu.kanade.presentation.download.library.components.downloadDetailContent
 import eu.kanade.presentation.download.library.components.downloadSizeText
 import eu.kanade.presentation.download.library.components.downloadedItemTexts
+import eu.kanade.tachiyomi.ui.download.library.domain.chapterProgress
 import eu.kanade.tachiyomi.ui.download.library.domain.videoProgress
 import eu.kanade.tachiyomi.ui.download.library.model.DownloadedItem
 import eu.kanade.tachiyomi.util.system.localizedItemName
@@ -74,6 +73,12 @@ internal fun DownloadedItemRow(
     val onSelect = { actions.onToggleSelection(item.id) }
     val onOpen = { actions.onOpen(item, null) }
     val duration by rememberDownloadDuration(item, anime, reader)
+    val chapterProgress = if (!anime && item.started && !item.finished) {
+        val pageCount by rememberDownloadedChapterPageCount(item.file, anime, reader)
+        item.chapterProgress(pageCount)
+    } else {
+        null
+    }
     val cachedThumbnail = remember(item.file) { item.file?.let(reader.getCachedThumbnail) }
     val extractedThumbnail by rememberDownloadedThumbnail(item.file, cachedThumbnail, reader)
     val artworkPreview = extractedThumbnail ?: item.previewUrl?.takeIf(String::isNotBlank)
@@ -181,19 +186,14 @@ internal fun DownloadedItemRow(
                     )
                     Box(Modifier.fillMaxWidth().background(DownloadLibraryColors.panel(anime))) {
                         Column(Modifier.fillMaxWidth()) {
-                            val divider = DownloadLibraryColors.accent(anime).copy(alpha = 0.16f)
-                            val progress = item.videoProgress(duration)
-                            if (progress != null) {
-                                LinearProgressIndicator(
-                                    progress = { progress },
-                                    modifier = Modifier.fillMaxWidth().height(3.dp),
-                                    drawStopIndicator = {},
-                                    gapSize = 0.dp,
-                                    color = DownloadLibraryColors.animeAccent,
-                                    trackColor = divider,
+                            val accent = DownloadLibraryColors.accent(anime)
+                            val progress = if (anime) item.videoProgress(duration) else chapterProgress
+                            progress?.let {
+                                DownloadedItemProgressBar(
+                                    progress = it,
+                                    color = accent,
+                                    trackColor = accent.copy(alpha = 0.16f),
                                 )
-                            } else {
-                                HorizontalDivider(color = divider)
                             }
                             Row(
                                 modifier = Modifier.fillMaxWidth()
@@ -245,14 +245,22 @@ internal fun DownloadedItemRow(
                                 preview = artworkPreview,
                             )
                         } else {
-                            val thumbnailModifier = Modifier.width(52.dp).aspectRatio(0.70f)
-                                .clip(MaterialTheme.shapes.small)
-                            DownloadedThumbnailImage(
-                                fallback = cover,
-                                thumbnail = artworkPreview,
-                                modifier = thumbnailModifier,
-                                contentScale = ContentScale.Crop,
-                            )
+                            Box(Modifier.width(52.dp).aspectRatio(0.70f).clip(MaterialTheme.shapes.small)) {
+                                DownloadedThumbnailImage(
+                                    fallback = cover,
+                                    thumbnail = artworkPreview,
+                                    modifier = Modifier.matchParentSize(),
+                                    contentScale = ContentScale.Crop,
+                                )
+                                chapterProgress?.let {
+                                    DownloadedItemProgressBar(
+                                        progress = it,
+                                        color = DownloadLibraryColors.accent(anime = false),
+                                        trackColor = DownloadLibraryColors.progressTrack,
+                                        modifier = Modifier.align(Alignment.BottomCenter),
+                                    )
+                                }
+                            }
                         }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(
@@ -270,4 +278,21 @@ internal fun DownloadedItemRow(
             }
         }
     }
+}
+
+@Composable
+private fun DownloadedItemProgressBar(
+    progress: Float,
+    color: Color,
+    trackColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    LinearProgressIndicator(
+        progress = { progress },
+        modifier = modifier.fillMaxWidth().height(3.dp),
+        drawStopIndicator = {},
+        gapSize = 0.dp,
+        color = color,
+        trackColor = trackColor,
+    )
 }

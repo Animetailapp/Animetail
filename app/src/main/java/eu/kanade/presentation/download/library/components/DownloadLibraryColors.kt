@@ -15,8 +15,6 @@ internal object DownloadLibraryColors {
 
     fun accent(anime: Boolean): Color = if (anime) Color(0xFFAFE3FC) else Color(0xFFE5CEF9)
 
-    val animeAccent = Color(0xFFAFE3FC)
-
     /** Panel under the artwork: the Anime/Manga tabs and the text of a gallery card, which the artwork fades into. */
     fun panel(anime: Boolean): Color = lerp(ink(anime), accent(anime), 0.09f)
 
