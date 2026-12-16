@@ -8,6 +8,7 @@ import android.app.assist.AssistContent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
@@ -117,6 +118,7 @@ import eu.kanade.tachiyomi.ui.player.cast.components.CastBubble
 import eu.kanade.tachiyomi.util.system.dpToPx
 import eu.kanade.tachiyomi.util.system.isNavigationBarNeedsScrim
 import eu.kanade.tachiyomi.util.system.openInBrowser
+import eu.kanade.tachiyomi.util.system.requiresTabletUi
 import eu.kanade.tachiyomi.util.system.toast
 import eu.kanade.tachiyomi.util.system.updaterEnabled
 import eu.kanade.tachiyomi.util.view.setComposeContent
@@ -200,6 +202,23 @@ import kotlin.time.times
 class MainActivity : BaseActivity() {
 
     private val graph: AppGraph by lazy { metroGraph() }
+
+    private var tabletUiLayout = false
+
+    override fun attachBaseContext(newBase: Context) {
+        tabletUiLayout = newBase.resources.configuration.requiresTabletUi(newBase.appGraph.uiPreferences)
+        super.attachBaseContext(newBase)
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // The tablet layout is fixed in the base context when the activity attaches, so a rotation
+        // that flips it would leave the wrong one. Recreating only then keeps a plain rotation (like
+        // coming back from the landscape player) from rebuilding the whole screen.
+        if (newConfig.requiresTabletUi(appGraph.uiPreferences) != tabletUiLayout) {
+            recreate()
+        }
+    }
 
     @Inject lateinit var libraryPreferences: LibraryPreferences
 

@@ -19,19 +19,7 @@ private const val TABLET_UI_MIN_SCREEN_WIDTH_LANDSCAPE_DP = 600
 // TODO: move the logic to `isTabletUi()` when main activity is rewritten in Compose
 fun Context.prepareTabletUiContext(uiPreferences: UiPreferences): Context {
     val configuration = resources.configuration
-    val expected = when (uiPreferences.tabletUiMode.get()) {
-        TabletUiMode.AUTOMATIC ->
-            configuration.smallestScreenWidthDp >= when (configuration.orientation) {
-                Configuration.ORIENTATION_PORTRAIT -> TABLET_UI_MIN_SCREEN_WIDTH_PORTRAIT_DP
-                else -> TABLET_UI_MIN_SCREEN_WIDTH_LANDSCAPE_DP
-            }
-
-        TabletUiMode.ALWAYS -> true
-
-        TabletUiMode.LANDSCAPE -> configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-
-        TabletUiMode.NEVER -> false
-    }
+    val expected = configuration.requiresTabletUi(uiPreferences)
     if (configuration.isTabletUi() != expected) {
         val overrideConf = Configuration()
         overrideConf.setTo(configuration)
@@ -43,6 +31,25 @@ fun Context.prepareTabletUiContext(uiPreferences: UiPreferences): Context {
         return createConfigurationContext(overrideConf)
     }
     return this
+}
+
+/**
+ * Whether the activity should use the tablet layout with this configuration.
+ */
+fun Configuration.requiresTabletUi(uiPreferences: UiPreferences): Boolean {
+    return when (uiPreferences.tabletUiMode.get()) {
+        TabletUiMode.AUTOMATIC ->
+            smallestScreenWidthDp >= when (orientation) {
+                Configuration.ORIENTATION_PORTRAIT -> TABLET_UI_MIN_SCREEN_WIDTH_PORTRAIT_DP
+                else -> TABLET_UI_MIN_SCREEN_WIDTH_LANDSCAPE_DP
+            }
+
+        TabletUiMode.ALWAYS -> true
+
+        TabletUiMode.LANDSCAPE -> orientation == Configuration.ORIENTATION_LANDSCAPE
+
+        TabletUiMode.NEVER -> false
+    }
 }
 
 /**
