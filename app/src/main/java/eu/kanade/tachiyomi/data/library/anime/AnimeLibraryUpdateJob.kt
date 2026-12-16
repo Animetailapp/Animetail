@@ -752,8 +752,8 @@ class AnimeLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
 
             val syncPreferences: SyncPreferences = context.appGraph.syncPreferences
 
-            // Always sync the data before library update if syncing is enabled.
-            if (syncPreferences.isSyncEnabled()) {
+            // Sync the data before a manual library update if syncing is enabled.
+            if (syncPreferences.isSyncEnabled() && syncPreferences.syncOnLibraryUpdate().get()) {
                 // Check if SyncDataJob is already running
                 if (SyncDataJob.isRunning(context)) {
                     // SyncDataJob is already running
@@ -798,6 +798,9 @@ class AnimeLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
                 .forEach {
                     wm.cancelWorkById(it.id)
 
+            // A manual update waits behind a sync while syncing is enabled; cancelling the unique work
+            // also drops that sync and an update still waiting for it.
+            wm.cancelUniqueWork(WORK_NAME_MANUAL)
                     // Re-enqueue cancelled scheduled work
                     if (it.tags.contains(WORK_NAME_AUTO)) {
                         setupTask(context)

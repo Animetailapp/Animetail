@@ -67,6 +67,7 @@ fun WarningBanner(
  * status bar.
  *
  * @param libraryJobs running library updates, syncs, backups and restores; `null` hides their banner.
+ * @param onCancelLibraryJobs stops the running library updates and syncs.
  */
 @Composable
 fun AppStateBanners(
@@ -77,6 +78,7 @@ fun AppStateBanners(
     progressBannerStyle: ProgressBannerStyle,
     progressBannerExpanded: Boolean,
     onProgressBannerExpandedChange: (Boolean) -> Unit,
+    onCancelLibraryJobs: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
@@ -99,6 +101,7 @@ fun AppStateBanners(
                     style = progressBannerStyle,
                     expanded = progressBannerExpanded,
                     onExpandedChange = onProgressBannerExpandedChange,
+                    onCancel = onCancelLibraryJobs,
                     modifier = Modifier.windowInsetsPadding(mainInsets),
                 )
             }

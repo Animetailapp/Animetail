@@ -150,6 +150,9 @@ data class LibraryJobState(
 ) {
     val isUpdating: Boolean get() = animeUpdate != null || mangaUpdate != null
 
+    /** Whether the banner can stop what runs; backups and restores of a file aren't cancelled from it. */
+    val isCancellable: Boolean get() = isUpdating || syncing
+
     val isIdle: Boolean get() = running.isEmpty()
 
     /** The running jobs, in the order of [LibraryJobKind]. */
