@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import com.google.android.gms.cast.MediaInfo
 import com.google.android.gms.cast.MediaLoadRequestData
+import com.google.android.gms.cast.MediaQueueData
 import com.google.android.gms.cast.MediaQueueItem
 import com.google.android.gms.cast.MediaStatus
 import com.google.android.gms.cast.framework.CastContext
@@ -22,6 +23,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import logcat.LogPriority
 import mihon.app.di.appGraph
+import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.core.common.util.lang.withUIContext
 import tachiyomi.core.common.util.system.logcat
@@ -71,6 +73,102 @@ class EpisodeCastSender(private val context: Context) {
         if (usesDirectCast(context)) return withUIContext { sendToDirectCast(mediaInfo, startMs, mode, quiet) }
         val session = withUIContext { awaitSession() } ?: return false
         return sendToGoogleCastWithRetries(session, episode.id, loadRequest(mediaInfo, startMs), mode, quiet)
+    }
+
+    internal suspend fun enqueueDownloads(downloads: List<DownloadedCastEpisode>): Int {
+        if (downloads.isEmpty()) return 0
+        val direct = usesDirectCast(context)
+        if (direct && graph.directCastController.session.value == null) {
+            context.toast(TLMR.strings.cast_not_connected)
+            return 0
+        }
+        val client = if (direct) null else withUIContext { awaitSession()?.remoteMediaClient }
+        if (!direct && client == null) return 0
+
+        val mediaBuilder = CastMediaBuilder(context)
+        val firstAnime = downloads.first().anime
+        val queueTitle = if (downloads.all { it.anime.id == firstAnime.id }) {
+            firstAnime.title
+        } else {
+            context.stringResource(TLMR.strings.downloads_library_title)
+        }
+        var queued = 0
+        var castQueueLoaded = false
+        for (batch in downloads.chunked(30)) {
+            val items = batch.mapNotNull { (anime, episode, video) ->
+                try {
+                    CastTriedServers.forget(episode.id)
+                    CastTriedServers.add(episode.id, CastTriedServers.serverOf(video))
+                    val media = mediaBuilder.buildMediaInfo(video, castEpisodeInfo(anime, episode))
+                    MediaQueueItem.Builder(media)
+                        .setAutoplay(true)
+                        .setStartTime(startPositionMs(episode) / 1000.0)
+                        .build()
+                } catch (error: Exception) {
+                    if (error is CancellationException) throw error
+                    logcat(LogPriority.ERROR, error) { "Cast: couldn't prepare download for episode ${episode.id}" }
+                    null
+                }
+            }
+            if (items.isEmpty()) continue
+
+            if (direct) {
+                for (item in items) {
+                    val media = item.media ?: continue
+                    val sent = withUIContext {
+                        sendToDirectCast(
+                            media,
+                            (item.startTime * 1000).toLong(),
+                            CastSendMode.ADD_TO_QUEUE,
+                            quiet = true,
+                        )
+                    }
+                    if (!sent) return queued
+                    queued++
+                }
+            } else if (client != null) {
+                val sent =
+                    withUIContext {
+                        enqueueGoogleDownloads(client, queueTitle, items, castQueueLoaded)
+                    }
+                if (!sent) return queued
+                castQueueLoaded = true
+                queued += items.size
+            }
+        }
+        return queued
+    }
+
+    private suspend fun enqueueGoogleDownloads(
+        client: RemoteMediaClient,
+        title: String,
+        items: List<MediaQueueItem>,
+        alreadyLoaded: Boolean,
+    ): Boolean {
+        val playerState = client.mediaStatus?.playerState
+        val append = alreadyLoaded || (playerState != null && playerState != MediaStatus.PLAYER_STATE_IDLE) ||
+            client.mediaQueue.itemCount > 0
+        val result = if (append) {
+            client.queueInsertItems(items.toTypedArray(), MediaQueueItem.INVALID_ITEM_ID, null).awaitResult()
+        } else {
+            val queue = MediaQueueData.Builder()
+                .setName(title)
+                .setItems(items)
+                .setStartIndex(0)
+                .setStartTime((items.first().startTime * 1000).toLong())
+                .build()
+            val request = MediaLoadRequestData.Builder()
+                .setQueueData(queue)
+                .setAutoplay(true)
+                .setPlaybackRate(graph.playerPreferences.castPlaybackSpeed().get().toDouble())
+                .build()
+            client.load(request).awaitResult()
+        }
+        if (result.status.isSuccess && !append) {
+            context.startActivity(Intent(context, ExpandedControlsActivity::class.java))
+        }
+        if (!result.status.isSuccess) logcat(LogPriority.ERROR) { "Cast: couldn't queue downloads: ${result.status}" }
+        return result.status.isSuccess
     }
 
     // The device may still refuse a link that passed the check; it then gets the same retries as
@@ -301,3 +399,5 @@ class EpisodeCastSender(private val context: Context) {
         }
     }
 }
+
+internal data class DownloadedCastEpisode(val anime: Anime, val episode: Episode, val video: Video)

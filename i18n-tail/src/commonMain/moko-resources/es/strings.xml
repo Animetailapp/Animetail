@@ -538,4 +538,7 @@
   <string name="library_menu_random_summary">Abre una entrada al azar de esta pestaña</string>
   <string name="pref_notify_skipped_updates">Notificar entradas omitidas</string>
   <string name="pref_notify_skipped_updates_summary">Al terminar una actualización que inicias tú, muestra cuántas entradas omitió y por qué</string>
+
+    <!-- Downloaded titles -->
+    <string name="downloads_library_title">Descargas</string>
 </resources>

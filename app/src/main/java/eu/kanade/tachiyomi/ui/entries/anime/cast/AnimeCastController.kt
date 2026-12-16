@@ -17,6 +17,7 @@ import eu.kanade.presentation.entries.anime.components.cast.rememberCastSendStat
 import eu.kanade.tachiyomi.ui.player.CastManager
 import eu.kanade.tachiyomi.ui.player.cast.CastBackend
 import eu.kanade.tachiyomi.ui.player.cast.CastControls
+import eu.kanade.tachiyomi.ui.player.cast.canPickCastDevice
 import eu.kanade.tachiyomi.ui.player.cast.castWhenConnected
 import eu.kanade.tachiyomi.ui.player.cast.components.ConnectedCast
 import eu.kanade.tachiyomi.ui.player.cast.components.rememberConnectedCast
@@ -42,8 +43,7 @@ class AnimeCastController internal constructor(
     var showDevicePicker by mutableStateOf(false)
         private set
 
-    // Episodes asked for before a cast device was picked, sent once it connects.
-    private var awaitingDevice: AwaitingDevice? = null
+    private var actionAwaitingDevice: (() -> Unit)? = null
 
     // Google Cast's own dialog, if the user turned off the cast sheet for it.
     private val usesGooglePicker
@@ -71,7 +71,7 @@ class AnimeCastController internal constructor(
 
     fun dismissDevicePicker() {
         showDevicePicker = false
-        awaitingDevice = null
+        actionAwaitingDevice = null
     }
 
     /** Sends [episodes], asking play now or queue even when a choice was saved if [ask]. */
@@ -93,21 +93,38 @@ class AnimeCastController internal constructor(
             }
 
             else -> {
-                awaitingDevice = AwaitingDevice(episodes, onDispatched)
+                actionAwaitingDevice = { sendState.send(episodes, ask = ask, onDispatched = onDispatched) }
                 showDevicePicker = true
             }
         }
     }
 
-    internal fun onConnectionChanged() {
-        if (!isConnected) return
-        showDevicePicker = false
-        val request = awaitingDevice ?: return
-        awaitingDevice = null
-        sendState.send(request.episodes, onDispatched = request.onDispatched)
+    internal fun whenConnected(action: () -> Unit) {
+        when {
+            isConnectedToCurrentBackend -> action()
+
+            usesGooglePicker && canPickCastDevice(context) -> castWhenConnected(context) { action() }
+
+            else -> {
+                actionAwaitingDevice = action
+                showDevicePicker = true
+            }
+        }
     }
 
-    private class AwaitingDevice(val episodes: List<CastEpisode>, val onDispatched: () -> Unit)
+    private val isConnectedToCurrentBackend: Boolean
+        get() = if (castManager.backend == CastBackend.DIRECT) {
+            connected == ConnectedCast.DIRECT
+        } else {
+            connected == ConnectedCast.GOOGLE_CAST
+        }
+
+    internal fun onConnectionChanged() {
+        if (!isConnectedToCurrentBackend) return
+        val action = actionAwaitingDevice
+        dismissDevicePicker()
+        action?.invoke()
+    }
 }
 
 @Composable
