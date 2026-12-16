@@ -20,6 +20,7 @@ import androidx.compose.material.icons.outlined.Bookmark
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -32,9 +33,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
@@ -43,7 +42,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import eu.kanade.presentation.download.library.components.DownloadLibraryColors
 import eu.kanade.presentation.download.library.components.downloadDetailContent
 import eu.kanade.presentation.download.library.components.downloadSizeText
@@ -181,31 +179,28 @@ internal fun DownloadedItemRow(
                         anime = anime,
                         actions = actions.takeIf { overlay },
                     )
-                    Box(Modifier.fillMaxWidth().clip(RectangleShape)) {
-                        AsyncImage(
-                            model = artworkPreview ?: cover,
-                            contentDescription = null,
-                            modifier = Modifier.matchParentSize().blur(16.dp),
-                            contentScale = ContentScale.Crop,
-                        )
-                        Box(Modifier.matchParentSize().background(DownloadLibraryColors.galleryCardScrim))
+                    Box(Modifier.fillMaxWidth().background(DownloadLibraryColors.panel(anime))) {
                         Column(Modifier.fillMaxWidth()) {
-                            item.videoProgress(duration)?.let { progress ->
+                            val divider = DownloadLibraryColors.accent(anime).copy(alpha = 0.16f)
+                            val progress = item.videoProgress(duration)
+                            if (progress != null) {
                                 LinearProgressIndicator(
                                     progress = { progress },
                                     modifier = Modifier.fillMaxWidth().height(3.dp),
                                     drawStopIndicator = {},
                                     gapSize = 0.dp,
                                     color = DownloadLibraryColors.animeAccent,
-                                    trackColor = DownloadLibraryColors.progressTrack,
+                                    trackColor = divider,
                                 )
+                            } else {
+                                HorizontalDivider(color = divider)
                             }
                             Row(
                                 modifier = Modifier.fillMaxWidth()
                                     .padding(
                                         start = 14.dp,
-                                        top = 8.dp,
-                                        bottom = 8.dp,
+                                        top = 11.5.dp,
+                                        bottom = 11.5.dp,
                                         end = if (overlay) 14.dp else 4.dp,
                                     ),
                                 verticalAlignment = Alignment.CenterVertically,

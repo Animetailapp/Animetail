@@ -59,16 +59,18 @@ internal fun DownloadedEpisodeArtwork(
                 modifier = Modifier.matchParentSize(),
                 contentScale = ContentScale.Crop,
             )
-            if (title != null) {
-                Box(
-                    Modifier.matchParentSize().background(
-                        Brush.verticalGradient(
-                            0.52f to Color.Transparent,
-                            0.78f to DownloadLibraryColors.artworkTextShadeMiddle,
-                            1f to DownloadLibraryColors.artworkTextShadeBottom,
-                        ),
+            val ink = DownloadLibraryColors.ink(anime)
+            // Same fade as the carousel above the Anime/Manga tabs, which the card's panel copies.
+            Box(
+                Modifier.matchParentSize().background(
+                    Brush.verticalGradient(
+                        0.42f to Color.Transparent,
+                        0.75f to ink.copy(alpha = 0.80f),
+                        1f to ink,
                     ),
-                )
+                ),
+            )
+            if (title != null) {
                 if (duration != null) {
                     Surface(
                         modifier = Modifier.align(Alignment.TopStart).padding(10.dp),

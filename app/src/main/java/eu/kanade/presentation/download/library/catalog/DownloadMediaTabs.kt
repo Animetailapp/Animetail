@@ -45,7 +45,7 @@ internal fun DownloadMediaTabs(
     val colors = MaterialTheme.colorScheme
     val accent = if (followsCarousel) DownloadLibraryColors.accent(anime) else colors.primary
     val background = if (followsCarousel) {
-        lerp(DownloadLibraryColors.ink(anime), accent, 0.09f)
+        DownloadLibraryColors.panel(anime)
     } else {
         colors.surfaceContainer
     }
