@@ -902,4 +902,10 @@
     <string name="downloads_item_details">Download details</string>
     <string name="downloads_synopsis">Synopsis</string>
     <string name="downloads_sort_recent">Most recent</string>
+    <string name="downloads_quality_4k">4K</string>
+    <string name="downloads_quality_progressive">%1$sp</string>
+    <string name="downloads_bitrate_mbps">%1$s Mb/s</string>
+    <string name="downloads_bitrate_kbps">%1$s kb/s</string>
+    <string name="downloads_frame_rate">%1$s fps</string>
+    <string name="downloads_sample_rate_khz">%1$s kHz</string>
 </resources>
