@@ -33,6 +33,7 @@ import eu.kanade.tachiyomi.ui.player.loader.HosterLoader
 import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
 import eu.kanade.tachiyomi.util.system.LocaleHelper
 import eu.kanade.tachiyomi.util.system.isOnline
+import eu.kanade.tachiyomi.util.system.localizedItemName
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.DelicateCoroutinesApi
@@ -98,11 +99,10 @@ class ExternalIntents(context: Context) {
         chosenVideo: Video?,
     ): Intent? {
         if (!initAnime(animeId, episodeId)) return null
-        val hosters = EpisodeLoader.getHosters(context, episode, anime, source)
-
-        val selectedVideo = chosenVideo
-            ?: HosterLoader.getBestVideo(context, source, hosters)
-            ?: throw Exception("Video list is empty")
+        val selectedVideo = chosenVideo ?: run {
+            val hosters = EpisodeLoader.getHosters(context, episode, anime, source)
+            HosterLoader.getBestVideo(context, source, hosters) ?: throw Exception("Video list is empty")
+        }
         val video = withIOContext { refreshedIfExpired(selectedVideo) }
 
         var videoUrl = getVideoUrl(source, context, video) ?: return null
@@ -147,7 +147,7 @@ class ExternalIntents(context: Context) {
         } else if (pkgName.isEmpty()) {
             Intent(Intent.ACTION_VIEW).apply {
                 setDataAndTypeAndNormalize(videoUrl, getMime(videoUrl))
-                addExtrasAndFlags(false, this)
+                addExtrasAndFlags(context, this)
                 addVideoHeaders(false, video, this)
             }
         } else {
@@ -157,8 +157,14 @@ class ExternalIntents(context: Context) {
 
     suspend fun initAnime(animeId: Long, episodeId: Long): Boolean {
         anime = getAnime.await(animeId) ?: return false
-        source = sourceManager.get(anime.source) ?: return false
         episode = getEpisodesByAnimeId.await(anime.id).find { it.id == episodeId } ?: return false
+        source =
+            sourceManager.get(anime.source)
+                ?: if (withIOContext { EpisodeLoader.isDownload(appContext, episode, anime) }) {
+                    sourceManager.getOrStub(anime.source)
+                } else {
+                    return false
+                }
 
         this.animeId = animeId
         this.episodeId = episodeId
@@ -209,16 +215,8 @@ class ExternalIntents(context: Context) {
     /**
      * Returns the second to start the external player at.
      */
-    private fun getLastSecondSeen(): Long {
-        val preserveWatchPos = playerPreferences.preserveWatchingPosition().get()
-        val isEpisodeWatched = episode.lastSecondSeen == episode.totalSeconds
-
-        return if (episode.seen && (!preserveWatchPos || (preserveWatchPos && isEpisodeWatched))) {
-            1L
-        } else {
-            episode.lastSecondSeen
-        }
-    }
+    private fun getLastSecondSeen(): Long =
+        externalPlaybackPosition(episode, playerPreferences.preserveWatchingPosition().get())
 
     /**
      * Display an error toast in this [context].
@@ -249,7 +247,7 @@ class ExternalIntents(context: Context) {
         return Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, "video/*")
             if (isPackageInstalled(pkgName, context.packageManager)) setPackage(WEB_VIDEO_CASTER)
-            addExtrasAndFlags(true, this)
+            addExtrasAndFlags(context, this)
 
             val headers = Bundle()
             videoHeaders(video)?.forEach { (name, value) -> headers.putString(name, value) }
@@ -281,11 +279,12 @@ class ExternalIntents(context: Context) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && pkgName.contains("vlc")) {
                     setPackage(pkgName)
                 } else {
-                    component = getComponent(pkgName)
+                    val target = getComponent(pkgName)
+                    if (target != null) component = target else setPackage(pkgName)
                 }
             }
             setDataAndType(uri, "video/*")
-            addExtrasAndFlags(true, this)
+            addExtrasAndFlags(context, this)
             addVideoHeaders(true, video, this)
 
             // Add support for Subtitles to external players
@@ -327,7 +326,7 @@ class ExternalIntents(context: Context) {
                 }
             }
             data = uri
-            addExtrasAndFlags(true, this)
+            addExtrasAndFlags(context, this)
             addVideoHeaders(true, video, this)
         }
     }
@@ -335,13 +334,15 @@ class ExternalIntents(context: Context) {
     /**
      * Adds extras and flags to the given [Intent].
      *
-     * @param isSupportedPlayer is it a supported external player.
+     * @param context the launching context used to localize the title.
      * @param intent the [Intent] that the extras and flags are added to.
      */
-    private fun addExtrasAndFlags(isSupportedPlayer: Boolean, intent: Intent): Intent {
+    private fun addExtrasAndFlags(context: Context, intent: Intent): Intent {
         return intent.apply {
-            putExtra("title", anime.title + " - " + episode.name)
-            putExtra("position", getLastSecondSeen().toInt())
+            val title = context.externalEpisodeTitle(anime, episode)
+            putExtra("title", title)
+            putExtra(Intent.EXTRA_TITLE, title)
+            putExtra("position", getLastSecondSeen().coerceIn(0L, Int.MAX_VALUE.toLong()).toInt())
             putExtra("return_result", true)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
@@ -740,3 +741,16 @@ const val NEXT_PLAYER = "dev.anilbeesetti.nextplayer"
 const val X_PLAYER = "video.player.videoplayer"
 const val WEB_VIDEO_CASTER = "com.instantbits.cast.webvideo"
 const val AMNIS = "com.amnis"
+
+internal fun Context.externalEpisodeTitle(anime: Anime, episode: Episode): String {
+    val itemName = localizedItemName(episode.name, anime = true)
+    return "${anime.title} - $itemName"
+}
+
+internal fun externalPlaybackPosition(episode: Episode, preservePosition: Boolean): Long {
+    return if (episode.seen && (!preservePosition || episode.lastSecondSeen == episode.totalSeconds)) {
+        1L
+    } else {
+        episode.lastSecondSeen
+    }
+}

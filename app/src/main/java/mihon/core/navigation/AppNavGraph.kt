@@ -69,6 +69,8 @@ import eu.kanade.tachiyomi.ui.deeplink.anime.DeepLinkAnimeScreen
 import eu.kanade.tachiyomi.ui.deeplink.manga.DeepLinkMangaScreen
 import eu.kanade.tachiyomi.ui.download.DownloadsTab
 import eu.kanade.tachiyomi.ui.download.anime.AnimeDownloadIssuesScreen
+import eu.kanade.tachiyomi.ui.download.library.DownloadedTitleScreen
+import eu.kanade.tachiyomi.ui.download.library.DownloadedTitlesScreen
 import eu.kanade.tachiyomi.ui.entries.anime.AnimeScreen
 import eu.kanade.tachiyomi.ui.entries.anime.notes.AnimeNotesScreen
 import eu.kanade.tachiyomi.ui.entries.anime.track.AnimeTrackInfoDialog
@@ -273,6 +275,12 @@ fun EntryProviderScope<NavKey>.appEntries() {
     }
     entry<DownloadQueueRoute> {
         DownloadsTab()
+    }
+    entry<DownloadedTitlesRoute> { route ->
+        DownloadedTitlesScreen(route.anime)
+    }
+    entry<DownloadedTitleRoute> { route ->
+        DownloadedTitleScreen(route.anime, route.id)
     }
     entry<AnimeDownloadIssuesRoute> {
         AnimeDownloadIssuesScreen()

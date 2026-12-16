@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import mihon.core.navigation.AnimeSourcesFilterRoute
 import mihon.core.navigation.BrowseAnimeSourceRoute
+import mihon.core.navigation.DownloadedTitlesRoute
 import mihon.core.navigation.GlobalAnimeSearchRoute
 import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.SourceFeedRoute
@@ -60,6 +61,7 @@ fun animeSourcesTab(): TabContent {
                     navigator.push(route)
                     // SY <--
                 },
+                onClickDownloads = { navigator.push(DownloadedTitlesRoute(anime = true)) },
                 onClickPin = viewModel::togglePin,
                 onLongClickItem = viewModel::showSourceDialog,
             )

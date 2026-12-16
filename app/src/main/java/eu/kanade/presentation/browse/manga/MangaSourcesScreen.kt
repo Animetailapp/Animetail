@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import eu.kanade.presentation.browse.DownloadsSourceItem
 import eu.kanade.presentation.browse.manga.components.BaseMangaSourceItem
 import eu.kanade.tachiyomi.ui.browse.manga.source.MangaSourcesViewModel
 import eu.kanade.tachiyomi.ui.browse.manga.source.browse.BrowseMangaSourceViewModel.Listing
@@ -44,16 +45,18 @@ fun MangaSourcesScreen(
     state: MangaSourcesViewModel.State,
     contentPadding: PaddingValues,
     onClickItem: (Source, Listing) -> Unit,
+    onClickDownloads: () -> Unit,
     onClickPin: (Source) -> Unit,
     onLongClickItem: (Source) -> Unit,
 ) {
     when {
         state.isLoading -> LoadingScreen(Modifier.padding(contentPadding))
 
-        state.isEmpty -> EmptyScreen(
-            stringRes = MR.strings.source_empty_screen,
-            modifier = Modifier.padding(contentPadding),
-        )
+        // The downloads stay reachable without any source installed.
+        state.isEmpty -> Column(Modifier.padding(contentPadding + topSmallPaddingValues)) {
+            DownloadsSourceItem(onClick = onClickDownloads)
+            EmptyScreen(stringRes = MR.strings.source_empty_screen, modifier = Modifier.weight(1f))
+        }
 
         else -> {
             ScrollbarLazyColumn(
@@ -63,12 +66,14 @@ fun MangaSourcesScreen(
                     items = state.items,
                     contentType = {
                         when (it) {
+                            MangaSourceUiModel.Downloads -> "downloads"
                             is MangaSourceUiModel.Header -> "header"
                             is MangaSourceUiModel.Item -> "item"
                         }
                     },
                     key = {
                         when (it) {
+                            MangaSourceUiModel.Downloads -> "downloads"
                             is MangaSourceUiModel.Header -> it.hashCode()
                             is MangaSourceUiModel.Item -> "source-${it.source.key()}"
                         }
@@ -81,6 +86,11 @@ fun MangaSourcesScreen(
                                 language = model.language,
                             )
                         }
+
+                        MangaSourceUiModel.Downloads -> DownloadsSourceItem(
+                            onClick = onClickDownloads,
+                            modifier = Modifier.animateItem(),
+                        )
 
                         is MangaSourceUiModel.Item -> SourceItem(
                             modifier = Modifier.animateItem(),
@@ -224,6 +234,7 @@ fun MangaSourceOptionsDialog(
 }
 
 sealed interface MangaSourceUiModel {
+    data object Downloads : MangaSourceUiModel
     data class Item(val source: Source) : MangaSourceUiModel
     data class Header(val language: String) : MangaSourceUiModel
 }

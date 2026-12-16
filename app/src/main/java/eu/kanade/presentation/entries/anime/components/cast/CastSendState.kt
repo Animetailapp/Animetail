@@ -12,11 +12,15 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.ui.player.cast.CastSendMode
+import eu.kanade.tachiyomi.ui.player.cast.DownloadedCastEpisode
 import eu.kanade.tachiyomi.ui.player.cast.EpisodeCastSender
 import eu.kanade.tachiyomi.util.system.toast
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import logcat.LogPriority
 import mihon.app.di.appGraph
 import tachiyomi.core.common.i18n.stringResource
+import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.entries.anime.model.Anime
 import tachiyomi.domain.items.episode.model.Episode
 import tachiyomi.i18n.tail.TLMR
@@ -62,6 +66,33 @@ class CastSendState internal constructor(private val context: Context) {
             pending = request
         } else {
             dispatch(request, savedMode)
+        }
+    }
+
+    var isQueueingDownloads by mutableStateOf(false)
+        private set
+
+    internal fun enqueueDownloads(
+        downloads: List<DownloadedCastEpisode>,
+        requestedCount: Int,
+        onQueued: () -> Unit,
+    ) {
+        if (downloads.isEmpty() || isQueueingDownloads) return
+        isQueueingDownloads = true
+        context.toast(context.stringResource(TLMR.strings.cast_sending_episodes, downloads.size))
+        ProcessLifecycleOwner.get().lifecycleScope.launch {
+            try {
+                val sent = EpisodeCastSender(context).enqueueDownloads(downloads)
+                if (sent > 0) onQueued()
+                context.toast(context.stringResource(TLMR.strings.cast_episodes_sent, sent, requestedCount))
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                logcat(LogPriority.ERROR, error)
+                context.toast(TLMR.strings.cast_error_loading)
+            } finally {
+                isQueueingDownloads = false
+            }
         }
     }
 

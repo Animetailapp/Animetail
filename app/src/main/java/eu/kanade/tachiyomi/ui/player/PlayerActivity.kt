@@ -229,6 +229,14 @@ class PlayerActivity : BaseActivity() {
                 addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
             }
         }
+
+        internal fun newDownloadQueueIntent(context: Context, queue: List<Pair<Long, Long>>): Intent {
+            val (animeId, episodeId) = queue.first()
+            return newIntent(context, animeId, episodeId)
+                .putExtra(DOWNLOAD_QUEUE, queue.flatMap { (title, item) -> listOf(title, item) }.toLongArray())
+        }
+
+        private const val DOWNLOAD_QUEUE = "download_queue"
         internal const val MPV_DIR = "mpv"
         private const val MPV_FONTS_DIR = "fonts"
     }
@@ -281,7 +289,10 @@ class PlayerActivity : BaseActivity() {
             viewModel.updateIsLoadingEpisode(true)
             viewModel.updateIsLoadingHosters(true)
 
-            val initResult = viewModel.init(animeId, episodeId, hostList, hostIndex, vidIndex)
+            val queue = intent.getLongArrayExtra(DOWNLOAD_QUEUE)
+                ?.asList()?.chunked(2)?.mapNotNull { pair -> if (pair.size == 2) pair[0] to pair[1] else null }
+                .orEmpty()
+            val initResult = viewModel.init(animeId, episodeId, hostList, hostIndex, vidIndex, queue)
             if (!initResult.second.getOrDefault(false)) {
                 val exception = initResult.second.exceptionOrNull() ?: IllegalStateException(
                     "Unknown error",
@@ -369,6 +380,18 @@ class PlayerActivity : BaseActivity() {
 
                     is PlayerViewModel.Event.ChangeEpisode -> {
                         changeEpisode(event.episodeId, event.autoPlay)
+                    }
+
+                    is PlayerViewModel.Event.ChangeDownloadTitle -> {
+                        if (viewModel.isLoadingEpisode.value) return@onEach
+                        viewModel.pause()
+                        viewModel.isLoading.update { true }
+                        viewModel.resetState()
+                        viewModel.cancelHosterVideoLinksJob()
+                        onNewIntent(
+                            newIntent(this@PlayerActivity, event.animeId, event.episodeId)
+                                .putExtra(DOWNLOAD_QUEUE, intent.getLongArrayExtra(DOWNLOAD_QUEUE)),
+                        )
                     }
 
                     is PlayerViewModel.Event.SetVideo -> {
@@ -472,7 +495,14 @@ class PlayerActivity : BaseActivity() {
         }
 
         if (!isRecreated) {
-            onNewIntent(this.intent)
+            val savedQueue = savedInstanceState?.getLongArray(DOWNLOAD_QUEUE)
+            val playbackIntent = if (savedQueue != null) {
+                newIntent(this, savedInstanceState.getLong("animeId"), savedInstanceState.getLong("episodeId"))
+                    .putExtra(DOWNLOAD_QUEUE, savedQueue)
+            } else {
+                intent
+            }
+            onNewIntent(playbackIntent)
         }
     }
 
@@ -1236,6 +1266,11 @@ class PlayerActivity : BaseActivity() {
         if (!isChangingConfigurations) {
             viewModel.onSaveInstanceStateNonConfigurationChange()
         }
+        intent.getLongArrayExtra(DOWNLOAD_QUEUE)?.let { queue ->
+            outState.putLongArray(DOWNLOAD_QUEUE, queue)
+            outState.putLong("animeId", intent.getLongExtra("animeId", -1L))
+            outState.putLong("episodeId", intent.getLongExtra("episodeId", -1L))
+        }
         super.onSaveInstanceState(outState)
     }
 
@@ -1294,19 +1329,16 @@ class PlayerActivity : BaseActivity() {
                         launchUI { toast(AYMR.strings.no_hosters) }
                     }
 
+                    viewModel.updateEpisodeNavigation()
+                    if (intent.hasExtra(DOWNLOAD_QUEUE) && episodeId != null) {
+                        intent.putExtra("episodeId", episodeId)
+                    }
                     if (isInPictureInPictureMode && pipEpisodeToasts) {
                         launchUI { toast(switchMethod.episodeTitle) }
                     }
                 }
             }
         }
-
-        viewModel.updateHasPreviousEpisode(
-            viewModel.getCurrentEpisodeIndex() != 0,
-        )
-        viewModel.updateHasNextEpisode(
-            viewModel.getCurrentEpisodeIndex() != viewModel.currentPlaylist.value.size - 1,
-        )
     }
 
     @OptIn(DelicateCoroutinesApi::class)

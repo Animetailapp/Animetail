@@ -62,6 +62,7 @@ class AnimeSourcesViewModel(
         .catch {
             logcat(LogPriority.ERROR, it)
             _events.send(Event.FailedFetchingSources)
+            emit(emptyList())
         }
         .map(::toSourceUiModels)
 
@@ -101,16 +102,21 @@ class AnimeSourcesViewModel(
             }
         }
 
-        return byLang.flatMap {
-            listOf(
-                AnimeSourceUiModel.Header(
-                    it.key.removePrefix(CATEGORY_KEY_PREFIX),
-                    it.value.firstOrNull()?.category != null,
-                ),
-                *it.value.map { source ->
-                    AnimeSourceUiModel.Item(source)
-                }.toTypedArray(),
-            )
+        return buildList {
+            var hasDownloads = false
+            for ((language, sourcesForLanguage) in byLang) {
+                val isCategory = sourcesForLanguage.firstOrNull()?.category != null
+                add(AnimeSourceUiModel.Header(language.removePrefix(CATEGORY_KEY_PREFIX), isCategory))
+                sourcesForLanguage.forEach { add(AnimeSourceUiModel.Item(it)) }
+                if (language == "other" && !isCategory) {
+                    add(AnimeSourceUiModel.Downloads)
+                    hasDownloads = true
+                }
+            }
+            if (!hasDownloads) {
+                add(AnimeSourceUiModel.Header("other", isCategory = false))
+                add(AnimeSourceUiModel.Downloads)
+            }
         }
     }
 
@@ -152,7 +158,7 @@ class AnimeSourcesViewModel(
         val nsfwOnly: Boolean = false,
         // KMK <--
     ) {
-        val isEmpty = items.isEmpty()
+        val isEmpty = items.none { it is AnimeSourceUiModel.Item }
     }
 
     companion object {

@@ -19,30 +19,38 @@ private const val TABLET_UI_MIN_SCREEN_WIDTH_LANDSCAPE_DP = 600
 // TODO: move the logic to `isTabletUi()` when main activity is rewritten in Compose
 fun Context.prepareTabletUiContext(uiPreferences: UiPreferences): Context {
     val configuration = resources.configuration
-    val expected = when (uiPreferences.tabletUiMode.get()) {
+    val expected = configuration.requiresTabletUi(uiPreferences)
+    if (configuration.isTabletUi() != expected) {
+        // Only the width is overridden: a full copy would pin the orientation and screen size of this moment,
+        // and MainActivity handles rotations itself instead of being recreated.
+        val overrideConf = Configuration()
+        overrideConf.smallestScreenWidthDp = if (expected) {
+            configuration.smallestScreenWidthDp.coerceAtLeast(TABLET_UI_REQUIRED_SCREEN_WIDTH_DP)
+        } else {
+            configuration.smallestScreenWidthDp.coerceAtMost(TABLET_UI_REQUIRED_SCREEN_WIDTH_DP - 1)
+        }
+        return createConfigurationContext(overrideConf)
+    }
+    return this
+}
+
+/**
+ * Whether the activity should use the tablet layout with this configuration.
+ */
+fun Configuration.requiresTabletUi(uiPreferences: UiPreferences): Boolean {
+    return when (uiPreferences.tabletUiMode.get()) {
         TabletUiMode.AUTOMATIC ->
-            configuration.smallestScreenWidthDp >= when (configuration.orientation) {
+            smallestScreenWidthDp >= when (orientation) {
                 Configuration.ORIENTATION_PORTRAIT -> TABLET_UI_MIN_SCREEN_WIDTH_PORTRAIT_DP
                 else -> TABLET_UI_MIN_SCREEN_WIDTH_LANDSCAPE_DP
             }
 
         TabletUiMode.ALWAYS -> true
 
-        TabletUiMode.LANDSCAPE -> configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        TabletUiMode.LANDSCAPE -> orientation == Configuration.ORIENTATION_LANDSCAPE
 
         TabletUiMode.NEVER -> false
     }
-    if (configuration.isTabletUi() != expected) {
-        val overrideConf = Configuration()
-        overrideConf.setTo(configuration)
-        overrideConf.smallestScreenWidthDp = if (expected) {
-            overrideConf.smallestScreenWidthDp.coerceAtLeast(TABLET_UI_REQUIRED_SCREEN_WIDTH_DP)
-        } else {
-            overrideConf.smallestScreenWidthDp.coerceAtMost(TABLET_UI_REQUIRED_SCREEN_WIDTH_DP - 1)
-        }
-        return createConfigurationContext(overrideConf)
-    }
-    return this
 }
 
 /**

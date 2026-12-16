@@ -24,4 +24,16 @@
     <item quantity="one">%1$d entrada omitida</item>
     <item quantity="other">%1$d entradas omitidas</item>
   </plurals>
+  <plurals name="downloads_episode_count">
+    <item quantity="one">%d episodio</item>
+    <item quantity="other">%d episodios</item>
+  </plurals>
+  <plurals name="downloads_chapter_count">
+    <item quantity="one">%d capítulo</item>
+    <item quantity="other">%d capítulos</item>
+  </plurals>
+  <plurals name="downloads_title_count">
+    <item quantity="one">%d título</item>
+    <item quantity="other">%d títulos</item>
+  </plurals>
 </resources>

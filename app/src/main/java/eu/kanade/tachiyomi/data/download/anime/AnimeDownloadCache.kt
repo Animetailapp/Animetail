@@ -94,6 +94,7 @@ class AnimeDownloadCache(
      */
     private var lastRenew = 0L
     private var renewalJob: Job? = null
+    private val initJob: Job
 
     private val _isInitializing = MutableStateFlow(false)
     val isInitializing = _isInitializing
@@ -116,7 +117,7 @@ class AnimeDownloadCache(
 
     init {
         // Attempt to read cache file
-        scope.launch {
+        initJob = scope.launch {
             rootDownloadsDirMutex.withLock {
                 try {
                     if (diskCacheFile.exists()) {
@@ -225,14 +226,12 @@ class AnimeDownloadCache(
      *
      * @param anime the anime to check.
      */
-    fun getDownloadSize(anime: Anime): Long {
+    fun getDownloadSize(anime: Anime): Long = getDownloadDirectory(anime)?.size() ?: 0L
+
+    internal fun getDownloadDirectory(anime: Anime): UniFile? {
         renewCache()
 
-        return rootDownloadsDir.sourceDirs[anime.source]?.animeDirs?.get(
-            provider.getAnimeDirName(
-                anime.title,
-            ),
-        )?.dir?.size() ?: 0
+        return rootDownloadsDir.sourceDirs[anime.source]?.animeDirs?.get(provider.getAnimeDirName(anime.title))?.dir
     }
 
     /**
@@ -351,17 +350,23 @@ class AnimeDownloadCache(
         notifyChanges()
     }
 
-    fun invalidateCache() {
+    suspend fun awaitIndex() {
+        initJob.join()
+        renewCache()
+        renewalJob?.join()
+    }
+
+    fun invalidateCache(notifyOnIndexStart: Boolean = true) {
         lastRenew = 0L
         renewalJob?.cancel()
         diskCacheFile.delete()
-        renewCache()
+        renewCache(notifyOnIndexStart)
     }
 
     /**
      * Renews the downloads cache.
      */
-    private fun renewCache() {
+    private fun renewCache(notifyOnIndexStart: Boolean = true) {
         // Avoid renewing cache if in the process nor too often
         if (lastRenew + renewInterval >= System.currentTimeMillis() || renewalJob?.isActive == true) {
             return
@@ -441,9 +446,7 @@ class AnimeDownloadCache(
                 notifyChanges()
             }
         }
-
-        // Mainly to notify the indexing notifier UI
-        notifyChanges()
+        if (notifyOnIndexStart) notifyChanges()
     }
 
     private fun getSources(): List<AnimeSource> {
