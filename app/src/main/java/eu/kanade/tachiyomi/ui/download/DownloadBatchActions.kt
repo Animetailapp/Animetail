@@ -14,12 +14,14 @@ import eu.kanade.tachiyomi.ui.entries.anime.cast.AnimeCastDialogs
 import eu.kanade.tachiyomi.ui.entries.anime.cast.rememberAnimeCastController
 import eu.kanade.tachiyomi.ui.main.MainActivity
 import eu.kanade.tachiyomi.ui.player.PlayerActivity
+import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
+import mihon.app.di.appGraph
 import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
@@ -40,6 +42,11 @@ internal fun rememberDownloadBatchActions(viewModel: DownloadedTitlesViewModel, 
     }
 }
 
+/**
+ * Runs the actions on downloaded episodes and chapters one at a time, reporting failures in [snackbar].
+ *
+ * Every action returns whether it started: it doesn't while another one is still running.
+ */
 internal class DownloadBatchActions(
     private val viewModel: DownloadedTitlesViewModel,
     private val context: Context,
@@ -55,14 +62,36 @@ internal class DownloadBatchActions(
     val busy get() = running || castController?.showDevicePicker == true ||
         castController?.sendState?.isQueueingDownloads == true
 
-    fun play(external: Boolean, resolve: suspend () -> Map<Long, List<Long>>, onStarted: () -> Unit) {
+    fun open(anime: Boolean, titleId: Long, item: DownloadedItem, external: Boolean?) = run(openError) {
+        if (!withIOContext { viewModel.isOnDisk(anime, titleId, item.id) }) {
+            unavailable(anime)
+        } else if (anime) {
+            val useExternal = external ?: context.appGraph.playerPreferences.alwaysUseExternalPlayer().get()
+            MainActivity.startPlayerActivity(context, titleId, item.id, useExternal)
+        } else {
+            context.startActivity(ReaderActivity.newIntent(context, titleId, item.id))
+        }
+    }
+
+    fun update(anime: Boolean, titleId: Long, item: DownloadedItem, bookmark: Boolean) = run(actionError) {
+        val updated = withIOContext {
+            if (bookmark) {
+                viewModel.updateBookmark(anime, titleId, item)
+            } else {
+                viewModel.updateFinished(anime, titleId, item)
+            }
+        }
+        if (!updated) show(actionError)
+    }
+
+    fun play(external: Boolean, resolve: suspend () -> Map<Long, List<Long>>, onStarted: () -> Unit) =
         run(openError) {
             val selection = withIOContext { resolve() }
             val queue = selection.flatMap { (title, ids) -> ids.map { title to it } }
-            if (queue.isEmpty()) return@run unavailable()
+            if (queue.isEmpty()) return@run unavailable(anime = true)
             if (external) {
                 val videos = withIOContext { viewModel.castDownloads(selection) }
-                if (videos.size != queue.size) return@run unavailable()
+                if (videos.size != queue.size) return@run unavailable(anime = true)
                 if (videos.size == 1) {
                     val (title, episode, video) = videos.single()
                     MainActivity.startPlayerActivity(context, title.id, episode.id, true, title.source, video)
@@ -73,12 +102,11 @@ internal class DownloadBatchActions(
             } else {
                 val available =
                     withIOContext { queue.filter { (title, item) -> viewModel.isOnDisk(true, title, item) } }
-                if (available.size != queue.size) return@run unavailable()
+                if (available.size != queue.size) return@run unavailable(anime = true)
                 context.startActivity(PlayerActivity.newDownloadQueueIntent(context, available))
             }
             onStarted()
         }
-    }
 
     fun cast(
         resolve: suspend () -> Map<Long, List<Long>>,
@@ -91,8 +119,9 @@ internal class DownloadBatchActions(
             run(openError) {
                 val selection = withIOContext { resolve() }
                 val videos = withIOContext { viewModel.castDownloads(selection) }
-                if (videos.isEmpty()) return@run unavailable()
                 val requested = selection.values.sumOf { it.size }
+                // Same as playing: a queue with gaps would skip episodes without telling.
+                if (videos.isEmpty() || videos.size != requested) return@run unavailable(anime = true)
                 if (askSingle && requested == 1) {
                     val (title, episode, video) = videos.single()
                     controller.sendState.send(title, listOf(episode), video, ask = true, onDispatched = onDispatched)
@@ -103,36 +132,39 @@ internal class DownloadBatchActions(
         }
     }
 
-    fun finish(anime: Boolean, finished: Boolean, resolve: suspend () -> Map<Long, List<Long>>, onDone: () -> Unit) {
+    fun finish(anime: Boolean, finished: Boolean, resolve: suspend () -> Map<Long, List<Long>>, onDone: () -> Unit) =
         run(actionError) {
             val updated = withIOContext { viewModel.setFinished(anime, resolve(), finished) }
-            if (updated) onDone() else snackbar.showSnackbar(actionError)
+            if (updated) onDone() else show(actionError)
         }
-    }
 
-    fun bookmark(anime: Boolean, title: Long, ids: Set<Long>, bookmarked: Boolean, onDone: () -> Unit) {
+    fun bookmark(anime: Boolean, title: Long, ids: Set<Long>, bookmarked: Boolean, onDone: () -> Unit) =
         run(actionError) {
             withIOContext { viewModel.setBookmarks(anime, title, ids, bookmarked) }
             onDone()
         }
-    }
 
-    fun delete(anime: Boolean, resolve: suspend () -> Map<Long, List<Long>>, onDone: () -> Unit) {
+    fun delete(anime: Boolean, resolve: suspend () -> Map<Long, List<Long>>, onDone: () -> Unit) =
         run(actionError) {
             withContext(NonCancellable) {
                 withIOContext { viewModel.deleteSelection(anime, resolve().mapValues { (_, ids) -> ids.toSet() }) }
             }
             onDone()
         }
+
+    private fun unavailable(anime: Boolean) {
+        viewModel.refresh(anime)
+        show(missing)
     }
 
-    private suspend fun unavailable() {
-        viewModel.refresh(true)
-        snackbar.showSnackbar(missing)
+    // Shown apart from the action: showSnackbar suspends until the message goes away, which would keep every
+    // button disabled meanwhile.
+    private fun show(message: String) {
+        scope.launch { snackbar.showSnackbar(message) }
     }
 
-    private fun run(errorMessage: String, action: suspend () -> Unit) {
-        if (busy) return
+    private fun run(errorMessage: String, action: suspend () -> Unit): Boolean {
+        if (busy) return false
         running = true
         scope.launch {
             try {
@@ -141,10 +173,11 @@ internal class DownloadBatchActions(
                 throw error
             } catch (error: Exception) {
                 logcat(LogPriority.ERROR, error)
-                snackbar.showSnackbar(errorMessage)
+                show(errorMessage)
             } finally {
                 running = false
             }
         }
+        return true
     }
 }

@@ -157,7 +157,9 @@ class AnimeSourcesViewModel(
         val searchQuery: String? = null,
         val nsfwOnly: Boolean = false,
         // KMK <--
-    )
+    ) {
+        val isEmpty = items.none { it is AnimeSourceUiModel.Item }
+    }
 
     companion object {
         const val PINNED_KEY = "pinned"

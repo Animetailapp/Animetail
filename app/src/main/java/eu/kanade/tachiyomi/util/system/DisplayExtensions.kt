@@ -21,12 +21,13 @@ fun Context.prepareTabletUiContext(uiPreferences: UiPreferences): Context {
     val configuration = resources.configuration
     val expected = configuration.requiresTabletUi(uiPreferences)
     if (configuration.isTabletUi() != expected) {
+        // Only the width is overridden: a full copy would pin the orientation and screen size of this moment,
+        // and MainActivity handles rotations itself instead of being recreated.
         val overrideConf = Configuration()
-        overrideConf.setTo(configuration)
         overrideConf.smallestScreenWidthDp = if (expected) {
-            overrideConf.smallestScreenWidthDp.coerceAtLeast(TABLET_UI_REQUIRED_SCREEN_WIDTH_DP)
+            configuration.smallestScreenWidthDp.coerceAtLeast(TABLET_UI_REQUIRED_SCREEN_WIDTH_DP)
         } else {
-            overrideConf.smallestScreenWidthDp.coerceAtMost(TABLET_UI_REQUIRED_SCREEN_WIDTH_DP - 1)
+            configuration.smallestScreenWidthDp.coerceAtMost(TABLET_UI_REQUIRED_SCREEN_WIDTH_DP - 1)
         }
         return createConfigurationContext(overrideConf)
     }

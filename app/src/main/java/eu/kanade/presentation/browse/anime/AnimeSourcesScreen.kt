@@ -39,6 +39,7 @@ import tachiyomi.presentation.core.components.material.SECONDARY_ALPHA
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.components.material.topSmallPaddingValues
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.screens.LoadingScreen
 import tachiyomi.presentation.core.theme.header
 import tachiyomi.presentation.core.util.plus
@@ -55,6 +56,12 @@ fun AnimeSourcesScreen(
 ) {
     when {
         state.isLoading -> LoadingScreen(Modifier.padding(contentPadding))
+
+        // The downloads stay reachable without any source installed.
+        state.isEmpty -> Column(Modifier.padding(contentPadding + topSmallPaddingValues)) {
+            DownloadsSourceItem(onClick = onClickDownloads)
+            EmptyScreen(stringRes = MR.strings.source_empty_screen, modifier = Modifier.weight(1f))
+        }
 
         else -> {
             ScrollbarLazyColumn(

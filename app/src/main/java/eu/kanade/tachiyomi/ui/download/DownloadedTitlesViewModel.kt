@@ -22,7 +22,10 @@ import eu.kanade.tachiyomi.data.download.manga.MangaDownloadProvider
 import eu.kanade.tachiyomi.ui.player.cast.DownloadedCastEpisode
 import eu.kanade.tachiyomi.util.storage.DiskUtil
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
@@ -40,6 +43,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformLatest
+import kotlinx.coroutines.job
+import kotlinx.coroutines.plus
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import mihon.core.archive.archiveReader
@@ -102,21 +107,34 @@ internal class DownloadedTitlesViewModel(
 
     private val secretAnimeIds = animeDb.subscribeToList { animes_categoriesQueries.getSecretAnimeIds() }
         .map { it.toSet() }
+        .distinctUntilChanged()
     private val secretMangaIds = mangaDb.subscribeToList { manga_categoryQueries.getSecretMangaIds() }
         .map { it.toSet() }
+        .distinctUntilChanged()
 
     private val reloads = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     private val measuredFolders = ConcurrentHashMap<Uri, MeasuredFolder>()
     private val animeCatalog = animeTitles().toCatalog(anime = true).asDownloadsState()
     private val mangaCatalog = mangaTitles().toCatalog(anime = false).asDownloadsState()
-    private val titleDetails = mutableMapOf<Pair<Boolean, Long>, StateFlow<DownloadsState<DownloadedTitleDetails?>>>()
+    private val titleDetails = object : LinkedHashMap<Pair<Boolean, Long>, OpenTitle>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Pair<Boolean, Long>, OpenTitle>): Boolean {
+            if (size <= MAX_OPEN_TITLES) return false
+            eldest.value.scope.cancel()
+            return true
+        }
+    }
 
     fun titles(anime: Boolean): StateFlow<DownloadsState<DownloadCatalog>> = if (anime) animeCatalog else mangaCatalog
 
+    /**
+     * Each title stays subscribed like the catalog, but only the last [MAX_OPEN_TITLES] opened: every subscription
+     * reads its folder again on each change of the downloads.
+     */
     fun details(anime: Boolean, id: Long): StateFlow<DownloadsState<DownloadedTitleDetails?>> =
         titleDetails.getOrPut(anime to id) {
-            (if (anime) animeDetails(id) else mangaDetails(id)).asDownloadsState()
-        }
+            val scope = viewModelScope + SupervisorJob(viewModelScope.coroutineContext.job)
+            OpenTitle(scope, (if (anime) animeDetails(id) else mangaDetails(id)).asDownloadsState(scope))
+        }.state
 
     /** Loads the downloads again after an error. */
     fun retry() {
@@ -127,7 +145,9 @@ internal class DownloadedTitlesViewModel(
      * Keeps the last state while a screen is covered by the player or recreated, so coming back doesn't go through the
      * loading screen. It stays subscribed meanwhile: an entry made secret then must not show up again, even briefly.
      */
-    private fun <T> Flow<T>.asDownloadsState(): StateFlow<DownloadsState<T>> = reloads
+    private fun <T> Flow<T>.asDownloadsState(
+        scope: CoroutineScope = viewModelScope,
+    ): StateFlow<DownloadsState<T>> = reloads
         .onStart { emit(Unit) }
         .flatMapLatest {
             map<T, DownloadsState<T>> { DownloadsState.Ready(it) }
@@ -137,7 +157,7 @@ internal class DownloadedTitlesViewModel(
                 }
         }
         .flowOn(Dispatchers.IO)
-        .stateIn(viewModelScope, SharingStarted.Lazily, DownloadsState.Loading)
+        .stateIn(scope, SharingStarted.Lazily, DownloadsState.Loading)
 
     /** Adds the size of each folder, measuring only the ones that changed and showing the last known size meanwhile. */
     private fun Flow<List<IndexedTitle>>.toCatalog(anime: Boolean): Flow<DownloadCatalog> =
@@ -214,13 +234,10 @@ internal class DownloadedTitlesViewModel(
             secretAnimeIds,
         ) { title, _, secretIds ->
             if (title == null || !isDownloadVisible(title.id, secretIds, title.parentId)) return@combine null
-            with(title) {
-                val source = animeSources.getOrStub(title.source)
-                val indexed = title.downloadedTitle(animeCache.getDownloadCount(title), source.name)
-                val files =
-                    readDownloadedFiles(animeCache.getDownloadDirectory(title), anime = true, includeDetails = true)
-                TitleFiles(title, indexed.copy(bytes = files?.bytes), files)
-            }
+            val source = animeSources.getOrStub(title.source)
+            val indexed = title.downloadedTitle(animeCache.getDownloadCount(title), source.name)
+            val files = readDownloadedFiles(animeCache.getDownloadDirectory(title), anime = true, includeDetails = true)
+            TitleFiles(title, indexed.copy(bytes = files?.bytes), files)
         }
         return combine(files, flow { emitAll(episodes.getEpisodeByAnimeIdAsFlow(id)) }) { entry, items ->
             entry?.let { (title, card, files) ->
@@ -262,13 +279,11 @@ internal class DownloadedTitlesViewModel(
             secretMangaIds,
         ) { title, _, secretIds ->
             if (title == null || !isDownloadVisible(title.id, secretIds)) return@combine null
-            with(title) {
-                val source = mangaSources.getOrStub(title.source)
-                val indexed = title.downloadedTitle(mangaCache.getDownloadCount(title), source.name)
-                val files =
-                    readDownloadedFiles(mangaCache.getDownloadDirectory(title), anime = false, includeDetails = true)
-                TitleFiles(title, indexed.copy(bytes = files?.bytes), files)
-            }
+            val source = mangaSources.getOrStub(title.source)
+            val indexed = title.downloadedTitle(mangaCache.getDownloadCount(title), source.name)
+            val files =
+                readDownloadedFiles(mangaCache.getDownloadDirectory(title), anime = false, includeDetails = true)
+            TitleFiles(title, indexed.copy(bytes = files?.bytes), files)
         }
         return combine(files, chapters.getChapterByMangaIdAsFlow(id)) { entry, items ->
             entry?.let { (title, card, files) ->
@@ -304,22 +319,18 @@ internal class DownloadedTitlesViewModel(
     suspend fun videoDuration(file: DownloadedFile): Long? {
         val uri = file.videoUri ?: return null
         val key = uri to file.modifiedAt
+        videoDurations.get(key)?.let { return it }
         return withContext(metadataDispatcher) {
-            val cached = videoDurations.get(key)
-            if (cached != null) return@withContext cached.takeIf { it > 0 }
-            val duration = readVideoDuration(context, uri)
-            videoDurations.put(key, duration ?: 0L)
-            duration
+            readVideoDuration(context, uri)?.also { videoDurations.put(key, it) }
         }
     }
 
     suspend fun videoMetadata(file: DownloadedFile): DownloadedVideoMetadata? {
         val uri = file.videoUri ?: return null
         val key = uri to file.modifiedAt
+        videoMetadataCache.get(key)?.let { return it }
         return withContext(metadataDispatcher) {
-            videoMetadataCache.get(key)
-                ?: runCatching { readVideoMetadata(context, uri, file.fileName) }.getOrNull()
-                    ?.also { videoMetadataCache.put(key, it) }
+            readOrNull { readVideoMetadata(context, uri, file.fileName) }?.also { videoMetadataCache.put(key, it) }
         }
     }
 
@@ -327,10 +338,10 @@ internal class DownloadedTitlesViewModel(
         file.pageCount?.let { return it }
         val uri = file.archiveUri ?: return null
         val key = uri to file.modifiedAt
+        chapterPageCounts.get(key)?.let { return it }
         return withContext(metadataDispatcher) {
-            chapterPageCounts.get(key)?.let { return@withContext it }
-            val count = runCatching {
-                val archiveFile = UniFile.fromUri(context, uri) ?: return@runCatching null
+            val count = readOrNull {
+                val archiveFile = UniFile.fromUri(context, uri) ?: return@readOrNull null
                 val coroutineContext = currentCoroutineContext()
                 archiveFile.archiveReader(context).use { reader ->
                     reader.useEntries { entries ->
@@ -342,10 +353,20 @@ internal class DownloadedTitlesViewModel(
                         }
                     }
                 }.takeIf { it > 0 }
-            }.getOrNull()
+            }
             if (count != null) chapterPageCounts.put(key, count)
             count
         }
+    }
+
+    /** A file that can't be read gives no details; cancelling the read still stops the caller. */
+    private inline fun <T> readOrNull(read: () -> T?): T? = try {
+        read()
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Exception) {
+        logcat(LogPriority.WARN, error) { "Couldn't read a downloaded file" }
+        null
     }
 
     suspend fun downloadedThumbnail(file: DownloadedFile): String? =
@@ -432,7 +453,8 @@ internal class DownloadedTitlesViewModel(
         return titleIds.associateWith { id ->
             if (anime) {
                 val title = getAnime.await(id) ?: return@associateWith emptyList()
-                episodes.getEpisodeByAnimeId(id).sortedBy { it.sourceOrder }.filter { episode ->
+                // Sources list the newest first: playback goes the other way, like the title screen.
+                episodes.getEpisodeByAnimeId(id).sortedByDescending { it.sourceOrder }.filter { episode ->
                     animeDownloads.isEpisodeDownloaded(
                         episode.name,
                         episode.scanlator,
@@ -556,6 +578,10 @@ internal data class DownloadedItem(
 ) {
     val started get() = position > 0
 }
+
+private class OpenTitle(val scope: CoroutineScope, val state: StateFlow<DownloadsState<DownloadedTitleDetails?>>)
+
+private const val MAX_OPEN_TITLES = 3
 
 private data class IndexedTitle(val title: DownloadedTitle, val folder: UniFile?)
 

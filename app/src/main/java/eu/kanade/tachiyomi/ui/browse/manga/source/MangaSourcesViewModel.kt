@@ -154,5 +154,7 @@ class MangaSourcesViewModel(
         // SY -->
         val dataSaverEnabled: Boolean = false,
         // SY <--
-    )
+    ) {
+        val isEmpty = items.none { it is MangaSourceUiModel.Item }
+    }
 }

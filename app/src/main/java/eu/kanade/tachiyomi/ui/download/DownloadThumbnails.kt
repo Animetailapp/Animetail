@@ -10,22 +10,24 @@ import mihon.core.archive.archiveReader
 import tachiyomi.core.common.util.system.ImageUtil
 import java.io.File
 import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** Images taken from the downloaded videos and archives, kept in the cache folder. */
 internal class DownloadThumbnails(private val context: Context) {
 
     private val folder = File(context.cacheDir, "downloaded_thumbnails")
+    private val known = ConcurrentHashMap<DownloadedFile, String>()
+    private val pruned = AtomicBoolean(false)
 
-    /** Returns the image of [file] if there is one already. Cheap enough to call while composing. */
-    fun cached(file: DownloadedFile): String? {
-        file.firstPageUri?.let { return it.toString() }
-        return thumbnailFile(file)?.takeIf(File::isFile)?.absolutePath
-    }
+    /** Returns the image of [file] if it was already found in this session; doesn't touch the disk. */
+    fun cached(file: DownloadedFile): String? = file.firstPageUri?.toString() ?: known[file]
 
     /** Returns the image of [file], taking it from the download the first time. */
     fun getOrCreate(file: DownloadedFile): String? {
         cached(file)?.let { return it }
         val output = thumbnailFile(file) ?: return null
+        if (output.isFile) return output.absolutePath.also { known[file] = it }
         folder.mkdirs()
         // Written apart and then renamed, so that a list never shows a half-written image
         val partial = File.createTempFile("partial", null, folder)
@@ -40,8 +42,13 @@ internal class DownloadThumbnails(private val context: Context) {
             partial.delete()
         }
         if (!created) return null
+        if (pruned.compareAndSet(false, true)) prune()
+        return output.absolutePath.also { known[file] = it }
+    }
+
+    // Once per session is enough to keep the folder bounded; listing it after every image isn't.
+    private fun prune() {
         folder.listFiles().orEmpty().sortedByDescending(File::lastModified).drop(MAX_THUMBNAILS).forEach(File::delete)
-        return output.absolutePath
     }
 
     private fun thumbnailFile(file: DownloadedFile): File? {

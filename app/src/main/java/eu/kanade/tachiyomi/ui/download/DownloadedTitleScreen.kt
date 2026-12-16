@@ -73,18 +73,17 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -111,17 +110,11 @@ import coil3.compose.AsyncImage
 import dev.icerock.moko.resources.StringResource
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.components.AppBar
-import eu.kanade.tachiyomi.ui.main.MainActivity
-import eu.kanade.tachiyomi.ui.reader.ReaderActivity
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
-import logcat.LogPriority
+import eu.kanade.tachiyomi.util.system.localizedItemName
 import mihon.app.di.appGraph
 import mihon.core.navigation.AnimeRoute
 import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.MangaRoute
-import tachiyomi.core.common.util.lang.withIOContext
-import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.i18n.tail.TLMR
@@ -135,15 +128,8 @@ import java.text.NumberFormat
 fun DownloadedTitleScreen(anime: Boolean, id: Long) {
     val viewModel = metroViewModel<DownloadedTitlesViewModel>()
     val navigator = LocalNavigator.current
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val snackbar = remember { SnackbarHostState() }
-    val missing = stringResource(TLMR.strings.downloads_file_missing)
-    val openError = stringResource(TLMR.strings.downloads_open_error)
-    val actionError = stringResource(MR.strings.internal_error)
     val batch = rememberDownloadBatchActions(viewModel, anime)
     val castEnabled = batch.castEnabled
-    var opening by remember { mutableStateOf(false) }
     val state by viewModel.details(anime, id).collectAsStateWithLifecycle()
     var selection by rememberSaveable(anime, id) { mutableStateOf(LongArray(0)) }
     var visible by remember(anime, id) { mutableStateOf(emptyList<Long>()) }
@@ -154,7 +140,8 @@ fun DownloadedTitleScreen(anime: Boolean, id: Long) {
     val surface = MaterialTheme.colorScheme.surface
     val loadedIds = remember(loaded) { loaded.mapTo(mutableSetOf()) { it.id } }
     val selected = remember(selection, loadedIds) { selection.filterTo(linkedSetOf()) { it in loadedIds } }
-    val orderedSelection = selected.toList()
+    val playbackOrder = remember(loaded) { loaded.map { it.id } }
+    val orderedSelection = remember(playbackOrder, selected) { playbackOrder.filter { it in selected } }
     val resolve = suspend { mapOf(id to orderedSelection) }
     val clear = { selection = LongArray(0) }
     val toggle = { itemId: Long ->
@@ -166,44 +153,8 @@ fun DownloadedTitleScreen(anime: Boolean, id: Long) {
     }
     BackHandler(selected.isNotEmpty(), clear)
 
-    fun runDownloadAction(errorMessage: String, action: suspend () -> Unit) {
-        if (opening) return
-        opening = true
-        scope.launch {
-            try {
-                action()
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                logcat(LogPriority.ERROR, error)
-                snackbar.showSnackbar(errorMessage)
-            } finally {
-                opening = false
-            }
-        }
-    }
-
-    fun openItem(item: DownloadedItem, external: Boolean? = null) {
-        runDownloadAction(openError) {
-            if (!withIOContext { viewModel.isOnDisk(anime, id, item.id) }) {
-                viewModel.refresh(anime)
-                snackbar.showSnackbar(missing)
-            } else if (anime) {
-                val useExternal = external ?: context.appGraph.playerPreferences.alwaysUseExternalPlayer().get()
-                MainActivity.startPlayerActivity(context, id, item.id, useExternal)
-            } else {
-                context.startActivity(ReaderActivity.newIntent(context, id, item.id))
-            }
-        }
-    }
-
-    fun updateItem(item: DownloadedItem, bookmark: Boolean) {
-        runDownloadAction(actionError) {
-            val updated = withIOContext {
-                if (bookmark) viewModel.updateBookmark(anime, id, item) else viewModel.updateFinished(anime, id, item)
-            }
-            if (!updated) snackbar.showSnackbar(actionError)
-        }
+    LaunchedEffect(selected.isEmpty()) {
+        if (selected.isEmpty()) deleteSelection = false
     }
 
     Scaffold(
@@ -211,7 +162,7 @@ fun DownloadedTitleScreen(anime: Boolean, id: Long) {
             if (selected.isNotEmpty()) {
                 DownloadSelectionToolbar(
                     count = selected.size,
-                    busy = opening || batch.busy,
+                    busy = batch.busy,
                     onClear = clear,
                     onSelectAll = visible.takeIf { ids -> ids.any { it !in selected } }?.let { ids ->
                         { selection = (selected + ids).toLongArray() }
@@ -233,8 +184,7 @@ fun DownloadedTitleScreen(anime: Boolean, id: Long) {
                         if (visible.isNotEmpty()) {
                             IconButton(
                                 onClick = { selection = visible.toLongArray() },
-                                enabled =
-                                !opening && !batch.busy,
+                                enabled = !batch.busy,
                             ) {
                                 Icon(Icons.Outlined.SelectAll, stringResource(MR.strings.action_select_all))
                             }
@@ -243,12 +193,7 @@ fun DownloadedTitleScreen(anime: Boolean, id: Long) {
                 )
             }
         },
-        snackbarHost = {
-            Box(contentAlignment = Alignment.BottomCenter) {
-                SnackbarHost(snackbar)
-                SnackbarHost(batch.snackbar)
-            }
-        },
+        snackbarHost = { SnackbarHost(batch.snackbar) },
     ) { padding ->
         val contentPadding = if (details == null) padding else PaddingValues(bottom = padding.calculateBottomPadding())
         Box(
@@ -270,11 +215,11 @@ fun DownloadedTitleScreen(anime: Boolean, id: Long) {
                             anime = anime,
                             gridState = gridState,
                             toolbarInset = padding.calculateTopPadding(),
-                            opening = opening || batch.busy,
+                            opening = batch.busy,
                             selected = selected,
                             onToggle = toggle,
                             onVisible = { visible = it },
-                            onOpen = ::openItem,
+                            onOpen = { item, external -> batch.open(anime, id, item, external) },
                             onCast = if (castEnabled && anime) {
                                 { item -> batch.cast(resolve = { mapOf(id to listOf(item.id)) }, onDispatched = {}) }
                             } else {
@@ -283,7 +228,7 @@ fun DownloadedTitleScreen(anime: Boolean, id: Long) {
                             onCastAll = if (castEnabled && anime) {
                                 {
                                     batch.cast(
-                                        resolve = { mapOf(id to details.items.asReversed().map { it.id }) },
+                                        resolve = { mapOf(id to details.items.map { it.id }) },
                                         onDispatched = {},
                                         askSingle = false,
                                     )
@@ -291,7 +236,7 @@ fun DownloadedTitleScreen(anime: Boolean, id: Long) {
                             } else {
                                 null
                             },
-                            onUpdateItem = ::updateItem,
+                            onUpdateItem = { item, bookmark -> batch.update(anime, id, item, bookmark) },
                             readDuration = viewModel::videoDuration,
                             readVideoMetadata = viewModel::videoMetadata,
                             readChapterPageCount = viewModel::chapterPageCount,
@@ -311,8 +256,7 @@ fun DownloadedTitleScreen(anime: Boolean, id: Long) {
             summary = downloadCountText(anime, orderedSelection.size),
             onDismiss = { deleteSelection = false },
             onDelete = {
-                batch.delete(anime, resolve, clear)
-                deleteSelection = false
+                if (batch.delete(anime, resolve, clear)) deleteSelection = false
             },
         )
     }
@@ -345,13 +289,15 @@ private fun DownloadedItems(
     var pendingDelete by remember { mutableStateOf<List<DownloadedItem>>(emptyList()) }
     var showItemDetails by remember { mutableStateOf<Long?>(null) }
 
-    val unfinished = details.items.filterNot { it.finished }
-    val next = unfinished.filter { it.started }.maxByOrNull { it.position }
-        ?: (unfinished.ifEmpty { details.items }).minWithOrNull(
-            compareBy<DownloadedItem> { it.number ?: Double.POSITIVE_INFINITY }
-                .thenByDescending { it.sourceOrder },
-        )
-    val finished = details.items.filter { it.finished }
+    val next = remember(details.items) {
+        val unfinished = details.items.filterNot { it.finished }
+        unfinished.filter { it.started }.maxByOrNull { it.position }
+            ?: (unfinished.ifEmpty { details.items }).minWithOrNull(
+                compareBy<DownloadedItem> { it.number ?: Double.POSITIVE_INFINITY }
+                    .thenByDescending { it.sourceOrder },
+            )
+    }
+    val finished = remember(details.items) { details.items.filter { it.finished } }
     val items = remember(details.items, filter, itemOrder) {
         val visible = when (filter) {
             DownloadedItemFilter.All -> details.items
@@ -494,7 +440,7 @@ private fun DownloadedItems(
         DeleteDownloadSelectionDialog(
             title = stringResource(TLMR.strings.downloads_delete_selected),
             summary = pendingDelete.singleOrNull()?.let {
-                LocalContext.current.localizedDownloadItemName(it.name, anime)
+                LocalContext.current.localizedItemName(it.name, anime)
             } ?: downloadCountText(anime, pendingDelete.size),
             onDismiss = { pendingDelete = emptyList() },
             onDelete = {
@@ -772,7 +718,7 @@ private fun DownloadedTitleHero(
                                     }
                                     Text(stringResource(action), fontWeight = FontWeight.SemiBold)
                                     Text(
-                                        LocalContext.current.localizedDownloadItemName(next.name, anime),
+                                        LocalContext.current.localizedItemName(next.name, anime),
                                         style = MaterialTheme.typography.labelMedium,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
@@ -942,7 +888,7 @@ private fun DownloadedItemRow(
     val extractedThumbnail by rememberDownloadedThumbnail(item.file, cachedThumbnail, readDownloadedThumbnail)
     val artworkPreview = extractedThumbnail ?: item.previewUrl?.takeIf(String::isNotBlank)
     val colors = MaterialTheme.colorScheme
-    val itemName = LocalContext.current.localizedDownloadItemName(item.name, anime)
+    val itemName = LocalContext.current.localizedItemName(item.name, anime)
     val fileInfo = listOfNotNull(
         item.file?.let { downloadSizeText(it.bytes) },
         item.scanlator?.takeIf(String::isNotBlank),
@@ -1498,7 +1444,7 @@ private fun DownloadedItemDetailsSheet(
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        context.localizedDownloadItemName(item.name, anime),
+                        context.localizedItemName(item.name, anime),
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.SemiBold,
                     )

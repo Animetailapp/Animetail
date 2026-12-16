@@ -43,7 +43,7 @@ internal fun externalDownloadPlaylist(context: Context, videos: List<DownloadedC
     }
     val uris = entries.map { it.uri.toUri() }
 
-    if (externalPlayer in setOf(MX_PLAYER, MX_PLAYER_FREE, MX_PLAYER_PRO)) {
+    if (externalPlayer in mxPlayers) {
         val position = externalPlaybackPosition(first.episode, preferences.preserveWatchingPosition().get())
         val native = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uris.first(), "video/*")
@@ -59,12 +59,7 @@ internal fun externalDownloadPlaylist(context: Context, videos: List<DownloadedC
         if (native.resolveActivity(context.packageManager) != null) return native
     }
 
-    val folder = File(context.cacheDir, "download_playlists").apply { mkdirs() }
-    val cutoff = System.currentTimeMillis() - 24 * 60 * 60 * 1000
-    folder.listFiles()?.filter { it.lastModified() < cutoff }?.forEach { it.delete() }
-    val file = File.createTempFile("downloads-", ".m3u8", folder)
-    file.bufferedWriter().use { it.writeDownloadPlaylist(playlistTitle, entries) }
-    val playlist = FileProvider.getUriForFile(context, authority, file)
+    val playlist = FileProvider.getUriForFile(context, authority, writePlaylistFile(context, playlistTitle, entries))
     return Intent(Intent.ACTION_VIEW).apply {
         setDataAndType(playlist, "application/vnd.apple.mpegurl")
         putExtra(Intent.EXTRA_TITLE, playlistTitle)
@@ -83,12 +78,26 @@ internal fun externalDownloadPlaylist(context: Context, videos: List<DownloadedC
     }
 }
 
+/**
+ * Writes the playlist that the external player opens, replacing the previous one: it names the episodes, and an entry
+ * made secret later must not stay named in a stored file.
+ */
+private fun writePlaylistFile(context: Context, title: String, entries: List<ExternalPlaylistEntry>): File {
+    val folder = File(context.cacheDir, "download_playlists").apply { mkdirs() }
+    folder.listFiles()?.forEach(File::delete)
+    val file = File.createTempFile("downloads-", ".m3u8", folder)
+    file.bufferedWriter().use { it.writeDownloadPlaylist(title, entries) }
+    return file
+}
+
 private fun Intent.grantPlaylistAccess(title: String, dataUri: Uri, media: List<Uri>) {
     clipData = ClipData.newRawUri(title, dataUri).apply {
         media.distinct().filterNot { it == dataUri }.forEach { addItem(ClipData.Item(it)) }
     }
     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
 }
+
+private val mxPlayers = setOf(MX_PLAYER, MX_PLAYER_FREE, MX_PLAYER_PRO)
 
 internal data class ExternalPlaylistEntry(val uri: String, val title: String, val durationSeconds: Long?)
 
