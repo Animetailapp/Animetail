@@ -125,18 +125,27 @@ class CastSendState internal constructor(private val context: Context) {
                 context.stringResource(TLMR.strings.cast_loading_video)
             },
         )
-        ProcessLifecycleOwner.get().lifecycleScope.launch {
-            val sent = episodes.withIndex().count { (index, item) ->
-                sender.send(
+        val scope = ProcessLifecycleOwner.get().lifecycleScope
+        val batch = scope.launch {
+            var sent = 0
+            for ((index, item) in episodes.withIndex()) {
+                val accepted = sender.send(
                     anime = item.anime,
                     episode = item.episode,
                     mode = if (index == 0) mode else CastSendMode.ADD_TO_QUEUE,
                     video = request.video.takeIf { index == 0 },
                     quiet = several,
                 )
+                if (accepted) sent++
             }
             if (several) context.toast(context.stringResource(TLMR.strings.cast_episodes_sent, sent, episodes.size))
         }
+        // Disconnecting drops what's left of the batch instead of resolving and failing each episode.
+        val disconnectWatch = scope.launch {
+            sender.awaitDisconnect()
+            batch.cancel()
+        }
+        batch.invokeOnCompletion { disconnectWatch.cancel() }
     }
 }
 

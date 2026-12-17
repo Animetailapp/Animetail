@@ -24,6 +24,7 @@ import eu.kanade.tachiyomi.ui.player.loader.EpisodeLoader
 import eu.kanade.tachiyomi.ui.player.loader.HosterLoader
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import logcat.LogPriority
@@ -316,6 +317,24 @@ class EpisodeCastSender(private val context: Context) {
         thumbnailUrl = anime.thumbnailUrl,
     )
 
+    /** Whether a cast device of any backend is still connected, e.g. to stop sending a batch after a disconnect. */
+    internal suspend fun hasConnectedDevice(): Boolean = when {
+        graph.dlnaPlayback.state.value.renderer != null -> true
+
+        usesDirectCast(context) -> graph.directCastController.session.value != null
+
+        else -> withUIContext {
+            runCatching { CastContext.getSharedInstance(context).sessionManager.currentCastSession?.isConnected }
+                .getOrNull() == true
+        }
+    }
+
+    /** Returns once a device that was connected (or gets connected meanwhile) disconnects. */
+    internal suspend fun awaitDisconnect() {
+        while (!hasConnectedDevice()) delay(CONNECTION_POLL_MS)
+        while (hasConnectedDevice()) delay(CONNECTION_POLL_MS)
+    }
+
     // Null when the user backs out of the device picker, which never reports it.
     private suspend fun awaitSession(): CastSession? = withTimeoutOrNull(DEVICE_PICK_TIMEOUT) {
         suspendCancellableCoroutine { continuation ->
@@ -399,7 +418,7 @@ class EpisodeCastSender(private val context: Context) {
     ): Boolean {
         val controller = graph.directCastController
         if (controller.session.value == null) {
-            context.toast(TLMR.strings.cast_not_connected)
+            if (!quiet) context.toast(TLMR.strings.cast_not_connected)
             return false
         }
         val request = loadRequest(mediaInfo, startMs).toJson().toString()
@@ -468,6 +487,7 @@ class EpisodeCastSender(private val context: Context) {
         suspendCancellableCoroutine { continuation -> setResultCallback { continuation.resume(it) } }
 
     companion object {
+        private const val CONNECTION_POLL_MS = 1_000L
         private const val MAX_OTHER_SERVERS = 2
         private val DEVICE_PICK_TIMEOUT = 2.minutes
 
