@@ -23,7 +23,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.kanade.tachiyomi.ui.player.cast.components.sheet.CastDeviceStatus
-import tachiyomi.i18n.tail.TLMR
+import eu.kanade.tachiyomi.ui.player.cast.components.sheet.TapToConnectHint
+import eu.kanade.tachiyomi.ui.player.cast.components.sheet.description
 import tachiyomi.presentation.core.i18n.stringResource
 
 /** One Google Cast receiver; the connected one stands out. */
@@ -62,24 +63,17 @@ internal fun GoogleCastDeviceTile(
             Column(modifier = Modifier.weight(1f)) {
                 Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
-                    text = when (status) {
-                        CastDeviceStatus.AVAILABLE -> type
-
-                        CastDeviceStatus.CONNECTING -> stringResource(
-                            TLMR.strings.cast_device_type_and_status,
-                            type,
-                            stringResource(TLMR.strings.cast_status_connecting),
-                        )
-
-                        CastDeviceStatus.CONNECTED -> stringResource(
-                            TLMR.strings.cast_device_type_and_status,
-                            type,
-                            stringResource(TLMR.strings.cast_device_connected),
-                        )
-                    },
+                    text = type,
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant,
                 )
+                status.description?.let {
+                    Text(
+                        text = stringResource(it),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
+                    )
+                }
             }
             when (status) {
                 CastDeviceStatus.CONNECTING -> CircularProgressIndicator(
@@ -93,7 +87,7 @@ internal fun GoogleCastDeviceTile(
                     tint = colors.secondary,
                 )
 
-                CastDeviceStatus.AVAILABLE -> Unit
+                CastDeviceStatus.AVAILABLE -> TapToConnectHint()
             }
         }
     }

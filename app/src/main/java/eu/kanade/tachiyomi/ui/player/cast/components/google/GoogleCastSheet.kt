@@ -24,11 +24,14 @@ import eu.kanade.tachiyomi.ui.player.CastManager
 import eu.kanade.tachiyomi.ui.player.PlayerViewModel
 import eu.kanade.tachiyomi.ui.player.cast.components.CastQualityDialog
 import eu.kanade.tachiyomi.ui.player.cast.components.sheet.CastDeviceStatus
+import eu.kanade.tachiyomi.ui.player.cast.components.sheet.CastNoDevicesFound
 import eu.kanade.tachiyomi.ui.player.cast.components.sheet.castDeviceType
-import eu.kanade.tachiyomi.ui.player.cast.dlna.DlnaPickerStatus
+import eu.kanade.tachiyomi.ui.player.cast.dlna.DlnaDevices
+import eu.kanade.tachiyomi.ui.player.cast.dlna.availableCount
 import eu.kanade.tachiyomi.ui.player.cast.dlna.rememberDlnaPicker
 import eu.kanade.tachiyomi.ui.player.cast.openCastControls
 import tachiyomi.i18n.tail.TLMR
+import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 
 /** [eu.kanade.tachiyomi.ui.player.cast.components.CastSheet] for Google Cast. */
@@ -92,10 +95,14 @@ internal fun GoogleCastSheet(
                     )
                 }
                 val otherDevices = devices.filterNot { it.isConnected }
-                if (dlna != null) DlnaPickerStatus(dlna)
-                if (otherDevices.isNotEmpty() || !dlna?.devices.isNullOrEmpty()) {
+                val availableDeviceCount = otherDevices.size + dlna.availableCount
+                if (availableDeviceCount > 0) {
                     Text(
-                        text = stringResource(TLMR.strings.cast_available_devices),
+                        text = pluralStringResource(
+                            TLMR.plurals.cast_devices_available,
+                            availableDeviceCount,
+                            availableDeviceCount,
+                        ),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 8.dp, start = 4.dp),
@@ -113,21 +120,19 @@ internal fun GoogleCastSheet(
                         onClick = { castManager.connectToDevice(device.id) },
                     )
                 }
-                dlna?.devices?.forEach { renderer ->
-                    GoogleCastDeviceTile(
-                        name = renderer.name,
-                        type = castDeviceType(renderer.name, renderer.model, renderer.manufacturer, dlna = true),
-                        status = if (renderer.endpoint == dlna.state.connecting?.endpoint) {
-                            CastDeviceStatus.CONNECTING
-                        } else {
-                            CastDeviceStatus.AVAILABLE
-                        },
-                        enabled = !dlna.state.busy,
-                        onClick = { dlna.send(renderer) },
-                    )
+                if (dlna != null) {
+                    DlnaDevices(dlna, onPicked = onDismissRequest) { name, type, status, enabled, onClick ->
+                        GoogleCastDeviceTile(
+                            name = name,
+                            type = type,
+                            status = status,
+                            enabled = enabled,
+                            onClick = onClick,
+                        )
+                    }
                 }
-                if (devices.isEmpty() && dlna?.state?.renderer == null && dlna?.devices.isNullOrEmpty() && !searching) {
-                    GoogleCastEmptyState(onSearchAgain = searchAgain)
+                if (devices.isEmpty() && dlna?.isEmpty != false && !searching) {
+                    CastNoDevicesFound(onSearchAgain = searchAgain, onAddByIp = null)
                 }
             }
         }

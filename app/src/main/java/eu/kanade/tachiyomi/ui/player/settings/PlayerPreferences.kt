@@ -113,6 +113,7 @@ class PlayerPreferences(
 
     fun enableCast() = preferenceStore.getBoolean("pref_enable_cast", false)
     fun enableDlnaCast() = preferenceStore.getBoolean("pref_enable_dlna_cast", false)
+    fun dlnaAutoplayNext() = preferenceStore.getBoolean("pref_dlna_autoplay_next", true)
 
     fun castControls() = preferenceStore.getEnum("pref_cast_controls", CastControls.MINI_PLAYER)
 

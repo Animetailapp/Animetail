@@ -1,14 +1,7 @@
 package eu.kanade.tachiyomi.ui.player.cast.dlna
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -17,67 +10,102 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.ui.player.PlayerViewModel
+import eu.kanade.tachiyomi.ui.player.cast.components.sheet.CastDeviceStatus
 import eu.kanade.tachiyomi.ui.player.cast.components.sheet.castDeviceType
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
+import mihon.app.di.appGraph
+import okhttp3.HttpUrl
 import tachiyomi.i18n.tail.TLMR
 import tachiyomi.presentation.core.i18n.stringResource
+import java.io.IOException
 
-internal data class DlnaPicker(
-    val playback: DlnaPlayback,
+/** DLNA receivers found on the network for a cast device sheet, and how to send the current episode to them. */
+internal class DlnaPicker(
     val state: DlnaPlayback.State,
     val devices: List<DlnaRenderer>,
     val searching: Boolean,
-    val failed: Boolean,
+    val discoveryFailed: Boolean,
     val searchAgain: () -> Unit,
     val send: (DlnaRenderer) -> Unit,
-)
+    /** Cancels a receiver still connecting, or ends the session. */
+    val disconnect: () -> Unit,
+    /** Whether picking a receiver opens the controls, which show the video loading. */
+    val showsControlsOnPick: Boolean,
+) {
+    val isEmpty get() = devices.isEmpty() && state.renderer == null
+}
 
+/**
+ * Null when DLNA casting is turned off. From the player, picking a receiver sends the current video;
+ * without one, as on the anime screen, it only selects the receiver for the episodes sent next.
+ */
 @Composable
 internal fun rememberDlnaPicker(viewModel: PlayerViewModel?): DlnaPicker? {
-    if (viewModel == null || !viewModel.playerPreferences.enableDlnaCast().get()) return null
+    val context = LocalContext.current
+    if (!remember(context) { context.appGraph.playerPreferences.enableDlnaCast().get() }) return null
 
-    val context = LocalContext.current.applicationContext
-    val playback = viewModel.dlnaPlayback
+    val playback = remember(context) { context.appGraph.dlnaPlayback }
     val state by playback.state.collectAsState()
     var search by remember { mutableIntStateOf(0) }
+    var devices by remember { mutableStateOf(emptyList<DlnaRenderer>()) }
     var searching by remember { mutableStateOf(true) }
     var discoveryFailed by remember { mutableStateOf(false) }
-    var devices by remember { mutableStateOf(emptyList<DlnaRenderer>()) }
 
     LaunchedEffect(search) {
-        searching = true
-        discoveryFailed = false
-        try {
-            devices = DlnaClient.discover(context)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            devices = emptyList()
-            discoveryFailed = true
-        } finally {
-            searching = false
+        while (true) {
+            searching = true
+            try {
+                devices = DlnaClient.discover(context.applicationContext)
+                discoveryFailed = false
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: IOException) {
+                discoveryFailed = true
+            } finally {
+                searching = false
+            }
+            delay(DISCOVERY_REFRESH_INTERVAL_MS)
         }
     }
 
     return DlnaPicker(
-        playback = playback,
         state = state,
-        devices = devices.filterNot { it.endpoint == state.renderer?.endpoint },
-        searching = searching,
-        failed = discoveryFailed || state.failed,
+        devices = devices,
+        // The periodic refresh keeps the list current without showing the sheet as searching again.
+        searching = searching && devices.isEmpty(),
+        discoveryFailed = discoveryFailed,
         searchAgain = { search++ },
-        send = { renderer ->
+        showsControlsOnPick = viewModel != null,
+        disconnect = playback::disconnect,
+        send = send@{ renderer ->
+            if (viewModel == null) {
+                playback.select(renderer)
+                return@send
+            }
+            val anime = viewModel.currentAnime.value
+            val episode = viewModel.currentEpisode.value
             playback.send(
-                renderer,
-                getVideo = { withTimeoutOrNull(10_000) { viewModel.currentVideo.filterNotNull().first() } },
+                renderer = renderer,
+                item = DlnaQueueItem(
+                    media = DlnaMedia(
+                        title = anime?.title.orEmpty(),
+                        subtitle = episode?.name.orEmpty(),
+                        imageUrl = anime?.thumbnailUrl,
+                    ),
+                    episodeId = episode?.id,
+                    sourceId = anime?.source,
+                ),
+                startSeconds = viewModel.pos.value.toDouble(),
+                getVideo = {
+                    withTimeoutOrNull(VIDEO_RESOLVE_TIMEOUT_MS) { viewModel.currentVideo.filterNotNull().first() }
+                },
                 source = { viewModel.currentSource.value as? AnimeHttpSource },
                 onPlaying = viewModel::pause,
             )
@@ -85,37 +113,75 @@ internal fun rememberDlnaPicker(viewModel: PlayerViewModel?): DlnaPicker? {
     )
 }
 
+/**
+ * The DLNA cards of a cast device sheet: the connected receiver first, then the others. [card] draws
+ * each one in the sheet's own style. In the player [onPicked] closes the sheet once a tapped receiver
+ * plays, so a failure stays visible in the sheet.
+ */
 @Composable
-internal fun DlnaPickerStatus(picker: DlnaPicker) {
-    if (picker.failed) {
+internal fun DlnaDevices(
+    picker: DlnaPicker,
+    onPicked: () -> Unit,
+    card: @Composable (
+        name: String,
+        type: String,
+        status: CastDeviceStatus,
+        enabled: Boolean,
+        onClick: () -> Unit,
+    ) -> Unit,
+) {
+    val context = LocalContext.current
+    var picked by remember { mutableStateOf<HttpUrl?>(null) }
+    LaunchedEffect(picker.state, picked) {
+        val target = picked ?: return@LaunchedEffect
+        val state = picker.state
+        if (state.busy || state.connecting != null) return@LaunchedEffect
+        picked = null
+        if (state.renderer?.endpoint != target || state.failed || state.videoUnavailable) return@LaunchedEffect
+        onPicked()
+        if (picker.showsControlsOnPick) openDlnaControls(context)
+    }
+    if (picker.discoveryFailed || picker.state.failed) {
         Text(stringResource(TLMR.strings.cast_dlna_error), color = MaterialTheme.colorScheme.error)
     }
     if (picker.state.videoUnavailable) {
         Text(stringResource(TLMR.strings.cast_dlna_video_unavailable), style = MaterialTheme.typography.bodySmall)
     }
-    val renderer = picker.state.renderer ?: return
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-    ) {
-        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-            Text(renderer.name, style = MaterialTheme.typography.titleMedium)
-            Text(
-                castDeviceType(renderer.name, renderer.model, renderer.manufacturer, dlna = true),
-                style = MaterialTheme.typography.bodySmall,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                TextButton(onClick = picker.playback::play, enabled = !picker.state.busy) {
-                    Text(stringResource(TLMR.strings.cast_play))
-                }
-                TextButton(onClick = picker.playback::pause, enabled = !picker.state.busy) {
-                    Text(stringResource(TLMR.strings.cast_pause))
-                }
-                TextButton(onClick = picker.playback::stop, enabled = !picker.state.busy) {
-                    Text(stringResource(TLMR.strings.cast_stop_video))
-                }
+    val connected = picker.state.renderer
+    if (connected != null) {
+        val loading = picker.state.connecting?.endpoint == connected.endpoint
+        val status = if (loading) CastDeviceStatus.CONNECTING else CastDeviceStatus.CONNECTED
+        card(connected.name, connected.type(), status, true) {
+            onPicked()
+            openDlnaControls(context)
+        }
+    }
+    picker.devices.filterNot { it.endpoint == connected?.endpoint }.forEach { renderer ->
+        val status = if (renderer.endpoint == picker.state.connecting?.endpoint) {
+            CastDeviceStatus.CONNECTING
+        } else {
+            CastDeviceStatus.AVAILABLE
+        }
+        val connecting = status == CastDeviceStatus.CONNECTING
+        card(renderer.name, renderer.type(), status, connecting || !picker.state.busy) {
+            if (connecting) {
+                picked = null
+                picker.disconnect()
+                return@card
             }
+            // Elsewhere the screen sending the episode closes the sheet once the TV plays it.
+            if (picker.showsControlsOnPick) picked = renderer.endpoint
+            picker.send(renderer)
         }
     }
 }
+
+/** Receivers a sheet can still connect to, for its "N devices available" header. */
+internal val DlnaPicker?.availableCount get() =
+    this?.devices.orEmpty().count { it.endpoint != this?.state?.renderer?.endpoint }
+
+@Composable
+private fun DlnaRenderer.type() = castDeviceType(name, model, manufacturer, dlna = true)
+
+private const val DISCOVERY_REFRESH_INTERVAL_MS = 20_000L
+private const val VIDEO_RESOLVE_TIMEOUT_MS = 10_000L

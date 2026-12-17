@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.CastConnected
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material3.CircularProgressIndicator
@@ -65,18 +64,17 @@ internal fun CastDeviceCard(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = if (status == CastDeviceStatus.AVAILABLE) {
-                        type
-                    } else {
-                        stringResource(
-                            TLMR.strings.cast_device_type_and_status,
-                            type,
-                            stringResource(status.description),
-                        )
-                    },
+                    text = type,
                     style = MaterialTheme.typography.bodySmall,
                     color = if (connected) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
                 )
+                status.description?.let {
+                    Text(
+                        text = stringResource(it),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (connected) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
+                    )
+                }
             }
             when (status) {
                 CastDeviceStatus.CONNECTING ->
@@ -84,8 +82,7 @@ internal fun CastDeviceCard(
 
                 CastDeviceStatus.CONNECTED -> Unit
 
-                CastDeviceStatus.AVAILABLE ->
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+                CastDeviceStatus.AVAILABLE -> TapToConnectHint()
             }
         }
     }
@@ -105,9 +102,10 @@ private fun DeviceIcon(connected: Boolean) {
     }
 }
 
-private val CastDeviceStatus.description
+/** The status line under a device's name; an available device shows [TapToConnectHint] instead. */
+internal val CastDeviceStatus.description
     get() = when (this) {
-        CastDeviceStatus.AVAILABLE -> TLMR.strings.cast_device_tap_to_connect
+        CastDeviceStatus.AVAILABLE -> null
         CastDeviceStatus.CONNECTING -> TLMR.strings.cast_status_connecting
         CastDeviceStatus.CONNECTED -> TLMR.strings.cast_device_connected
     }

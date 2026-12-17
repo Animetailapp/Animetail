@@ -47,19 +47,23 @@ class CastSendState internal constructor(private val context: Context) {
         video: Video? = null,
         ask: Boolean = false,
         onDispatched: () -> Unit = {},
-    ) = send(episodes.map { CastEpisode(anime, it) }, video, ask, onDispatched)
+    ) = send(episodes.map { CastEpisode(anime, it) }, video, ask, onDispatched = onDispatched)
 
-    /** Sends [episodes], which may belong to different anime, in order. */
+    /**
+     * Sends [episodes], which may belong to different anime, in order. [toQueue] skips the choice
+     * and queues them even when it's a single episode.
+     */
     fun send(
         episodes: List<CastEpisode>,
         video: Video? = null,
         ask: Boolean = false,
+        toQueue: Boolean = false,
         onDispatched: () -> Unit = {},
     ) {
         if (episodes.isEmpty()) return
         val request = PendingCast(episodes, video, onDispatched)
         val savedMode = preferences.castSendMode().get()
-        if (episodes.size > 1) {
+        if (toQueue || episodes.size > 1) {
             // Several episodes go to the queue in order; the first starts only when nothing is loaded.
             dispatch(request, CastSendMode.ADD_TO_QUEUE)
         } else if (ask || savedMode == CastSendMode.ASK) {

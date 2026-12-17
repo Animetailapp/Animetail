@@ -12,19 +12,21 @@ import eu.kanade.tachiyomi.ui.player.cast.direct.DirectCastQueue
 internal fun LazyListScope.castQueue(controls: DirectCastControls, showHistory: Boolean, onToggleHistory: () -> Unit) {
     castQueueSections(
         queue = controls.uiState.queue,
-        actions = CastQueueActions(
-            onPlay = { controls.playFromQueue(it.id) },
-            onMove = { entry, index -> controls.moveInQueue(entry.id, index) },
-            onRemove = { controls.removeFromQueue(it.id) },
-            onForget = { controls.forget(it.id) },
-            onRequeue = { controls.requeue(it.id) },
-            onRestore = { controls.restoreToQueue(it.id) },
-            onPlayRemoved = { controls.playRemoved(it.id) },
-        ),
+        actions = controls.queueActions(),
         showHistory = showHistory,
         onToggleHistory = onToggleHistory,
     )
 }
+
+internal fun DirectCastControls.queueActions() = CastQueueActions(
+    onPlay = { playFromQueue(it.id) },
+    onMove = { entry, index -> moveInQueue(entry.id, index) },
+    onRemove = { removeFromQueue(it.id) },
+    onForget = { forget(it.id) },
+    onRequeue = { requeue(it.id) },
+    onRestore = { restoreToQueue(it.id) },
+    onPlayRemoved = { playRemoved(it.id) },
+)
 
 internal fun DirectCastQueue.snapshot(): CastQueueSnapshot =
     CastQueueSnapshot.split(items, currentIndex) { item, index -> item.toEntry(index, item.id in failedIds) }

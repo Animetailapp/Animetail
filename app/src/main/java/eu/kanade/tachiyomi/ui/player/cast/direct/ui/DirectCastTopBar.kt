@@ -27,7 +27,7 @@ internal fun DirectCastTopBar(
     queueCount: Int,
     onShowQueue: () -> Unit,
     onMinimize: () -> Unit,
-    onSubtitleSettings: () -> Unit,
+    onSubtitleSettings: (() -> Unit)?,
     onDisconnect: () -> Unit,
 ) {
     TopAppBar(
@@ -63,11 +63,13 @@ internal fun DirectCastTopBar(
                     )
                 }
             }
-            IconButton(onClick = onSubtitleSettings) {
-                Icon(
-                    Icons.Default.ClosedCaption,
-                    contentDescription = stringResource(TLMR.strings.cast_subtitle_settings),
-                )
+            if (onSubtitleSettings != null) {
+                IconButton(onClick = onSubtitleSettings) {
+                    Icon(
+                        Icons.Default.ClosedCaption,
+                        contentDescription = stringResource(TLMR.strings.cast_subtitle_settings),
+                    )
+                }
             }
             CastSessionMenu(deviceName = deviceName, onDisconnect = onDisconnect)
         },

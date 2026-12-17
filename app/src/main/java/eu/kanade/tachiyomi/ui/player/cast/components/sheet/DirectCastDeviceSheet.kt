@@ -27,11 +27,13 @@ import eu.kanade.presentation.theme.TachiyomiTheme
 import eu.kanade.tachiyomi.ui.player.CastManager
 import eu.kanade.tachiyomi.ui.player.PlayerViewModel
 import eu.kanade.tachiyomi.ui.player.cast.components.CastQualityDialog
-import eu.kanade.tachiyomi.ui.player.cast.dlna.DlnaPickerStatus
+import eu.kanade.tachiyomi.ui.player.cast.dlna.DlnaDevices
+import eu.kanade.tachiyomi.ui.player.cast.dlna.availableCount
 import eu.kanade.tachiyomi.ui.player.cast.dlna.rememberDlnaPicker
 import eu.kanade.tachiyomi.ui.player.cast.openCastControls
 import kotlinx.coroutines.delay
 import tachiyomi.i18n.tail.TLMR
+import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 
 /** [eu.kanade.tachiyomi.ui.player.cast.components.CastSheet] for the direct backend. */
@@ -99,10 +101,14 @@ internal fun DirectCastDeviceSheet(
                     )
                 }
                 if (searching) CastSearchingIndicator()
-                if (dlna != null) DlnaPickerStatus(dlna)
-                if (dlna != null && (devices.isNotEmpty() || dlna.devices.isNotEmpty())) {
+                val availableDeviceCount = devices.count { !it.isConnected } + dlna.availableCount
+                if (availableDeviceCount > 0) {
                     Text(
-                        text = stringResource(TLMR.strings.cast_available_devices),
+                        text = pluralStringResource(
+                            TLMR.plurals.cast_devices_available,
+                            availableDeviceCount,
+                            availableDeviceCount,
+                        ),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -124,20 +130,12 @@ internal fun DirectCastDeviceSheet(
                         },
                     )
                 }
-                dlna?.devices?.forEach { renderer ->
-                    CastDeviceCard(
-                        name = renderer.name,
-                        type = castDeviceType(renderer.name, renderer.model, renderer.manufacturer, dlna = true),
-                        status = if (renderer.endpoint == dlna.state.connecting?.endpoint) {
-                            CastDeviceStatus.CONNECTING
-                        } else {
-                            CastDeviceStatus.AVAILABLE
-                        },
-                        enabled = !dlna.state.busy,
-                        onClick = { dlna.send(renderer) },
-                    )
+                if (dlna != null) {
+                    DlnaDevices(dlna, onPicked = onDismissRequest) { name, type, status, enabled, onClick ->
+                        CastDeviceCard(name = name, type = type, status = status, enabled = enabled, onClick = onClick)
+                    }
                 }
-                if (devices.isEmpty() && dlna?.state?.renderer == null && dlna?.devices.isNullOrEmpty() && !searching) {
+                if (devices.isEmpty() && dlna?.isEmpty != false && !searching) {
                     CastNoDevicesFound(
                         onSearchAgain = searchAgain,
                         onAddByIp = { showIpDialog = true },

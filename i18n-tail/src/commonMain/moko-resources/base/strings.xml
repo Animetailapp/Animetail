@@ -753,6 +753,7 @@
 
 
     <string name="cast_device_tap_to_connect">Tap to connect</string>
+    <string name="cast_device_connect">Connect</string>
 
 
     <string name="cast_device_connected">Connected</string>
@@ -911,12 +912,14 @@
     <string name="downloads_frame_rate">%1$s fps</string>
     <string name="downloads_sample_rate_khz">%1$s kHz</string>
     <string name="pref_enable_dlna_cast">Enable DLNA casting</string>
-    <string name="pref_enable_dlna_cast_summary">Find compatible TVs from the player’s cast menu</string>
+    <string name="pref_enable_dlna_cast_summary">Find compatible TVs from the player’s cast menu. Downloaded episodes are recommended: online links often fail or stop on DLNA TVs</string>
+    <string name="pref_dlna_autoplay_next">Play the next queued episode on DLNA</string>
+    <string name="pref_dlna_autoplay_next_summary">When an episode ends, the next one in the queue starts on the TV by itself</string>
+    <string name="cast_dlna_speed_unsupported">DLNA TVs play at normal speed only</string>
     <string name="cast_dlna_error">Could not complete the DLNA request. Check the TV and try again.</string>
     <string name="cast_dlna_video_unavailable">This video is unavailable for DLNA. Open an online video or a downloaded episode and try again.</string>
     <string name="cast_device_type_google_cast">Google Cast</string>
     <string name="cast_device_type_dlna">DLNA</string>
     <string name="cast_device_type_fire_tv">Fire TV · %1$s</string>
     <string name="cast_device_type_samsung">Samsung · %1$s</string>
-    <string name="cast_device_type_and_status">%1$s · %2$s</string>
 </resources>

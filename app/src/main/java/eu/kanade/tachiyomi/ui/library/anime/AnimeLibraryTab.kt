@@ -137,7 +137,7 @@ fun AnimeLibraryTab() {
 
     fun castSelection() {
         scope.launchIO {
-            val episodes = viewModel.nextUnseenEpisodesOfSelection().map { (anime, episode) ->
+            val episodes = viewModel.unseenEpisodesOfSelection().map { (anime, episode) ->
                 CastEpisode(anime, episode)
             }
             withUIContext {
@@ -145,7 +145,7 @@ fun AnimeLibraryTab() {
                     context.toast(TLMR.strings.cast_library_nothing_to_watch)
                     return@withUIContext
                 }
-                cast.send(episodes, onDispatched = viewModel::clearSelection)
+                cast.send(episodes, toQueue = true, onDispatched = viewModel::clearSelection)
             }
         }
     }

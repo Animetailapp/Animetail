@@ -546,6 +546,7 @@ data object PlayerSettingsPlayerScreen : SearchableSettings {
     private fun getCastGroup(playerPreferences: PlayerPreferences): Preference.PreferenceGroup {
         val enableCast = playerPreferences.enableCast()
         val castEnabled by enableCast.collectAsState()
+        val dlnaEnabled by playerPreferences.enableDlnaCast().collectAsState()
         return Preference.PreferenceGroup(
             title = stringResource(TLMR.strings.pref_category_cast),
             preferenceItems = persistentListOf(
@@ -558,6 +559,12 @@ data object PlayerSettingsPlayerScreen : SearchableSettings {
                     title = stringResource(TLMR.strings.pref_enable_dlna_cast),
                     subtitle = stringResource(TLMR.strings.pref_enable_dlna_cast_summary),
                     enabled = castEnabled,
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = playerPreferences.dlnaAutoplayNext(),
+                    title = stringResource(TLMR.strings.pref_dlna_autoplay_next),
+                    subtitle = stringResource(TLMR.strings.pref_dlna_autoplay_next_summary),
+                    enabled = castEnabled && dlnaEnabled,
                 ),
                 Preference.PreferenceItem.ListPreference(
                     preference = playerPreferences.castControls(),

@@ -17,6 +17,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -24,16 +25,36 @@ import androidx.compose.ui.unit.dp
 import tachiyomi.i18n.tail.TLMR
 import tachiyomi.presentation.core.i18n.stringResource
 
+/** What the transport buttons need to know about the receiver, whichever protocol it speaks. */
+@Immutable
+internal data class CastTransportState(
+    val canControl: Boolean,
+    val canPlay: Boolean,
+    val isPlaying: Boolean,
+    val loading: Boolean,
+    val hasPrevious: Boolean,
+    val hasNext: Boolean,
+)
+
+internal fun DirectCastUiState.transportState() = CastTransportState(
+    canControl = canControlPlayback,
+    canPlay = canPlay,
+    isPlaying = isPlaying,
+    loading = status == CastPlaybackStatus.LOADING || status == CastPlaybackStatus.CONNECTING,
+    hasPrevious = hasPrevious,
+    hasNext = hasNext,
+)
+
 @Composable
 internal fun CastTransportControls(
-    state: DirectCastUiState,
+    state: CastTransportState,
     onPrevious: () -> Unit,
     onSeekBy: (Int) -> Unit,
     onTogglePlay: () -> Unit,
     onNext: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val controllable = state.canControlPlayback
+    val controllable = state.canControl
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceEvenly,
@@ -67,14 +88,13 @@ private fun TransportButton(icon: ImageVector, description: String, enabled: Boo
 }
 
 @Composable
-private fun PlayPauseButton(state: DirectCastUiState, onClick: () -> Unit) {
-    val busy = state.status == CastPlaybackStatus.LOADING || state.status == CastPlaybackStatus.CONNECTING
+private fun PlayPauseButton(state: CastTransportState, onClick: () -> Unit) {
     FilledIconButton(
         onClick = onClick,
         enabled = state.canPlay,
         modifier = Modifier.size(76.dp),
     ) {
-        if (busy) {
+        if (state.loading) {
             CircularProgressIndicator(
                 modifier = Modifier.size(30.dp),
                 strokeWidth = 3.dp,
