@@ -137,6 +137,7 @@
   <string name="sync_on_app_start">Sincronizar al iniciar la app</string>
   <string name="sync_on_app_resume">Sincronizar al reanudar la app</string>
   <string name="sync_on_library_update">Sincronizar antes de actualizar la biblioteca</string>
+  <string name="sync_after_library_update">Sincronizar después de actualizar la biblioteca</string>
   <string name="sync_library">Sincronizar biblioteca</string>
   <string name="extensions_page_need_refresh">Actualiza la página de la extensión para actualizar la lista.</string>
   <string name="pref_category_navbar">Barra de navegación</string>

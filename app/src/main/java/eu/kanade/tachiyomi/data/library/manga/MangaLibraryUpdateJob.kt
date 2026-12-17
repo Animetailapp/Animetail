@@ -759,47 +759,33 @@ class MangaLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
             )
 
             val syncPreferences: SyncPreferences = context.appGraph.syncPreferences
+            val syncEnabled = syncPreferences.isSyncEnabled()
+            val syncBefore = syncEnabled && syncPreferences.syncOnLibraryUpdate().get()
+            val syncAfter = syncEnabled && syncPreferences.syncAfterLibraryUpdate().get()
+            if (syncBefore && SyncDataJob.isRunning(context)) return false
 
-            // Sync the data before a manual library update if syncing is enabled.
-            if (syncPreferences.isSyncEnabled() && syncPreferences.syncOnLibraryUpdate().get()) {
-                // Check if SyncDataJob is already running
-                if (SyncDataJob.isRunning(context)) {
-                    // SyncDataJob is already running
-                    return false
-                }
-
-                // Define the SyncDataJob
-                val syncDataJob = OneTimeWorkRequestBuilder<SyncDataJob>()
-                    .addTag(SyncDataJob.TAG_MANUAL)
-                    .build()
-
-                // Chain SyncDataJob to run before LibraryUpdateJob
-                val libraryUpdateJob = OneTimeWorkRequestBuilder<MangaLibraryUpdateJob>()
-                    .addTag(TAG)
-                    .addTag(WORK_NAME_MANUAL)
-                    .setInputData(inputData)
-                    .build()
-
-                wm.beginUniqueWork(WORK_NAME_MANUAL, ExistingWorkPolicy.KEEP, syncDataJob)
-                    .then(libraryUpdateJob)
-                    .enqueue()
+            val updateRequest = OneTimeWorkRequestBuilder<MangaLibraryUpdateJob>()
+                .addTag(TAG)
+                .addTag(WORK_NAME_MANUAL)
+                .setInputData(inputData)
+                .build()
+            // One unique chain, so cancelling the update also drops the syncs around it.
+            var work = if (syncBefore) {
+                wm.beginUniqueWork(WORK_NAME_MANUAL, ExistingWorkPolicy.KEEP, SyncDataJob.chainedRequest())
+                    .then(updateRequest)
             } else {
-                val request = OneTimeWorkRequestBuilder<MangaLibraryUpdateJob>()
-                    .addTag(TAG)
-                    .addTag(WORK_NAME_MANUAL)
-                    .setInputData(inputData)
-                    .build()
-
-                wm.enqueueUniqueWork(WORK_NAME_MANUAL, ExistingWorkPolicy.KEEP, request)
+                wm.beginUniqueWork(WORK_NAME_MANUAL, ExistingWorkPolicy.KEEP, updateRequest)
             }
+            if (syncAfter) work = work.then(SyncDataJob.chainedRequest())
+            work.enqueue()
 
             return true
         }
 
         fun stop(context: Context) {
             val workManager = context.workManager
-            // A manual update waits behind a sync while syncing is enabled; cancelling the unique work
-            // also drops that sync and an update still waiting for it.
+            // A manual update can wait behind a sync and have another one queued after it; cancelling
+            // the unique work drops the whole chain.
             workManager.cancelUniqueWork(WORK_NAME_MANUAL)
             val workQuery = WorkQuery.Builder.fromTags(listOf(TAG))
                 .addStates(listOf(WorkInfo.State.RUNNING))

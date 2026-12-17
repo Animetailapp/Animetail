@@ -12,6 +12,7 @@ data class SyncTriggerOptions(
     val syncOnEpisodeSeen: Boolean = false,
     val syncOnEpisodeOpen: Boolean = false,
     val syncOnLibraryUpdate: Boolean = true,
+    val syncAfterLibraryUpdate: Boolean = false,
 ) {
     fun asBooleanArray() = booleanArrayOf(
         syncOnChapterRead,
@@ -21,6 +22,7 @@ data class SyncTriggerOptions(
         syncOnEpisodeSeen,
         syncOnEpisodeOpen,
         syncOnLibraryUpdate,
+        syncAfterLibraryUpdate,
     )
 
     fun anyEnabled() = syncOnChapterRead ||
@@ -67,6 +69,11 @@ data class SyncTriggerOptions(
                 getter = SyncTriggerOptions::syncOnLibraryUpdate,
                 setter = { options, enabled -> options.copy(syncOnLibraryUpdate = enabled) },
             ),
+            Entry(
+                label = TLMR.strings.sync_after_library_update,
+                getter = SyncTriggerOptions::syncAfterLibraryUpdate,
+                setter = { options, enabled -> options.copy(syncAfterLibraryUpdate = enabled) },
+            ),
         )
 
         fun fromBooleanArray(array: BooleanArray) = SyncTriggerOptions(
@@ -77,6 +84,7 @@ data class SyncTriggerOptions(
             syncOnEpisodeSeen = array[4],
             syncOnEpisodeOpen = array[5],
             syncOnLibraryUpdate = array[6],
+            syncAfterLibraryUpdate = array[7],
         )
     }
 
