@@ -32,8 +32,13 @@ class LibraryJobProgress {
         mutableState.update { it.copy(syncing = syncing) }
     }
 
-    fun setBackingUp(backingUp: Boolean) {
-        mutableState.update { it.copy(backingUp = backingUp) }
+    // The automatic and a manual backup can run at once; the banner stays until the last one ends.
+    fun startBackup() {
+        mutableState.update { it.copy(runningBackups = it.runningBackups + 1) }
+    }
+
+    fun finishBackup() {
+        mutableState.update { it.copy(runningBackups = (it.runningBackups - 1).coerceAtLeast(0)) }
     }
 
     fun reportRestore(progress: RestoreProgress) {
@@ -145,9 +150,11 @@ data class LibraryJobState(
     val animeUpdate: LibraryUpdateProgress? = null,
     val mangaUpdate: LibraryUpdateProgress? = null,
     val syncing: Boolean = false,
-    val backingUp: Boolean = false,
+    val runningBackups: Int = 0,
     val restore: RestoreProgress? = null,
 ) {
+    val backingUp: Boolean get() = runningBackups > 0
+
     val isUpdating: Boolean get() = animeUpdate != null || mangaUpdate != null
 
     val isIdle: Boolean get() = running.isEmpty()
@@ -157,9 +164,13 @@ data class LibraryJobState(
         get() = LibraryJobKind.entries.filter {
             when (it) {
                 LibraryJobKind.RESTORE -> restore != null
+
                 LibraryJobKind.BACKUP -> backingUp
+
                 LibraryJobKind.UPDATE -> isUpdating
-                LibraryJobKind.SYNC -> syncing
+
+                // A sync applies its data as a restore, which already shows as "syncing".
+                LibraryJobKind.SYNC -> syncing && restore?.isSync != true
             }
         }
 

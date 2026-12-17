@@ -29,6 +29,27 @@ class LibraryJobProgressTest {
     }
 
     @Test
+    fun `overlapping backups show one job until the last ends`() {
+        val progress = LibraryJobProgress()
+        repeat(3) { progress.startBackup() }
+
+        progress.state.value.running shouldBe listOf(LibraryJobKind.BACKUP)
+        repeat(2) { progress.finishBackup() }
+        progress.state.value.running shouldBe listOf(LibraryJobKind.BACKUP)
+        progress.finishBackup()
+        progress.state.value.isIdle shouldBe true
+    }
+
+    @Test
+    fun `a sync restoring its data shows once`() {
+        val progress = LibraryJobProgress()
+        progress.setSyncing(true)
+        progress.reportRestore(RestoreProgress(isSync = true, current = 1, total = 4))
+
+        progress.state.value.running shouldBe listOf(LibraryJobKind.RESTORE)
+    }
+
+    @Test
     fun `empty update reports no progress`() {
         LibraryJobState(animeUpdate = LibraryUpdateProgress(0, 0, emptyList())).updateFraction shouldBe 0f
     }

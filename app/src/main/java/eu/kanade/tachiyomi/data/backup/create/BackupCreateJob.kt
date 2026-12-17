@@ -64,7 +64,7 @@ class BackupCreateJob(private val context: Context, workerParams: WorkerParamete
         val options = inputData.getBooleanArray(OPTIONS_KEY)?.let { BackupOptions.fromBooleanArray(it) }
             ?: BackupOptions()
 
-        libraryJobProgress.setBackingUp(true)
+        libraryJobProgress.startBackup()
         return try {
             val location = backupCreatorFactory.create(isAutoBackup = isAutoBackup).backup(uri, options)
             if (!isAutoBackup) {
@@ -77,7 +77,7 @@ class BackupCreateJob(private val context: Context, workerParams: WorkerParamete
             Result.failure()
         } finally {
             context.cancelNotification(Notifications.ID_BACKUP_PROGRESS)
-            libraryJobProgress.setBackingUp(false)
+            libraryJobProgress.finishBackup()
         }
     }
 
