@@ -629,6 +629,8 @@ data object PlayerSettingsPlayerScreen : SearchableSettings {
         basePreferences: BasePreferences,
     ): Preference.PreferenceGroup {
         val alwaysUseExternalPlayer = playerPreferences.alwaysUseExternalPlayer()
+        val alwaysPlayOnCast = playerPreferences.alwaysPlayOnCast()
+        val castEnabled by playerPreferences.enableCast().collectAsState()
         val externalPlayerPreference = playerPreferences.externalPlayerPreference()
 
         val pm = basePreferences.context.packageManager
@@ -649,6 +651,12 @@ data object PlayerSettingsPlayerScreen : SearchableSettings {
                 Preference.PreferenceItem.SwitchPreference(
                     preference = alwaysUseExternalPlayer,
                     title = stringResource(AYMR.strings.pref_always_use_external_player),
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = alwaysPlayOnCast,
+                    title = stringResource(TLMR.strings.pref_always_play_on_cast),
+                    subtitle = stringResource(TLMR.strings.pref_always_play_on_cast_summary),
+                    enabled = castEnabled,
                 ),
                 Preference.PreferenceItem.ListPreference(
                     preference = externalPlayerPreference,
