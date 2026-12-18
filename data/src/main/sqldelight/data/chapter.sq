@@ -128,3 +128,11 @@ SET remote_name = :remoteName,
     remote_memo = :remoteMemo
 WHERE id = :id;
 
+
+getLatestUploadsOfLibrary:
+SELECT chapter.manga_id, MAX(chapter.remote_date_upload) AS latest_upload
+FROM chapter
+JOIN manga ON manga.id = chapter.manga_id
+WHERE manga.user_favorite_at IS NOT NULL
+AND chapter.remote_date_upload BETWEEN 1 AND :now
+GROUP BY chapter.manga_id;

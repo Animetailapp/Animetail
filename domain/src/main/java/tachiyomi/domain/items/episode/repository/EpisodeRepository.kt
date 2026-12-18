@@ -24,5 +24,8 @@ interface EpisodeRepository {
 
     suspend fun getEpisodeByAnimeIdAsFlow(animeId: Long): Flow<List<Episode>>
 
+    /** The newest past upload date of each library anime, by anime id; anime without dated episodes are left out. */
+    fun getLatestUploadsOfLibrary(): Flow<Map<Long, Long>>
+
     suspend fun getEpisodeByUrlAndAnimeId(url: String, animeId: Long): Episode?
 }

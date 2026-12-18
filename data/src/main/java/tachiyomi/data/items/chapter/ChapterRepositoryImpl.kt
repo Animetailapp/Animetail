@@ -8,6 +8,7 @@ import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.JsonObject
 import tachiyomi.core.common.util.lang.toLong
 import tachiyomi.data.Database
@@ -156,6 +157,13 @@ class ChapterRepositoryImpl(
                 mapper = ::mapChapter,
             )
             .subscribeToList()
+    }
+
+    override fun getLatestUploadsOfLibrary(): Flow<Map<Long, Long>> {
+        return database.chapterQueries
+            .getLatestUploadsOfLibrary(System.currentTimeMillis())
+            .subscribeToList()
+            .map { uploads -> uploads.mapNotNull { row -> row.latest_upload?.let { row.manga_id to it } }.toMap() }
     }
 
     override suspend fun getChapterByUrlAndMangaId(url: String, mangaId: Long): Chapter? {

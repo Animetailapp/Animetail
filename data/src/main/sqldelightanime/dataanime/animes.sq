@@ -195,8 +195,7 @@ SELECT
     background_url, background_last_modified, `cast`, memo, notes, audio_language, original_language,
     auto_download
 FROM animes
-WHERE next_update >= :startOfDay
-AND favorite = 1
+WHERE favorite = 1
 AND status IN :statuses
 AND (
     -- includedEmpty being true expresses "don't care" state and bypasses the membership filter

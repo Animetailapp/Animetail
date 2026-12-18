@@ -6,6 +6,7 @@ import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.JsonObject
 import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
@@ -130,6 +131,13 @@ class EpisodeRepositoryImpl(
                 ::mapEpisode,
             )
         }
+    }
+
+    override fun getLatestUploadsOfLibrary(): Flow<Map<Long, Long>> {
+        return handler.subscribeToList {
+            episodesQueries.getLatestUploadsOfLibrary(System.currentTimeMillis())
+        }
+            .map { uploads -> uploads.mapNotNull { row -> row.latest_upload?.let { row.anime_id to it } }.toMap() }
     }
 
     override suspend fun getEpisodeByUrlAndAnimeId(url: String, animeId: Long): Episode? {
