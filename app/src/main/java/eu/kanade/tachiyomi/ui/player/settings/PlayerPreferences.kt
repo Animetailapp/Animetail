@@ -120,6 +120,9 @@ class PlayerPreferences(
 
     fun castSendMode() = preferenceStore.getEnum("pref_cast_send_mode", CastSendMode.ASK)
 
+    /** Tapped episodes go to a cast device, connecting to one first when none is. */
+    fun alwaysPlayOnCast() = preferenceStore.getBoolean("pref_always_play_on_cast", false)
+
     /** Episodes sent to a cast device skip AV1 videos when another server has one it can play. */
     fun castSkipAv1Videos() = preferenceStore.getBoolean("pref_cast_skip_av1_videos", true)
 

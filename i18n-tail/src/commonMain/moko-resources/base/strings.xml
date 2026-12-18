@@ -633,6 +633,8 @@
     <string name="cast_send_add_to_queue">Add to queue</string>
     <string name="cast_send_play_now_summary">Replaces what the device is playing</string>
     <string name="cast_send_add_to_queue_summary">Plays after what is on the device now</string>
+    <string name="pref_always_play_on_cast">Always play on Google Cast/Direct Cast</string>
+    <string name="pref_always_play_on_cast_summary">Tapping an episode sends it to the cast device, connecting to one first if none is</string>
     <string name="cast_send_remember_summary">Change it in Settings > Player > Cast Settings</string>
     <string name="pref_cast_skip_av1_videos">Avoid AV1 videos</string>
     <string name="pref_cast_skip_av1_videos_summary">Most cast devices can't play AV1, so episodes are sent from another server when one has a different format</string>

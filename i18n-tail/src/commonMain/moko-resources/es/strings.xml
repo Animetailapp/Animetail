@@ -414,6 +414,8 @@
   <string name="cast_send_add_to_queue">Añadir a la cola</string>
   <string name="cast_send_play_now_summary">Reemplaza lo que se reproduce en el dispositivo</string>
   <string name="cast_send_add_to_queue_summary">Se reproduce después de lo que está en el dispositivo</string>
+  <string name="pref_always_play_on_cast">Reproducir siempre en Google Cast/Direct Cast</string>
+  <string name="pref_always_play_on_cast_summary">Tocar un episodio lo envía al dispositivo Cast y, si no hay uno conectado, primero te pide elegirlo</string>
   <string name="cast_send_remember_summary">Puedes cambiarlo en Ajustes > Reproductor > Configuración de transmisión</string>
   <string name="pref_cast_skip_av1_videos">Evitar videos AV1</string>
   <string name="pref_cast_skip_av1_videos_summary">La mayoría de los dispositivos de transmisión no reproducen AV1, así que el episodio se envía desde otro servidor cuando alguno tiene otro formato</string>

@@ -38,6 +38,7 @@ class AnimeCastController internal constructor(
     internal var castEnabled by mutableStateOf(false)
     internal var controls by mutableStateOf(CastControls.MINI_PLAYER)
     internal var tapToCast by mutableStateOf(false)
+    internal var alwaysCast by mutableStateOf(false)
 
     /** The cast sheet with the device list, for either backend. */
     var showDevicePicker by mutableStateOf(false)
@@ -58,8 +59,8 @@ class AnimeCastController internal constructor(
 
     val canSendEpisodes get() = castEnabled
 
-    /** Whether a tapped episode goes to the cast device instead of the player. */
-    val castsTappedEpisodes get() = castEnabled && tapToCast && isConnected
+    /** Whether a tapped episode goes to a cast device instead of the player, connecting to one if needed. */
+    val castsTappedEpisodes get() = castEnabled && (alwaysCast || (tapToCast && isConnected))
 
     fun onCastButtonClicked() {
         when (connected) {
@@ -144,5 +145,6 @@ fun rememberAnimeCastController(): AnimeCastController {
     controller.castEnabled = preferences.enableCast().collectAsState().value
     controller.controls = preferences.castControls().collectAsState().value
     controller.tapToCast = preferences.castTappedEpisodes().collectAsState().value
+    controller.alwaysCast = preferences.alwaysPlayOnCast().collectAsState().value
     return controller
 }
