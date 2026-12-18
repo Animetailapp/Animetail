@@ -103,6 +103,9 @@ class DlnaPlayback(context: Context) {
     private var prepareJob: Job? = null
     private var operation: Job? = null
 
+    /** Whether the renderer was given another link since [playFrom] began, so it no longer plays the old one. */
+    private var rendererReplaced = false
+
     private val autoplayNext get() = appContext.appGraph.playerPreferences.dlnaAutoplayNext().get()
 
     internal fun send(
@@ -129,10 +132,17 @@ class DlnaPlayback(context: Context) {
                 endSession()
             }
             val ready = ServedEpisode(videoServer.serve(video, source()), startSeconds)
+            rendererReplaced = false
             try {
                 startOnRenderer(renderer, item, ready)
             } catch (e: Exception) {
                 ready.served.stop()
+                if (e !is CancellationException && rendererReplaced &&
+                    state.value.renderer?.endpoint == renderer.endpoint
+                ) {
+                    leaveCurrent(finished = false)
+                    stopFailedLink(renderer, state.value.queue.playNow(item).markFailed(item.id))
+                }
                 throw e
             }
             leaveCurrent(finished = false)
@@ -284,6 +294,7 @@ class DlnaPlayback(context: Context) {
     ): Boolean {
         val before = state.value
         if (!retry) leaveCurrent(finished)
+        rendererReplaced = false
         var target = queue
         while (true) {
             val item = target.current ?: break
@@ -298,6 +309,10 @@ class DlnaPlayback(context: Context) {
             if (following.current == item) break
             target = following
         }
+        if (rendererReplaced) {
+            stopFailedLink(renderer, queue.copy(failedIds = target.failedIds))
+            return false
+        }
         mutableState.update {
             it.copy(
                 queue = it.queue.copy(failedIds = target.failedIds),
@@ -308,6 +323,30 @@ class DlnaPlayback(context: Context) {
             )
         }
         return false
+    }
+
+    /**
+     * Every video of a jump failed after the TV was already given one of them, so the previous
+     * episode is gone from it: the controls show the episode that was asked for, stopped.
+     */
+    private suspend fun stopFailedLink(renderer: DlnaRenderer, queue: DlnaQueue) {
+        try {
+            DlnaClient.stop(renderer)
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+        }
+        playing?.stop()
+        playing = null
+        mutableState.update {
+            it.copy(
+                queue = queue,
+                media = queue.current?.media,
+                positionSeconds = 0.0,
+                positionReadAtMs = SystemClock.elapsedRealtime(),
+                durationSeconds = 0.0,
+                transportState = "STOPPED",
+            )
+        }
     }
 
     /** Shows [item] at once, so the controls don't stay on the previous video while its link is resolved. */
@@ -356,6 +395,7 @@ class DlnaPlayback(context: Context) {
 
     private suspend fun startOnRenderer(renderer: DlnaRenderer, item: DlnaQueueItem, ready: ServedEpisode) {
         DlnaClient.load(renderer, ready.served.url, ready.served.mimeType, item.media.displayName)
+        rendererReplaced = true
         DlnaStartup.awaitOpened(renderer)
         DlnaStartup.play(renderer)
         // A TV still closing the error of a dead link ignores the first Play and stays paused.
