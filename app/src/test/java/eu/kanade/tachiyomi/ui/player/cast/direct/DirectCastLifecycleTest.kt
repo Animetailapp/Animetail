@@ -53,6 +53,30 @@ class DirectCastLifecycleTest {
     }
 
     @Test
+    fun `a delayed status from before the join does not end the joined session`() = withReceiver { receiver ->
+        val session = DirectCastSession.connect(LOCALHOST, receiver.port)
+
+        // Request 1 was the status query sent before joining; its answer lists no app of ours.
+        receiver.sendReceiverStatus(requestId = 1, appRunning = false)
+        // Statuses arrive in order: once this one is applied, the stale one has been handled.
+        receiver.sendReceiverStatus(requestId = 1000, appRunning = true, volume = 0.8)
+        withTimeout(5_000) { session.state.first { it.volumeLevel == 0.8 } }
+
+        assertEquals(DirectCastState.Phase.CONNECTED, session.state.value.phase)
+        session.disconnect()
+    }
+
+    @Test
+    fun `a status received after the join still ends the session when the app is gone`() = withReceiver { receiver ->
+        val session = DirectCastSession.connect(LOCALHOST, receiver.port)
+
+        receiver.sendReceiverStatus(requestId = 1000, appRunning = false)
+
+        val ended = withTimeout(5_000) { session.awaitEnd() }
+        assertEquals("The receiver closed the cast session", ended.endReason)
+    }
+
+    @Test
     fun `the connection is closed when the receiver drops the connection`() = withReceiver { receiver ->
         val session = DirectCastSession.connect(LOCALHOST, receiver.port)
         receiver.hangUp()
