@@ -38,6 +38,7 @@ import eu.kanade.presentation.download.library.components.DownloadCover
 import eu.kanade.presentation.download.library.components.DownloadLibraryColors
 import eu.kanade.presentation.download.library.components.downloadSizeText
 import eu.kanade.tachiyomi.ui.download.library.domain.DownloadStorageUsage
+import eu.kanade.tachiyomi.ui.download.library.domain.largestDownloads
 import eu.kanade.tachiyomi.ui.download.library.domain.storageUsage
 import eu.kanade.tachiyomi.ui.download.library.model.DownloadCatalog
 import eu.kanade.tachiyomi.ui.download.library.model.DownloadVolume
@@ -57,12 +58,7 @@ internal fun DownloadStorageSheet(
     val volume = catalog.volume
     val usage = storageUsage(volume, occupied)
     val titles = catalog.titles
-    val largest = remember(titles) {
-        titles.filter { (it.bytes ?: 0) > 0 }
-            .sortedByDescending { it.bytes }
-            .distinctBy { it.folderUri ?: it.id }
-            .take(3)
-    }
+    val largest = remember(titles) { largestDownloads(titles) }
     val inLibrary = remember(titles) { titles.count { it.inLibrary } }
     val sources = remember(titles) { titles.distinctBy { it.sourceId }.size }
 
