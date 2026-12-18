@@ -105,7 +105,10 @@ class AnimeRestorer(
         return if (anime.version > dbAnime.version) {
             updateAnime(dbAnime.copyFrom(anime).copy(id = dbAnime.id, parentId = anime.parentId))
         } else {
-            updateAnime(anime.copyFrom(dbAnime).copy(id = dbAnime.id, parentId = anime.parentId))
+            val viewerFlags = anime.viewerFlags or (dbAnime.viewerFlags and Anime.ANIME_AIRING_TIME_MASK)
+            updateAnime(
+                anime.copyFrom(dbAnime).copy(id = dbAnime.id, parentId = anime.parentId, viewerFlags = viewerFlags),
+            )
         }
     }
 

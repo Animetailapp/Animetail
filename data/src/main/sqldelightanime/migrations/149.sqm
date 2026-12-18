@@ -1,0 +1,5 @@
+-- Backups and syncs restored the viewer flags from a 32-bit field with the sign extended, which filled the
+-- AniList airing time with ones (a date in 2106). The airing time is refilled from the tracker.
+UPDATE animes
+SET viewer = viewer & 16777215
+WHERE viewer < 0;
