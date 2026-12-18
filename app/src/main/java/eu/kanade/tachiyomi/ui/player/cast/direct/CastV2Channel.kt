@@ -51,6 +51,9 @@ class CastV2Channel private constructor(
     private val output = BufferedOutputStream(socket.getOutputStream())
     private val writeLock = Any()
     private val nextRequestId = AtomicInteger(1)
+
+    /** Id of the latest request sent; replies with an id up to it answer requests made by then. */
+    val lastRequestId: Int get() = nextRequestId.get() - 1
     private val pending = ConcurrentHashMap<Int, CompletableDeferred<CastV2Protocol.Envelope>>()
 
     private val _incoming = MutableSharedFlow<CastV2Message>(extraBufferCapacity = 64)
