@@ -9,20 +9,22 @@ internal object DlnaContentFeatures {
 
     // A file is seeked by bytes (OP=01); a playlist only by time (OP=10), and byte seeking on one
     // makes some TVs hang until they show an error.
-    private const val PROTOCOL_INFO_FIELD = "DLNA.ORG_OP=01;$FLAGS"
-    private const val HLS_PROTOCOL_INFO_FIELD = "DLNA.ORG_OP=10;$FLAGS"
+    private const val FILE_SEEK_MODE = "01"
+    private const val PLAYLIST_SEEK_MODE = "10"
 
     private val HLS_MIME_TYPES = setOf("application/vnd.apple.mpegurl", "application/x-mpegurl")
 
-    /** The protocolInfo of a resource, with the seek mode its kind allows. */
-    fun protocolInfo(mimeType: String): String {
-        val field = if (mimeType.lowercase() in HLS_MIME_TYPES) HLS_PROTOCOL_INFO_FIELD else PROTOCOL_INFO_FIELD
-        return "http-get:*:$mimeType:$field"
+    private fun seekField(mimeType: String): String {
+        val mode = if (mimeType.lowercase() in HLS_MIME_TYPES) PLAYLIST_SEEK_MODE else FILE_SEEK_MODE
+        return "DLNA.ORG_OP=$mode;$FLAGS"
     }
 
-    /** Headers the video server adds to its HEAD and GET answers. */
-    val RESPONSE_HEADERS = mapOf(
-        "contentFeatures.dlna.org" to PROTOCOL_INFO_FIELD,
+    /** The protocolInfo of a resource, with the seek mode its kind allows. */
+    fun protocolInfo(mimeType: String): String = "http-get:*:$mimeType:${seekField(mimeType)}"
+
+    /** Headers the video server adds to its HEAD and GET answers for a resource of [mimeType]. */
+    fun responseHeaders(mimeType: String): Map<String, String> = mapOf(
+        "contentFeatures.dlna.org" to seekField(mimeType),
         "transferMode.dlna.org" to "Streaming",
     )
 }

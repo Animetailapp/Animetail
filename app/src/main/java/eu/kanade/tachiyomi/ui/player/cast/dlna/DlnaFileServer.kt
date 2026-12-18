@@ -53,9 +53,10 @@ internal class DlnaFileServer(
             }
         }
 
+        val features = DlnaContentFeatures.responseHeaders(mimeType)
         return newFixedLengthResponse(status, mimeType, stream, end - start + 1).apply {
             addHeader("Accept-Ranges", "bytes")
-            DlnaContentFeatures.RESPONSE_HEADERS.forEach { (name, value) -> addHeader(name, value) }
+            features.forEach { (name, value) -> addHeader(name, value) }
             if (range != null) addHeader("Content-Range", "bytes $start-$end/$length")
         }
     }

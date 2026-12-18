@@ -44,8 +44,8 @@ class VideoCacheProxy(
     private val retryFailedParts: () -> Boolean = { false },
     private val host: String = LOCALHOST,
     private val socketReadTimeoutMillis: Int = NanoHTTPD.SOCKET_READ_TIMEOUT,
-    /** Headers added to every response a LAN proxy sends, for receivers that need more than CORS. */
-    private val responseHeaders: Map<String, String> = emptyMap(),
+    /** Headers added to every response a LAN proxy sends, by its MIME type, for receivers that need more than CORS. */
+    private val responseHeaders: (mimeType: String) -> Map<String, String> = { emptyMap() },
 ) {
     // Only URLs carrying this token are served, other apps can't use the proxy as a relay.
     private val token = UUID.randomUUID().toString().replace("-", "")
@@ -147,7 +147,7 @@ class VideoCacheProxy(
                 serveRequest(session)
             }
             return response.apply {
-                responseHeaders.forEach { (name, value) -> addHeader(name, value) }
+                responseHeaders(mimeType.orEmpty()).forEach { (name, value) -> addHeader(name, value) }
                 addHeader("Access-Control-Allow-Origin", "*")
                 addHeader("Access-Control-Expose-Headers", "Content-Range, Content-Length, Accept-Ranges")
             }
@@ -819,7 +819,7 @@ class VideoCacheProxy(
         internal fun newLanProxy(
             context: Context,
             lanAddress: String,
-            responseHeaders: Map<String, String> = emptyMap(),
+            responseHeaders: (mimeType: String) -> Map<String, String> = { emptyMap() },
         ): VideoCacheProxy {
             val shared = instance(context)
             val castClient = shared.client.newBuilder()

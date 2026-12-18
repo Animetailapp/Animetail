@@ -63,7 +63,7 @@ internal class DlnaVideoServer(context: Context) {
 
     private suspend fun serveOnline(address: String, video: Video, source: AnimeHttpSource?): ServedVideo {
         val owner = Any()
-        val lanProxy = VideoCacheProxy.newLanProxy(appContext, address, DlnaContentFeatures.RESPONSE_HEADERS)
+        val lanProxy = VideoCacheProxy.newLanProxy(appContext, address, DlnaContentFeatures::responseHeaders)
         try {
             val playable = checkNotNull(CastVideoUrl.withSourceServer(video, source, owner))
             val url = checkNotNull(
