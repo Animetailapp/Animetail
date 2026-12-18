@@ -11,15 +11,19 @@ import kotlinx.datetime.minus
 import kotlinx.datetime.plus
 import kotlinx.datetime.todayIn
 import mihon.domain.upcoming.anime.model.UpcomingAnime
+import mihon.domain.upcoming.latestNumber
+import mihon.domain.upcoming.model.Release
 import mihon.domain.upcoming.releaseSchedule
 import tachiyomi.domain.entries.anime.repository.AnimeRepository
 import tachiyomi.domain.items.episode.repository.EpisodeRepository
+import tachiyomi.domain.track.anime.repository.AnimeTrackRepository
 import kotlin.time.Clock
 
 @Inject
 class GetUpcomingAnime(
     private val animeRepository: AnimeRepository,
     private val episodeRepository: EpisodeRepository,
+    private val trackRepository: AnimeTrackRepository,
 ) {
 
     private val includedStatuses = setOf(
@@ -44,12 +48,17 @@ class GetUpcomingAnime(
                 excludedCategories = excludedCategories,
                 includedCategories = includedCategories,
             ),
-            episodeRepository.getRecentUploadsOfLibrary(since),
-        ) { library, recentUploads ->
+            episodeRepository.getRecentReleasesOfLibrary(since),
+            trackRepository.getAnimeTracksAsFlow(),
+        ) { library, recentReleases, tracks ->
+            val trackedTotals = tracks.groupBy { it.animeId }
+                .mapValues { (_, animeTracks) -> animeTracks.maxOf { it.totalEpisodes }.toInt() }
             library
                 .flatMap { anime ->
+                    val releases = recentReleases[anime.id].orEmpty()
                     releaseSchedule(
-                        uploads = recentUploads[anime.id].orEmpty(),
+                        releases = releases,
+                        total = trackedTotals[anime.id]?.takeIf { it > 0 } ?: estimatedSeasonLength(releases),
                         nextUpdate = anime.nextUpdate,
                         finished = anime.status == SAnime.COMPLETED.toLong(),
                         today = today,
@@ -61,8 +70,18 @@ class GetUpcomingAnime(
         }
     }
 
+    /**
+     * Without a tracker total, the season is taken to end with the cour the latest episode is in. A 12-episode season
+     * then shows one week too many instead of months.
+     */
+    private fun estimatedSeasonLength(releases: List<Release>): Int? {
+        val latest = latestNumber(releases).takeIf { it > 0 } ?: return null
+        return (latest + COUR_EPISODES - 1) / COUR_EPISODES * COUR_EPISODES
+    }
+
     private companion object {
         const val SCHEDULE_MONTHS = 3
         const val UPLOAD_HISTORY_DAYS = 120
+        const val COUR_EPISODES = 13
     }
 }

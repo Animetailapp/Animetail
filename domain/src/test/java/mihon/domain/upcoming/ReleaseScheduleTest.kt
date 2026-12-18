@@ -3,6 +3,7 @@ package mihon.domain.upcoming
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atStartOfDayIn
+import mihon.domain.upcoming.model.Release
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
@@ -68,15 +69,25 @@ class ReleaseScheduleTest {
     }
 
     @Test
+    fun `the schedule stops at the entry's total`() {
+        val mondays = uploads(LocalDate(2026, 12, 14), LocalDate(2026, 12, 7), LocalDate(2026, 11, 30))
+
+        assertEquals(listOf(LocalDate(2026, 12, 21), LocalDate(2026, 12, 28)), schedule(mondays, total = 5))
+        assertEquals(emptyList<LocalDate>(), schedule(mondays, total = 3))
+    }
+
+    @Test
     fun `a finished entry shows only on the day its last item came out`() {
         assertEquals(listOf(today), schedule(uploads(today, LocalDate(2026, 12, 11)), finished = true))
         assertEquals(emptyList<LocalDate>(), schedule(uploads(LocalDate(2026, 12, 17)), finished = true))
     }
 
-    private fun schedule(uploads: List<Long>, nextUpdate: Long = 0, finished: Boolean = false) =
-        releaseSchedule(uploads, nextUpdate, finished, today, until, zone)
+    private fun schedule(releases: List<Release>, nextUpdate: Long = 0, finished: Boolean = false, total: Int? = null) =
+        releaseSchedule(releases, total, nextUpdate, finished, today, until, zone)
 
-    private fun uploads(vararg days: LocalDate) = days.map(::millis)
+    /** Releases numbered from the newest down, the newest being [days].size. */
+    private fun uploads(vararg days: LocalDate) =
+        days.mapIndexed { index, day -> Release(number = (days.size - index).toDouble(), uploadedAt = millis(day)) }
 
     private fun millis(date: LocalDate) = date.atStartOfDayIn(zone).toEpochMilliseconds()
 }

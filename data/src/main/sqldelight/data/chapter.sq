@@ -129,8 +129,8 @@ SET remote_name = :remoteName,
 WHERE id = :id;
 
 
-getRecentUploadsOfLibrary:
-SELECT DISTINCT chapter.manga_id, chapter.remote_date_upload
+getRecentReleasesOfLibrary:
+SELECT chapter.manga_id, chapter.remote_chapter_number, chapter.remote_date_upload
 FROM chapter
 JOIN manga ON manga.id = chapter.manga_id
 WHERE manga.user_favorite_at IS NOT NULL

@@ -150,8 +150,8 @@ SET anime_id = coalesce(:animeId, anime_id),
 WHERE _id = :episodeId;
 
 
-getRecentUploadsOfLibrary:
-SELECT DISTINCT episodes.anime_id, episodes.date_upload
+getRecentReleasesOfLibrary:
+SELECT episodes.anime_id, episodes.episode_number, episodes.date_upload
 FROM episodes
 JOIN animes ON animes._id = episodes.anime_id
 WHERE animes.favorite = 1

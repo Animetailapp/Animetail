@@ -6,6 +6,7 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.daysUntil
 import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
+import mihon.domain.upcoming.model.Release
 import kotlin.time.Instant
 
 /**
@@ -17,23 +18,27 @@ import kotlin.time.Instant
  * between recent release days, repeated from the newest one. Entries without enough upload dates, or that stopped
  * releasing, fall back to the stored next update.
  *
- * A finished entry expects nothing more, but a finale released today still shows today.
+ * The schedule stops after the items left before [total]. A finished entry, or one that already reached its total,
+ * expects nothing more, but a finale released today still shows today.
  *
- * @param uploads upload dates of the entry's recent items, in epoch milliseconds, in any order.
+ * @param releases the entry's recent items, in any order.
+ * @param total how many items the entry has in all, or `null` when unknown.
  * @param nextUpdate the stored next update, in epoch milliseconds.
  * @param finished whether the source marks the entry as completed.
  */
 fun releaseSchedule(
-    uploads: List<Long>,
+    releases: List<Release>,
+    total: Int?,
     nextUpdate: Long,
     finished: Boolean,
     today: LocalDate,
     until: LocalDate,
     timeZone: TimeZone,
 ): List<LocalDate> {
-    val releaseDays = uploads.map { it.toLocalDate(timeZone) }.distinct().sortedDescending()
+    val releaseDays = releases.map { it.uploadedAt.toLocalDate(timeZone) }.distinct().sortedDescending()
     val lastRelease = releaseDays.firstOrNull()
-    if (finished) return listOfNotNull(today.takeIf { it == lastRelease })
+    val remaining = total?.let { it - latestNumber(releases) }
+    if (finished || (remaining != null && remaining <= 0)) return listOfNotNull(today.takeIf { it == lastRelease })
 
     val interval = releaseInterval(releaseDays)
     if (lastRelease == null || interval == null ||
@@ -46,8 +51,12 @@ fun releaseSchedule(
     val next = lastRelease.plus((daysSinceRelease + interval - 1) / interval * interval, DateTimeUnit.DAY)
     return generateSequence(next) { it.plus(interval, DateTimeUnit.DAY) }
         .takeWhile { it <= until }
+        .take(remaining ?: Int.MAX_VALUE)
         .toList()
 }
+
+/** The highest whole item number released, 0 when the source doesn't number them. */
+fun latestNumber(releases: List<Release>): Int = releases.maxOfOrNull { it.number }?.toInt()?.coerceAtLeast(0) ?: 0
 
 /**
  * The median gap in days between the newest release days. Late uploads and skipped weeks move single gaps, and two

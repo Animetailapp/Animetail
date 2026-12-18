@@ -14,12 +14,14 @@ import mihon.domain.upcoming.manga.model.UpcomingManga
 import mihon.domain.upcoming.releaseSchedule
 import tachiyomi.domain.entries.manga.repository.MangaRepository
 import tachiyomi.domain.items.chapter.repository.ChapterRepository
+import tachiyomi.domain.track.manga.repository.MangaTrackRepository
 import kotlin.time.Clock
 
 @Inject
 class GetUpcomingManga(
     private val mangaRepository: MangaRepository,
     private val chapterRepository: ChapterRepository,
+    private val trackRepository: MangaTrackRepository,
 ) {
 
     private val includedStatuses = setOf(
@@ -43,12 +45,17 @@ class GetUpcomingManga(
                 excludedCategories = excludedCategories,
                 includedCategories = includedCategories,
             ),
-            chapterRepository.getRecentUploadsOfLibrary(since),
-        ) { library, recentUploads ->
+            chapterRepository.getRecentReleasesOfLibrary(since),
+            trackRepository.getMangaTracksAsFlow(),
+        ) { library, recentReleases, tracks ->
+            // Ongoing manga rarely have a known chapter count, so without one the schedule has no end.
+            val trackedTotals = tracks.groupBy { it.mangaId }
+                .mapValues { (_, mangaTracks) -> mangaTracks.maxOf { it.totalChapters }.toInt() }
             library
                 .flatMap { manga ->
                     releaseSchedule(
-                        uploads = recentUploads[manga.id].orEmpty(),
+                        releases = recentReleases[manga.id].orEmpty(),
+                        total = trackedTotals[manga.id]?.takeIf { it > 0 },
                         nextUpdate = manga.nextUpdate,
                         finished = manga.status == SManga.COMPLETED.toLong(),
                         today = today,
