@@ -177,6 +177,70 @@ class AnimeFetchIntervalTest {
     }
 
     @Test
+    fun `synced anime without last update counts from its newest episode`() = runTest {
+        // Weekly episodes, the newest 4 days ago: the next one is due in 3 days, not a week from the check
+        val episodes = (0..3).map { episodeWithTime(episode, (-4 - 7 * it).days) }
+        val anime = Anime.create().copy(fetchInterval = 7, lastUpdate = 0)
+        coEvery { getEpisodesByAnimeId.await(any()) } returns episodes
+
+        val update = fetchInterval.toAnimeUpdate(anime, testTime, fetchInterval.getWindow(testTime))
+
+        update.nextUpdate shouldBe testTime.plusDays(3).toEpochSecond() * 1000
+    }
+
+    @Test
+    fun `last update stays the anchor when the anime has one`() = runTest {
+        // Episodes say 4 days ago, last_update says 1: the stored value wins
+        val episodes = (0..3).map { episodeWithTime(episode, (-4 - 7 * it).days) }
+        val anime = Anime.create().copy(
+            fetchInterval = 7,
+            lastUpdate = testTime.minusDays(1).toEpochSecond() * 1000,
+        )
+        coEvery { getEpisodesByAnimeId.await(any()) } returns episodes
+
+        val update = fetchInterval.toAnimeUpdate(anime, testTime, fetchInterval.getWindow(testTime))
+
+        update.nextUpdate shouldBe testTime.plusDays(6).toEpochSecond() * 1000
+    }
+
+    @Test
+    fun `episodes dated in the future are not used as the anchor`() = runTest {
+        val farFuture = System.currentTimeMillis() + 30.days.inWholeMilliseconds
+        val episodes = listOf(episode.copy(dateUpload = farFuture, dateFetch = farFuture))
+        val anime = Anime.create().copy(fetchInterval = 7, lastUpdate = 0)
+        coEvery { getEpisodesByAnimeId.await(any()) } returns episodes
+        val withoutEpisodes = Anime.create().copy(fetchInterval = 7, lastUpdate = 0)
+
+        val update = fetchInterval.toAnimeUpdate(anime, testTime, fetchInterval.getWindow(testTime))
+        coEvery { getEpisodesByAnimeId.await(any()) } returns emptyList()
+        val fallback = fetchInterval.toAnimeUpdate(withoutEpisodes, testTime, fetchInterval.getWindow(testTime))
+
+        update.nextUpdate shouldBe fallback.nextUpdate
+    }
+
+    @Test
+    fun `episodes without upload dates fall back to the check`() = runTest {
+        val episodes = (1..4).map { episode.copy(dateUpload = 0, dateFetch = testTime.toEpochSecond() * 1000) }
+        val anime = Anime.create().copy(fetchInterval = 7, lastUpdate = 0)
+        coEvery { getEpisodesByAnimeId.await(any()) } returns episodes
+        val update = fetchInterval.toAnimeUpdate(anime, testTime, fetchInterval.getWindow(testTime))
+
+        coEvery { getEpisodesByAnimeId.await(any()) } returns emptyList()
+        val fallback = fetchInterval.toAnimeUpdate(anime, testTime, fetchInterval.getWindow(testTime))
+
+        update.nextUpdate shouldBe fallback.nextUpdate
+    }
+
+    @Test
+    fun `custom interval ignores episode dates`() = runTest {
+        val anime = Anime.create().copy(fetchInterval = -3, lastUpdate = 0)
+
+        val update = fetchInterval.toAnimeUpdate(anime, testTime, fetchInterval.getWindow(testTime))
+
+        update.nextUpdate shouldBe testTime.plusDays(3).toEpochSecond() * 1000
+    }
+
+    @Test
     fun `setting a custom interval makes the anime due today`() {
         val anime = Anime.create().copy(nextUpdate = testTime.plusDays(5).toEpochSecond() * 1000)
 
