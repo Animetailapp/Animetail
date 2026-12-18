@@ -160,7 +160,7 @@ class EpisodeCastSender(private val context: Context) {
             val request = MediaLoadRequestData.Builder()
                 .setQueueData(queue)
                 .setAutoplay(true)
-                .setPlaybackRate(graph.playerPreferences.castPlaybackSpeed().get().toDouble())
+                .setPlaybackRate(CastPlaybackSpeed(graph.playerPreferences).forLoad(client, items.first().media))
                 .build()
             client.load(request).awaitResult()
         }
@@ -294,11 +294,15 @@ class EpisodeCastSender(private val context: Context) {
         return if (episode.seen && !keepsPosition) 0L else episode.lastSecondSeen
     }
 
-    private fun loadRequest(mediaInfo: MediaInfo, startMs: Long) = MediaLoadRequestData.Builder()
+    private fun loadRequest(
+        mediaInfo: MediaInfo,
+        startMs: Long,
+        playbackRate: Double = graph.playerPreferences.castPlaybackSpeed().get().toDouble(),
+    ) = MediaLoadRequestData.Builder()
         .setMediaInfo(mediaInfo)
         .setAutoplay(true)
         .setCurrentTime(startMs)
-        .setPlaybackRate(graph.playerPreferences.castPlaybackSpeed().get().toDouble())
+        .setPlaybackRate(playbackRate)
         .build()
 
     private suspend fun sendToDirectCast(
@@ -364,7 +368,8 @@ class EpisodeCastSender(private val context: Context) {
             }
             return result.status.isSuccess
         }
-        val result = client.load(loadRequest(mediaInfo, startMs)).awaitResult()
+        val playbackRate = CastPlaybackSpeed(graph.playerPreferences).forLoad(client, mediaInfo)
+        val result = client.load(loadRequest(mediaInfo, startMs, playbackRate)).awaitResult()
         if (result.status.isSuccess) {
             context.startActivity(Intent(context, ExpandedControlsActivity::class.java))
         } else {
