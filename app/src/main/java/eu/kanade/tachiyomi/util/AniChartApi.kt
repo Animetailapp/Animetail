@@ -16,8 +16,7 @@ import tachiyomi.domain.entries.anime.model.Anime
 import java.time.OffsetDateTime
 import java.util.Calendar
 
-class AniChartApi {
-    private val client = OkHttpClient()
+class AniChartApi(private val client: OkHttpClient = OkHttpClient()) {
 
     internal suspend fun loadAiringTime(
         anime: Anime,
@@ -38,7 +37,7 @@ class AniChartApi {
                 item.track!!.let {
                     airingEpisodeData = when (item.tracker) {
                         is Anilist -> getAnilistAiringEpisodeData(it.remoteId, airingEpisodeData)
-                        is MyAnimeList -> getAnilistAiringEpisodeData(getAlIdFromMal(it.remoteId), airingEpisodeData)
+                        is MyAnimeList -> airingFromMal(it.remoteId, airingEpisodeData)
                         is Simkl -> getSimklAiringEpisodeData(it.remoteId, airingEpisodeData)
                         else -> Pair(1, 0L)
                     }
@@ -48,7 +47,14 @@ class AniChartApi {
         }
     }
 
-    private suspend fun getAlIdFromMal(idMal: Long): Long {
+    /** Looks up the AniList airing time of a MAL id, keeping [stored] when the id cannot be resolved. */
+    private suspend fun airingFromMal(idMal: Long, stored: Pair<Int, Long>): Pair<Int, Long> {
+        val anilistId = getAlIdFromMal(idMal) ?: return stored
+        return getAnilistAiringEpisodeData(anilistId, stored)
+    }
+
+    /** Returns null when the lookup fails or the MAL id has no AniList entry. */
+    private suspend fun getAlIdFromMal(idMal: Long): Long? {
         return withIOContext {
             val query = """
                 query {
@@ -67,11 +73,15 @@ class AniChartApi {
                     ),
                 ).execute()
             } catch (e: Exception) {
-                return@withIOContext 0L
+                return@withIOContext null
+            }
+            if (!response.isSuccessful) {
+                response.close()
+                return@withIOContext null
             }
             return@withIOContext response.body.string().substringAfter("id\":")
                 .substringBefore("}")
-                .toLongOrNull() ?: 0L
+                .toLongOrNull()?.takeIf { it != 0L }
         }
     }
 
@@ -114,7 +124,8 @@ class AniChartApi {
         }
     }
 
-    private suspend fun getSimklAiringEpisodeData(id: Long, stored: Pair<Int, Long>): Pair<Int, Long> {
+    /** Returns [stored] when a calendar request fails so a rate limit never wipes the stored airing time. */
+    internal suspend fun getSimklAiringEpisodeData(id: Long, stored: Pair<Int, Long>): Pair<Int, Long> {
         var episodeNumber = 1
         var airingAt = 0L
         return withIOContext {
@@ -123,6 +134,10 @@ class AniChartApi {
                 val response = try {
                     client.newCall(GET("https://data.simkl.in/calendar/$it.json")).execute()
                 } catch (e: Exception) {
+                    return@withIOContext stored
+                }
+                if (!response.isSuccessful) {
+                    response.close()
                     return@withIOContext stored
                 }
 
@@ -134,10 +149,7 @@ class AniChartApi {
                     "\"mal\":\"",
                 ).substringBefore("\"").toLongOrNull() ?: 0L
                 if (malId != 0L) {
-                    return@withIOContext getAnilistAiringEpisodeData(
-                        getAlIdFromMal(malId),
-                        stored,
-                    )
+                    return@withIOContext airingFromMal(malId, stored)
                 }
 
                 val epNum = data.substringAfter("\"simkl_id\":$id,", "").substringBefore("\"}}").substringAfterLast(
