@@ -21,6 +21,7 @@ class GetUpcomingManga(
     private val includedStatuses = setOf(
         SManga.ONGOING.toLong(),
         SManga.PUBLISHING_FINISHED.toLong(),
+        SManga.COMPLETED.toLong(),
     )
 
     /** The library manga expected from today on, soonest first. */
@@ -44,6 +45,7 @@ class GetUpcomingManga(
                         latestUpload = latestUploads[manga.id] ?: 0L,
                         interval = manga.fetchInterval,
                         nextUpdate = manga.nextUpdate,
+                        finished = manga.status == SManga.COMPLETED.toLong(),
                         today = today,
                         timeZone = timeZone,
                     )?.let { UpcomingManga(manga, it) }

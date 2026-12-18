@@ -21,6 +21,7 @@ class GetUpcomingAnime(
     private val includedStatuses = setOf(
         SAnime.ONGOING.toLong(),
         SAnime.PUBLISHING_FINISHED.toLong(),
+        SAnime.COMPLETED.toLong(),
         SAnime.UPCOMING.toLong(),
     )
 
@@ -45,6 +46,7 @@ class GetUpcomingAnime(
                         latestUpload = latestUploads[anime.id] ?: 0L,
                         interval = anime.fetchInterval,
                         nextUpdate = anime.nextUpdate,
+                        finished = anime.status == SAnime.COMPLETED.toLong(),
                         today = today,
                         timeZone = timeZone,
                     )?.let { UpcomingAnime(anime, it) }

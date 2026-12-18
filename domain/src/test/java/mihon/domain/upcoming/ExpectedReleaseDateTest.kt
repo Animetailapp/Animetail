@@ -19,18 +19,28 @@ class ExpectedReleaseDateTest {
 
         assertEquals(
             LocalDate(2026, 12, 19),
-            expectedReleaseDate(releasedSaturday, interval = 7, nextUpdate = foundMonday, today, zone),
+            expectedReleaseDate(
+                releasedSaturday,
+                interval = 7,
+                nextUpdate = foundMonday,
+                finished = false,
+                today,
+                zone,
+            ),
         )
     }
 
     @Test
     fun `an entry due today shows today`() {
-        assertEquals(today, expectedReleaseDate(millis(LocalDate(2026, 12, 11)), 7, nextUpdate = 0, today, zone))
+        assertEquals(
+            today,
+            expectedReleaseDate(millis(LocalDate(2026, 12, 11)), 7, nextUpdate = 0, finished = false, today, zone),
+        )
     }
 
     @Test
     fun `an entry released today shows today`() {
-        assertEquals(today, expectedReleaseDate(millis(today), 7, nextUpdate = 0, today, zone))
+        assertEquals(today, expectedReleaseDate(millis(today), 7, nextUpdate = 0, finished = false, today, zone))
     }
 
     @Test
@@ -39,7 +49,7 @@ class ExpectedReleaseDateTest {
 
         assertEquals(
             LocalDate(2026, 12, 20),
-            expectedReleaseDate(millis(LocalDate(2026, 12, 6)), 7, pastNextUpdate, today, zone),
+            expectedReleaseDate(millis(LocalDate(2026, 12, 6)), 7, pastNextUpdate, finished = false, today, zone),
         )
     }
 
@@ -47,15 +57,37 @@ class ExpectedReleaseDateTest {
     fun `custom intervals and entries without upload dates keep the stored next update`() {
         val nextUpdate = millis(LocalDate(2026, 12, 22))
 
-        assertEquals(LocalDate(2026, 12, 22), expectedReleaseDate(millis(today), -3, nextUpdate, today, zone))
-        assertEquals(LocalDate(2026, 12, 22), expectedReleaseDate(0, 7, nextUpdate, today, zone))
+        assertEquals(
+            LocalDate(2026, 12, 22),
+            expectedReleaseDate(millis(today), -3, nextUpdate, finished = false, today, zone),
+        )
+        assertEquals(LocalDate(2026, 12, 22), expectedReleaseDate(0, 7, nextUpdate, finished = false, today, zone))
     }
 
     @Test
     fun `an entry that stopped releasing falls back to the stored next update`() {
         val twoMonthsAgo = millis(LocalDate(2026, 10, 18))
 
-        assertNull(expectedReleaseDate(twoMonthsAgo, 7, nextUpdate = millis(LocalDate(2026, 12, 1)), today, zone))
+        assertNull(
+            expectedReleaseDate(
+                twoMonthsAgo,
+                7,
+                nextUpdate = millis(LocalDate(2026, 12, 1)),
+                finished = false,
+                today,
+                zone,
+            ),
+        )
+    }
+
+    @Test
+    fun `a finished entry shows only on the day its last item came out`() {
+        val nextUpdate = millis(LocalDate(2026, 12, 25))
+
+        assertEquals(today, expectedReleaseDate(millis(today), 7, nextUpdate, finished = true, today, zone))
+        assertNull(
+            expectedReleaseDate(millis(LocalDate(2026, 12, 17)), 7, nextUpdate, finished = true, today, zone),
+        )
     }
 
     private fun millis(date: LocalDate) = date.atStartOfDayIn(zone).toEpochMilliseconds()
