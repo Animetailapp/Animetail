@@ -18,32 +18,27 @@ import java.util.Calendar
 
 class AniChartApi(private val client: OkHttpClient = OkHttpClient()) {
 
+    /** Returns the stored airing data whenever no linked tracker can answer, so callers never overwrite it. */
     internal suspend fun loadAiringTime(
         anime: Anime,
         trackItems: List<AnimeTrackItem>,
         manualFetch: Boolean,
     ): Pair<Int, Long> {
-        var airingEpisodeData = Pair(anime.nextEpisodeToAir, anime.nextEpisodeAiringAt)
-        if (anime.status == SAnime.COMPLETED.toLong() && !manualFetch) return airingEpisodeData
+        val stored = Pair(anime.nextEpisodeToAir, anime.nextEpisodeAiringAt)
+        if (anime.status == SAnime.COMPLETED.toLong() && !manualFetch) return stored
+
+        val item = trackItems.firstOrNull {
+            it.track != null && (it.tracker is Anilist || it.tracker is MyAnimeList || it.tracker is Simkl)
+        } ?: return stored
+        val remoteId = item.track!!.remoteId
 
         return withIOContext {
-            val matchingTrackItem = trackItems.firstOrNull {
-                (it.tracker is Anilist && it.track != null) ||
-                    (it.tracker is MyAnimeList && it.track != null) ||
-                    (it.tracker is Simkl && it.track != null)
-            } ?: return@withIOContext Pair(1, 0L)
-
-            matchingTrackItem.let { item ->
-                item.track!!.let {
-                    airingEpisodeData = when (item.tracker) {
-                        is Anilist -> getAnilistAiringEpisodeData(it.remoteId, airingEpisodeData)
-                        is MyAnimeList -> airingFromMal(it.remoteId, airingEpisodeData)
-                        is Simkl -> getSimklAiringEpisodeData(it.remoteId, airingEpisodeData)
-                        else -> Pair(1, 0L)
-                    }
-                }
+            when (item.tracker) {
+                is Anilist -> getAnilistAiringEpisodeData(remoteId, stored)
+                is MyAnimeList -> airingFromMal(remoteId, stored)
+                is Simkl -> getSimklAiringEpisodeData(remoteId, stored)
+                else -> stored
             }
-            return@withIOContext airingEpisodeData
         }
     }
 

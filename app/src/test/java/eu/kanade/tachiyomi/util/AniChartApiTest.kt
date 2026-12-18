@@ -9,6 +9,7 @@ import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.jupiter.api.Test
+import tachiyomi.domain.entries.anime.model.Anime
 
 class AniChartApiTest {
 
@@ -64,5 +65,15 @@ class AniChartApiTest {
         api.getSimklAiringEpisodeData(5L, stored) shouldBe stored
 
         requestedBodies.count { it.contains("nextAiringEpisode") } shouldBe 0
+    }
+
+    @Test
+    fun `no linked tracker keeps the stored airing time`() = runTest {
+        val anime = Anime.create().copy(viewerFlags = (stored.first.toLong() shl 8) or (stored.second shl 24))
+        val api = apiAnswering { 200 to "" }
+
+        api.loadAiringTime(anime, emptyList(), manualFetch = true) shouldBe stored
+
+        requestedUrls shouldBe emptyList()
     }
 }
