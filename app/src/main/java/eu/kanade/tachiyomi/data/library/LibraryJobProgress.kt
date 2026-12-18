@@ -3,8 +3,11 @@ package eu.kanade.tachiyomi.data.library
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
@@ -19,6 +22,17 @@ class LibraryJobProgress {
 
     private val mutableState = MutableStateFlow(LibraryJobState())
     val state: StateFlow<LibraryJobState> = mutableState.asStateFlow()
+
+    private val nothingDueEvents = MutableSharedFlow<LibraryUpdateKind>(extraBufferCapacity = 1)
+
+    /** Manual updates that found no entry to check, for the library screen to say so. */
+    val nothingDue: SharedFlow<LibraryUpdateKind> = nothingDueEvents.asSharedFlow()
+
+    /** Returns `false` when no library screen is listening, so the job can tell the user itself. */
+    fun reportNothingDue(kind: LibraryUpdateKind): Boolean {
+        if (nothingDueEvents.subscriptionCount.value == 0) return false
+        return nothingDueEvents.tryEmit(kind)
+    }
 
     fun reportUpdate(kind: LibraryUpdateKind, progress: LibraryUpdateProgress) {
         mutableState.update { it.withUpdate(kind, progress.withEstimateFrom(it.updateOf(kind))) }
@@ -156,6 +170,9 @@ data class LibraryJobState(
     val backingUp: Boolean get() = runningBackups > 0
 
     val isUpdating: Boolean get() = animeUpdate != null || mangaUpdate != null
+
+    /** Whether the banner can stop what runs; backups and restores of a file aren't cancelled from it. */
+    val isCancellable: Boolean get() = isUpdating || syncing
 
     val isIdle: Boolean get() = running.isEmpty()
 

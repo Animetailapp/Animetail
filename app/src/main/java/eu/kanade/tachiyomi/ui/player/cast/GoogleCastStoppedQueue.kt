@@ -66,10 +66,24 @@ object GoogleCastStoppedQueue {
             .setPlaybackRate(playbackRate)
         if (startIndex < 0) return request.setMediaInfo(stopped.media).build()
         val queue = MediaQueueData.Builder()
-            .setItems(stopped.items.map { MediaQueueItem.Builder(it).clearItemId().build() })
+            .setItems(resumedItems(stopped.items, startIndex, stopped.positionMs))
             .setStartIndex(startIndex)
+            .setStartTime(stopped.positionMs)
             .setRepeatMode(stopped.repeatMode)
             .build()
         return request.setQueueData(queue).build()
+    }
+
+    // The receiver moves an item's start time to where it left it, so a finished video would start
+    // at its end again. The current video starts where it was stopped and the played ones from 0.
+    private fun resumedItems(items: List<MediaQueueItem>, startIndex: Int, positionMs: Long): List<MediaQueueItem> {
+        return items.mapIndexed { index, item ->
+            val builder = MediaQueueItem.Builder(item).clearItemId()
+            when {
+                index == startIndex -> builder.setStartTime(positionMs / 1000.0)
+                index < startIndex -> builder.setStartTime(0.0)
+            }
+            builder.build()
+        }
     }
 }

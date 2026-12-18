@@ -101,6 +101,7 @@ import eu.kanade.tachiyomi.data.connections.discord.DiscordRpcManager
 import eu.kanade.tachiyomi.data.connections.discord.DiscordScreen
 import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadCache
 import eu.kanade.tachiyomi.data.download.manga.MangaDownloadCache
+import eu.kanade.tachiyomi.data.library.LibraryJobCanceller
 import eu.kanade.tachiyomi.data.library.LibraryJobProgress
 import eu.kanade.tachiyomi.data.notification.NotificationReceiver
 import eu.kanade.tachiyomi.data.player.service.HttpServerService
@@ -396,6 +397,9 @@ class MainActivity : BaseActivity() {
                             progressBannerStyle = progressBannerStyle,
                             progressBannerExpanded = progressBannerExpanded,
                             onProgressBannerExpandedChange = libraryPreferences.progressBannerExpanded::set,
+                            onCancelLibraryJobs = {
+                                lifecycleScope.launchIO { LibraryJobCanceller.cancelUpdatesAndSync(applicationContext) }
+                            },
                             modifier = Modifier.windowInsetsPadding(scaffoldInsets),
                         )
                     },

@@ -136,6 +136,8 @@
   <string name="sync_on_episode_open">Sincronizar al abrir el episodio</string>
   <string name="sync_on_app_start">Sincronizar al iniciar la app</string>
   <string name="sync_on_app_resume">Sincronizar al reanudar la app</string>
+  <string name="sync_on_library_update">Sincronizar antes de actualizar la biblioteca</string>
+  <string name="sync_after_library_update">Sincronizar después de actualizar la biblioteca</string>
   <string name="sync_library">Sincronizar biblioteca</string>
   <string name="extensions_page_need_refresh">Actualiza la página de la extensión para actualizar la lista.</string>
   <string name="pref_category_navbar">Barra de navegación</string>
@@ -536,6 +538,7 @@
   <string name="library_menu_update_category">Actualizar «%1$s»</string>
   <string name="library_menu_update_category_summary">Solo las entradas de esta pestaña</string>
   <string name="library_menu_check_every_entry">Revisar todo ahora</string>
+  <string name="library_update_nothing_due">Nada que revisar hoy: ninguna entrada espera novedades.</string>
   <string name="library_menu_check_every_entry_summary">Actualiza la biblioteca sin omitir lo que no se espera que salga hoy</string>
   <string name="library_menu_sync_summary">Envía y recibe tu biblioteca y progreso con tu servicio de sincronización</string>
   <string name="library_menu_random_summary">Abre una entrada al azar de esta pestaña</string>
