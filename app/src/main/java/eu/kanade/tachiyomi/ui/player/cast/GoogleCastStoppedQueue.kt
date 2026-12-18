@@ -5,6 +5,7 @@ import com.google.android.gms.cast.MediaLoadRequestData
 import com.google.android.gms.cast.MediaQueueData
 import com.google.android.gms.cast.MediaQueueItem
 import com.google.android.gms.cast.MediaStatus
+import com.google.android.gms.cast.framework.media.RemoteMediaClient
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -52,6 +53,18 @@ object GoogleCastStoppedQueue {
 
     fun clear() {
         _stopped.value = null
+    }
+
+    /** The queue [client] is playing right now, or null when it has no media. */
+    fun snapshot(client: RemoteMediaClient, positionMs: Long, items: List<MediaQueueItem>): Stopped? {
+        val media = client.mediaInfo ?: return null
+        return Stopped(
+            media = media,
+            positionMs = positionMs,
+            items = items,
+            currentItemId = GoogleCastQueueTracker.currentItemId(client),
+            repeatMode = client.mediaStatus?.queueRepeatMode ?: MediaStatus.REPEAT_MODE_REPEAT_OFF,
+        )
     }
 
     /**

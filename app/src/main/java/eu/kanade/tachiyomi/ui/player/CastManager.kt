@@ -149,6 +149,10 @@ class CastManager(
     private var sessionListener: CastSessionListener? = null
     private var observedMediaClient: RemoteMediaClient? = null
     private var castProgressJob: Job? = null
+
+    // The framework detaches the media client before onSessionEnded, so a dropped session can only
+    // be resumed from what was seen while it was still connected.
+    private var lastPlayingQueue: GoogleCastStoppedQueue.Stopped? = null
     private var discoveryRetryJob: Job? = null
     private var mediaRouterCallback: androidx.mediarouter.media.MediaRouter.Callback? = null
 
@@ -324,8 +328,11 @@ class CastManager(
         observeMediaClient(session.remoteMediaClient)
     }
 
-    /** @param session the session that ended; a stale one that was replaced leaves the new connection alone. */
-    fun onSessionEnded(session: CastSession? = null) {
+    /**
+     * @param session the session that ended; a stale one that was replaced leaves the new connection alone.
+     * @param unexpected the connection dropped rather than the user disconnecting.
+     */
+    fun onSessionEnded(session: CastSession? = null, unexpected: Boolean = false) {
         val connectedSession = castContext?.sessionManager?.currentCastSession?.takeIf { it.isConnected }
             ?: castSession?.takeIf { it.isConnected }
         if (session != null && !staleCastSessions.endDisconnects(session, _castState.value, connectedSession)) {
@@ -333,15 +340,30 @@ class CastManager(
             return
         }
         castProgressJob?.cancel()
+        val keepsQueue = unexpected && playerPreferences.castKeepQueueOnDrop().get()
+        if (keepsQueue && GoogleCastStoppedQueue.stopped.value == null) keepQueueForResume(session ?: castSession)
+        lastPlayingQueue = null
         observeMediaClient(null)
         val lastPosition = getCurrentCastPosition()
         if (lastPosition > 0) viewModel?.updateCastProgress(lastPosition.toFloat() / 1000)
         castSession = null
-        GoogleCastStoppedQueue.clear()
+        if (!keepsQueue) GoogleCastStoppedQueue.clear()
         GoogleCastQueueTracker.clear()
         _queueItems.value = emptyList()
         updateCastState(CastState.DISCONNECTED)
         viewModel?.resumeFromCast()
+    }
+
+    // A dropped connection leaves the queue as if Stop had been pressed, so Play loads it again
+    // after reconnecting; a stopped receiver has nothing to resume.
+    private fun keepQueueForResume(endedSession: CastSession?) {
+        val playing = endedSession?.remoteMediaClient?.let(::playingQueue) ?: lastPlayingQueue
+        playing?.let(GoogleCastStoppedQueue::save)
+    }
+
+    private fun playingQueue(client: RemoteMediaClient): GoogleCastStoppedQueue.Stopped? {
+        val items = GoogleCastQueueTracker.items(client).ifEmpty { _queueItems.value }
+        return GoogleCastStoppedQueue.snapshot(client, client.approximateStreamPosition, items)
     }
 
     fun onSessionStartFailed() {
@@ -561,6 +583,7 @@ class CastManager(
                 // position of the video playing on the phone.
                 if (hasRemoteMedia()) {
                     val currentPosition = getCurrentCastPosition()
+                    lastPlayingQueue = lastPlayingQueue?.copy(positionMs = currentPosition)
                     _positionSeconds.value = currentPosition / 1000.0
                     _durationSeconds.value = getCastDuration() / 1000.0
                     viewModel?.updateCastProgress(currentPosition.toFloat() / 1000, remoteEpisodeId())
@@ -627,6 +650,7 @@ class CastManager(
         override fun onStatusUpdated() {
             updateCurrentMedia()
             updateQueueItems()
+            observedMediaClient?.let { lastPlayingQueue = playingQueue(it) }
         }
 
         override fun onMetadataUpdated() {

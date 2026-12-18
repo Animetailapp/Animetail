@@ -597,6 +597,12 @@ data object PlayerSettingsPlayerScreen : SearchableSettings {
                     enabled = castEnabled,
                 ),
                 Preference.PreferenceItem.SwitchPreference(
+                    preference = playerPreferences.castKeepQueueOnDrop(),
+                    title = stringResource(TLMR.strings.pref_cast_keep_queue_on_drop),
+                    subtitle = stringResource(TLMR.strings.pref_cast_keep_queue_on_drop_summary),
+                    enabled = castEnabled,
+                ),
+                Preference.PreferenceItem.SwitchPreference(
                     preference = playerPreferences.googleCastCustomPicker(),
                     title = stringResource(TLMR.strings.pref_google_cast_custom_picker),
                     subtitle = stringResource(TLMR.strings.pref_google_cast_custom_picker_summary),
