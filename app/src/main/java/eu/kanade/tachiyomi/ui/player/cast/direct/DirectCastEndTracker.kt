@@ -11,11 +11,19 @@ internal class DirectCastEndTracker {
     private var awaitingEnd = false
     private var sawPlayback = false
 
+    /** Whether the video loaded last hasn't ended yet, including while the receiver still loads it. */
+    val isLoadedVideoActive: Boolean get() = awaitingEnd
+
     /** Call before sending a load, since the receiver may report on it before the load returns. */
     fun onLoad(contentId: String?) {
         loadedContentId = contentId
         awaitingEnd = true
         sawPlayback = false
+    }
+
+    /** A load that never reached the receiver leaves nothing to wait for. */
+    fun onLoadFailed() {
+        awaitingEnd = false
     }
 
     /**

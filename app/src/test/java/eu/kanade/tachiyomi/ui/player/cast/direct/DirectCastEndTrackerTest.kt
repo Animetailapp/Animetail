@@ -12,6 +12,23 @@ class DirectCastEndTrackerTest {
     private fun finish(contentId: String) = tracker.isEnd(contentId, ended = true, failed = false)
 
     @Test
+    fun `a loaded video stays active while the receiver still reports idle`() {
+        tracker.onLoad(VIDEO)
+        finish(VIDEO)
+
+        assertTrue(tracker.isLoadedVideoActive)
+    }
+
+    @Test
+    fun `a video is no longer active once its end arrives`() {
+        tracker.onLoad(VIDEO)
+        play(VIDEO)
+        finish(VIDEO)
+
+        assertFalse(tracker.isLoadedVideoActive)
+    }
+
+    @Test
     fun `an end is reported once per load`() {
         tracker.onLoad(VIDEO)
         play(VIDEO)
