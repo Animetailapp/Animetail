@@ -21,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import tachiyomi.i18n.tail.TLMR
@@ -40,11 +41,13 @@ internal fun CastDeviceCard(
     enabled: Boolean = true,
 ) {
     val connected = status == CastDeviceStatus.CONNECTED
+    val pickable = enabled || status != CastDeviceStatus.AVAILABLE
     val scheme = MaterialTheme.colorScheme
     Surface(
         onClick = onClick,
         enabled = enabled && status != CastDeviceStatus.CONNECTING,
-        modifier = modifier.fillMaxWidth(),
+        // While another device connects this one can't be picked, and looks it.
+        modifier = modifier.fillMaxWidth().alpha(if (pickable) 1f else DISABLED_ALPHA),
         shape = RoundedCornerShape(16.dp),
         color = if (connected) scheme.primaryContainer else scheme.surfaceContainerHigh,
         contentColor = if (connected) scheme.onPrimaryContainer else scheme.onSurface,
@@ -82,7 +85,7 @@ internal fun CastDeviceCard(
 
                 CastDeviceStatus.CONNECTED -> Unit
 
-                CastDeviceStatus.AVAILABLE -> TapToConnectHint()
+                CastDeviceStatus.AVAILABLE -> if (pickable) TapToConnectHint()
             }
         }
     }
@@ -109,3 +112,6 @@ internal val CastDeviceStatus.description
         CastDeviceStatus.CONNECTING -> TLMR.strings.cast_status_connecting
         CastDeviceStatus.CONNECTED -> TLMR.strings.cast_device_connected
     }
+
+/** Material's opacity for disabled content. */
+internal const val DISABLED_ALPHA = 0.38f

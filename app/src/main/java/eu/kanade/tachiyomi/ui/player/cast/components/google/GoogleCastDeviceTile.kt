@@ -20,9 +20,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.kanade.tachiyomi.ui.player.cast.components.sheet.CastDeviceStatus
+import eu.kanade.tachiyomi.ui.player.cast.components.sheet.DISABLED_ALPHA
 import eu.kanade.tachiyomi.ui.player.cast.components.sheet.TapToConnectHint
 import eu.kanade.tachiyomi.ui.player.cast.components.sheet.description
 import tachiyomi.presentation.core.i18n.stringResource
@@ -38,11 +40,13 @@ internal fun GoogleCastDeviceTile(
     enabled: Boolean = true,
 ) {
     val connected = status == CastDeviceStatus.CONNECTED
+    val pickable = enabled || status != CastDeviceStatus.AVAILABLE
     val colors = MaterialTheme.colorScheme
     Surface(
         onClick = onClick,
         enabled = enabled && status != CastDeviceStatus.CONNECTING,
-        modifier = modifier.fillMaxWidth(),
+        // While another device connects this one can't be picked, and looks it.
+        modifier = modifier.fillMaxWidth().alpha(if (pickable) 1f else DISABLED_ALPHA),
         shape = RoundedCornerShape(20.dp),
         color = if (connected) colors.secondaryContainer else colors.surfaceContainerHigh,
     ) {
@@ -87,7 +91,7 @@ internal fun GoogleCastDeviceTile(
                     tint = colors.secondary,
                 )
 
-                CastDeviceStatus.AVAILABLE -> TapToConnectHint()
+                CastDeviceStatus.AVAILABLE -> if (pickable) TapToConnectHint()
             }
         }
     }
