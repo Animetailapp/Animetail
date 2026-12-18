@@ -48,7 +48,7 @@ internal fun DirectCastDeviceSheet(
     val castState by castManager.castState.collectAsState()
     val isScanning by castManager.isScanning.collectAsState()
     val connected = castState == CastManager.CastState.CONNECTED
-    val dlna = rememberDlnaPicker(viewModel)
+    val dlna = rememberDlnaPicker(viewModel, castManager)
     val searching = isScanning || dlna?.searching == true
     val searchAgain: () -> Unit = {
         castManager.startDeviceDiscovery()
@@ -125,8 +125,15 @@ internal fun DirectCastDeviceSheet(
 
                             else -> CastDeviceStatus.AVAILABLE
                         },
+                        enabled = device.isConnected ||
+                            (castState != CastManager.CastState.CONNECTING && dlna?.isConnecting != true),
                         onClick = {
-                            if (device.isConnected) openControls() else castManager.connectToDevice(device.id)
+                            if (device.isConnected) {
+                                openControls()
+                            } else {
+                                dlna?.releaseForCast()
+                                castManager.connectToDevice(device.id)
+                            }
                         },
                     )
                 }

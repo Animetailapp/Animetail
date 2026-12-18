@@ -46,7 +46,7 @@ internal fun GoogleCastSheet(
     val castState by castManager.castState.collectAsState()
     val isScanning by castManager.isScanning.collectAsState()
     val connected = castState == CastManager.CastState.CONNECTED
-    val dlna = rememberDlnaPicker(viewModel)
+    val dlna = rememberDlnaPicker(viewModel, castManager)
     val searching = isScanning || dlna?.searching == true
     val searchAgain: () -> Unit = {
         castManager.startDeviceDiscovery()
@@ -117,7 +117,11 @@ internal fun GoogleCastSheet(
                         } else {
                             CastDeviceStatus.AVAILABLE
                         },
-                        onClick = { castManager.connectToDevice(device.id) },
+                        enabled = castState != CastManager.CastState.CONNECTING && dlna?.isConnecting != true,
+                        onClick = {
+                            dlna?.releaseForCast()
+                            castManager.connectToDevice(device.id)
+                        },
                     )
                 }
                 if (dlna != null) {

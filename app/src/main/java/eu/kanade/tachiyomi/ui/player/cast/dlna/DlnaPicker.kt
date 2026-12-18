@@ -12,6 +12,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
+import eu.kanade.tachiyomi.ui.player.CastManager
 import eu.kanade.tachiyomi.ui.player.PlayerViewModel
 import eu.kanade.tachiyomi.ui.player.cast.components.sheet.CastDeviceStatus
 import eu.kanade.tachiyomi.ui.player.cast.components.sheet.castDeviceType
@@ -38,21 +39,34 @@ internal class DlnaPicker(
     val disconnect: () -> Unit,
     /** Whether picking a receiver opens the controls, which show the video loading. */
     val showsControlsOnPick: Boolean,
+    /** Whether a cast device is connecting, which keeps the receivers from being picked meanwhile. */
+    val castConnecting: Boolean,
 ) {
     val isEmpty get() = devices.isEmpty() && state.renderer == null
+
+    /** Whether a receiver is connecting or loading a video, which keeps cast devices from being picked. */
+    val isConnecting get() = state.busy || state.connecting != null
+
+    /** Ends the DLNA session before a cast device takes over: only one device plays at a time. */
+    fun releaseForCast() {
+        if (state.renderer != null || state.connecting != null) disconnect()
+    }
 }
 
 /**
  * Null when DLNA casting is turned off. From the player, picking a receiver sends the current video;
  * without one, as on the anime screen, it only selects the receiver for the episodes sent next.
+ * Picking a receiver ends the [castManager] session first, so a cast device and a receiver never
+ * play at once.
  */
 @Composable
-internal fun rememberDlnaPicker(viewModel: PlayerViewModel?): DlnaPicker? {
+internal fun rememberDlnaPicker(viewModel: PlayerViewModel?, castManager: CastManager): DlnaPicker? {
     val context = LocalContext.current
     if (!remember(context) { context.appGraph.playerPreferences.enableDlnaCast().get() }) return null
 
     val playback = remember(context) { context.appGraph.dlnaPlayback }
     val state by playback.state.collectAsState()
+    val castState by castManager.castState.collectAsState()
     var search by remember { mutableIntStateOf(0) }
     var devices by remember { mutableStateOf(emptyList<DlnaRenderer>()) }
     var searching by remember { mutableStateOf(true) }
@@ -83,8 +97,10 @@ internal fun rememberDlnaPicker(viewModel: PlayerViewModel?): DlnaPicker? {
         discoveryFailed = discoveryFailed,
         searchAgain = { search++ },
         showsControlsOnPick = viewModel != null,
+        castConnecting = castState == CastManager.CastState.CONNECTING,
         disconnect = playback::disconnect,
         send = send@{ renderer ->
+            if (castState != CastManager.CastState.DISCONNECTED) castManager.endSession()
             if (viewModel == null) {
                 playback.select(renderer)
                 return@send
@@ -163,7 +179,7 @@ internal fun DlnaDevices(
             CastDeviceStatus.AVAILABLE
         }
         val connecting = status == CastDeviceStatus.CONNECTING
-        card(renderer.name, renderer.type(), status, connecting || !picker.state.busy) {
+        card(renderer.name, renderer.type(), status, connecting || !(picker.state.busy || picker.castConnecting)) {
             if (connecting) {
                 picked = null
                 picker.disconnect()
