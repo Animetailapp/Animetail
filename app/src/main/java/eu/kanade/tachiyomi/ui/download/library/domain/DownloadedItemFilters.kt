@@ -33,8 +33,8 @@ internal fun filterAndSort(
     }
     return when (order) {
         DownloadedItemOrder.Source -> visible
-        DownloadedItemOrder.NumberAscending -> visible.sortedBy { it.number ?: Double.POSITIVE_INFINITY }
-        DownloadedItemOrder.NumberDescending -> visible.sortedByDescending { it.number ?: Double.NEGATIVE_INFINITY }
+        DownloadedItemOrder.NumberAscending -> visible.sortedWith(readingOrder)
+        DownloadedItemOrder.NumberDescending -> visible.sortedWith(readingOrder).asReversed()
         DownloadedItemOrder.Modified -> visible.sortedByDescending { it.file?.modifiedAt ?: 0L }
         DownloadedItemOrder.Size -> visible.sortedByDescending { it.file?.bytes ?: -1L }
     }
@@ -47,8 +47,12 @@ internal fun filterAndSort(
 internal fun nextItem(items: List<DownloadedItem>): DownloadedItem? {
     val unfinished = items.filterNot { it.finished }
     return unfinished.filter { it.started }.maxByOrNull { it.position }
-        ?: (unfinished.ifEmpty { items }).minWithOrNull(
-            compareBy<DownloadedItem> { it.number ?: Double.POSITIVE_INFINITY }
-                .thenByDescending { it.sourceOrder },
-        )
+        ?: (unfinished.ifEmpty { items }).minWithOrNull(readingOrder)
 }
+
+/**
+ * Lowest number first. Sources list the newest item first, so their order breaks ties and sorts the items whose
+ * number wasn't recognized, which many manga sources leave as -1.
+ */
+private val readingOrder = compareBy<DownloadedItem> { it.number ?: Double.POSITIVE_INFINITY }
+    .thenByDescending { it.sourceOrder }
