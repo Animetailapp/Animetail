@@ -7,6 +7,7 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
+import eu.kanade.tachiyomi.ui.player.cast.CastProxyService
 import eu.kanade.tachiyomi.ui.player.cast.EpisodeCastSender
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -114,6 +115,7 @@ class DlnaPlayback(context: Context) {
     ): Job? {
         if (state.value.busy) return null
         mutableState.update { it.copy(connecting = renderer) }
+        keepServingInBackground()
         return operate {
             val video = getVideo()
             if (video == null || !videoServer.canServe(video)) {
@@ -253,10 +255,17 @@ class DlnaPlayback(context: Context) {
 
     private fun jumpTo(queue: DlnaQueue) {
         val renderer = state.value.renderer ?: return
+        keepServingInBackground()
         operate {
             if (!playFrom(renderer, queue)) mutableState.update { it.copy(failed = true) }
         }
     }
+
+    /**
+     * The TV streams from this process and the status polling advances the queue, so both must
+     * outlive a locked screen. Started from user actions: Android refuses it from the background.
+     */
+    private fun keepServingInBackground() = CastProxyService.start(appContext)
 
     private fun updateQueue(change: (DlnaQueue) -> DlnaQueue) {
         mutableState.update { it.copy(queue = change(it.queue)) }
@@ -505,14 +514,13 @@ class DlnaPlayback(context: Context) {
      * Resolves the next episode's link and announces it to the renderer. A link that can't be
      * resolved marks the episode failed, so the one after it is prepared instead; a renderer
      * refusing SetNextAVTransportURI is left to the fallback of loading the next episode after the
-     * stop. When an announced link is replaced by a fresh one, the old one's server goes.
+     * stop.
      */
     private suspend fun prepareNext(renderer: DlnaRenderer) {
         val item = state.value.queue.next ?: return
-        val previous = prepared
         val ready = resolveAndServe(item, attempt = 0) ?: resolveAndServe(item, attempt = 1)
         if (ready == null) {
-            if (previous == null) mutableState.update { it.copy(queue = it.queue.markFailed(item.id)) }
+            mutableState.update { it.copy(queue = it.queue.markFailed(item.id)) }
             return
         }
         try {
@@ -534,7 +542,6 @@ class DlnaPlayback(context: Context) {
             return
         }
         prepared = PreparedNext(item.id, ready.served, ready.startSeconds)
-        previous?.served?.stop()
     }
 
     private fun dropStalePreparedNext() {

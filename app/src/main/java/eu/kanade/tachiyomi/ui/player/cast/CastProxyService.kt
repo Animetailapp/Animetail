@@ -80,8 +80,9 @@ class CastProxyService : Service() {
                 it.isConnected || it.isConnecting
             } == true
         }.getOrDefault(false)
+        val dlna = applicationContext.appGraph.dlnaPlayback.state.value.renderer != null
         val proxyActive = VideoCacheProxy.isCastProxyActive(IDLE_STOP_MS)
-        return direct || google || proxyActive
+        return direct || dlna || google || proxyActive
     }
 
     override fun onCreate() {

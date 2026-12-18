@@ -68,7 +68,11 @@ class EpisodeCastSender(private val context: Context) {
     ): Boolean {
         CastTriedServers.forget(episode.id)
         video?.let { CastTriedServers.add(episode.id, CastTriedServers.serverOf(it)) }
-        if (graph.dlnaPlayback.state.value.renderer != null) return sendToDlna(anime, episode, video, mode, quiet)
+        // Same order as the controls shown (rememberConnectedCast): a direct session wins over DLNA.
+        val dlnaConnected = graph.dlnaPlayback.state.value.renderer != null
+        if (dlnaConnected && graph.directCastController.session.value == null) {
+            return sendToDlna(anime, episode, video, mode, quiet)
+        }
         val castVideo = video ?: withIOContext { bestVideo(anime, episode) }
         if (castVideo == null) {
             if (!quiet) context.toast(TLMR.strings.cast_episode_no_video)
@@ -323,9 +327,12 @@ class EpisodeCastSender(private val context: Context) {
 
         usesDirectCast(context) -> graph.directCastController.session.value != null
 
+        // A suspended session reconnecting (Wi-Fi blip, microG) hasn't disconnected yet.
         else -> withUIContext {
-            runCatching { CastContext.getSharedInstance(context).sessionManager.currentCastSession?.isConnected }
-                .getOrNull() == true
+            runCatching {
+                CastContext.getSharedInstance(context).sessionManager.currentCastSession
+                    ?.let { it.isConnected || it.isConnecting }
+            }.getOrNull() == true
         }
     }
 
