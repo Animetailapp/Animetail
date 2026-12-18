@@ -1,7 +1,10 @@
 package eu.kanade.tachiyomi.data.sync.service
 
 import android.content.Context
+import android.os.Build
+import android.provider.Settings
 import eu.kanade.domain.sync.SyncPreferences
+import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.data.backup.models.Backup
 import eu.kanade.tachiyomi.data.sync.SyncNotifier
 import eu.kanade.tachiyomi.network.GET
@@ -58,13 +61,30 @@ class SyncYomiSyncService(
         }
     }
 
+    /**
+     * Headers every SyncYomi request carries. Besides the API key, they identify this device so the
+     * server's web UI can tell which device and app each sync came from.
+     */
+    private fun syncHeaders(apiKey: String): Headers.Builder = Headers.Builder()
+        .add("X-API-Token", apiKey)
+        .add("X-Device-ID", syncPreferences.uniqueDeviceID())
+        // The name the user gave the phone can hold accents or emoji; the server cleans it up.
+        .addUnsafeNonAscii("X-Device-Name", deviceName())
+        .add("X-App-Name", APP_NAME)
+        .add("X-App-Version", BuildConfig.VERSION_NAME)
+
+    private fun deviceName(): String {
+        val userName = Settings.Global.getString(context.contentResolver, Settings.Global.DEVICE_NAME)
+        return userName?.takeIf { it.isNotBlank() } ?: "${Build.MANUFACTURER} ${Build.MODEL}"
+    }
+
     @Suppress("ReturnCount")
     private suspend fun pullSyncData(): Pair<SyncData?, String> {
         val host = syncPreferences.clientHost().get()
         val apiKey = syncPreferences.clientAPIKey().get()
         val downloadUrl = "$host/api/sync/content"
 
-        val headersBuilder = Headers.Builder().add("X-API-Token", apiKey)
+        val headersBuilder = syncHeaders(apiKey)
         val lastETag = syncPreferences.lastSyncEtag().get()
         if (lastETag != "") {
             headersBuilder.add("If-None-Match", lastETag)
@@ -130,7 +150,7 @@ class SyncYomiSyncService(
         val uploadUrl = "$host/api/sync/content"
         val timeout = 30L
 
-        val headersBuilder = Headers.Builder().add("X-API-Token", apiKey)
+        val headersBuilder = syncHeaders(apiKey)
         if (eTag.isNotEmpty()) {
             headersBuilder.add("If-Match", eTag)
         }
@@ -170,5 +190,9 @@ class SyncYomiSyncService(
             notifier.showSyncError("Failed to upload sync data: $responseBody")
             logcat(LogPriority.ERROR) { "SyncError: $responseBody" }
         }
+    }
+
+    private companion object {
+        const val APP_NAME = "Animetail"
     }
 }
