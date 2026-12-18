@@ -8,6 +8,7 @@ data class ByteRange(val start: Long, val end: Long?) {
     companion object {
         private val RANGE = Regex("""bytes=(\d+)-(\d*)""")
         private val CONTENT_RANGE_TOTAL = Regex("""bytes\s+\d+-\d+/(\d+)""")
+        private val SUFFIX_RANGE = Regex("""bytes=-(\d+)""")
 
         /** Returns null for headers other than a single range with a start, e.g. suffix ranges. */
         fun parse(header: String): ByteRange? {
@@ -16,6 +17,21 @@ data class ByteRange(val start: Long, val end: Long?) {
             val end = match.groupValues[2].takeIf { it.isNotEmpty() }?.toLongOrNull()
             if (end != null && end < start) return null
             return ByteRange(start, end)
+        }
+
+        /**
+         * The bytes of a resource of [length] bytes that [header] asks for, suffix ranges included,
+         * with the end clamped to the last byte. Null when the range can't be served, in which case
+         * the whole resource should be sent.
+         */
+        fun resolve(header: String, length: Long): LongRange? {
+            if (length <= 0) return null
+            SUFFIX_RANGE.matchEntire(header.trim())?.let { match ->
+                val count = match.groupValues[1].toLongOrNull()?.takeIf { it > 0 } ?: return null
+                return maxOf(length - count, 0)..<length
+            }
+            val range = parse(header)?.takeIf { it.start < length } ?: return null
+            return range.start..range.endFor(length)
         }
 
         /** Total size from a `Content-Range: bytes 0-99/1000` header, null when it's unknown. */
