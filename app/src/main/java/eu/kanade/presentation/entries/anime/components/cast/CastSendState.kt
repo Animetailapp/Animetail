@@ -47,19 +47,23 @@ class CastSendState internal constructor(private val context: Context) {
         video: Video? = null,
         ask: Boolean = false,
         onDispatched: () -> Unit = {},
-    ) = send(episodes.map { CastEpisode(anime, it) }, video, ask, onDispatched)
+    ) = send(episodes.map { CastEpisode(anime, it) }, video, ask, onDispatched = onDispatched)
 
-    /** Sends [episodes], which may belong to different anime, in order. */
+    /**
+     * Sends [episodes], which may belong to different anime, in order. [toQueue] skips the choice
+     * and queues them even when it's a single episode.
+     */
     fun send(
         episodes: List<CastEpisode>,
         video: Video? = null,
         ask: Boolean = false,
+        toQueue: Boolean = false,
         onDispatched: () -> Unit = {},
     ) {
         if (episodes.isEmpty()) return
         val request = PendingCast(episodes, video, onDispatched)
         val savedMode = preferences.castSendMode().get()
-        if (episodes.size > 1) {
+        if (toQueue || episodes.size > 1) {
             // Several episodes go to the queue in order; the first starts only when nothing is loaded.
             dispatch(request, CastSendMode.ADD_TO_QUEUE)
         } else if (ask || savedMode == CastSendMode.ASK) {
@@ -121,18 +125,27 @@ class CastSendState internal constructor(private val context: Context) {
                 context.stringResource(TLMR.strings.cast_loading_video)
             },
         )
-        ProcessLifecycleOwner.get().lifecycleScope.launch {
-            val sent = episodes.withIndex().count { (index, item) ->
-                sender.send(
+        val scope = ProcessLifecycleOwner.get().lifecycleScope
+        val batch = scope.launch {
+            var sent = 0
+            for ((index, item) in episodes.withIndex()) {
+                val accepted = sender.send(
                     anime = item.anime,
                     episode = item.episode,
                     mode = if (index == 0) mode else CastSendMode.ADD_TO_QUEUE,
                     video = request.video.takeIf { index == 0 },
                     quiet = several,
                 )
+                if (accepted) sent++
             }
             if (several) context.toast(context.stringResource(TLMR.strings.cast_episodes_sent, sent, episodes.size))
         }
+        // Disconnecting drops what's left of the batch instead of resolving and failing each episode.
+        val disconnectWatch = scope.launch {
+            sender.awaitDisconnect()
+            batch.cancel()
+        }
+        batch.invokeOnCompletion { disconnectWatch.cancel() }
     }
 }
 

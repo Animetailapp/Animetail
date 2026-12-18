@@ -11,13 +11,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastAll
 import androidx.compose.ui.util.fastAny
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -26,15 +29,18 @@ import androidx.navigation3.runtime.result.ResultEffect
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.category.components.ChangeCategoryDialog
 import eu.kanade.presentation.category.visualName
+import eu.kanade.presentation.components.SwipeableSnackbar
 import eu.kanade.presentation.entries.anime.components.cast.CastEpisode
 import eu.kanade.presentation.entries.components.LibraryBottomActionMenu
 import eu.kanade.presentation.library.DeleteLibraryEntryDialog
 import eu.kanade.presentation.library.anime.AnimeLibraryContent
 import eu.kanade.presentation.library.anime.AnimeLibrarySettingsDialog
 import eu.kanade.presentation.library.components.LibraryToolbar
+import eu.kanade.presentation.library.components.NothingDueSnackbarEffect
 import eu.kanade.presentation.more.onboarding.GETTING_STARTED_URL
 import eu.kanade.tachiyomi.data.connections.discord.DiscordRPCService
 import eu.kanade.tachiyomi.data.connections.discord.DiscordScreen
+import eu.kanade.tachiyomi.data.library.LibraryUpdateKind
 import eu.kanade.tachiyomi.data.library.anime.AnimeLibraryUpdateJob
 import eu.kanade.tachiyomi.data.sync.SyncDataJob
 import eu.kanade.tachiyomi.ui.entries.anime.cast.AnimeCastDialogs
@@ -92,7 +98,10 @@ fun AnimeLibraryTab() {
     val updateRestrictions by libraryPreferences.autoUpdateMangaRestrictions.collectAsState()
     val manualUpdateChecksEverything by libraryPreferences.manualUpdateIgnoresReleasePeriod.collectAsState()
 
+    var lastUpdatedCategory by remember { mutableStateOf<Category?>(null) }
+
     fun startUpdate(category: Category?, checkEveryEntry: Boolean): Boolean {
+        lastUpdatedCategory = category
         // SY -->
         val started = AnimeLibraryUpdateJob.startNow(
             context = context,
@@ -124,6 +133,10 @@ fun AnimeLibraryTab() {
     }
     val onClickRefresh: (Category?) -> Boolean = { startUpdate(it, checkEveryEntry = false) }
 
+    NothingDueSnackbarEffect(LibraryUpdateKind.ANIME, snackbarHostState) {
+        startUpdate(lastUpdatedCategory, checkEveryEntry = true)
+    }
+
     suspend fun openEpisode(episode: Episode) {
         val playerPreferences = context.appGraph.playerPreferences
         val extPlayer = playerPreferences.alwaysUseExternalPlayer().get()
@@ -137,7 +150,7 @@ fun AnimeLibraryTab() {
 
     fun castSelection() {
         scope.launchIO {
-            val episodes = viewModel.nextUnseenEpisodesOfSelection().map { (anime, episode) ->
+            val episodes = viewModel.unseenEpisodesOfSelection().map { (anime, episode) ->
                 CastEpisode(anime, episode)
             }
             withUIContext {
@@ -145,7 +158,7 @@ fun AnimeLibraryTab() {
                     context.toast(TLMR.strings.cast_library_nothing_to_watch)
                     return@withUIContext
                 }
-                cast.send(episodes, onDispatched = viewModel::clearSelection)
+                cast.send(episodes, toQueue = true, onDispatched = viewModel::clearSelection)
             }
         }
     }
@@ -245,7 +258,11 @@ fun AnimeLibraryTab() {
                 onCastClicked = ::castSelection.takeIf { cast.canSendEpisodes },
             )
         },
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+        snackbarHost = {
+            SnackbarHost(hostState = snackbarHostState, modifier = Modifier.padding(horizontal = 8.dp)) {
+                SwipeableSnackbar(it)
+            }
+        },
     ) { contentPadding ->
         when {
             state.isLoading -> LoadingScreen(Modifier.padding(contentPadding))

@@ -136,6 +136,8 @@
   <string name="sync_on_episode_open">Sincronizar al abrir el episodio</string>
   <string name="sync_on_app_start">Sincronizar al iniciar la app</string>
   <string name="sync_on_app_resume">Sincronizar al reanudar la app</string>
+  <string name="sync_on_library_update">Sincronizar antes de actualizar la biblioteca</string>
+  <string name="sync_after_library_update">Sincronizar después de actualizar la biblioteca</string>
   <string name="sync_library">Sincronizar biblioteca</string>
   <string name="extensions_page_need_refresh">Actualiza la página de la extensión para actualizar la lista.</string>
   <string name="pref_category_navbar">Barra de navegación</string>
@@ -435,7 +437,7 @@
   <string name="pref_cast_retry_other_server_summary">Si la TV no puede reproducir un episodio en línea, se pide un enlace nuevo al mismo servidor y luego se prueba con hasta 2 servidores distintos antes de pasar al siguiente</string>
   <string name="pref_cast_queue_autoplay">Reproducir la cola automáticamente</string>
   <string name="pref_cast_remember_speed">Recordar la velocidad de transmisión</string>
-  <string name="pref_cast_remember_speed_summary">Si está desactivado, cada conexión nueva empieza a 1x</string>
+  <string name="pref_cast_remember_speed_summary">Si está desactivado, cada episodio nuevo empieza a 1x</string>
   <string name="pref_cast_queue_autoplay_summary">Con la transmisión directa, el siguiente episodio de la cola empieza cuando termina uno</string>
   <string name="cast_command_failed">La TV no respondió, inténtalo de nuevo</string>
   <string name="cast_status_connecting">Conectando…</string>
@@ -487,6 +489,7 @@
   <string name="cast_sheet_subtitle">El teléfono y la TV deben estar en la misma red Wi-Fi</string>
   <string name="cast_direct_mode">Transmisión directa, no necesita Google Play Services</string>
   <string name="cast_device_tap_to_connect">Toca para conectar</string>
+  <string name="cast_device_connect">Conectar</string>
   <string name="cast_device_connected">Conectado</string>
   <string name="cast_open_controls">Abrir controles</string>
   <string name="cast_disconnect">Desconectar</string>
@@ -536,6 +539,7 @@
   <string name="library_menu_update_category">Actualizar «%1$s»</string>
   <string name="library_menu_update_category_summary">Solo las entradas de esta pestaña</string>
   <string name="library_menu_check_every_entry">Revisar todo ahora</string>
+  <string name="library_update_nothing_due">Nada que revisar hoy: ninguna entrada espera novedades.</string>
   <string name="library_menu_check_every_entry_summary">Actualiza la biblioteca sin omitir lo que no se espera que salga hoy</string>
   <string name="library_menu_sync_summary">Envía y recibe tu biblioteca y progreso con tu servicio de sincronización</string>
   <string name="library_menu_random_summary">Abre una entrada al azar de esta pestaña</string>
@@ -643,4 +647,15 @@
     <string name="downloads_frame_rate">%1$s fps</string>
     <string name="downloads_sample_rate_khz">%1$s kHz</string>
     <string name="label_recent_download_issues">Problemas recientes de descarga</string>
+    <string name="pref_enable_dlna_cast">Activar la transmisión por DLNA</string>
+    <string name="pref_enable_dlna_cast_summary">Busca televisores compatibles desde el menú de transmisión del reproductor. Se recomienda usar episodios descargados: los enlaces en línea suelen fallar o interrumpirse en televisores DLNA</string>
+    <string name="pref_dlna_autoplay_next">Reproducir el siguiente episodio de la cola en DLNA</string>
+    <string name="pref_dlna_autoplay_next_summary">Al terminar un episodio, el siguiente de la cola empieza solo en el televisor</string>
+    <string name="cast_dlna_speed_unsupported">Por DLNA la TV solo reproduce a velocidad normal</string>
+    <string name="cast_dlna_error">No se pudo completar la solicitud DLNA. Revisa el televisor y vuelve a intentarlo.</string>
+    <string name="cast_dlna_video_unavailable">Este video no está disponible para DLNA. Abre un video en línea o un episodio descargado y vuelve a intentarlo.</string>
+    <string name="cast_device_type_google_cast">Google Cast</string>
+    <string name="cast_device_type_dlna">DLNA</string>
+    <string name="cast_device_type_fire_tv">Fire TV · %1$s</string>
+    <string name="cast_device_type_samsung">Samsung · %1$s</string>
 </resources>

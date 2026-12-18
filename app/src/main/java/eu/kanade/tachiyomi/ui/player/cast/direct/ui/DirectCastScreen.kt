@@ -77,7 +77,7 @@ fun DirectCastScreen(
     }
 
     if (showQueue) {
-        CastQueueSheet(controls = controls, onDismiss = { showQueue = false })
+        CastQueueSheet(queue = state.queue, actions = controls.queueActions(), onDismiss = { showQueue = false })
     }
 }
 

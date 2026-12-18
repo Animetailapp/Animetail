@@ -31,19 +31,30 @@ import tachiyomi.presentation.core.i18n.stringResource
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/** Speed for this and the following videos. */
+/**
+ * Speed for this and the following videos.
+ *
+ * @param note explains why the speeds can't be used, shown under the options.
+ */
 @Composable
 internal fun CastPlaybackOptions(
     speed: Float,
     enabled: Boolean,
     onSpeedSelected: (Float) -> Unit,
     modifier: Modifier = Modifier,
+    note: String? = null,
 ) {
-    SpeedSelector(speed = speed, enabled = enabled, onSpeedSelected = onSpeedSelected, modifier = modifier)
+    SpeedSelector(speed, enabled, onSpeedSelected, note, modifier)
 }
 
 @Composable
-private fun SpeedSelector(speed: Float, enabled: Boolean, onSpeedSelected: (Float) -> Unit, modifier: Modifier) {
+private fun SpeedSelector(
+    speed: Float,
+    enabled: Boolean,
+    onSpeedSelected: (Float) -> Unit,
+    note: String?,
+    modifier: Modifier,
+) {
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(Icons.Default.Speed, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -63,6 +74,9 @@ private fun SpeedSelector(speed: Float, enabled: Boolean, onSpeedSelected: (Floa
                     label = { Text(formatSpeed(option)) },
                 )
             }
+        }
+        if (note != null) {
+            Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

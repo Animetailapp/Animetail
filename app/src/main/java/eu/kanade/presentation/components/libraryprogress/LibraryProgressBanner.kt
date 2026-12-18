@@ -14,8 +14,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,6 +32,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.kanade.tachiyomi.data.library.LibraryJobState
 import tachiyomi.domain.library.service.LibraryPreferences.ProgressBannerStyle
+import tachiyomi.i18n.MR
 import tachiyomi.i18n.tail.TLMR
 import tachiyomi.presentation.core.i18n.stringResource
 import java.text.NumberFormat
@@ -43,6 +46,7 @@ val LibraryProgressBannerBackgroundColor: Color
  * section per job with its counts, figures and the entries it works on.
  *
  * @param expanded whether the detailed style shows its sections; kept by the caller across launches.
+ * @param onCancel stops the running updates and syncs; shown while [LibraryJobState.isCancellable].
  */
 @Composable
 fun LibraryProgressBanner(
@@ -50,6 +54,7 @@ fun LibraryProgressBanner(
     style: ProgressBannerStyle,
     expanded: Boolean,
     onExpandedChange: (Boolean) -> Unit,
+    onCancel: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val detailed = style == ProgressBannerStyle.DETAILED
@@ -75,6 +80,7 @@ fun LibraryProgressBanner(
                 expandable = detailed,
                 expanded = showDetails,
                 contentColor = contentColor,
+                onCancel = onCancel,
             )
             JobProgressBar(
                 fraction = state.fractionOf(main),
@@ -98,6 +104,7 @@ private fun BannerHeader(
     expandable: Boolean,
     expanded: Boolean,
     contentColor: Color,
+    onCancel: () -> Unit,
 ) {
     val main = state.running.firstOrNull() ?: return
     val percentFormat = remember { NumberFormat.getPercentInstance() }
@@ -129,6 +136,16 @@ private fun BannerHeader(
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
             )
+        }
+        if (state.isCancellable) {
+            IconButton(onClick = onCancel, modifier = Modifier.size(28.dp)) {
+                Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = stringResource(MR.strings.action_cancel),
+                    tint = contentColor,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
         }
         if (expandable) {
             Icon(

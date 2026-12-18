@@ -44,6 +44,11 @@ class DirectCastSession private constructor(
 
     private var statusPollJob: Job? = null
 
+    // Replies to requests sent before joining the app predate it, and one listing no app of ours
+    // would otherwise end the session that was just joined.
+    @Volatile
+    private var lastRequestBeforeJoin = 0
+
     private val transportId: String
         get() = _state.value.transportId ?: throw IllegalStateException("Cast receiver app not launched")
 
@@ -55,7 +60,7 @@ class DirectCastSession private constructor(
             val payload = message.payloadUtf8 ?: return@onEach
             val envelope = runCatching { CastV2Protocol.envelope(payload) }.getOrNull() ?: return@onEach
             when (message.namespace) {
-                NS_RECEIVER -> if (envelope.type == "RECEIVER_STATUS") {
+                NS_RECEIVER -> if (envelope.type == "RECEIVER_STATUS" && !envelope.predatesJoin()) {
                     _state.update { it.onReceiverStatus(CastV2Protocol.receiverStatus(envelope.body)) }
                 }
 
@@ -81,6 +86,8 @@ class DirectCastSession private constructor(
         }
     }
 
+    private fun CastV2Protocol.Envelope.predatesJoin(): Boolean = (requestId ?: 0) in 1..lastRequestBeforeJoin
+
     private fun release() {
         channel.close()
         scope.cancel()
@@ -96,6 +103,7 @@ class DirectCastSession private constructor(
 
         val app = running.app(CastV2Protocol.DEFAULT_MEDIA_RECEIVER_APP_ID) ?: launchApp()
         channel.send(app.transportId, NS_CONNECTION, CastV2Protocol.connect())
+        lastRequestBeforeJoin = channel.lastRequestId
         _state.update { it.onAppJoined(app) }
 
         // Pick up media already playing when joining an existing session.

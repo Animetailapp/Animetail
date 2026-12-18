@@ -18,6 +18,7 @@ import eu.kanade.core.util.addOrRemove
 import eu.kanade.core.util.insertSeparators
 import eu.kanade.domain.items.episode.interactor.SetSeenStatus
 import eu.kanade.presentation.entries.anime.components.EpisodeDownloadAction
+import eu.kanade.presentation.entries.anime.components.cast.CastEpisode
 import eu.kanade.presentation.updates.anime.AnimeUpdatesUiModel
 import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadCache
 import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadManager
@@ -330,6 +331,17 @@ class AnimeUpdatesViewModel(
                 }
         }
         toggleAllSelection(false)
+    }
+
+    /** The episodes of [updatesItem] with their anime, oldest update first so a cast queue plays in release order. */
+    suspend fun castEpisodes(updatesItem: List<AnimeUpdatesItem>): List<CastEpisode> {
+        val animeById = updatesItem.map { it.update.animeId }.distinct()
+            .mapNotNull { getAnime.await(it) }
+            .associateBy { it.id }
+        return updatesItem.asReversed().mapNotNull { item ->
+            val anime = animeById[item.update.animeId] ?: return@mapNotNull null
+            getEpisode.await(item.update.episodeId)?.let { CastEpisode(anime, it) }
+        }
     }
 
     fun showConfirmDeleteEpisodes(updatesItem: List<AnimeUpdatesItem>) {

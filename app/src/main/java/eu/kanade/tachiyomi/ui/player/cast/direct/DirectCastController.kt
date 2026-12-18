@@ -5,6 +5,7 @@ import com.google.android.gms.cast.framework.CastContext
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
+import eu.kanade.tachiyomi.ui.player.cast.CastPlaybackSpeed
 import eu.kanade.tachiyomi.ui.player.cast.CastProxyService
 import eu.kanade.tachiyomi.ui.player.cast.CastVideoUrl
 import eu.kanade.tachiyomi.ui.player.cast.EpisodeCastSender
@@ -247,7 +248,7 @@ class DirectCastController(
         load(item)
     }
 
-    /** Sets the speed of what plays now and of every video loaded after it. */
+    /** Sets the speed of what plays now; see [CastPlaybackSpeed] for when it starts over. */
     suspend fun setPlaybackSpeed(speed: Float) {
         playerPreferences.castPlaybackSpeed().set(speed)
         if (state.value?.media != null) _session.value?.setPlaybackRate(speed.toDouble())
@@ -259,6 +260,7 @@ class DirectCastController(
         // A downloaded episode is served by the local server, which may have stopped while it waited.
         if (item.servedLocally) LocalHttpServerService.start(appContext)
         endTracker.onLoad(item.contentId)
+        if (!_queue.value.isCurrentEpisode(item)) CastPlaybackSpeed(playerPreferences).startOver()
         try {
             session.load(item.loadRequest, playerPreferences.castPlaybackSpeed().get().toDouble(), startSeconds)
         } catch (e: Throwable) {

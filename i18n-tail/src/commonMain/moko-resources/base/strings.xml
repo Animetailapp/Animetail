@@ -176,6 +176,8 @@
     <string name="sync_on_episode_open">Sync on Episode Open</string>
     <string name="sync_on_app_start">Sync on App Start</string>
     <string name="sync_on_app_resume">Sync on App Resume</string>
+    <string name="sync_on_library_update">Sync before library update</string>
+    <string name="sync_after_library_update">Sync after library update</string>
     <string name="sync_library">Sync library</string>
 
 
@@ -657,7 +659,7 @@
 
 
     <string name="pref_cast_remember_speed">Remember the cast speed</string>
-    <string name="pref_cast_remember_speed_summary">When off, every new connection starts at 1x</string>
+    <string name="pref_cast_remember_speed_summary">When off, every new episode starts at 1x</string>
     <string name="pref_cast_queue_autoplay_summary">With direct casting, the next queued episode starts when one ends</string>
 
 
@@ -755,6 +757,7 @@
 
 
     <string name="cast_device_tap_to_connect">Tap to connect</string>
+    <string name="cast_device_connect">Connect</string>
 
 
     <string name="cast_device_connected">Connected</string>
@@ -806,6 +809,7 @@
     <string name="library_menu_update_category">Update “%1$s”</string>
     <string name="library_menu_update_category_summary">Only the entries in this tab</string>
     <string name="library_menu_check_every_entry">Check everything now</string>
+    <string name="library_update_nothing_due">Nothing due today: no entry expects something new.</string>
     <string name="library_menu_check_every_entry_summary">Updates the library without skipping entries not expected to release today</string>
     <string name="library_menu_sync_summary">Sends and receives your library and progress through your sync service</string>
     <string name="library_menu_random_summary">Opens a random entry from this tab</string>
@@ -912,4 +916,15 @@
     <string name="downloads_bitrate_kbps">%1$s kb/s</string>
     <string name="downloads_frame_rate">%1$s fps</string>
     <string name="downloads_sample_rate_khz">%1$s kHz</string>
+    <string name="pref_enable_dlna_cast">Enable DLNA casting</string>
+    <string name="pref_enable_dlna_cast_summary">Find compatible TVs from the player’s cast menu. Downloaded episodes are recommended: online links often fail or stop on DLNA TVs</string>
+    <string name="pref_dlna_autoplay_next">Play the next queued episode on DLNA</string>
+    <string name="pref_dlna_autoplay_next_summary">When an episode ends, the next one in the queue starts on the TV by itself</string>
+    <string name="cast_dlna_speed_unsupported">DLNA TVs play at normal speed only</string>
+    <string name="cast_dlna_error">Could not complete the DLNA request. Check the TV and try again.</string>
+    <string name="cast_dlna_video_unavailable">This video is unavailable for DLNA. Open an online video or a downloaded episode and try again.</string>
+    <string name="cast_device_type_google_cast">Google Cast</string>
+    <string name="cast_device_type_dlna">DLNA</string>
+    <string name="cast_device_type_fire_tv">Fire TV · %1$s</string>
+    <string name="cast_device_type_samsung">Samsung · %1$s</string>
 </resources>

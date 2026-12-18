@@ -81,6 +81,9 @@ import eu.kanade.tachiyomi.ui.player.Sheets
 import eu.kanade.tachiyomi.ui.player.VideoAspect
 import eu.kanade.tachiyomi.ui.player.cast.CastBackend
 import eu.kanade.tachiyomi.ui.player.cast.components.CastSheet
+import eu.kanade.tachiyomi.ui.player.cast.components.ConnectedCast
+import eu.kanade.tachiyomi.ui.player.cast.components.rememberConnectedCast
+import eu.kanade.tachiyomi.ui.player.cast.dlna.openDlnaControls
 import eu.kanade.tachiyomi.ui.player.controls.components.BrightnessOverlay
 import eu.kanade.tachiyomi.ui.player.controls.components.BrightnessSlider
 import eu.kanade.tachiyomi.ui.player.controls.components.ControlsButton
@@ -119,6 +122,7 @@ fun PlayerControls(
     val layout by windowLayout.collectAsState()
     var showCastSheet by remember { mutableStateOf(false) }
     val castState by castManager.castState.collectAsState()
+    val dlnaConnected = rememberConnectedCast() == ConnectedCast.DLNA
 
     val context = androidx.compose.ui.platform.LocalContext.current
     val appGraph = remember(context) { context.appGraph }
@@ -544,11 +548,12 @@ fun PlayerControls(
                         isEpisodeOnline = isEpisodeOnline,
                         onMoreClick = { viewModel.showSheet(Sheets.More) },
                         onMoreLongClick = { viewModel.showPanel(Panels.VideoFilters) },
-                        castState = castState,
-                        onCastClick = { showCastSheet = true },
+                        castState = if (dlnaConnected) CastManager.CastState.CONNECTED else castState,
+                        onCastClick = { if (dlnaConnected) openDlnaControls(context) else showCastSheet = true },
                         isCastEnabled = { playerPreferences.enableCast().get() },
                         useGoogleCastButton = castManager.backend == CastBackend.GOOGLE_CAST &&
-                            !playerPreferences.googleCastCustomPicker().get(),
+                            !playerPreferences.googleCastCustomPicker().get() &&
+                            !playerPreferences.enableDlnaCast().get(),
                         onSendToCastClick = { castManager.loadRemoteMedia() },
                         isSendingToCast = isSendingToCast,
                     )

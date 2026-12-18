@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import eu.kanade.tachiyomi.ui.player.CastManager
 import eu.kanade.tachiyomi.ui.player.cast.CastControls
 import eu.kanade.tachiyomi.ui.player.cast.ExpandedControlsActivity
+import eu.kanade.tachiyomi.ui.player.cast.dlna.openDlnaControls
 import eu.kanade.tachiyomi.ui.player.cast.openCastControls
 import kotlinx.coroutines.launch
 import mihon.app.di.appGraph
@@ -113,7 +114,13 @@ fun CastBubble(modifier: Modifier = Modifier) {
                 },
         ) {
             SmallFloatingActionButton(
-                onClick = { openCastControls(context, direct = directConnected) },
+                onClick = {
+                    if (connectedCast == ConnectedCast.DLNA) {
+                        openDlnaControls(context)
+                    } else {
+                        openCastControls(context, direct = directConnected)
+                    }
+                },
                 modifier = Modifier
                     .size(48.dp)
                     .alpha(0.85f),

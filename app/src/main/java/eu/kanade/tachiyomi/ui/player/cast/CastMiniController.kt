@@ -54,179 +54,38 @@ fun CastMiniController(
     onControllerClick: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
-
     val currentMedia by castManager.currentMedia.collectAsState()
     val isPlaying by castManager.isPlaying.collectAsState()
-
     val currentPosition by castManager.positionSeconds.collectAsState()
     val duration by castManager.durationSeconds.collectAsState()
 
-    val animatedProgress by animateFloatAsState(
-        targetValue = (currentPosition / duration.coerceAtLeast(1.0)).toFloat().coerceIn(0f, 1f),
-        label = "progress",
-    )
-
-    Surface(
+    CastMiniBar(
+        title = currentMedia?.title.orEmpty(),
+        subtitle = currentMedia?.subtitle.orEmpty(),
+        thumbnail = currentMedia?.thumbnail,
+        isPlaying = isPlaying,
+        positionSeconds = currentPosition,
+        durationSeconds = duration,
+        onClick = {
+            val direct = castManager.backend == CastBackend.DIRECT
+            openCastControls(context, direct)
+            if (!direct) (context as? ComponentActivity)?.overrideOpenTransition()
+        },
+        onPrevious = castManager::previousVideo,
+        onSeekBack = { castManager.seekRelative(-10) },
+        onTogglePlay = castManager::togglePlayPause,
+        onSeekForward = { castManager.seekRelative(10) },
+        onNext = castManager::nextVideo,
         modifier = modifier,
-        tonalElevation = 4.dp,
-        shadowElevation = 4.dp,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(
-                    onClick = {
-                        val direct = castManager.backend == CastBackend.DIRECT
-                        openCastControls(context, direct)
-                        if (direct) return@clickable
-                        (context as? ComponentActivity)?.let { activity ->
-                            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                                activity.overrideActivityTransition(
-                                    android.app.Activity.OVERRIDE_TRANSITION_OPEN,
-                                    R.anim.fade_in,
-                                    R.anim.slide_out_up,
-                                )
-                            } else {
-                                @Suppress("DEPRECATION")
-                                activity.overridePendingTransition(
-                                    R.anim.fade_in,
-                                    R.anim.slide_out_up,
-                                )
-                            }
-                        }
-                    },
-                ),
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(64.dp)
-                    .then(
-                        if (onControllerClick != null) {
-                            Modifier.clickable(onClick = onControllerClick)
-                        } else {
-                            Modifier
-                        },
-                    )
-                    .padding(horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (!currentMedia?.thumbnail.isNullOrEmpty()) {
-                    Surface(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .padding(end = 8.dp),
-                        shape = RoundedCornerShape(4.dp),
-                    ) {
-                        AsyncImage(
-                            model = currentMedia?.thumbnail,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    }
-                }
+        onControllerClick = onControllerClick,
+    )
+}
 
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Text(
-                        text = currentMedia?.title.orEmpty(),
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 14.sp,
-                        ),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = currentMedia?.subtitle.orEmpty(),
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            fontSize = 12.sp,
-                        ),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-
-                // Control buttons
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton(
-                        onClick = { castManager.previousVideo() },
-                        modifier = Modifier.size(40.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.SkipPrevious,
-                            contentDescription = stringResource(TLMR.strings.cast_previous_video),
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.alpha(0.7f),
-                        )
-                    }
-
-                    IconButton(
-                        onClick = { castManager.seekRelative(-10) },
-                        modifier = Modifier.size(40.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Replay10,
-                            contentDescription = stringResource(TLMR.strings.cast_rewind_10s),
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.alpha(0.7f),
-                        )
-                    }
-
-                    IconButton(
-                        onClick = { castManager.togglePlayPause() },
-                        modifier = Modifier.size(48.dp),
-                    ) {
-                        Icon(
-                            imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                            contentDescription = stringResource(
-                                if (isPlaying) TLMR.strings.cast_pause else TLMR.strings.cast_play,
-                            ),
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-
-                    IconButton(
-                        onClick = { castManager.seekRelative(10) },
-                        modifier = Modifier.size(40.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Forward10,
-                            contentDescription = stringResource(TLMR.strings.cast_forward_10s),
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.alpha(0.7f),
-                        )
-                    }
-
-                    IconButton(
-                        onClick = { castManager.nextVideo() },
-                        modifier = Modifier.size(40.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.SkipNext,
-                            contentDescription = stringResource(TLMR.strings.cast_next_video),
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.alpha(0.7f),
-                        )
-                    }
-                }
-            }
-
-            if (duration > 0) {
-                LinearProgressIndicator(
-                    progress = { animatedProgress },
-                    modifier = Modifier.fillMaxWidth(),
-                    color = MaterialTheme.colorScheme.primary,
-                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                )
-            }
-        }
+private fun ComponentActivity.overrideOpenTransition() {
+    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        overrideActivityTransition(android.app.Activity.OVERRIDE_TRANSITION_OPEN, R.anim.fade_in, R.anim.slide_out_up)
+    } else {
+        @Suppress("DEPRECATION")
+        overridePendingTransition(R.anim.fade_in, R.anim.slide_out_up)
     }
 }

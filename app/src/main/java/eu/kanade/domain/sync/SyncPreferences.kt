@@ -98,6 +98,9 @@ class SyncPreferences(
             // Anime
             syncOnEpisodeSeen = preferenceStore.getBoolean("sync_on_episode_seen", false).get(),
             syncOnEpisodeOpen = preferenceStore.getBoolean("sync_on_episode_open", false).get(),
+
+            syncOnLibraryUpdate = syncOnLibraryUpdate().get(),
+            syncAfterLibraryUpdate = syncAfterLibraryUpdate().get(),
         )
     }
 
@@ -115,8 +118,17 @@ class SyncPreferences(
 
         // Anime
         preferenceStore.getBoolean("sync_on_episode_seen", false)
-            .set(syncTriggerOptions.syncOnChapterRead)
+            .set(syncTriggerOptions.syncOnEpisodeSeen)
         preferenceStore.getBoolean("sync_on_episode_open", false)
-            .set(syncTriggerOptions.syncOnChapterOpen)
+            .set(syncTriggerOptions.syncOnEpisodeOpen)
+
+        syncOnLibraryUpdate().set(syncTriggerOptions.syncOnLibraryUpdate)
+        syncAfterLibraryUpdate().set(syncTriggerOptions.syncAfterLibraryUpdate)
     }
+
+    /** Sync before a manual library update, so it checks the entries synced from other devices. */
+    fun syncOnLibraryUpdate() = preferenceStore.getBoolean("sync_on_library_update", true)
+
+    /** Sync after a manual library update, so other devices get the episodes and chapters it found. */
+    fun syncAfterLibraryUpdate() = preferenceStore.getBoolean("sync_after_library_update", false)
 }

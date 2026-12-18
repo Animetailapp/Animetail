@@ -5,6 +5,7 @@ import android.content.pm.ServiceInfo
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.os.Build
+import android.widget.Toast
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
@@ -40,6 +41,7 @@ import eu.kanade.tachiyomi.util.storage.getUriCompat
 import eu.kanade.tachiyomi.util.system.createFileInCacheDir
 import eu.kanade.tachiyomi.util.system.isConnectedToWifi
 import eu.kanade.tachiyomi.util.system.isRunning
+import eu.kanade.tachiyomi.util.system.toast
 import eu.kanade.tachiyomi.util.system.workManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
@@ -62,6 +64,7 @@ import mihon.domain.source.interactor.UpdateAnimeFromRemote
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.preference.getAndSet
 import tachiyomi.core.common.util.lang.withIOContext
+import tachiyomi.core.common.util.lang.withUIContext
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.category.anime.interactor.GetAnimeCategories
 import tachiyomi.domain.category.model.Category
@@ -83,11 +86,14 @@ import tachiyomi.domain.library.service.LibraryPreferences.Companion.ENTRY_HAS_U
 import tachiyomi.domain.library.service.LibraryPreferences.Companion.ENTRY_NON_COMPLETED
 import tachiyomi.domain.library.service.LibraryPreferences.Companion.ENTRY_NON_VIEWED
 import tachiyomi.domain.library.service.LibraryPreferences.Companion.ENTRY_OUTSIDE_RELEASE_PERIOD
+import tachiyomi.domain.library.service.isExpectedReleaseDay
+import tachiyomi.domain.library.service.isNothingDue
 import tachiyomi.domain.source.anime.model.AnimeSourceNotInstalledException
 import tachiyomi.domain.source.anime.service.AnimeSourceManager
 import tachiyomi.domain.track.anime.interactor.GetAnimeTracks
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
+import tachiyomi.i18n.tail.TLMR
 import java.io.File
 import java.time.Instant
 import java.time.ZonedDateTime
@@ -133,6 +139,7 @@ class AnimeLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
     private var animeToUpdate: List<LibraryAnime> = mutableListOf()
 
     private val skippedUpdates = mutableListOf<Pair<Anime, String?>>()
+    private var skippedByReleasePeriod = 0
 
     private val startedAt = System.currentTimeMillis()
 
@@ -165,6 +172,14 @@ class AnimeLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
         // WorkManager can start the app just for this job, before the extensions are loaded
         sourceManager.isInitialized.first { it }
         addAnimeToQueue(categoryId, group, groupExtra)
+
+        // Entries checked earlier today aren't due again, so a second manual update can find nothing
+        // to check and end without a sign of having run.
+        if (isNothingDue(animeToUpdate.size, skippedByReleasePeriod) && !tags.contains(WORK_NAME_AUTO) &&
+            !libraryJobProgress.reportNothingDue(LibraryUpdateKind.ANIME)
+        ) {
+            withUIContext { context.toast(TLMR.strings.library_update_nothing_due, Toast.LENGTH_LONG) }
+        }
 
         return withIOContext {
             try {
@@ -324,12 +339,20 @@ class AnimeLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
             }
         }
 
+        val manual = !tags.contains(WORK_NAME_AUTO)
         val restrictions = libraryPreferences.entryUpdateRestrictions(
-            manual = !tags.contains(WORK_NAME_AUTO),
+            manual = manual,
             checkEveryEntry = inputData.getBoolean(KEY_CHECK_EVERY_ENTRY, false),
         )
-        val (_, fetchWindowUpperBound) = animeFetchInterval.getWindow(ZonedDateTime.now())
+        val now = ZonedDateTime.now()
+        val (_, fetchWindowUpperBound) = animeFetchInterval.getWindow(now)
+        fun outsideReleasePeriod(entry: LibraryAnime): Boolean {
+            if (entry.anime.nextUpdate <= fetchWindowUpperBound) return false
+            return !manual ||
+                !isExpectedReleaseDay(entry.latestUpload, entry.anime.fetchInterval, now.toLocalDate(), now.zone)
+        }
 
+        skippedByReleasePeriod = 0
         animeToUpdate = lastToUpdateWithSeasons
             // SY -->
             .distinctBy { it.anime.id }
@@ -364,7 +387,8 @@ class AnimeLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
                         false
                     }
 
-                    ENTRY_OUTSIDE_RELEASE_PERIOD in restrictions && it.anime.nextUpdate > fetchWindowUpperBound -> {
+                    ENTRY_OUTSIDE_RELEASE_PERIOD in restrictions && outsideReleasePeriod(it) -> {
+                        skippedByReleasePeriod++
                         skippedUpdates.add(
                             it.anime to context.stringResource(MR.strings.skipped_reason_not_in_release_period),
                         )
@@ -751,45 +775,34 @@ class AnimeLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
             )
 
             val syncPreferences: SyncPreferences = context.appGraph.syncPreferences
+            val syncEnabled = syncPreferences.isSyncEnabled()
+            val syncBefore = syncEnabled && syncPreferences.syncOnLibraryUpdate().get()
+            val syncAfter = syncEnabled && syncPreferences.syncAfterLibraryUpdate().get()
+            if (syncBefore && SyncDataJob.isRunning(context)) return false
 
-            // Always sync the data before library update if syncing is enabled.
-            if (syncPreferences.isSyncEnabled()) {
-                // Check if SyncDataJob is already running
-                if (SyncDataJob.isRunning(context)) {
-                    // SyncDataJob is already running
-                    return false
-                }
-
-                // Define the SyncDataJob
-                val syncDataJob = OneTimeWorkRequestBuilder<SyncDataJob>()
-                    .addTag(SyncDataJob.TAG_MANUAL)
-                    .build()
-
-                // Chain SyncDataJob to run before AnimeLibraryUpdateJob
-                val libraryUpdateJob = OneTimeWorkRequestBuilder<AnimeLibraryUpdateJob>()
-                    .addTag(TAG)
-                    .addTag(WORK_NAME_MANUAL)
-                    .setInputData(inputData)
-                    .build()
-
-                wm.beginUniqueWork(WORK_NAME_MANUAL, ExistingWorkPolicy.KEEP, syncDataJob)
-                    .then(libraryUpdateJob)
-                    .enqueue()
+            val updateRequest = OneTimeWorkRequestBuilder<AnimeLibraryUpdateJob>()
+                .addTag(TAG)
+                .addTag(WORK_NAME_MANUAL)
+                .setInputData(inputData)
+                .build()
+            // One unique chain, so cancelling the update also drops the syncs around it.
+            var work = if (syncBefore) {
+                wm.beginUniqueWork(WORK_NAME_MANUAL, ExistingWorkPolicy.KEEP, SyncDataJob.chainedRequest())
+                    .then(updateRequest)
             } else {
-                val request = OneTimeWorkRequestBuilder<AnimeLibraryUpdateJob>()
-                    .addTag(TAG)
-                    .addTag(WORK_NAME_MANUAL)
-                    .setInputData(inputData)
-                    .build()
-
-                wm.enqueueUniqueWork(WORK_NAME_MANUAL, ExistingWorkPolicy.KEEP, request)
+                wm.beginUniqueWork(WORK_NAME_MANUAL, ExistingWorkPolicy.KEEP, updateRequest)
             }
+            if (syncAfter) work = work.then(SyncDataJob.chainedRequest())
+            work.enqueue()
 
             return true
         }
 
         fun stop(context: Context) {
             val wm = context.workManager
+            // A manual update can wait behind a sync and have another one queued after it; cancelling
+            // the unique work drops the whole chain.
+            wm.cancelUniqueWork(WORK_NAME_MANUAL)
             val workQuery = WorkQuery.Builder.fromTags(listOf(TAG))
                 .addStates(listOf(WorkInfo.State.RUNNING))
                 .build()

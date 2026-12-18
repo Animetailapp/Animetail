@@ -47,6 +47,7 @@ fun AnimeUpdateScreen(
     onMultiDeleteClicked: (List<AnimeUpdatesItem>) -> Unit,
     onUpdateSelected: (AnimeUpdatesItem, Boolean, Boolean, Boolean) -> Unit,
     onOpenEpisode: (AnimeUpdatesItem, altPlayer: Boolean) -> Unit,
+    onCastClicked: ((List<AnimeUpdatesItem>) -> Unit)?,
 ) {
     BackHandler(enabled = state.selectionMode, onBack = { onSelectAll(false) })
 
@@ -60,6 +61,7 @@ fun AnimeUpdateScreen(
                 onMultiMarkAsSeenClicked = onMultiMarkAsSeenClicked,
                 onMultiDeleteClicked = onMultiDeleteClicked,
                 onOpenEpisode = onOpenEpisode,
+                onCastClicked = onCastClicked,
             )
         },
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
@@ -120,6 +122,7 @@ private fun AnimeUpdatesBottomBar(
     onMultiMarkAsSeenClicked: (List<AnimeUpdatesItem>, seen: Boolean) -> Unit,
     onMultiDeleteClicked: (List<AnimeUpdatesItem>) -> Unit,
     onOpenEpisode: (AnimeUpdatesItem, altPlayer: Boolean) -> Unit,
+    onCastClicked: ((List<AnimeUpdatesItem>) -> Unit)?,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val playerPreferences = remember(context) { context.appGraph.playerPreferences }
@@ -158,6 +161,7 @@ private fun AnimeUpdatesBottomBar(
         onInternalClicked = {
             onOpenEpisode(selected[0], true)
         }.takeIf { playerPreferences.alwaysUseExternalPlayer().get() && selected.size == 1 },
+        onCastClicked = onCastClicked?.let { { it(selected) } },
         isManga = false,
     )
 }

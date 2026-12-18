@@ -9,13 +9,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastAll
 import androidx.compose.ui.util.fastAny
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -26,14 +29,17 @@ import eu.kanade.domain.ui.model.NavStyle
 import eu.kanade.domain.ui.model.currentNavigationStyle
 import eu.kanade.presentation.category.components.ChangeCategoryDialog
 import eu.kanade.presentation.category.visualName
+import eu.kanade.presentation.components.SwipeableSnackbar
 import eu.kanade.presentation.entries.components.LibraryBottomActionMenu
 import eu.kanade.presentation.library.DeleteLibraryEntryDialog
 import eu.kanade.presentation.library.components.LibraryToolbar
+import eu.kanade.presentation.library.components.NothingDueSnackbarEffect
 import eu.kanade.presentation.library.manga.MangaLibraryContent
 import eu.kanade.presentation.library.manga.MangaLibrarySettingsDialog
 import eu.kanade.presentation.more.onboarding.GETTING_STARTED_URL
 import eu.kanade.tachiyomi.data.connections.discord.DiscordRPCService
 import eu.kanade.tachiyomi.data.connections.discord.DiscordScreen
+import eu.kanade.tachiyomi.data.library.LibraryUpdateKind
 import eu.kanade.tachiyomi.data.library.manga.MangaLibraryUpdateJob
 import eu.kanade.tachiyomi.data.sync.SyncDataJob
 import eu.kanade.tachiyomi.ui.category.CategoriesShowMangaEvent
@@ -89,7 +95,10 @@ fun MangaLibraryTab() {
     val updateRestrictions by libraryPreferences.autoUpdateMangaRestrictions.collectAsState()
     val manualUpdateChecksEverything by libraryPreferences.manualUpdateIgnoresReleasePeriod.collectAsState()
 
+    var lastUpdatedCategory by remember { mutableStateOf<Category?>(null) }
+
     fun startUpdate(category: Category?, checkEveryEntry: Boolean): Boolean {
+        lastUpdatedCategory = category
         // SY -->
         val started = MangaLibraryUpdateJob.startNow(
             context = context,
@@ -120,6 +129,10 @@ fun MangaLibraryTab() {
         return started
     }
     val onClickRefresh: (Category?) -> Boolean = { startUpdate(it, checkEveryEntry = false) }
+
+    NothingDueSnackbarEffect(LibraryUpdateKind.MANGA, snackbarHostState) {
+        startUpdate(lastUpdatedCategory, checkEveryEntry = true)
+    }
 
     val fromMore = currentNavigationStyle() == NavStyle.MOVE_MANGA_TO_MORE
 
@@ -226,7 +239,11 @@ fun MangaLibraryTab() {
                 isManga = true,
             )
         },
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+        snackbarHost = {
+            SnackbarHost(hostState = snackbarHostState, modifier = Modifier.padding(horizontal = 8.dp)) {
+                SwipeableSnackbar(it)
+            }
+        },
     ) { contentPadding ->
         when {
             state.isLoading -> LoadingScreen(Modifier.padding(contentPadding))

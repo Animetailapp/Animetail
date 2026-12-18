@@ -103,6 +103,7 @@ class CastManager(
         val name: String,
         val isConnected: Boolean = false,
         val isSelected: Boolean = false,
+        val model: String? = null,
     )
 
     data class CastMedia(
@@ -859,6 +860,7 @@ class CastManager(
                     name = route.name,
                     isConnected = isConnected,
                     isSelected = isConnected || route.isSelected,
+                    model = com.google.android.gms.cast.CastDevice.getFromBundle(route.extras)?.modelName,
                 )
             }
             .distinctBy { it.id }
@@ -1244,6 +1246,7 @@ class CastManager(
                     name = device.name,
                     isConnected = device.id == connectedId,
                     isSelected = device.id == current?.id,
+                    model = device.model,
                 )
             }
         }.onEach { _availableDevices.value = it }.launchIn(activity.lifecycleScope)
@@ -1282,9 +1285,7 @@ class CastManager(
     }
 
     /** A new connection starts at 1x unless the user keeps the cast speed between connections. */
-    fun startCastSpeedOver() {
-        if (!playerPreferences.castRememberSpeed().get()) playerPreferences.castPlaybackSpeed().delete()
-    }
+    fun startCastSpeedOver() = CastPlaybackSpeed(playerPreferences).startOver()
 
     private fun connectDirect(deviceId: String) {
         val controller = directController ?: return

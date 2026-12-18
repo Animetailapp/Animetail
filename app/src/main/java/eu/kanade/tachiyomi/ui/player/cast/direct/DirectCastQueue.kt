@@ -82,6 +82,12 @@ data class DirectCastQueue(
 
     fun enqueue(item: DirectCastItem): DirectCastQueue = copy(items = items + item)
 
+    /** Whether [item] is what plays now, or the same episode from another link or server. */
+    fun isCurrentEpisode(item: DirectCastItem): Boolean {
+        val current = current ?: return false
+        return current.id == item.id || (item.episodeId != null && current.episodeId == item.episodeId)
+    }
+
     fun jumpTo(id: Int): DirectCastQueue = if (items.any { it.id == id }) copy(currentId = id) else this
 
     /** Removes a video waiting or already played; the current one stays until something replaces it. */

@@ -499,11 +499,16 @@ fun ExpandedControllerScreen(
                                 val safeClient = client
                                 if (stopped != null && safeClient != null) {
                                     isPlaying = true
+                                    currentPosition = stopped.positionMs
                                     safeClient.load(
                                         GoogleCastStoppedQueue.resumeRequest(stopped, currentSpeed.toDouble()),
                                     ).setResultCallback { result ->
                                         if (result.status.isSuccess) {
                                             GoogleCastStoppedQueue.clear()
+                                            // The status of the reloaded video arrived while the stopped one was
+                                            // kept, and a replay of the same video doesn't count as another one,
+                                            // so it was skipped: read it again now.
+                                            mediaCallback.onStatusUpdated()
                                         } else {
                                             clearNowPlaying()
                                         }

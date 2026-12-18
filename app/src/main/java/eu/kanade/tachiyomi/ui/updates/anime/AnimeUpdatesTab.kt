@@ -20,6 +20,8 @@ import eu.kanade.presentation.updates.UpdatesDeleteConfirmationDialog
 import eu.kanade.presentation.updates.anime.AnimeUpdateScreen
 import eu.kanade.tachiyomi.data.connections.discord.DiscordRPCService
 import eu.kanade.tachiyomi.data.connections.discord.DiscordScreen
+import eu.kanade.tachiyomi.ui.entries.anime.cast.AnimeCastDialogs
+import eu.kanade.tachiyomi.ui.entries.anime.cast.rememberAnimeCastController
 import eu.kanade.tachiyomi.ui.home.ShowBottomNavEvent
 import eu.kanade.tachiyomi.ui.main.MainActivity
 import kotlinx.collections.immutable.persistentListOf
@@ -31,6 +33,7 @@ import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.UpcomingAnimeRoute
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.lang.launchIO
+import tachiyomi.core.common.util.lang.withUIContext
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.presentation.core.i18n.stringResource
@@ -45,6 +48,7 @@ fun animeUpdatesTab(
     val viewModel = metroViewModel<AnimeUpdatesViewModel>()
     val scope = rememberCoroutineScope()
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val cast = rememberAnimeCastController()
 
     val navigateUp: (() -> Unit)? = if (fromMore) {
         { navigator.pop() }
@@ -57,6 +61,14 @@ fun animeUpdatesTab(
         val update = updateItem.update
         val extPlayer = playerPreferences.alwaysUseExternalPlayer().get() != altPlayer
         MainActivity.startPlayerActivity(context, update.animeId, update.episodeId, extPlayer, update.sourceId)
+    }
+
+    fun castUpdates(updates: List<AnimeUpdatesItem>) {
+        scope.launchIO {
+            val episodes = viewModel.castEpisodes(updates)
+            if (episodes.isEmpty()) return@launchIO
+            withUIContext { cast.send(episodes, onDispatched = { viewModel.toggleAllSelection(false) }) }
+        }
     }
 
     return TabContent(
@@ -82,7 +94,9 @@ fun animeUpdatesTab(
                         openEpisode(updateItem, altPlayer)
                     }
                 },
+                onCastClicked = ::castUpdates.takeIf { cast.canSendEpisodes },
             )
+            AnimeCastDialogs(cast)
 
             val onDismissDialog = { viewModel.setDialog(null) }
             when (val dialog = state.dialog) {

@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.CastConnected
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material3.CircularProgressIndicator
@@ -22,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import tachiyomi.i18n.tail.TLMR
@@ -34,16 +34,20 @@ internal enum class CastDeviceStatus { AVAILABLE, CONNECTING, CONNECTED }
 @Composable
 internal fun CastDeviceCard(
     name: String,
+    type: String,
     status: CastDeviceStatus,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     val connected = status == CastDeviceStatus.CONNECTED
+    val pickable = enabled || status != CastDeviceStatus.AVAILABLE
     val scheme = MaterialTheme.colorScheme
     Surface(
         onClick = onClick,
-        enabled = status != CastDeviceStatus.CONNECTING,
-        modifier = modifier.fillMaxWidth(),
+        enabled = enabled && status != CastDeviceStatus.CONNECTING,
+        // While another device connects this one can't be picked, and looks it.
+        modifier = modifier.fillMaxWidth().alpha(if (pickable) 1f else DISABLED_ALPHA),
         shape = RoundedCornerShape(16.dp),
         color = if (connected) scheme.primaryContainer else scheme.surfaceContainerHigh,
         contentColor = if (connected) scheme.onPrimaryContainer else scheme.onSurface,
@@ -63,10 +67,17 @@ internal fun CastDeviceCard(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = stringResource(status.description),
+                    text = type,
                     style = MaterialTheme.typography.bodySmall,
                     color = if (connected) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
                 )
+                status.description?.let {
+                    Text(
+                        text = stringResource(it),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (connected) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
+                    )
+                }
             }
             when (status) {
                 CastDeviceStatus.CONNECTING ->
@@ -74,8 +85,7 @@ internal fun CastDeviceCard(
 
                 CastDeviceStatus.CONNECTED -> Unit
 
-                CastDeviceStatus.AVAILABLE ->
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+                CastDeviceStatus.AVAILABLE -> if (pickable) TapToConnectHint()
             }
         }
     }
@@ -95,9 +105,13 @@ private fun DeviceIcon(connected: Boolean) {
     }
 }
 
-private val CastDeviceStatus.description
+/** The status line under a device's name; an available device shows [TapToConnectHint] instead. */
+internal val CastDeviceStatus.description
     get() = when (this) {
-        CastDeviceStatus.AVAILABLE -> TLMR.strings.cast_device_tap_to_connect
+        CastDeviceStatus.AVAILABLE -> null
         CastDeviceStatus.CONNECTING -> TLMR.strings.cast_status_connecting
         CastDeviceStatus.CONNECTED -> TLMR.strings.cast_device_connected
     }
+
+/** Material's opacity for disabled content. */
+internal const val DISABLED_ALPHA = 0.38f

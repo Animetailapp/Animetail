@@ -97,7 +97,7 @@ fun SetIntervalDialog(
         title = { Text(stringResource(MR.strings.pref_library_update_smart_update)) },
         text = {
             Column {
-                if (nextUpdateDays != null && nextUpdateDays >= 0 && interval >= 0) {
+                if (nextUpdateDays != null) {
                     Text(
                         stringResource(
                             if (isManga) {

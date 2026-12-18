@@ -36,7 +36,11 @@ internal fun NowPlayingPanel(
         val next = state.upcoming.firstOrNull()
         val startsIn = state.nextStartsInSeconds
         if (next != null && startsIn != null) {
-            UpNextBanner(next = next, startsInSeconds = startsIn, onPlayNow = controls::skipToNext)
+            UpNextBanner(
+                title = next.subtitle ?: next.title.orEmpty(),
+                startsInSeconds = startsIn,
+                onPlayNow = controls::skipToNext,
+            )
         }
         CastSeekBar(
             positionSeconds = state.positionSeconds,
@@ -45,7 +49,7 @@ internal fun NowPlayingPanel(
             onSeek = controls::seekTo,
         )
         CastTransportControls(
-            state = state,
+            state = state.transportState(),
             onPrevious = controls::skipToPrevious,
             onSeekBy = controls::seekBy,
             onTogglePlay = controls::togglePlayPause,
@@ -75,7 +79,7 @@ internal fun NowPlayingPanel(
 }
 
 @Composable
-private fun NowPlayingTitles(title: String, subtitle: String) {
+internal fun NowPlayingTitles(title: String, subtitle: String) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
             text = subtitle.ifEmpty { title },

@@ -46,8 +46,25 @@ class DownloadedItemFiltersTest {
             filterAndSort(items, DownloadedItemFilter.All, DownloadedItemOrder.NumberAscending),
         )
         assertEquals(
-            listOf(unseen, finished, started, bookmarked),
+            listOf(bookmarked, unseen, finished, started),
             filterAndSort(items, DownloadedItemFilter.All, DownloadedItemOrder.NumberDescending),
+        )
+    }
+
+    @Test
+    fun `items without recognized numbers sort by the source order both ways`() {
+        val newest = item(5, number = null, sourceOrder = 0)
+        val middle = item(6, number = null, sourceOrder = 1)
+        val oldest = item(7, number = null, sourceOrder = 2)
+        val unnumbered = listOf(middle, newest, oldest)
+
+        assertEquals(
+            listOf(oldest, middle, newest),
+            filterAndSort(unnumbered, DownloadedItemFilter.All, DownloadedItemOrder.NumberAscending),
+        )
+        assertEquals(
+            listOf(newest, middle, oldest),
+            filterAndSort(unnumbered, DownloadedItemFilter.All, DownloadedItemOrder.NumberDescending),
         )
     }
 
