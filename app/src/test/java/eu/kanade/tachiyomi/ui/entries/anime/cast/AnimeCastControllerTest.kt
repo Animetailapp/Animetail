@@ -49,6 +49,7 @@ class AnimeCastControllerTest {
 
     private fun controller(customPicker: Boolean): AnimeCastController {
         every { context.appGraph.playerPreferences.googleCastCustomPicker().get() } returns customPicker
+        every { context.appGraph.playerPreferences.enableDlnaCast().get() } returns false
         return AnimeCastController(context, castManager, sendState)
     }
 
