@@ -32,4 +32,26 @@ class ByteRangeTest {
         assertNull(ByteRange.totalLength("bytes 0-99/*"))
         assertNull(ByteRange.totalLength(null))
     }
+
+    @Test
+    fun `an end past the file is clamped to its last byte`() {
+        assertEquals(990L..999L, ByteRange.resolve("bytes=990-5000", 1000))
+    }
+
+    @Test
+    fun `a suffix range serves the end of the file`() {
+        assertEquals(900L..999L, ByteRange.resolve("bytes=-100", 1000))
+        assertEquals(0L..999L, ByteRange.resolve("bytes=-5000", 1000))
+    }
+
+    @Test
+    fun `an open range runs to the last byte`() {
+        assertEquals(10L..999L, ByteRange.resolve("bytes=10-", 1000))
+    }
+
+    @Test
+    fun `a range starting past the file is not served as partial`() {
+        assertNull(ByteRange.resolve("bytes=1000-", 1000))
+        assertNull(ByteRange.resolve("bytes=-0", 1000))
+    }
 }

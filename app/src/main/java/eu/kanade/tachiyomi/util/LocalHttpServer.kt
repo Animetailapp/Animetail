@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.util
 import android.annotation.SuppressLint
 import android.content.ContentResolver
 import android.net.Uri
+import eu.kanade.tachiyomi.ui.player.cache.ByteRange
 import fi.iki.elonen.NanoHTTPD
 import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
@@ -59,19 +60,17 @@ class LocalHttpServer(
         }
 
         val rangeHeader = session.headers["range"]
-        if (rangeHeader != null && fileLength > 0) {
+        // An unclamped end would announce more bytes than the file has and leave the receiver waiting.
+        val range = rangeHeader?.let { ByteRange.resolve(it, fileLength) }
+        if (range != null) {
             try {
-                val range = rangeHeader.replace("bytes=", "").split("-")
-                val start = range.getOrNull(0)?.toLongOrNull() ?: 0L
-                val end = range.getOrNull(1)?.toLongOrNull() ?: (fileLength - 1)
-                val length = end - start + 1
-
                 val inputStream = contentResolver.openInputStream(uri)?.let(::tracked)
                 if (inputStream != null) {
-                    skipFully(inputStream, start)
+                    skipFully(inputStream, range.first)
+                    val length = range.last - range.first + 1
                     val response =
                         newFixedLengthResponse(Response.Status.PARTIAL_CONTENT, mimeType, inputStream, length)
-                    response.addHeader("Content-Range", "bytes $start-$end/$fileLength")
+                    response.addHeader("Content-Range", "bytes ${range.first}-${range.last}/$fileLength")
                     return withCorsHeaders(response)
                 }
             } catch (e: Exception) {
