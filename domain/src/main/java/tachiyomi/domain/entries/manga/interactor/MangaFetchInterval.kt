@@ -28,16 +28,19 @@ class MangaFetchInterval(
         timeZone: TimeZone,
         window: Pair<Long, Long>,
     ): MangaUpdate {
-        val interval = manga.fetchInterval.takeIf { it < 0 } ?: calculateInterval(
-            chapters = getChaptersByMangaId.await(manga.id, applyScanlatorFilter = true),
-            zone = timeZone,
-        )
+        val chapters = if (manga.fetchInterval < 0) {
+            emptyList()
+        } else {
+            getChaptersByMangaId.await(manga.id, applyScanlatorFilter = true)
+        }
+        val interval = manga.fetchInterval.takeIf { it < 0 } ?: calculateInterval(chapters, timeZone)
         val currentWindow = if (window.first == 0L && window.second == 0L) {
             getWindow(Clock.System.now().toLocalDateTime(timeZone).date, timeZone)
         } else {
             window
         }
-        val nextUpdate = calculateNextUpdate(manga, interval, dateTime, timeZone, currentWindow)
+        val nextUpdate =
+            calculateNextUpdate(manga, interval, dateTime, timeZone, currentWindow, latestReleaseAt(manga, chapters))
 
         return MangaUpdate(manga.id) {
             this.nextUpdate = nextUpdate
@@ -118,6 +121,7 @@ class MangaFetchInterval(
         dateTime: LocalDateTime,
         timeZone: TimeZone,
         window: Pair<Long, Long>,
+        latestReleaseAt: Long,
     ): Long {
         // A user-chosen interval counts from this check. Counting from the last new chapter, like
         // an estimated one, lands a day past the window whenever the check falls on a due day.
@@ -129,7 +133,7 @@ class MangaFetchInterval(
             return manga.nextUpdate
         }
 
-        val instant = if (manga.lastUpdate > 0) Instant.fromEpochMilliseconds(manga.lastUpdate) else Clock.System.now()
+        val instant = if (latestReleaseAt > 0) Instant.fromEpochMilliseconds(latestReleaseAt) else Clock.System.now()
         val latestDate = instant.toLocalDateTime(timeZone).date.atStartOfDayIn(timeZone)
 
         val daysSinceLatest = (dateTime.toInstant(timeZone) - latestDate).inWholeDays
@@ -140,6 +144,15 @@ class MangaFetchInterval(
 
         val offsetDays = ((cycle + 1) * interval.absoluteValue.toLong()).days
         return latestDate.plus(offsetDays).toEpochMilliseconds()
+    }
+
+    // last_update stays the anchor. Entries restored or synced from another device have none, and
+    // counting from the check moves the prediction off the release day, so only then the newest
+    // chapter stands in. Sources that date chapters in the future or not at all fall back to the check.
+    private fun latestReleaseAt(manga: Manga, chapters: List<Chapter>): Long {
+        if (manga.lastUpdate > 0) return manga.lastUpdate
+        val now = Clock.System.now().toEpochMilliseconds()
+        return chapters.maxOfOrNull { it.dateUpload.takeIf { date -> date in 1..now } ?: 0L } ?: 0L
     }
 
     private fun increaseInterval(delta: Int, daysSinceLatest: Long, increaseWhenOver: Int): Int {
