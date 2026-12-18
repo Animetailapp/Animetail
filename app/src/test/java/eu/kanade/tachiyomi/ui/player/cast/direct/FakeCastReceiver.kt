@@ -119,7 +119,16 @@ class FakeCastReceiver(private val mode: Mode = Mode.RECEIVER) : Closeable {
         send(RECEIVER_ID, "*", CastV2Protocol.NS_RECEIVER, receiverStatus(0))
     }
 
-    private fun receiverStatus(requestId: Int) = buildJsonObject {
+    /** A receiver status answering [requestId], as one delayed on the wire would arrive. */
+    fun sendReceiverStatus(requestId: Int, appRunning: Boolean = this.appRunning, volume: Double = 0.5) {
+        send(RECEIVER_ID, "*", CastV2Protocol.NS_RECEIVER, receiverStatus(requestId, appRunning, volume))
+    }
+
+    private fun receiverStatus(
+        requestId: Int,
+        appRunning: Boolean = this.appRunning,
+        volume: Double = 0.5,
+    ) = buildJsonObject {
         put("type", "RECEIVER_STATUS")
         put("requestId", requestId)
         putJsonObject("status") {
@@ -137,7 +146,7 @@ class FakeCastReceiver(private val mode: Mode = Mode.RECEIVER) : Closeable {
                     }
                 },
             )
-            putJsonObject("volume") { put("level", 0.5) }
+            putJsonObject("volume") { put("level", volume) }
         }
     }
 
