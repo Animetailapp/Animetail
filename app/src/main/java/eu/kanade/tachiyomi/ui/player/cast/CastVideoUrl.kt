@@ -23,8 +23,9 @@ object CastVideoUrl {
      * URL of [video] through the cast proxy, which adds [video]'s headers or the ones of [source],
      * or null when it isn't a web URL or the phone isn't on a local network the device can reach.
      */
+    @Synchronized
     fun proxied(context: Context, video: Video, source: AnimeHttpSource?): String? {
-        val playable = withSourceServer(video, source) ?: return null
+        val playable = withSourceServer(video, source, this) ?: return null
         if (!playable.videoUrl.startsWith("http")) return null
         val lanAddress = localIpAddress(context) ?: return null
         return VideoCacheProxy.castProxy(context, lanAddress)
@@ -42,11 +43,10 @@ object CastVideoUrl {
 
     // Some sources serve their videos from a server of their own on the phone. The player starts it
     // for what it plays; a video cast from elsewhere needs it started here.
-    @Synchronized
-    private fun withSourceServer(video: Video, source: AnimeHttpSource?): Video? {
+    internal fun withSourceServer(video: Video, source: AnimeHttpSource?, owner: Any): Video? {
         if (!video.usesHttpServer()) return video
         val server = source?.createHttpServer() ?: return null
-        val port = SourceServerLeases.acquire(this, server)
+        val port = SourceServerLeases.acquire(owner, server)
         if (port == null) {
             logcat(LogPriority.ERROR) { "Couldn't start the source's server for casting" }
             return null

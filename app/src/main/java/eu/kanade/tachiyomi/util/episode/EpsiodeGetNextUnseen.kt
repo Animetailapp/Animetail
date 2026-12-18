@@ -23,6 +23,16 @@ fun List<Episode>.getNextUnseen(
     }
 }
 
+/** The unseen episodes with filters applied, in the order they're watched. */
+fun List<Episode>.getUnseenInWatchOrder(
+    anime: Anime,
+    downloadedOnly: Boolean,
+    downloadManager: AnimeDownloadManager,
+): List<Episode> {
+    val unseen = applyFilters(anime, downloadedOnly, downloadManager).filterNot { it.seen }.toList()
+    return if (anime.sortDescending()) unseen.reversed() else unseen
+}
+
 /**
  * Gets next unseen episode with filters and sorting applied
  */

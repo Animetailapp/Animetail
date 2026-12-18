@@ -15,7 +15,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import eu.kanade.tachiyomi.ui.player.cast.direct.DirectCastItem
 import tachiyomi.i18n.tail.TLMR
 import tachiyomi.presentation.core.i18n.stringResource
 import kotlin.math.ceil
@@ -23,7 +22,7 @@ import kotlin.math.ceil
 /** Announces the queued video that starts on its own when this one ends. */
 @Composable
 internal fun UpNextBanner(
-    next: DirectCastItem,
+    title: String,
     startsInSeconds: Double,
     onPlayNow: () -> Unit,
     modifier: Modifier = Modifier,
@@ -46,7 +45,7 @@ internal fun UpNextBanner(
                     style = MaterialTheme.typography.labelLarge,
                 )
                 Text(
-                    text = next.subtitle ?: next.title.orEmpty(),
+                    text = title,
                     style = MaterialTheme.typography.bodyMedium,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,

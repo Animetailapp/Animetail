@@ -41,4 +41,8 @@
         <item quantity="one">%d title</item>
         <item quantity="other">%d titles</item>
     </plurals>
+    <plurals name="cast_devices_available">
+        <item quantity="one">%1$d device available</item>
+        <item quantity="other">%1$d devices available</item>
+    </plurals>
 </resources>

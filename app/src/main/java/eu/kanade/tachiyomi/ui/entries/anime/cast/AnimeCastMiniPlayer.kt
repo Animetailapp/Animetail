@@ -6,13 +6,17 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import eu.kanade.tachiyomi.ui.player.cast.CastMiniController
+import eu.kanade.tachiyomi.ui.player.cast.components.ConnectedCast
+import eu.kanade.tachiyomi.ui.player.cast.dlna.DlnaMiniController
 
 @Composable
 fun AnimeCastMiniPlayer(controller: AnimeCastController) {
-    CastMiniController(
-        castManager = controller.castManager,
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surfaceVariant),
-    )
+    val modifier = Modifier
+        .fillMaxWidth()
+        .background(MaterialTheme.colorScheme.surfaceVariant)
+    if (controller.connected == ConnectedCast.DLNA) {
+        DlnaMiniController(modifier)
+    } else {
+        CastMiniController(castManager = controller.castManager, modifier = modifier)
+    }
 }

@@ -16,14 +16,16 @@ import eu.kanade.tachiyomi.ui.player.cast.direct.DirectCastState
 import mihon.app.di.appGraph
 
 /** The backend a cast device is connected through. */
-enum class ConnectedCast { NONE, GOOGLE_CAST, DIRECT }
+enum class ConnectedCast { NONE, GOOGLE_CAST, DIRECT, DLNA }
 
-/** Follows the cast connection of both backends, without needing a [eu.kanade.tachiyomi.ui.player.CastManager]. */
+/** Follows the cast connection of every backend, without needing a [eu.kanade.tachiyomi.ui.player.CastManager]. */
 @Composable
 fun rememberConnectedCast(): ConnectedCast {
     val context = LocalContext.current
     val directState by remember { context.appGraph.directCastController.state }.collectAsState()
     if (directState?.phase == DirectCastState.Phase.CONNECTED) return ConnectedCast.DIRECT
+    val dlnaState by remember { context.appGraph.dlnaPlayback.state }.collectAsState()
+    if (dlnaState.renderer != null) return ConnectedCast.DLNA
     return if (rememberGoogleCastConnected(context)) ConnectedCast.GOOGLE_CAST else ConnectedCast.NONE
 }
 

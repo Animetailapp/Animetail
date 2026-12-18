@@ -34,7 +34,7 @@ class CastCodecProbe(client: OkHttpClient) {
         val url = video.videoUrl.toHttpUrlOrNull() ?: return@withContext CastVideoProbe.PLAYABLE
         val headers = video.headers ?: Headers.headersOf()
         try {
-            if (isAv1(url, headers)) CastVideoProbe.AV1 else CastVideoProbe.PLAYABLE
+            probeStream(url, headers)
         } catch (e: HttpStatusException) {
             logcat(LogPriority.DEBUG, e) { "The host refused a video before casting it" }
             CastVideoProbe.BROKEN
@@ -44,13 +44,17 @@ class CastCodecProbe(client: OkHttpClient) {
         }
     }
 
-    private fun isAv1(url: HttpUrl, headers: Headers): Boolean {
-        val playlist = fetchPlaylist(url, headers) ?: return false
-        if (Av1Detection.declaredInPlaylist(playlist)) return true
+    private fun probeStream(url: HttpUrl, headers: Headers): CastVideoProbe {
+        val playlist = fetchPlaylist(url, headers) ?: return CastVideoProbe.PLAYABLE
+        if (Av1Detection.declaredInPlaylist(playlist)) return CastVideoProbe.AV1
         val variantUrl = HlsPlaylist.highestVariant(playlist, url)
+        val mediaUrl = variantUrl ?: url
         val mediaPlaylist = variantUrl?.let { fetchPlaylist(it, headers) } ?: playlist
-        val initUrl = Av1Detection.initSegmentUrl(mediaPlaylist, variantUrl ?: url) ?: return false
-        return Av1Detection.isAv1InitSegment(fetchStart(initUrl, headers))
+        // Hosts that sign each segment can serve the playlist and still refuse what it lists.
+        HlsPlaylist.mediaSegments(mediaPlaylist, mediaUrl).firstOrNull()?.let { fetchStart(it, headers) }
+        val initUrl = Av1Detection.initSegmentUrl(mediaPlaylist, mediaUrl) ?: return CastVideoProbe.PLAYABLE
+        val av1 = Av1Detection.isAv1InitSegment(fetchStart(initUrl, headers))
+        return if (av1) CastVideoProbe.AV1 else CastVideoProbe.PLAYABLE
     }
 
     // Progressive videos answer with their first bytes, which never start like a playlist.

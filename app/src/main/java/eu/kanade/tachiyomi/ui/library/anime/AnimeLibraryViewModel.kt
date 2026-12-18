@@ -40,6 +40,7 @@ import eu.kanade.tachiyomi.ui.library.SecretCategoryLock
 import eu.kanade.tachiyomi.ui.library.SecretCategoryPage
 import eu.kanade.tachiyomi.ui.player.cache.VideoCacheProxy
 import eu.kanade.tachiyomi.util.episode.getNextUnseen
+import eu.kanade.tachiyomi.util.episode.getUnseenInWatchOrder
 import eu.kanade.tachiyomi.util.removeBackgrounds
 import eu.kanade.tachiyomi.util.removeCovers
 import kotlinx.collections.immutable.ImmutableList
@@ -623,9 +624,13 @@ class AnimeLibraryViewModel(
             .getNextUnseen(anime, preferences.downloadedOnly.get(), downloadManager)
     }
 
-    /** The next episode to watch of each selected anime, in selection order; fully watched ones are left out. */
-    suspend fun nextUnseenEpisodesOfSelection(): List<Pair<Anime, Episode>> =
-        state.value.selection.mapNotNull { item -> getNextUnseenEpisode(item.anime)?.let { item.anime to it } }
+    /** Every episode left to watch of each selected anime, anime in selection order. */
+    suspend fun unseenEpisodesOfSelection(): List<Pair<Anime, Episode>> =
+        state.value.selection.flatMap { item ->
+            getEpisodesByAnimeId.await(item.anime.id)
+                .getUnseenInWatchOrder(item.anime, preferences.downloadedOnly.get(), downloadManager)
+                .map { item.anime to it }
+        }
 
     /**
      * Returns the mix (non-common) categories for the given list of anime.
