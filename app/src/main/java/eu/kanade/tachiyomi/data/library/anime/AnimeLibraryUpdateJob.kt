@@ -87,6 +87,7 @@ import tachiyomi.domain.library.service.LibraryPreferences.Companion.ENTRY_NON_C
 import tachiyomi.domain.library.service.LibraryPreferences.Companion.ENTRY_NON_VIEWED
 import tachiyomi.domain.library.service.LibraryPreferences.Companion.ENTRY_OUTSIDE_RELEASE_PERIOD
 import tachiyomi.domain.library.service.isExpectedReleaseDay
+import tachiyomi.domain.library.service.isNothingDue
 import tachiyomi.domain.source.anime.model.AnimeSourceNotInstalledException
 import tachiyomi.domain.source.anime.service.AnimeSourceManager
 import tachiyomi.domain.track.anime.interactor.GetAnimeTracks
@@ -138,6 +139,7 @@ class AnimeLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
     private var animeToUpdate: List<LibraryAnime> = mutableListOf()
 
     private val skippedUpdates = mutableListOf<Pair<Anime, String?>>()
+    private var skippedByReleasePeriod = 0
 
     private val startedAt = System.currentTimeMillis()
 
@@ -173,7 +175,7 @@ class AnimeLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
 
         // Entries checked earlier today aren't due again, so a second manual update can find nothing
         // to check and end without a sign of having run.
-        if (animeToUpdate.isEmpty() && !tags.contains(WORK_NAME_AUTO) &&
+        if (isNothingDue(animeToUpdate.size, skippedByReleasePeriod) && !tags.contains(WORK_NAME_AUTO) &&
             !libraryJobProgress.reportNothingDue(LibraryUpdateKind.ANIME)
         ) {
             withUIContext { context.toast(TLMR.strings.library_update_nothing_due, Toast.LENGTH_LONG) }
@@ -350,6 +352,7 @@ class AnimeLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
                 !isExpectedReleaseDay(entry.latestUpload, entry.anime.fetchInterval, now.toLocalDate(), now.zone)
         }
 
+        skippedByReleasePeriod = 0
         animeToUpdate = lastToUpdateWithSeasons
             // SY -->
             .distinctBy { it.anime.id }
@@ -385,6 +388,7 @@ class AnimeLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
                     }
 
                     ENTRY_OUTSIDE_RELEASE_PERIOD in restrictions && outsideReleasePeriod(it) -> {
+                        skippedByReleasePeriod++
                         skippedUpdates.add(
                             it.anime to context.stringResource(MR.strings.skipped_reason_not_in_release_period),
                         )
