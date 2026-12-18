@@ -37,9 +37,9 @@ class AniChartApi {
             matchingTrackItem.let { item ->
                 item.track!!.let {
                     airingEpisodeData = when (item.tracker) {
-                        is Anilist -> getAnilistAiringEpisodeData(it.remoteId)
-                        is MyAnimeList -> getAnilistAiringEpisodeData(getAlIdFromMal(it.remoteId))
-                        is Simkl -> getSimklAiringEpisodeData(it.remoteId)
+                        is Anilist -> getAnilistAiringEpisodeData(it.remoteId, airingEpisodeData)
+                        is MyAnimeList -> getAnilistAiringEpisodeData(getAlIdFromMal(it.remoteId), airingEpisodeData)
+                        is Simkl -> getSimklAiringEpisodeData(it.remoteId, airingEpisodeData)
                         else -> Pair(1, 0L)
                     }
                 }
@@ -75,7 +75,11 @@ class AniChartApi {
         }
     }
 
-    private suspend fun getAnilistAiringEpisodeData(id: Long): Pair<Int, Long> {
+    /**
+     * Returns [stored] when the request fails (rate limit, network, unknown id) so a stored airing
+     * time is never wiped by a failed refresh; only a successful answer without a next episode clears it.
+     */
+    private suspend fun getAnilistAiringEpisodeData(id: Long, stored: Pair<Int, Long>): Pair<Int, Long> {
         return withIOContext {
             val query = """
                 query {
@@ -96,7 +100,11 @@ class AniChartApi {
                     ),
                 ).execute()
             } catch (e: Exception) {
-                return@withIOContext Pair(1, 0L)
+                return@withIOContext stored
+            }
+            if (!response.isSuccessful) {
+                response.close()
+                return@withIOContext stored
             }
             val data = response.body.string()
             val episodeNumber = data.substringAfter("episode\":").substringBefore(",").toIntOrNull() ?: 1
@@ -106,7 +114,7 @@ class AniChartApi {
         }
     }
 
-    private suspend fun getSimklAiringEpisodeData(id: Long): Pair<Int, Long> {
+    private suspend fun getSimklAiringEpisodeData(id: Long, stored: Pair<Int, Long>): Pair<Int, Long> {
         var episodeNumber = 1
         var airingAt = 0L
         return withIOContext {
@@ -115,7 +123,7 @@ class AniChartApi {
                 val response = try {
                     client.newCall(GET("https://data.simkl.in/calendar/$it.json")).execute()
                 } catch (e: Exception) {
-                    return@withIOContext Pair(1, 0L)
+                    return@withIOContext stored
                 }
 
                 val body = response.body.string()
@@ -128,6 +136,7 @@ class AniChartApi {
                 if (malId != 0L) {
                     return@withIOContext getAnilistAiringEpisodeData(
                         getAlIdFromMal(malId),
+                        stored,
                     )
                 }
 

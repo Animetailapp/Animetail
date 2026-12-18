@@ -5,6 +5,7 @@ import tachiyomi.domain.entries.anime.model.Anime
 import tachiyomi.domain.entries.anime.model.AnimeUpdate
 import tachiyomi.domain.items.episode.interactor.GetEpisodesByAnimeId
 import tachiyomi.domain.items.episode.model.Episode
+import tachiyomi.domain.library.service.LibraryPreferences
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -14,6 +15,7 @@ import kotlin.math.absoluteValue
 @Inject
 class AnimeFetchInterval(
     private val getEpisodesByAnimeId: GetEpisodesByAnimeId,
+    private val libraryPreferences: LibraryPreferences,
 ) {
 
     suspend fun toAnimeUpdate(
@@ -112,6 +114,12 @@ class AnimeFetchInterval(
             return dateTime.toLocalDate().atStartOfDay(dateTime.zone)
                 .plusDays(interval.absoluteValue.toLong())
                 .toEpochSecond() * 1000
+        }
+
+        // AniList stores the airing time in seconds. A past or missing one falls through to the estimate.
+        val airingAt = anime.nextEpisodeAiringAt * 1000
+        if (libraryPreferences.useTrackerAiringTime.get() && airingAt > dateTime.toInstant().toEpochMilli()) {
+            return airingAt
         }
 
         if (anime.nextUpdate in window.first.rangeTo(window.second + 1)) {

@@ -1929,6 +1929,15 @@ class AnimeViewModel(
         val airingEpisodeData = AniChartApi().loadAiringTime(anime, trackItems, manualFetch)
         setAnimeViewerFlags.awaitSetNextEpisodeAiring(anime.id, airingEpisodeData)
         updateSuccessState { it.copy(nextAiringEpisode = airingEpisodeData) }
+        if (airingEpisodeData.second != anime.nextEpisodeAiringAt) alignNextUpdateWithAiring(anime.id)
+    }
+
+    /** Lets the fetch-interval dialog show the airing time right away instead of waiting for the next update. */
+    private suspend fun alignNextUpdateWithAiring(animeId: Long) {
+        if (!libraryPreferences.useTrackerAiringTime.get()) return
+        val stored = getAnime.await(animeId) ?: return
+        if (stored.fetchInterval < 0 || stored.nextEpisodeAiringAt == 0L) return
+        updateAnime.awaitUpdateFetchInterval(stored)
     }
 
     // Track sheet - end

@@ -539,6 +539,8 @@
   <string name="library_menu_random_summary">Abre una entrada al azar de esta pestaña</string>
   <string name="pref_notify_skipped_updates">Notificar entradas omitidas</string>
   <string name="pref_notify_skipped_updates_summary">Al terminar una actualización que inicias tú, muestra cuántas entradas omitió y por qué</string>
+  <string name="pref_use_tracker_airing_time">Usar la hora de emisión del próximo episodio</string>
+  <string name="pref_use_tracker_airing_time_summary">Si un tracker sabe cuándo sale el próximo episodio, las actualizaciones inteligentes lo buscan a esa hora</string>
 
     <!-- Downloaded titles -->
     <string name="downloads_library_title">Descargas</string>
