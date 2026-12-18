@@ -1285,9 +1285,7 @@ class CastManager(
     }
 
     /** A new connection starts at 1x unless the user keeps the cast speed between connections. */
-    fun startCastSpeedOver() {
-        if (!playerPreferences.castRememberSpeed().get()) playerPreferences.castPlaybackSpeed().delete()
-    }
+    fun startCastSpeedOver() = CastPlaybackSpeed(playerPreferences).startOver()
 
     private fun connectDirect(deviceId: String) {
         val controller = directController ?: return

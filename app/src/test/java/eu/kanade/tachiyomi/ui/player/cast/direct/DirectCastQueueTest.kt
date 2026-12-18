@@ -1,7 +1,9 @@
 package eu.kanade.tachiyomi.ui.player.cast.direct
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class DirectCastQueueTest {
@@ -80,6 +82,16 @@ class DirectCastQueueTest {
         assertNull(queue.current)
         assertNull(queue.next)
         assertEquals(listOf(1), queue.upcoming.map { it.id })
+    }
+
+    @Test
+    fun `the same episode from a fresh link is still the current one`() {
+        val queue = DirectCastQueue().playNow(item(1)).enqueue(item(2))
+
+        assertTrue(queue.isCurrentEpisode(item(1)))
+        assertTrue(queue.isCurrentEpisode(item(9).copy(episodeId = 1L)))
+        assertFalse(queue.isCurrentEpisode(item(2)))
+        assertFalse(DirectCastQueue().isCurrentEpisode(item(1)))
     }
 
     @Test

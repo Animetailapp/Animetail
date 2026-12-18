@@ -659,7 +659,7 @@
 
 
     <string name="pref_cast_remember_speed">Remember the cast speed</string>
-    <string name="pref_cast_remember_speed_summary">When off, every new connection starts at 1x</string>
+    <string name="pref_cast_remember_speed_summary">When off, every new episode starts at 1x</string>
     <string name="pref_cast_queue_autoplay_summary">With direct casting, the next queued episode starts when one ends</string>
 
 

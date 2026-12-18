@@ -437,7 +437,7 @@
   <string name="pref_cast_retry_other_server_summary">Si la TV no puede reproducir un episodio en línea, se pide un enlace nuevo al mismo servidor y luego se prueba con hasta 2 servidores distintos antes de pasar al siguiente</string>
   <string name="pref_cast_queue_autoplay">Reproducir la cola automáticamente</string>
   <string name="pref_cast_remember_speed">Recordar la velocidad de transmisión</string>
-  <string name="pref_cast_remember_speed_summary">Si está desactivado, cada conexión nueva empieza a 1x</string>
+  <string name="pref_cast_remember_speed_summary">Si está desactivado, cada episodio nuevo empieza a 1x</string>
   <string name="pref_cast_queue_autoplay_summary">Con la transmisión directa, el siguiente episodio de la cola empieza cuando termina uno</string>
   <string name="cast_command_failed">La TV no respondió, inténtalo de nuevo</string>
   <string name="cast_status_connecting">Conectando…</string>
