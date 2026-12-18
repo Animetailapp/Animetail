@@ -2,16 +2,21 @@ package eu.kanade.tachiyomi.ui.player.cast.components
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.filled.CastConnected
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.unit.dp
 import eu.kanade.tachiyomi.ui.player.CastManager
 
 @Composable
@@ -33,14 +38,19 @@ fun CastButton(
                 onClick = onClick,
             ),
     ) {
-        Icon(
-            imageVector = if (castState == CastManager.CastState.CONNECTED) {
-                Icons.Default.CastConnected
-            } else {
-                Icons.Default.Cast
-            },
-            contentDescription = null,
-            tint = LocalContentColor.current.copy(alpha = alpha),
-        )
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = if (castState == CastManager.CastState.CONNECTED) {
+                    Icons.Default.CastConnected
+                } else {
+                    Icons.Default.Cast
+                },
+                contentDescription = null,
+                tint = LocalContentColor.current.copy(alpha = alpha),
+            )
+            if (castState == CastManager.CastState.CONNECTING) {
+                CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.dp)
+            }
+        }
     }
 }

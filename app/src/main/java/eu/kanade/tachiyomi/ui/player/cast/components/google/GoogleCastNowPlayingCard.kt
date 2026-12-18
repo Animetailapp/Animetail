@@ -23,6 +23,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import eu.kanade.tachiyomi.ui.player.cast.direct.ui.CastPlaybackStatus
+import eu.kanade.tachiyomi.ui.player.cast.direct.ui.CastStatusPill
 import tachiyomi.i18n.tail.TLMR
 import tachiyomi.presentation.core.i18n.stringResource
 
@@ -31,6 +33,7 @@ import tachiyomi.presentation.core.i18n.stringResource
 internal fun GoogleCastNowPlayingCard(
     deviceName: String,
     nowPlaying: GoogleCastNowPlaying?,
+    status: CastPlaybackStatus,
     onTogglePlayback: () -> Unit,
     onOpenControls: () -> Unit,
     modifier: Modifier = Modifier,
@@ -76,6 +79,7 @@ internal fun GoogleCastNowPlayingCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+                CastStatusPill(status = status, modifier = Modifier.padding(top = 6.dp))
             }
             if (nowPlaying != null) {
                 FilledIconButton(onClick = onTogglePlayback, modifier = Modifier.size(48.dp)) {
