@@ -33,8 +33,8 @@ interface ChapterRepository {
 
     suspend fun getChapterById(id: Long): Chapter?
 
-    /** The newest past upload date of each library manga, by manga id; manga without dated chapters are left out. */
-    fun getLatestUploadsOfLibrary(): Flow<Map<Long, Long>>
+    /** Upload dates of library manga chapters released from [since] until now, by manga id. */
+    fun getRecentUploadsOfLibrary(since: Long): Flow<Map<Long, List<Long>>>
 
     fun getChapterByMangaIdAsFlow(mangaId: Long, applyScanlatorFilter: Boolean = false): Flow<List<Chapter>>
 

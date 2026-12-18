@@ -159,11 +159,11 @@ class ChapterRepositoryImpl(
             .subscribeToList()
     }
 
-    override fun getLatestUploadsOfLibrary(): Flow<Map<Long, Long>> {
+    override fun getRecentUploadsOfLibrary(since: Long): Flow<Map<Long, List<Long>>> {
         return database.chapterQueries
-            .getLatestUploadsOfLibrary(System.currentTimeMillis())
+            .getRecentUploadsOfLibrary(since.coerceAtLeast(1), System.currentTimeMillis())
             .subscribeToList()
-            .map { uploads -> uploads.mapNotNull { row -> row.latest_upload?.let { row.manga_id to it } }.toMap() }
+            .map { uploads -> uploads.groupBy({ it.manga_id }, { it.remote_date_upload }) }
     }
 
     override suspend fun getChapterByUrlAndMangaId(url: String, mangaId: Long): Chapter? {

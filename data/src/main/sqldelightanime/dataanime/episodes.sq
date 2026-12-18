@@ -150,10 +150,9 @@ SET anime_id = coalesce(:animeId, anime_id),
 WHERE _id = :episodeId;
 
 
-getLatestUploadsOfLibrary:
-SELECT episodes.anime_id, MAX(episodes.date_upload) AS latest_upload
+getRecentUploadsOfLibrary:
+SELECT DISTINCT episodes.anime_id, episodes.date_upload
 FROM episodes
 JOIN animes ON animes._id = episodes.anime_id
 WHERE animes.favorite = 1
-AND episodes.date_upload BETWEEN 1 AND :now
-GROUP BY episodes.anime_id;
+AND episodes.date_upload BETWEEN :since AND :now;

@@ -133,11 +133,11 @@ class EpisodeRepositoryImpl(
         }
     }
 
-    override fun getLatestUploadsOfLibrary(): Flow<Map<Long, Long>> {
+    override fun getRecentUploadsOfLibrary(since: Long): Flow<Map<Long, List<Long>>> {
         return handler.subscribeToList {
-            episodesQueries.getLatestUploadsOfLibrary(System.currentTimeMillis())
+            episodesQueries.getRecentUploadsOfLibrary(since.coerceAtLeast(1), System.currentTimeMillis())
         }
-            .map { uploads -> uploads.mapNotNull { row -> row.latest_upload?.let { row.anime_id to it } }.toMap() }
+            .map { uploads -> uploads.groupBy({ it.anime_id }, { it.date_upload }) }
     }
 
     override suspend fun getEpisodeByUrlAndAnimeId(url: String, animeId: Long): Episode? {
