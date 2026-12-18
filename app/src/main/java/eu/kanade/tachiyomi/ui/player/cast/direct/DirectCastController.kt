@@ -202,8 +202,10 @@ class DirectCastController(
     suspend fun enqueue(loadRequest: String): Boolean {
         val media = state.value?.media
         val receiverFree = media == null || media.playerState == CastV2Protocol.PlayerState.IDLE
-        // Before the first status arrives, or while stopped, the queue's current video still counts.
-        val videoWaiting = _stoppedAtSeconds.value != null || (media == null && _queue.value.current != null)
+        // The receiver reports IDLE while it loads a video, so the current one counts until its end
+        // arrives; otherwise the next episode of a batch would replace it.
+        val videoWaiting = _stoppedAtSeconds.value != null ||
+            (_queue.value.current != null && (media == null || endTracker.isLoadedVideoActive))
         if (receiverFree && !videoWaiting && _queue.value.upcoming.isEmpty()) {
             play(loadRequest)
             return true
@@ -257,7 +259,12 @@ class DirectCastController(
         // A downloaded episode is served by the local server, which may have stopped while it waited.
         if (item.servedLocally) LocalHttpServerService.start(appContext)
         endTracker.onLoad(item.contentId)
-        session.load(item.loadRequest, playerPreferences.castPlaybackSpeed().get().toDouble(), startSeconds)
+        try {
+            session.load(item.loadRequest, playerPreferences.castPlaybackSpeed().get().toDouble(), startSeconds)
+        } catch (e: Throwable) {
+            endTracker.onLoadFailed()
+            throw e
+        }
         _stoppedAtSeconds.value = null
         _queue.update { current ->
             val queue = current.copy(failedIds = current.failedIds - item.id)
