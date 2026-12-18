@@ -37,6 +37,7 @@ internal fun GoogleCastSheet(
 ) {
     val context = LocalContext.current
     val devices by castManager.availableDevices.collectAsState()
+    val playbackStatus by castManager.playbackStatus.collectAsState()
     val castState by castManager.castState.collectAsState()
     val searching by castManager.isScanning.collectAsState()
     val connected = castState == CastManager.CastState.CONNECTED
@@ -69,6 +70,7 @@ internal fun GoogleCastSheet(
                     GoogleCastNowPlayingCard(
                         deviceName = connectedDevice.name,
                         nowPlaying = nowPlaying,
+                        status = playbackStatus,
                         onTogglePlayback = togglePlayback,
                         onOpenControls = openControls,
                     )

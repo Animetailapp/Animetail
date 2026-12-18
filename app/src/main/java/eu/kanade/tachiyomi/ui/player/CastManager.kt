@@ -35,6 +35,7 @@ import eu.kanade.tachiyomi.ui.player.cast.ExpandedControlsActivity
 import eu.kanade.tachiyomi.ui.player.cast.GoogleCastQueueHistory
 import eu.kanade.tachiyomi.ui.player.cast.GoogleCastQueueTracker
 import eu.kanade.tachiyomi.ui.player.cast.GoogleCastStoppedQueue
+import eu.kanade.tachiyomi.ui.player.cast.RemotePlayerStatus
 import eu.kanade.tachiyomi.ui.player.cast.components.BorderStyle
 import eu.kanade.tachiyomi.ui.player.cast.components.SubtitleSettings
 import eu.kanade.tachiyomi.ui.player.cast.direct.CastV2Protocol
@@ -42,7 +43,9 @@ import eu.kanade.tachiyomi.ui.player.cast.direct.DirectCastActivity
 import eu.kanade.tachiyomi.ui.player.cast.direct.DirectCastController
 import eu.kanade.tachiyomi.ui.player.cast.direct.DirectCastSession
 import eu.kanade.tachiyomi.ui.player.cast.direct.DirectCastState
+import eu.kanade.tachiyomi.ui.player.cast.direct.ui.CastPlaybackStatus
 import eu.kanade.tachiyomi.ui.player.cast.endStaleSession
+import eu.kanade.tachiyomi.ui.player.cast.googleCastPlaybackStatus
 import eu.kanade.tachiyomi.ui.player.cast.isPlayServicesAvailable
 import eu.kanade.tachiyomi.ui.player.cast.staleCastSessions
 import eu.kanade.tachiyomi.ui.player.settings.CastSubtitlePreferences
@@ -52,6 +55,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
@@ -60,6 +64,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeout
@@ -171,6 +176,16 @@ class CastManager(
 
     private val _isLoading = MutableStateFlow(false)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
+
+    private val remotePlayerStatus = MutableStateFlow<RemotePlayerStatus?>(null)
+
+    /** What the Google Cast receiver is doing, for the status pill next to the current episode. */
+    val playbackStatus: StateFlow<CastPlaybackStatus> = combine(
+        _castState,
+        _isLoading,
+        remotePlayerStatus,
+        ::googleCastPlaybackStatus,
+    ).stateIn(activity.lifecycleScope, SharingStarted.Eagerly, CastPlaybackStatus.NOTHING_LOADED)
 
     private val _availableDevices = MutableStateFlow<List<CastDevice>>(emptyList())
     val availableDevices: StateFlow<List<CastDevice>> = _availableDevices.asStateFlow()
@@ -625,6 +640,7 @@ class CastManager(
 
     private val remoteMediaCallback = object : RemoteMediaClient.Callback() {
         override fun onStatusUpdated() {
+            updateRemotePlayerStatus()
             updateCurrentMedia()
             updateQueueItems()
         }
@@ -643,12 +659,17 @@ class CastManager(
         }
     }
 
+    private fun updateRemotePlayerStatus() {
+        remotePlayerStatus.value = observedMediaClient?.let { RemotePlayerStatus(it.playerState, it.idleReason) }
+    }
+
     private fun observeMediaClient(client: RemoteMediaClient?) {
         observedMediaClient?.let { previous ->
             previous.unregisterCallback(remoteMediaCallback)
             previous.mediaQueue.unregisterCallback(queueCallback)
         }
         observedMediaClient = client
+        updateRemotePlayerStatus()
         if (client != null) {
             client.registerCallback(remoteMediaCallback)
             followQueue(client)
@@ -815,7 +836,9 @@ class CastManager(
     }
 
     private fun updateDevicesList(currentSession: CastSession?) {
-        val connectedDeviceId = currentSession?.castDevice?.deviceId
+        // A session that is still starting already reports its device and a selected route.
+        val connectedSession = currentSession?.takeIf { it.isConnected }
+        val connectedDeviceId = connectedSession?.castDevice?.deviceId
 
         // The same TV can come through several routes, and other media routes (Bluetooth, screen mirroring)
         // are not cast receivers: keep one Cast route per device, the selected or enabled one first.
@@ -829,11 +852,8 @@ class CastManager(
             }
             .map { route ->
                 val routeDeviceId = com.google.android.gms.cast.CastDevice.getFromBundle(route.extras)?.deviceId
-                val isConnected = (
-                    connectedDeviceId != null &&
-                        (routeDeviceId == connectedDeviceId || route.id == connectedDeviceId)
-                    ) ||
-                    (currentSession?.isConnected == true && route.isSelected)
+                val isConnected = connectedSession != null &&
+                    (routeDeviceId == connectedDeviceId || route.id == connectedDeviceId || route.isSelected)
                 CastDevice(
                     id = route.id,
                     name = route.name,
@@ -850,14 +870,17 @@ class CastManager(
             }})",
         )
 
-        val sessionConnected = currentSession?.isConnected == true || castSession?.isConnected == true
+        val sessionConnected = connectedSession != null || castSession?.isConnected == true
         if (_availableDevices.value != newDevices) {
             _availableDevices.value = newDevices
 
             when {
-                sessionConnected || newDevices.any { it.isConnected } -> _castState.value = CastState.CONNECTED
+                sessionConnected -> _castState.value = CastState.CONNECTED
 
+                // A selected route is not a connection yet: the session listener reports the real one.
                 _castState.value == CastState.CONNECTING -> { /* keep waiting */ }
+
+                currentSession?.isConnecting == true -> _castState.value = CastState.CONNECTING
 
                 newDevices.isEmpty() && _castState.value != CastState.DISCONNECTED ->
                     _castState.value = CastState.DISCONNECTED
