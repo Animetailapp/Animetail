@@ -815,6 +815,8 @@
     <string name="library_menu_random_summary">Opens a random entry from this tab</string>
     <string name="pref_notify_skipped_updates">Notify skipped entries</string>
     <string name="pref_notify_skipped_updates_summary">After an update you start yourself, show how many entries it skipped and why</string>
+    <string name="pref_use_tracker_airing_time">Use the next episode\'s airing time</string>
+    <string name="pref_use_tracker_airing_time_summary">When a tracker knows when the next episode airs, smart updates check for it then</string>
 
     <!-- Downloaded titles -->
     <string name="downloads_library_title">Downloads</string>

@@ -2,14 +2,17 @@ package tachiyomi.domain.entries.anime.interactor
 
 import io.kotest.matchers.shouldBe
 import io.mockk.coEvery
+import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.parallel.Execution
 import org.junit.jupiter.api.parallel.ExecutionMode
+import tachiyomi.core.common.preference.Preference
 import tachiyomi.domain.entries.anime.model.Anime
 import tachiyomi.domain.items.episode.interactor.GetEpisodesByAnimeId
 import tachiyomi.domain.items.episode.model.Episode
+import tachiyomi.domain.library.service.LibraryPreferences
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
 import kotlin.time.Duration
@@ -30,7 +33,11 @@ class AnimeFetchIntervalTest {
     )
 
     private val getEpisodesByAnimeId = mockk<GetEpisodesByAnimeId>()
-    private val fetchInterval = AnimeFetchInterval(getEpisodesByAnimeId)
+    private val useTrackerAiringTime = mockk<Preference<Boolean>> { every { get() } returns true }
+    private val libraryPreferences = mockk<LibraryPreferences> {
+        every { useTrackerAiringTime } returns this@AnimeFetchIntervalTest.useTrackerAiringTime
+    }
+    private val fetchInterval = AnimeFetchInterval(getEpisodesByAnimeId, libraryPreferences)
 
     @Test
     fun `returns default interval of 7 days when not enough distinct days`() {
@@ -249,6 +256,75 @@ class AnimeFetchIntervalTest {
         update.fetchInterval shouldBe -3
         update.nextUpdate shouldBe testTime.toEpochSecond() * 1000
     }
+
+    @Test
+    fun `automatic interval waits for a future airing time`() = runTest {
+        val airingAt = testTime.plusDays(2).plusHours(12)
+        val anime = animeAiringAt(airingAt, fetchInterval = 3, nextUpdate = testTime.toEpochSecond() * 1000)
+        coEvery { getEpisodesByAnimeId.await(any()) } returns emptyList()
+
+        val update = fetchInterval.toAnimeUpdate(anime, testTime, fetchInterval.getWindow(testTime))
+
+        update.nextUpdate shouldBe airingAt.toEpochSecond() * 1000
+    }
+
+    @Test
+    fun `automatic interval ignores an airing time that already passed`() = runTest {
+        val anime = animeAiringAt(
+            testTime.minusDays(1),
+            fetchInterval = 3,
+            nextUpdate = testTime.toEpochSecond() * 1000,
+        )
+        coEvery { getEpisodesByAnimeId.await(any()) } returns emptyList()
+
+        val update = fetchInterval.toAnimeUpdate(anime, testTime, fetchInterval.getWindow(testTime))
+
+        update.nextUpdate shouldBe anime.nextUpdate
+    }
+
+    @Test
+    fun `automatic interval ignores the airing time when the setting is off`() = runTest {
+        every { useTrackerAiringTime.get() } returns false
+        val anime = animeAiringAt(
+            testTime.plusDays(2),
+            fetchInterval = 3,
+            nextUpdate = testTime.toEpochSecond() * 1000,
+        )
+        coEvery { getEpisodesByAnimeId.await(any()) } returns emptyList()
+
+        val update = fetchInterval.toAnimeUpdate(anime, testTime, fetchInterval.getWindow(testTime))
+
+        update.nextUpdate shouldBe anime.nextUpdate
+    }
+
+    @Test
+    fun `custom interval ignores the airing time`() = runTest {
+        val anime = animeAiringAt(testTime.plusDays(10), fetchInterval = -3, nextUpdate = 0L)
+        coEvery { getEpisodesByAnimeId.await(any()) } returns emptyList()
+
+        val update = fetchInterval.toAnimeUpdate(anime, testTime, fetchInterval.getWindow(testTime))
+
+        update.nextUpdate shouldBe testTime.plusDays(3).toEpochSecond() * 1000
+    }
+
+    @Test
+    fun `anime without an airing time keeps the estimate`() = runTest {
+        val anime = Anime.create().copy(fetchInterval = 3, nextUpdate = testTime.toEpochSecond() * 1000)
+        anime.nextEpisodeAiringAt shouldBe 0L
+        coEvery { getEpisodesByAnimeId.await(any()) } returns emptyList()
+
+        val update = fetchInterval.toAnimeUpdate(anime, testTime, fetchInterval.getWindow(testTime))
+
+        update.nextUpdate shouldBe anime.nextUpdate
+    }
+
+    // The airing time lives in the viewer flags, in seconds, shifted past the episode number.
+    private fun animeAiringAt(airingAt: ZonedDateTime, fetchInterval: Int, nextUpdate: Long) =
+        Anime.create().copy(
+            fetchInterval = fetchInterval,
+            nextUpdate = nextUpdate,
+            viewerFlags = airingAt.toEpochSecond() shl 24,
+        )
 
     private fun episodeWithTime(episode: Episode, duration: Duration): Episode {
         val newTime = testTime.plus(duration.toJavaDuration()).toEpochSecond() * 1000

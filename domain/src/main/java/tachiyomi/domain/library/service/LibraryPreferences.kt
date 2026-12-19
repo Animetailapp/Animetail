@@ -85,6 +85,12 @@ class LibraryPreferences(
         false,
     )
 
+    /** Whether smart updates wait for the next episode's airing time when a tracker knows it. */
+    val useTrackerAiringTime: Preference<Boolean> = preferenceStore.getBoolean(
+        "library_update_use_airing_time",
+        true,
+    )
+
     /** Whether an update the user starts reports the entries it skipped, by reason. */
     val notifySkippedUpdates: Preference<Boolean> = preferenceStore.getBoolean(
         "library_notify_skipped_updates",
