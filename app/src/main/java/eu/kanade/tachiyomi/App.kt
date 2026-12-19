@@ -318,6 +318,9 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
 
     private val disableIncognitoReceiver = DisableIncognitoReceiver()
 
+    // The first ON_START of the process is the app launch, which "sync on app start" owns.
+    private var hasStartedOnce = false
+
     @SuppressLint("LaunchActivityFromNotification")
     @Suppress("LongMethod")
     override fun onCreate() {
@@ -480,8 +483,10 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
     override fun onStart(owner: LifecycleOwner) {
         SecureActivityDelegate.onApplicationStart(this)
 
+        val isResume = hasStartedOnce
+        hasStartedOnce = true
         val syncTriggerOpt = syncPreferences.getSyncTriggerOptions()
-        if (syncPreferences.isSyncEnabled() && syncTriggerOpt.syncOnAppResume) {
+        if (isResume && syncPreferences.isSyncEnabled() && syncTriggerOpt.syncOnAppResume) {
             SyncDataJob.startNow(this@App)
         }
 
@@ -494,11 +499,6 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
         SecureActivityDelegate.onApplicationStopped(this)
         // On older APIs the screen lock prompt is a separate activity, which stops the app
         if (!AuthenticatorUtil.isAuthenticating) SecretCategoryLock.lock()
-
-        val syncTriggerOpt = syncPreferences.getSyncTriggerOptions()
-        if (syncPreferences.isSyncEnabled() && syncTriggerOpt.syncOnAppStart) {
-            SyncDataJob.startNow(this@App)
-        }
 
         // AM (DISCORD) -->
         DiscordRPCService.stop(applicationContext)

@@ -68,17 +68,28 @@ class MangaDownloadJob(context: Context, workerParams: WorkerParameters) : Corou
             return Result.failure()
         }
 
-        if (!downloader.start()) return Result.failure()
+        // Attached before starting, so a start requested meanwhile is left to this worker instead of replacing it
+        val lease = supervision.attach()
+        if (!downloader.startOrAdopt()) {
+            supervision.detach(lease)
+            return Result.failure()
+        }
 
         try {
             setForegroundSafely()
 
-            while (networkIssue == null && downloader.isRunning) {
-                delay(1.seconds)
-                networkIssue = networkIssue()
-            }
+            do {
+                while (networkIssue == null && downloader.isRunning) {
+                    delay(1.seconds)
+                    networkIssue = networkIssue()
+                }
+            } while (networkIssue == null && !supervision.detachIfIdle(lease) { downloader.isRunning })
         } finally {
-            if (downloader.isRunning && (networkIssue != null || isStopped)) downloader.stop(networkIssue)
+            // Once let go, the downloader may belong to the worker that replaced this one
+            val stillSupervising = supervision.detach(lease)
+            if (stillSupervising && downloader.isRunning && (networkIssue != null || isStopped)) {
+                downloader.stop(networkIssue)
+            }
         }
 
         return Result.success()
@@ -97,7 +108,23 @@ class MangaDownloadJob(context: Context, workerParams: WorkerParameters) : Corou
     }
 
     companion object {
+        /**
+         * Starts the downloader, or takes over one that [MangaDownloadManager.startDownloads] started while this
+         * worker was still starting up. Failing in that case would leave a running downloader without a worker.
+         */
+        internal fun MangaDownloader.startOrAdopt(): Boolean = start() || isRunning
+
         private const val TAG = "MangaDownloader"
+
+        private val supervision = DownloadWorkerSupervision()
+
+        /**
+         * Starts [downloader] under the running worker, or enqueues a worker to start it. Replacing a worker that's
+         * still supervising would let it stop the downloader the new one started.
+         */
+        fun start(context: Context, downloader: MangaDownloader) {
+            if (!supervision.startSupervised { downloader.start() }) start(context)
+        }
 
         fun start(context: Context) {
             val request = OneTimeWorkRequestBuilder<MangaDownloadJob>()

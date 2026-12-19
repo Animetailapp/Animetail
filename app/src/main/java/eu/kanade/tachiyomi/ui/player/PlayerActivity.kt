@@ -53,12 +53,14 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewModelScope
 import androidx.media.AudioAttributesCompat
 import androidx.media.AudioFocusRequestCompat
 import androidx.media.AudioManagerCompat
 import androidx.window.layout.WindowMetricsCalculator
+import aniyomi.core.common.torrent.TorrentFileIndex
 import aniyomi.core.common.torrent.TorrentPreferences
 import aniyomi.core.common.torrent.TorrentServerApi
 import aniyomi.core.common.torrent.TorrentServerUtils
@@ -68,7 +70,6 @@ import eu.kanade.domain.connections.service.ConnectionsPreferences
 import eu.kanade.presentation.theme.TachiyomiTheme
 import eu.kanade.tachiyomi.animesource.model.ChapterType
 import eu.kanade.tachiyomi.animesource.model.Hoster
-import eu.kanade.tachiyomi.animesource.model.HttpServer
 import eu.kanade.tachiyomi.animesource.model.SerializableHoster.Companion.serialize
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
@@ -76,6 +77,7 @@ import eu.kanade.tachiyomi.data.connections.discord.DiscordRPCService
 import eu.kanade.tachiyomi.data.connections.discord.PlayerData
 import eu.kanade.tachiyomi.data.notification.NotificationReceiver
 import eu.kanade.tachiyomi.data.notification.Notifications
+import eu.kanade.tachiyomi.data.player.service.SourceServerLeases
 import eu.kanade.tachiyomi.data.torrent.service.TorrentServerService
 import eu.kanade.tachiyomi.databinding.PlayerLayoutBinding
 import eu.kanade.tachiyomi.network.NetworkPreferences
@@ -104,10 +106,14 @@ import `is`.xyz.mpv.MPVNode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.job
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import logcat.LogPriority
@@ -145,6 +151,7 @@ class PlayerActivity : BaseActivity() {
     /** Set once the user picks a rotation in the player; it then applies even on near-square screens. */
     private var orientationChosenInPlayer = false
     private val mpv by lazy { viewModel.mpv }
+    private var stopCommand: Job? = null
     val windowInsetsController by lazy { WindowCompat.getInsetsController(window, window.decorView) }
     val audioManager by lazy { getSystemService(Context.AUDIO_SERVICE) as AudioManager }
 
@@ -183,7 +190,6 @@ class PlayerActivity : BaseActivity() {
     }
 
     private var pipReceiver: BroadcastReceiver? = null
-    private var httpServer: HttpServer? = null
 
     private val noisyReceiver = object : BroadcastReceiver() {
         var initialized = false
@@ -412,8 +418,8 @@ class PlayerActivity : BaseActivity() {
             }
             .launchIn(lifecycleScope)
 
-        playerPreferences.defaultPlayerOrientationType().changes()
-            .drop(1)
+        viewModel.orientationOverride
+            .filterNotNull()
             .onEach {
                 orientationChosenInPlayer = true
                 setupPlayerOrientation()
@@ -473,8 +479,8 @@ class PlayerActivity : BaseActivity() {
     override fun onDestroy() {
         player.isExiting = true
 
-        httpServer?.stop()
-        httpServer = null
+        // The view model holds the server, so a video kept playing across recreation keeps it
+        if (!isChangingConfigurations) SourceServerLeases.release(viewModel)
 
         audioFocusRequest?.let {
             AudioManagerCompat.abandonAudioFocusRequest(audioManager, it)
@@ -495,15 +501,33 @@ class PlayerActivity : BaseActivity() {
         mpv.removeObserver(playerObserver)
         // On a configuration change the view model, and its mpv, are kept for the recreated activity
         if (!isChangingConfigurations) {
-            Thread { runCatching { mpv.close() } }.start()
+            closeMpvOnceUnused()
         }
         castManager.cleanup()
-        viewModel.stopHttpServer()
 
         // AM (DISCORD) -->
         updateDiscordRPC(exitingPlayer = true)
         // <-- AM (DISCORD)
         super.onDestroy()
+    }
+
+    /**
+     * Stops the video right away, but closes mpv only after the player's coroutines end. Cancelling
+     * them doesn't interrupt one that is already running, like the AniSkip request of a video that
+     * just loaded, and using a closed mpv exits the whole app.
+     */
+    private fun closeMpvOnceUnused() {
+        val mpvUsers = listOfNotNull(
+            stopCommand,
+            lifecycleScope.coroutineContext.job,
+            viewModel.viewModelScope.coroutineContext.job,
+        )
+        ProcessLifecycleOwner.get().lifecycleScope.launchIO {
+            // Leaving picture-in-picture doesn't stop it in onPause
+            runCatching { mpv.command("stop") }
+            mpvUsers.joinAll()
+            runCatching { mpv.close() }
+        }
     }
 
     override fun onPause() {
@@ -522,7 +546,9 @@ class PlayerActivity : BaseActivity() {
         viewModel.suspendStallWatchdog()
         if (isFinishing) {
             viewModel.deletePendingEpisodes()
-            Thread { runCatching { mpv.command("stop") } }.start()
+            stopCommand = ProcessLifecycleOwner.get().lifecycleScope.launchIO {
+                runCatching { mpv.command("stop") }
+            }
         } else {
             viewModel.pause()
         }
@@ -647,7 +673,7 @@ class PlayerActivity : BaseActivity() {
 
     private fun copyAssets(mpvDir: UniFile) {
         val assetManager = assets
-        val files = arrayOf("subfont.ttf", "cacert.pem")
+        val files = arrayOf("cacert.pem")
         for (filename in files) {
             var ins: InputStream? = null
             var out: OutputStream? = null
@@ -1032,7 +1058,7 @@ class PlayerActivity : BaseActivity() {
         ) {
             PlayerOrientation.Video
         } else {
-            playerPreferences.defaultPlayerOrientationType().get()
+            viewModel.orientationOverride.value ?: playerPreferences.defaultPlayerOrientationType().get()
         }
         val orientation = orientationType.toRequestedOrientation(
             videoAspect = videoAspect,
@@ -1288,8 +1314,8 @@ class PlayerActivity : BaseActivity() {
         if (player.isExiting) return
         if (video == null) return
         val playbackId = viewModel.onVideoHandedToPlayer()
-        httpServer?.stop()
-        httpServer = null
+        // Taking the server for the next video releases this one's, without restarting a shared one
+        if (!video.usesHttpServer()) SourceServerLeases.release(viewModel)
 
         setHttpOptions(video)
         player.resetTrackSelection()
@@ -1337,19 +1363,17 @@ class PlayerActivity : BaseActivity() {
                 val httpSource = viewModel.currentSource.value as? AnimeHttpSource
                 var videoUrl: String = video.videoUrl
                 if (video.usesHttpServer() && httpSource != null) {
-                    val port = try {
-                        httpServer = httpSource.createHttpServer()
-                        httpServer?.start()
-                        httpServer?.listeningPort ?: 0
-                    } catch (e: Exception) {
-                        logcat(LogPriority.ERROR, e) { "Failed to start http server" }
+                    val server = httpSource.createHttpServer()
+                    val port = server?.let { SourceServerLeases.acquire(viewModel, it) }
+                    if (server != null && port == null) {
+                        logcat(LogPriority.ERROR) { "Failed to start http server" }
                         launchUI {
                             toast(AYMR.strings.http_server_start_failure)
                         }
                         return@launchIO
                     }
 
-                    val newVideo = video.copyHttpServer(port)
+                    val newVideo = video.copyHttpServer(port ?: 0)
                     videoUrl = newVideo.videoUrl
                     viewModel.updateVideo(newVideo)
                 }
@@ -1445,7 +1469,11 @@ class PlayerActivity : BaseActivity() {
         }
 
         val currentTorrent = torrentServerApi.addTorrent(videoUrl, title, "", "", false)
-        val videoTorrentUrl = torrentServerUtils.getTorrentPlayLink(currentTorrent, index)
+        val videoTorrentUrl = torrentServerUtils.getTorrentPlayLink(
+            currentTorrent,
+            TorrentFileIndex.OriginalOrder(index),
+            title,
+        )
 
         mpv.command(
             "loadfile",
@@ -1653,7 +1681,7 @@ class PlayerActivity : BaseActivity() {
         viewModel.suspendStallWatchdog()
         try {
             audioTracks?.forEach { audio ->
-                executeMPVCommand(arrayOf("audio-add", audio.url, "auto", audio.lang))
+                executeMPVCommand(arrayOf("audio-add", proxiedTrackUrl(audio.url), "auto", audio.lang))
             }
             subtitleTracks?.forEach { sub ->
                 executeMPVCommand(arrayOf("sub-add", sub.url, "auto", sub.lang))
@@ -1663,6 +1691,13 @@ class PlayerActivity : BaseActivity() {
         }
 
         viewModel.isLoadingTracks.update { _ -> false }
+    }
+
+    // An HLS audio track needs the same playlist fixes as the video (disguised segment names), so it
+    // goes through the proxy whenever the video did.
+    private fun proxiedTrackUrl(url: String): String {
+        if (viewModel.videoCachePlaybackId != viewModel.playbackId || !url.startsWith("http")) return url
+        return VideoCacheProxy.shared(applicationContext)?.proxyUrl(url) ?: url
     }
 
     private fun setupChapters() {

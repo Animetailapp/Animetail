@@ -52,6 +52,7 @@ import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.core.common.util.lang.launchNonCancellable
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.entries.applyFilter
+import tachiyomi.domain.entries.manga.interactor.GetCustomMangaInfo
 import tachiyomi.domain.entries.manga.interactor.GetManga
 import tachiyomi.domain.items.chapter.interactor.GetChapter
 import tachiyomi.domain.items.chapter.interactor.UpdateChapter
@@ -77,6 +78,7 @@ class MangaUpdatesViewModel(
     private val setReadStatus: SetReadStatus,
     private val getUpdates: GetMangaUpdates,
     private val getManga: GetManga,
+    private val getCustomMangaInfo: GetCustomMangaInfo,
     private val getChapter: GetChapter,
     private val libraryPreferences: LibraryPreferences,
     private val updatesPreferences: UpdatesPreferences,
@@ -193,7 +195,9 @@ class MangaUpdatesViewModel(
                 val downloadState = downloads[item.update.chapterId]
                 item.copy(
                     selected = item.update.chapterId in selectedIds,
-                    downloadStateProvider = if (downloadState != null) {
+                    downloadStateProvider = if (
+                        downloadState != null && item.downloadStateProvider() != MangaDownload.State.DOWNLOADED
+                    ) {
                         { downloadState }
                     } else {
                         item.downloadStateProvider
@@ -225,16 +229,17 @@ class MangaUpdatesViewModel(
         return this
             .map { update ->
                 val activeDownload = downloadManager.getQueuedDownloadOrNull(update.chapterId)
+                val mangaTitle = getCustomMangaInfo.get(update.mangaId)?.title ?: update.mangaTitle
                 val downloaded = downloadManager.isChapterDownloaded(
                     update.chapterName,
                     update.scanlator,
                     update.chapterUrl,
-                    update.mangaTitle,
+                    mangaTitle,
                     update.sourceId,
                 )
                 val downloadState = when {
-                    activeDownload != null -> activeDownload.status
                     downloaded -> MangaDownload.State.DOWNLOADED
+                    activeDownload != null -> activeDownload.status
                     else -> MangaDownload.State.NOT_DOWNLOADED
                 }
                 MangaUpdatesItem(

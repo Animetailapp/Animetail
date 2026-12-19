@@ -107,6 +107,14 @@ class UpdateManga(
         )
     }
 
+    /** Sets the user-chosen update interval of [manga] to [days], or back to the estimated one when 0. */
+    suspend fun awaitSetCustomFetchInterval(manga: Manga, days: Int): Boolean {
+        if (days == 0) return awaitUpdateFetchInterval(manga.copy(fetchInterval = 0))
+        val timeZone = TimeZone.currentSystemDefault()
+        val now = Clock.System.now().toLocalDateTime(timeZone)
+        return mangaRepository.updateManga(mangaFetchInterval.customInterval(manga, days, now, timeZone))
+    }
+
     suspend fun awaitUpdateLastUpdate(mangaId: Long): Boolean {
         return mangaRepository.updateManga(
             MangaUpdate(mangaId) { lastUpdate = Clock.System.now().toEpochMilliseconds() },

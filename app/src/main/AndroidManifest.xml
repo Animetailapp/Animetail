@@ -221,6 +221,11 @@
             android:resizeableActivity="true"
             android:supportsPictureInPicture="true"
             android:theme="@style/Theme.Tachiyomi">
+            <!-- Android 16 ignores requested orientations on large screens for apps targeting SDK 36;
+                 without this the player's orientation setting and rotate button do nothing on tablets. -->
+            <property
+                android:name="android.window.PROPERTY_COMPAT_ALLOW_RESTRICTED_RESIZABILITY"
+                android:value="true" />
             <intent-filter>
                 <action android:name="com.samsung.android.support.REMOTE_ACTION" />
             </intent-filter>

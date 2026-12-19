@@ -700,12 +700,7 @@ class AnimeViewModel(
 
     fun setFetchInterval(anime: Anime, interval: Int) {
         viewModelScope.launchIO {
-            if (
-                updateAnime.awaitUpdateFetchInterval(
-                    // Custom intervals are negative
-                    anime.copy(fetchInterval = -interval),
-                )
-            ) {
+            if (updateAnime.awaitSetCustomFetchInterval(anime, interval)) {
                 val updatedAnime = animeRepository.getAnimeById(anime.id)
                 val updatedWithCast = updatedAnime.copy(cast = updatedAnime.cast ?: castCache[updatedAnime.id])
                 updateSuccessState { it.copy(anime = updatedWithCast) }

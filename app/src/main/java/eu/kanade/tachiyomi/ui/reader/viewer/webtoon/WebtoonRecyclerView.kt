@@ -240,9 +240,21 @@ class WebtoonRecyclerView @JvmOverloads constructor(
     }
 
     fun onScaleEnd() {
-        if (scaleX < minRate) {
-            zoom(currentScale, minRate, x, 0f, y, 0f)
+        when {
+            scaleX < minRate -> zoom(currentScale, minRate, x, 0f, y, 0f)
+
+            // Pinching back to the page width never lands exactly on it. Left slightly zoomed, the
+            // page shifts sideways while scrolling and a double tap zooms out instead of in.
+            currentScale != DEFAULT_RATE && abs(currentScale - DEFAULT_RATE) < SNAP_TO_DEFAULT_RANGE ->
+                zoomToDefault()
         }
+    }
+
+    private fun zoomToDefault() {
+        zoom(currentScale, DEFAULT_RATE, x, 0f, y, 0f)
+        layoutParams.height = MATCH_PARENT
+        halfHeight = originalHeight / 2
+        requestLayout()
     }
 
     fun onManualScroll() {
@@ -266,10 +278,7 @@ class WebtoonRecyclerView @JvmOverloads constructor(
         fun onDoubleTapConfirmed(ev: MotionEvent) {
             if (!isZooming && doubleTapZoom) {
                 if (scaleX != DEFAULT_RATE) {
-                    zoom(currentScale, DEFAULT_RATE, x, 0f, y, 0f)
-                    layoutParams.height = MATCH_PARENT
-                    halfHeight = originalHeight / 2
-                    requestLayout()
+                    zoomToDefault()
                 } else {
                     val toScale = 2f
                     val toX = (halfWidth - ev.x) * (toScale - 1)
@@ -382,3 +391,4 @@ private const val ANIMATOR_DURATION_TIME = 200
 private const val MIN_RATE = 0.5f
 private const val DEFAULT_RATE = 1f
 private const val MAX_SCALE_RATE = 3f
+private const val SNAP_TO_DEFAULT_RANGE = 0.1f
