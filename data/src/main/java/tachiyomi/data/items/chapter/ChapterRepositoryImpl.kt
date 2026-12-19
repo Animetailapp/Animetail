@@ -8,7 +8,9 @@ import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.JsonObject
+import mihon.domain.upcoming.model.Release
 import tachiyomi.core.common.util.lang.toLong
 import tachiyomi.data.Database
 import tachiyomi.data.subscribeToList
@@ -156,6 +158,15 @@ class ChapterRepositoryImpl(
                 mapper = ::mapChapter,
             )
             .subscribeToList()
+    }
+
+    override fun getRecentReleasesOfLibrary(since: Long): Flow<Map<Long, List<Release>>> {
+        return database.chapterQueries
+            .getRecentReleasesOfLibrary(since.coerceAtLeast(1), System.currentTimeMillis())
+            .subscribeToList()
+            .map { uploads ->
+                uploads.groupBy({ it.manga_id }, { Release(it.remote_chapter_number, it.remote_date_upload) })
+            }
     }
 
     override suspend fun getChapterByUrlAndMangaId(url: String, mangaId: Long): Chapter? {

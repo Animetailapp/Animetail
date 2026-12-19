@@ -30,10 +30,10 @@ import kotlinx.datetime.YearMonth
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.datetime.yearMonth
 import mihon.domain.upcoming.manga.interactor.GetUpcomingManga
+import mihon.domain.upcoming.manga.model.UpcomingManga
 import tachiyomi.core.common.preference.getAndSet
 import tachiyomi.domain.category.manga.interactor.GetMangaCategories
 import tachiyomi.domain.category.model.Category
-import tachiyomi.domain.entries.manga.model.Manga
 import tachiyomi.domain.upcoming.service.UpcomingPreferences
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
@@ -103,27 +103,19 @@ class UpcomingMangaViewModel(
             State(selectedYearMonth = selectedYearMonth.value),
         )
 
-    private fun List<Manga>.toUpcomingMangaUIModels(): List<UpcomingMangaUIModel> {
+    private fun List<UpcomingManga>.toUpcomingMangaUIModels(): List<UpcomingMangaUIModel> {
         var mangaCount = 0
-        return fastMap { UpcomingMangaUIModel.Item(it) }
+        return fastMap { UpcomingMangaUIModel.Item(it.manga, it.releaseDate) }
             .insertSeparatorsReversed { before, after ->
                 if (after != null) mangaCount++
 
-                val beforeDate = before?.manga
-                    ?.expectedNextUpdate
-                    ?.toLocalDateTime(TimeZone.currentSystemDefault())
-                    ?.date
-                val afterDate = after?.manga
-                    ?.expectedNextUpdate
-                    ?.toLocalDateTime(TimeZone.currentSystemDefault())
-                    ?.date
-
-                if (beforeDate != afterDate && afterDate != null) {
-                    UpcomingMangaUIModel.Header(afterDate, mangaCount).also { mangaCount = 0 }
+                if (after != null && before?.releaseDate != after.releaseDate) {
+                    UpcomingMangaUIModel.Header(after.releaseDate, mangaCount).also { mangaCount = 0 }
                 } else {
                     null
                 }
             }
+            .toList()
     }
 
     private fun List<UpcomingMangaUIModel>.toEvents(): Map<LocalDate, Int> {

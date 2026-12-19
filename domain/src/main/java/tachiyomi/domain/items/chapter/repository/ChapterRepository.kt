@@ -1,6 +1,7 @@
 package tachiyomi.domain.items.chapter.repository
 
 import kotlinx.coroutines.flow.Flow
+import mihon.domain.upcoming.model.Release
 import tachiyomi.domain.items.chapter.model.Chapter
 import tachiyomi.domain.items.chapter.model.ChapterRemoteUpdate
 import tachiyomi.domain.items.chapter.model.ChapterUpdate
@@ -32,6 +33,9 @@ interface ChapterRepository {
     suspend fun getBookmarkedChaptersByMangaId(mangaId: Long): List<Chapter>
 
     suspend fun getChapterById(id: Long): Chapter?
+
+    /** Library manga chapters released from [since] until now, by manga id. */
+    fun getRecentReleasesOfLibrary(since: Long): Flow<Map<Long, List<Release>>>
 
     fun getChapterByMangaIdAsFlow(mangaId: Long, applyScanlatorFilter: Boolean = false): Flow<List<Chapter>>
 

@@ -128,3 +128,10 @@ SET remote_name = :remoteName,
     remote_memo = :remoteMemo
 WHERE id = :id;
 
+
+getRecentReleasesOfLibrary:
+SELECT chapter.manga_id, chapter.remote_chapter_number, chapter.remote_date_upload
+FROM chapter
+JOIN manga ON manga.id = chapter.manga_id
+WHERE manga.user_favorite_at IS NOT NULL
+AND chapter.remote_date_upload BETWEEN :since AND :now;

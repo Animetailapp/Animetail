@@ -1,6 +1,7 @@
 package tachiyomi.domain.items.episode.repository
 
 import kotlinx.coroutines.flow.Flow
+import mihon.domain.upcoming.model.Release
 import tachiyomi.domain.items.episode.model.Episode
 import tachiyomi.domain.items.episode.model.EpisodeUpdate
 
@@ -23,6 +24,9 @@ interface EpisodeRepository {
     suspend fun getEpisodeById(id: Long): Episode?
 
     suspend fun getEpisodeByAnimeIdAsFlow(animeId: Long): Flow<List<Episode>>
+
+    /** Library anime episodes released from [since] until now, by anime id. */
+    fun getRecentReleasesOfLibrary(since: Long): Flow<Map<Long, List<Release>>>
 
     suspend fun getEpisodeByUrlAndAnimeId(url: String, animeId: Long): Episode?
 }
