@@ -21,6 +21,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import logcat.LogPriority
@@ -56,6 +57,8 @@ class AnimeMetadataUpdateJob(private val context: Context, workerParams: WorkerP
 
         setForegroundSafely()
 
+        // WorkManager can start the app just for this job, before the extensions are loaded
+        sourceManager.isInitialized.first { it }
         addAnimeToQueue()
 
         return withIOContext {
