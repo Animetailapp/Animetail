@@ -102,27 +102,7 @@ class AnimeRestorer(
     }
 
     private suspend fun restoreExistingAnime(anime: Anime, dbAnime: Anime): Anime {
-        return if (anime.version > dbAnime.version) {
-            updateAnime(dbAnime.copyFrom(anime).copy(id = dbAnime.id, parentId = anime.parentId))
-        } else {
-            updateAnime(anime.copyFrom(dbAnime).copy(id = dbAnime.id, parentId = anime.parentId))
-        }
-    }
-
-    private fun Anime.copyFrom(newer: Anime): Anime {
-        return this.copy(
-            favorite = this.favorite || newer.favorite,
-            ogAuthor = newer.author,
-            ogArtist = newer.artist,
-            ogDescription = newer.description,
-            ogGenre = newer.genre,
-            thumbnailUrl = newer.thumbnailUrl,
-            ogStatus = newer.status,
-            initialized = this.initialized || newer.initialized,
-            version = newer.version,
-            fetchType = newer.fetchType,
-            parentId = newer.parentId,
-        )
+        return updateAnime(mergeRestoredAnime(backup = anime, existing = dbAnime))
     }
 
     suspend fun updateAnime(anime: Anime): Anime {
@@ -479,4 +459,31 @@ class AnimeRestorer(
             }
         }
     }
+}
+
+/**
+ * Merges a backup entry into the one already in the library, taking the details from whichever has the newer version.
+ * The airing time always comes from [existing]: backups don't carry it (see [Anime.ANIME_BACKUP_VIEWER_MASK]).
+ */
+internal fun mergeRestoredAnime(backup: Anime, existing: Anime): Anime {
+    val merged = if (backup.version > existing.version) existing.copyFrom(backup) else backup.copyFrom(existing)
+    val viewerFlags = (merged.viewerFlags and Anime.ANIME_AIRING_TIME_MASK.inv()) or
+        (existing.viewerFlags and Anime.ANIME_AIRING_TIME_MASK)
+    return merged.copy(id = existing.id, parentId = backup.parentId, viewerFlags = viewerFlags)
+}
+
+private fun Anime.copyFrom(newer: Anime): Anime {
+    return this.copy(
+        favorite = this.favorite || newer.favorite,
+        ogAuthor = newer.author,
+        ogArtist = newer.artist,
+        ogDescription = newer.description,
+        ogGenre = newer.genre,
+        thumbnailUrl = newer.thumbnailUrl,
+        ogStatus = newer.status,
+        initialized = this.initialized || newer.initialized,
+        version = newer.version,
+        fetchType = newer.fetchType,
+        parentId = newer.parentId,
+    )
 }

@@ -90,7 +90,7 @@ data class BackupAnime(
             favorite = this@BackupAnime.favorite,
             source = this@BackupAnime.source,
             dateAdded = this@BackupAnime.dateAdded,
-            viewerFlags = this@BackupAnime.viewer_flags.toLong(),
+            viewerFlags = this@BackupAnime.viewer_flags.toLong() and Anime.ANIME_BACKUP_VIEWER_MASK,
             episodeFlags = this@BackupAnime.episodeFlags.toLong(),
             updateStrategy = this@BackupAnime.updateStrategy,
             lastModifiedAt = this@BackupAnime.lastModifiedAt,
