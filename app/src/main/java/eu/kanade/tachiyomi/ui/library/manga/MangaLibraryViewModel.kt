@@ -161,7 +161,11 @@ class MangaLibraryViewModel(
                 // SY -->
                 combine(
                     state.map { it.groupType }.distinctUntilChanged(),
-                    libraryPreferences.mangaSortingMode.changes(),
+//                    libraryPreferences.mangaSortingMode.changes(),
+                    combine(
+                        libraryPreferences.mangaSortingMode.changes(),
+                        libraryPreferences.randomMangaSortSeed.changes(),   // <-- baru
+                    ) { sort, _ -> sort },
                     ::Pair,
                 ),
                 // SY <--
@@ -781,6 +785,10 @@ class MangaLibraryViewModel(
         state.update { it.copy(dialog = Dialog.SettingsSheet) }
     }
 
+    fun reshuffle() {
+        libraryPreferences.randomMangaSortSeed.set(Random.nextInt())
+    }
+
     fun clearSelection() {
         state.update { it.copy(selection = persistentListOf()) }
     }
@@ -1080,6 +1088,9 @@ class MangaLibraryViewModel(
             selection = persistentListOf(),
             dialog = dialog.takeIf { it == Dialog.SettingsSheet },
         )
+
+        fun isRandomSortActive(page: Int): Boolean =
+            categories.getOrNull(page)?.sort?.type == MangaLibrarySort.Type.Random
 
         private val libraryCount by lazy {
             library.values

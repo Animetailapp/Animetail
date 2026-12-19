@@ -176,7 +176,10 @@ class AnimeLibraryViewModel(
                 // SY -->
                 combine<Int, AnimeLibrarySort, Pair<Int, AnimeLibrarySort>>(
                     state.map { it.groupType }.distinctUntilChanged(),
-                    libraryPreferences.animeSortingMode.changes(),
+                    combine(
+                        libraryPreferences.animeSortingMode.changes(),
+                        libraryPreferences.randomAnimeSortSeed.changes(),   // <-- baru
+                    ) { sort, _ -> sort },
                     ::Pair,
                 ),
                 // SY <--
@@ -821,6 +824,10 @@ class AnimeLibraryViewModel(
         state.update { it.copy(dialog = Dialog.SettingsSheet) }
     }
 
+    fun reshuffle() {
+        libraryPreferences.randomAnimeSortSeed.set(Random.nextInt())
+    }
+
     fun clearSelection() {
         state.update { it.copy(selection = persistentListOf()) }
     }
@@ -1125,6 +1132,9 @@ class AnimeLibraryViewModel(
             selection = persistentListOf(),
             dialog = dialog.takeIf { it == Dialog.SettingsSheet },
         )
+
+        fun isRandomSortActive(page: Int): Boolean =
+            categories.getOrNull(page)?.sort?.type == AnimeLibrarySort.Type.Random
 
         private val libraryCount by lazy {
             library.values
