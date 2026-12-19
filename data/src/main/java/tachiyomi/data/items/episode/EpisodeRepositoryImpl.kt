@@ -6,8 +6,10 @@ import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.JsonObject
 import logcat.LogPriority
+import mihon.domain.upcoming.model.Release
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.data.handlers.anime.AnimeDatabaseHandler
 import tachiyomi.domain.items.episode.model.Episode
@@ -130,6 +132,13 @@ class EpisodeRepositoryImpl(
                 ::mapEpisode,
             )
         }
+    }
+
+    override fun getRecentReleasesOfLibrary(since: Long): Flow<Map<Long, List<Release>>> {
+        return handler.subscribeToList {
+            episodesQueries.getRecentReleasesOfLibrary(since.coerceAtLeast(1), System.currentTimeMillis())
+        }
+            .map { uploads -> uploads.groupBy({ it.anime_id }, { Release(it.episode_number, it.date_upload) }) }
     }
 
     override suspend fun getEpisodeByUrlAndAnimeId(url: String, animeId: Long): Episode? {

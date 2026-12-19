@@ -30,11 +30,11 @@ import kotlinx.datetime.YearMonth
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.datetime.yearMonth
 import mihon.domain.upcoming.anime.interactor.GetUpcomingAnime
+import mihon.domain.upcoming.anime.model.UpcomingAnime
 import tachiyomi.core.common.preference.getAndSet
 import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.domain.category.anime.interactor.GetAnimeCategories
 import tachiyomi.domain.category.model.Category
-import tachiyomi.domain.entries.anime.model.Anime
 import tachiyomi.domain.upcoming.service.UpcomingPreferences
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
@@ -104,23 +104,14 @@ class UpcomingAnimeViewModel(
             State(selectedYearMonth = selectedYearMonth.value),
         )
 
-    private fun List<Anime>.toUpcomingAnimeUIModels(): List<UpcomingAnimeUIModel> {
+    private fun List<UpcomingAnime>.toUpcomingAnimeUIModels(): List<UpcomingAnimeUIModel> {
         var animeCount = 0
-        return fastMap { UpcomingAnimeUIModel.Item(it) }
+        return fastMap { UpcomingAnimeUIModel.Item(it.anime, it.releaseDate) }
             .insertSeparatorsReversed { before, after ->
                 if (after != null) animeCount++
 
-                val beforeDate = before?.anime
-                    ?.expectedNextUpdate
-                    ?.toLocalDateTime(TimeZone.currentSystemDefault())
-                    ?.date
-                val afterDate = after?.anime
-                    ?.expectedNextUpdate
-                    ?.toLocalDateTime(TimeZone.currentSystemDefault())
-                    ?.date
-
-                if (beforeDate != afterDate && afterDate != null) {
-                    UpcomingAnimeUIModel.Header(afterDate, animeCount).also { animeCount = 0 }
+                if (after != null && before?.releaseDate != after.releaseDate) {
+                    UpcomingAnimeUIModel.Header(after.releaseDate, animeCount).also { animeCount = 0 }
                 } else {
                     null
                 }

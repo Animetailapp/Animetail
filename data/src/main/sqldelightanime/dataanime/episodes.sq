@@ -149,3 +149,10 @@ SET anime_id = coalesce(:animeId, anime_id),
     date_upload_override = coalesce(:dateUploadOverride, date_upload_override)
 WHERE _id = :episodeId;
 
+
+getRecentReleasesOfLibrary:
+SELECT episodes.anime_id, episodes.episode_number, episodes.date_upload
+FROM episodes
+JOIN animes ON animes._id = episodes.anime_id
+WHERE animes.favorite = 1
+AND episodes.date_upload BETWEEN :since AND :now;
