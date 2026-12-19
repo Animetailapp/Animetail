@@ -1,13 +1,13 @@
 package eu.kanade.tachiyomi.ui.updates.manga
 
 import android.content.Context
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.util.fastFilter
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.work.WorkInfo
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
@@ -26,23 +26,23 @@ import eu.kanade.tachiyomi.data.library.manga.MangaLibraryUpdateJob
 import eu.kanade.tachiyomi.util.lang.toLocalDate
 import eu.kanade.tachiyomi.util.system.workManager
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.WhileSubscribed
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
-import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.minus
@@ -60,6 +60,7 @@ import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.source.manga.service.MangaSourceManager
 import tachiyomi.domain.updates.manga.interactor.GetMangaUpdates
 import tachiyomi.domain.updates.manga.model.MangaUpdatesWithRelations
+import eu.kanade.tachiyomi.util.system.workManager
 import tachiyomi.domain.updates.service.UpdatesPreferences
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
@@ -81,10 +82,8 @@ class MangaUpdatesViewModel(
     private val updatesPreferences: UpdatesPreferences,
 ) : ViewModel() {
 
-    val snackbarHostState: SnackbarHostState = SnackbarHostState()
-
-    private val _events: Channel<Event> = Channel(Int.MAX_VALUE)
-    val events: Flow<Event> = _events.receiveAsFlow()
+    private val _refreshFailed = MutableStateFlow(false)
+    val refreshFailed: StateFlow<Boolean> = _refreshFailed
 
     val lastUpdated by libraryPreferences.lastUpdatedTimestamp.asState(viewModelScope)
 
@@ -248,8 +247,21 @@ class MangaUpdatesViewModel(
 
     fun updateLibrary(): Boolean {
         val started = MangaLibraryUpdateJob.startNow(context)
-        viewModelScope.launch {
-            _events.send(Event.LibraryUpdateTriggered(started))
+        if (started) {
+            _refreshFailed.value = false
+            viewModelScope.launch {
+                val infos = context.workManager
+                    .getWorkInfosForUniqueWorkFlow("LibraryUpdate-manual")
+                    .first { workInfos ->
+                        workInfos.any { it.state == WorkInfo.State.FAILED } ||
+                            (workInfos.isNotEmpty() && workInfos.all { it.state.isFinished })
+                    }
+                if (infos.any { it.state == WorkInfo.State.FAILED }) {
+                    _refreshFailed.value = true
+                    delay(4.seconds)
+                    _refreshFailed.value = false
+                }
+            }
         }
         return started
     }
@@ -520,10 +532,6 @@ class MangaUpdatesViewModel(
         data object FilterSheet : Dialog
     }
 
-    sealed interface Event {
-        data object InternalError : Event
-        data class LibraryUpdateTriggered(val started: Boolean) : Event
-    }
 }
 
 private fun TriState.toBooleanOrNull(): Boolean? {

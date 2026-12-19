@@ -21,7 +21,6 @@ import eu.kanade.tachiyomi.ui.main.MainActivity
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import eu.kanade.tachiyomi.ui.updates.UpdatesSettingsViewModel
 import kotlinx.collections.immutable.persistentListOf
-import kotlinx.coroutines.flow.collectLatest
 import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.MangaRoute
 import mihon.core.navigation.UpcomingMangaRoute
@@ -47,6 +46,7 @@ fun mangaUpdatesTab(
     val viewModel = metroViewModel<MangaUpdatesViewModel>()
     val settingsViewModel = metroViewModel<UpdatesSettingsViewModel>()
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val refreshFailed by viewModel.refreshFailed.collectAsStateWithLifecycle()
 
     val navigateUp: (() -> Unit)? = if (fromMore) {
         { navigator.pop() }
@@ -67,7 +67,7 @@ fun mangaUpdatesTab(
         content = { contentPadding, _ ->
             MangaUpdateScreen(
                 state = state,
-                snackbarHostState = viewModel.snackbarHostState,
+                refreshFailed = refreshFailed,
                 lastUpdated = viewModel.lastUpdated,
                 onClickCover = { item -> navigator.push(MangaRoute(item.update.mangaId)) },
                 onSelectAll = viewModel::toggleAllSelection,
@@ -109,24 +109,6 @@ fun mangaUpdatesTab(
                 // AM (DISCORD) -->
                 DiscordRPCService.setMangaScreen(context, DiscordScreen.UPDATES)
                 // <-- AM (DISCORD)
-                viewModel.events.collectLatest { event ->
-                    when (event) {
-                        MangaUpdatesViewModel.Event.InternalError -> viewModel.snackbarHostState.showSnackbar(
-                            context.stringResource(
-                                MR.strings.internal_error,
-                            ),
-                        )
-
-                        is MangaUpdatesViewModel.Event.LibraryUpdateTriggered -> {
-                            val msg = if (event.started) {
-                                MR.strings.updating_library
-                            } else {
-                                MR.strings.update_already_running
-                            }
-                            viewModel.snackbarHostState.showSnackbar(context.stringResource(msg))
-                        }
-                    }
-                }
             }
 
             LaunchedEffect(state.selectionMode) {

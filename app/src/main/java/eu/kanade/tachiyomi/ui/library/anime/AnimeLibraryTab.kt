@@ -99,10 +99,6 @@ fun AnimeLibraryTab() {
             },
         )
         // SY <--
-        scope.launch {
-            val msgRes = if (started) MR.strings.updating_category else MR.strings.update_already_running
-            snackbarHostState.showSnackbar(context.stringResource(msgRes))
-        }
         started
     }
 

@@ -4,8 +4,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,7 +45,7 @@ import kotlin.time.Duration.Companion.seconds
 @Composable
 fun MangaUpdateScreen(
     state: MangaUpdatesViewModel.State,
-    snackbarHostState: SnackbarHostState,
+    refreshFailed: Boolean,
     lastUpdated: Long,
     onClickCover: (MangaUpdatesItem) -> Unit,
     onSelectAll: (Boolean) -> Unit,
@@ -76,7 +74,6 @@ fun MangaUpdateScreen(
                 onMultiDeleteClicked = onMultiDeleteClicked,
             )
         },
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
     ) { contentPadding ->
         when {
             state.isLoading -> LoadingScreen(Modifier.padding(contentPadding))
@@ -99,6 +96,7 @@ fun MangaUpdateScreen(
 
                 PullRefresh(
                     refreshing = isRefreshing,
+                    errorMessage = if (refreshFailed) stringResource(MR.strings.internal_error) else null,
                     onRefresh = {
                         val started = onUpdateLibrary()
                         if (!started) return@PullRefresh
