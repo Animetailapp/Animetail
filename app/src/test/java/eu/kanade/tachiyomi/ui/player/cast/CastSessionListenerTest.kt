@@ -37,7 +37,7 @@ class CastSessionListenerTest {
         val staleSessions = StaleCastSessions<CastSession>()
         var disconnected = false
         val castManager = mockk<CastManager> {
-            every { onSessionEnded(any()) } answers {
+            every { onSessionEnded(any(), any()) } answers {
                 val failed = firstArg<CastSession?>()
                 disconnected = failed == null ||
                     staleSessions.endDisconnects(failed, CastState.CONNECTED, connected = newSession)

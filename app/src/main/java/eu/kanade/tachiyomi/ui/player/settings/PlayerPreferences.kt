@@ -147,6 +147,9 @@ class PlayerPreferences(
 
     fun castRetryOtherServer() = preferenceStore.getBoolean("pref_cast_retry_other_server", true)
 
+    /** Keeps the Google Cast queue when the connection drops on its own, so it can be resumed. */
+    fun castKeepQueueOnDrop() = preferenceStore.getBoolean("pref_cast_keep_queue_on_drop", true)
+
     fun alwaysUseExternalPlayer() = preferenceStore.getBoolean(
         "pref_always_use_external_player",
         false,

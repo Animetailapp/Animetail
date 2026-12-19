@@ -32,6 +32,7 @@ import eu.kanade.tachiyomi.ui.player.cast.CastPlaybackSpeed
 import eu.kanade.tachiyomi.ui.player.cast.CastProgressSync
 import eu.kanade.tachiyomi.ui.player.cast.CastSessionListener
 import eu.kanade.tachiyomi.ui.player.cast.ExpandedControlsActivity
+import eu.kanade.tachiyomi.ui.player.cast.GoogleCastLastSeenQueue
 import eu.kanade.tachiyomi.ui.player.cast.GoogleCastQueueHistory
 import eu.kanade.tachiyomi.ui.player.cast.GoogleCastQueueTracker
 import eu.kanade.tachiyomi.ui.player.cast.GoogleCastStoppedQueue
@@ -155,6 +156,8 @@ class CastManager(
     private var sessionListener: CastSessionListener? = null
     private var observedMediaClient: RemoteMediaClient? = null
     private var castProgressJob: Job? = null
+
+    private val lastSeenQueue = GoogleCastLastSeenQueue { _queueItems.value }
     private var discoveryRetryJob: Job? = null
     private var mediaRouterCallback: androidx.mediarouter.media.MediaRouter.Callback? = null
 
@@ -340,8 +343,11 @@ class CastManager(
         observeMediaClient(session.remoteMediaClient)
     }
 
-    /** @param session the session that ended; a stale one that was replaced leaves the new connection alone. */
-    fun onSessionEnded(session: CastSession? = null) {
+    /**
+     * @param session the session that ended; a stale one that was replaced leaves the new connection alone.
+     * @param unexpected the connection dropped rather than the user disconnecting.
+     */
+    fun onSessionEnded(session: CastSession? = null, unexpected: Boolean = false) {
         val connectedSession = castContext?.sessionManager?.currentCastSession?.takeIf { it.isConnected }
             ?: castSession?.takeIf { it.isConnected }
         if (session != null && !staleCastSessions.endDisconnects(session, _castState.value, connectedSession)) {
@@ -349,11 +355,17 @@ class CastManager(
             return
         }
         castProgressJob?.cancel()
+        val keepsQueue = unexpected && playerPreferences.castKeepQueueOnDrop().get()
+        if (keepsQueue && GoogleCastStoppedQueue.stopped.value == null) {
+            lastSeenQueue.forDroppedSession((session ?: castSession)?.remoteMediaClient)
+                ?.let(GoogleCastStoppedQueue::save)
+        }
+        lastSeenQueue.clear()
         observeMediaClient(null)
         val lastPosition = getCurrentCastPosition()
         if (lastPosition > 0) viewModel?.updateCastProgress(lastPosition.toFloat() / 1000)
         castSession = null
-        GoogleCastStoppedQueue.clear()
+        if (!keepsQueue) GoogleCastStoppedQueue.clear()
         GoogleCastQueueTracker.clear()
         _queueItems.value = emptyList()
         updateCastState(CastState.DISCONNECTED)
@@ -577,6 +589,7 @@ class CastManager(
                 // position of the video playing on the phone.
                 if (hasRemoteMedia()) {
                     val currentPosition = getCurrentCastPosition()
+                    lastSeenQueue.updatePosition(currentPosition)
                     _positionSeconds.value = currentPosition / 1000.0
                     _durationSeconds.value = getCastDuration() / 1000.0
                     viewModel?.updateCastProgress(currentPosition.toFloat() / 1000, remoteEpisodeId())
@@ -644,11 +657,13 @@ class CastManager(
             updateRemotePlayerStatus()
             updateCurrentMedia()
             updateQueueItems()
+            observedMediaClient?.let(lastSeenQueue::see)
         }
 
         override fun onMetadataUpdated() {
             updateCurrentMedia()
             updateQueueItems()
+            observedMediaClient?.let(lastSeenQueue::see)
         }
 
         override fun onQueueStatusUpdated() {
@@ -674,6 +689,7 @@ class CastManager(
         if (client != null) {
             client.registerCallback(remoteMediaCallback)
             followQueue(client)
+            lastSeenQueue.see(client)
         }
     }
 
@@ -697,6 +713,7 @@ class CastManager(
         GoogleCastQueueHistory.clear()
         GoogleCastStoppedQueue.clear()
         GoogleCastQueueTracker.clear()
+        lastSeenQueue.clear()
         _queueItems.value = emptyList()
         _isLoading.value = false
         _castState.value = CastState.DISCONNECTED

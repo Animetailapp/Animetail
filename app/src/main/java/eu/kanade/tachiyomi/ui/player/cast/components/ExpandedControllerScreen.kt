@@ -628,18 +628,9 @@ fun ExpandedControllerScreen(
                         FilledIconButton(
                             onClick = {
                                 client?.let { safeClient ->
-                                    safeClient.mediaInfo?.let { media ->
-                                        GoogleCastStoppedQueue.save(
-                                            GoogleCastStoppedQueue.Stopped(
-                                                media = media,
-                                                positionMs = currentPosition,
-                                                items = castManager.queueItems.value,
-                                                currentItemId = GoogleCastQueueTracker.currentItemId(safeClient),
-                                                repeatMode = safeClient.mediaStatus?.queueRepeatMode
-                                                    ?: MediaStatus.REPEAT_MODE_REPEAT_OFF,
-                                            ),
-                                        )
-                                    }
+                                    GoogleCastStoppedQueue
+                                        .snapshot(safeClient, currentPosition, castManager.queueItems.value)
+                                        ?.let(GoogleCastStoppedQueue::save)
                                     isPlaying = false
                                     safeClient.stop()
                                 }
