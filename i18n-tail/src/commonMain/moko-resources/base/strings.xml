@@ -655,6 +655,8 @@
 
     <string name="pref_cast_retry_other_server">Retry episodes that fail</string>
     <string name="pref_cast_retry_other_server_summary">When the TV can\'t play an online episode, it gets a fresh link from the same server, then up to 2 other servers, before moving on</string>
+    <string name="pref_cast_continue_same_episode">Continue the episode already on the TV</string>
+    <string name="pref_cast_continue_same_episode_summary">Sending the episode the TV is playing opens its controls instead of loading it again</string>
     <string name="pref_cast_keep_queue_on_drop">Keep the queue when the connection drops</string>
     <string name="pref_cast_keep_queue_on_drop_summary">If the Google Cast session ends on its own, the queue is kept so you can resume it after reconnecting</string>
     <string name="pref_cast_queue_autoplay">Play the cast queue automatically</string>
