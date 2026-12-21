@@ -570,7 +570,7 @@ class AnimeDownloader(
                 return true
             }
             if (canSwitchVideo && !pickNextVideo()) {
-                throw Exception(context.stringResource(AYMR.strings.video_list_empty_error))
+                throw Exception(context.stringResource(AYMR.strings.no_working_video))
             }
             // A video picked from the episode's list to retry with isn't resolved yet
             if (queuedVideo?.initialized == false) {

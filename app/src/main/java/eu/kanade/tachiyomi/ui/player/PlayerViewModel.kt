@@ -2015,7 +2015,7 @@ class PlayerViewModel(
             return
         }
         updateIsLoadingEpisode(false)
-        eventChannel.trySend(Event.ShowToast(context.stringResource(AYMR.strings.no_available_videos)))
+        eventChannel.trySend(Event.ShowToast(context.stringResource(AYMR.strings.no_working_video)))
     }
 
     /**
