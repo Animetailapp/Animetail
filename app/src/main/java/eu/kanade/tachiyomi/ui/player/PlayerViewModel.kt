@@ -87,6 +87,7 @@ import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.data.track.anilist.Anilist
 import eu.kanade.tachiyomi.data.track.myanimelist.MyAnimeList
 import eu.kanade.tachiyomi.ui.player.cache.VideoCacheProxy
+import eu.kanade.tachiyomi.ui.player.cast.CastProgressSync
 import eu.kanade.tachiyomi.ui.player.controls.components.IndexedSegment
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.HosterState
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.PriorityChoice
@@ -794,6 +795,7 @@ class PlayerViewModel(
         // The paused phone still reports its own, older position (a resize redraws by seeking); while
         // casting, the device's position is the one shown and saved.
         if (isCasting.value) return false
+        if (!paused.value) currentEpisode.value?.id?.let(CastProgressSync::forgetLastSeen)
         onSecondReached(pos.toInt(), videoDuration.toInt())
         _pos.update { pos }
         return true

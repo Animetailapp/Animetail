@@ -55,6 +55,8 @@ object CastProgressSync {
     // The device may vanish without a last status (TV turned off, app closed on it), so the newest
     // position it reported is kept apart from what was written, to save it when the media is lost.
     private val positionLock = Any()
+
+    @Volatile
     private var lastSeen: CastPosition? = null
     private var lastSaved: CastPosition? = null
     private var lastSavedAtMs = 0L
@@ -99,6 +101,14 @@ object CastProgressSync {
      */
     fun lastSeenPositionMs(episodeId: Long): Long? = synchronized(positionLock) {
         lastSeen?.takeIf { it.episodeId == episodeId }?.progressMs
+    }
+
+    /** Drops [episodeId]'s last cast position once the phone plays it again, so a later cast starts where the phone is. */
+    fun forgetLastSeen(episodeId: Long) {
+        if (lastSeen?.episodeId != episodeId) return
+        synchronized(positionLock) {
+            if (lastSeen?.episodeId == episodeId) lastSeen = null
+        }
     }
 
     /** Starts following cast sessions; later calls do nothing. */
