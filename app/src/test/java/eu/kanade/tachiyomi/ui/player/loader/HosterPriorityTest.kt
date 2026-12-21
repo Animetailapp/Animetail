@@ -118,4 +118,9 @@ class HosterPriorityTest {
     fun `plain comma separated lists still load`() {
         assertEquals(listOf("Voe", "Byse", "HD-1"), HosterPriority.parseNames("Voe, Byse,HD-1, "))
     }
+
+    @Test
+    fun `backslashes in lists saved before escaping are kept`() {
+        assertEquals(listOf("""C:\path""", """Voe\"""), HosterPriority.parseNames("""C:\path, Voe\"""))
+    }
 }

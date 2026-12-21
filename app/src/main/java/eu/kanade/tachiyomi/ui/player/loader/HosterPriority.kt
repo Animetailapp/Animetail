@@ -49,14 +49,18 @@ class HosterPriority(rawKeywords: String, rawDisabled: String = "") {
         fun parseNames(raw: String): List<String> {
             val names = mutableListOf<String>()
             val current = StringBuilder()
-            var escaped = false
-            for (char in raw) {
-                when {
-                    escaped -> current.append(char).also { escaped = false }
-                    char == '\\' -> escaped = true
-                    char == ',' -> names += current.toString().also { current.clear() }
-                    else -> current.append(char)
+            var index = 0
+            while (index < raw.length) {
+                val char = raw[index]
+                val next = raw.getOrNull(index + 1)
+                // Only the two escapes joinNames writes; any other backslash is part of an older saved name.
+                if (char == '\\' && (next == ',' || next == '\\')) {
+                    current.append(next)
+                    index += 2
+                    continue
                 }
+                if (char == ',') names += current.toString().also { current.clear() } else current.append(char)
+                index++
             }
             names += current.toString()
             return names.map { it.trim() }.filter { it.isNotEmpty() }
