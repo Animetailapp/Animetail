@@ -791,6 +791,9 @@ class PlayerViewModel(
         stallDetector.onPosition(pos)
         val videoDuration = duration.value
         if (!earlyEndDetector.onPosition(pos, videoDuration)) return false
+        // The paused phone still reports its own, older position (a resize redraws by seeking); while
+        // casting, the device's position is the one shown and saved.
+        if (isCasting.value) return false
         onSecondReached(pos.toInt(), videoDuration.toInt())
         _pos.update { pos }
         return true
@@ -858,7 +861,8 @@ class PlayerViewModel(
 
     private fun setPausedState() {
         pausedState.value?.let {
-            if (it) {
+            // A video that finishes loading while casting would otherwise start playing on the phone too.
+            if (it || isCasting.value) {
                 pause()
             } else {
                 unpause()
@@ -1371,11 +1375,12 @@ class PlayerViewModel(
      * Shows the cast device's position and, while it plays this same episode, saves its progress
      * like local playback does. A queue may have moved the device on to another episode.
      */
-    fun updateCastProgress(position: Float, castEpisodeId: Long? = null) {
+    fun updateCastProgress(position: Float, castDuration: Float, castEpisodeId: Long?) {
         _pos.update { position }
-        if (castEpisodeId != null && castEpisodeId == currentEpisode.value?.id) {
-            onSecondReached(position.toInt(), duration.value.toInt())
-        }
+        if (castEpisodeId == null || castEpisodeId != currentEpisode.value?.id) return
+        // The phone may not have loaded the video (casting started before it did), so its own
+        // duration can be 0, which skipped the save and let the next pause write the old position.
+        onSecondReached(position.toInt(), castDuration.toInt().takeIf { it > 0 } ?: duration.value.toInt())
     }
 
     fun resumeFromCast() {

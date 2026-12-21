@@ -363,7 +363,7 @@ class CastManager(
         lastSeenQueue.clear()
         observeMediaClient(null)
         val lastPosition = getCurrentCastPosition()
-        if (lastPosition > 0) viewModel?.updateCastProgress(lastPosition.toFloat() / 1000)
+        if (lastPosition > 0) reportCastPosition(lastPosition)
         castSession = null
         if (!keepsQueue) GoogleCastStoppedQueue.clear()
         GoogleCastQueueTracker.clear()
@@ -519,7 +519,6 @@ class CastManager(
                 // A request that never answers would keep isLoadingMedia set, and with it every
                 // later send, including "send again", would be ignored until reconnecting.
                 val mediaInfo = withTimeout(VIDEO_WAIT) { mediaBuilder!!.buildMediaInfo(castVideo, castEpisodeInfo()) }
-                val currentLocalPosition = (mpv?.getPropertyInt("time-pos") ?: 0).toLong()
 
                 updateQueueItems()
                 // Picking a quality or sending again replaces what the device plays.
@@ -529,7 +528,7 @@ class CastManager(
                         // A video the user sends plays right away; the autoplay setting is about
                         // moving on to the next episode.
                         .setAutoplay(true)
-                        .setCurrentTime(currentLocalPosition * 1000)
+                        .setCurrentTime(castStartPositionMs())
                         .setPlaybackRate(playerPreferences.castPlaybackSpeed().get().toDouble())
                         .build(),
                 ).setResultCallback(::onLoadResult)
@@ -592,11 +591,26 @@ class CastManager(
                     lastSeenQueue.updatePosition(currentPosition)
                     _positionSeconds.value = currentPosition / 1000.0
                     _durationSeconds.value = getCastDuration() / 1000.0
-                    viewModel?.updateCastProgress(currentPosition.toFloat() / 1000, remoteEpisodeId())
+                    reportCastPosition(currentPosition)
                 }
                 delay(500)
             }
         }
+    }
+
+    /**
+     * Where a video sent from the player starts. The phone stays paused where casting began, so
+     * sending the episode again (another quality, "send again", after reconnecting) continues from
+     * what the device played: its live position, or the last one it reported.
+     */
+    private fun castStartPositionMs(): Long {
+        val episodeId = viewModel?.currentEpisode?.value?.id
+        episodeId?.let { CastProgressSync.livePositionMs(context, it) }?.let { return it }
+        return viewModel?.pos?.value?.let { (it * 1000).toLong() } ?: 0L
+    }
+
+    private fun reportCastPosition(positionMs: Long) {
+        viewModel?.updateCastProgress(positionMs / 1000f, getCastDuration() / 1000f, remoteEpisodeId())
     }
 
     private fun isSessionConnected(): Boolean = when (backend) {
@@ -1349,11 +1363,10 @@ class CastManager(
                     showLoadErrorToast()
                     return@launch
                 }
-                val currentLocalPosition = (mpv?.getPropertyInt("time-pos") ?: 0).toLong()
                 val loadRequest = MediaLoadRequestData.Builder()
                     .setMediaInfo(mediaInfo)
                     .setAutoplay(true)
-                    .setCurrentTime(currentLocalPosition * 1000)
+                    .setCurrentTime(castStartPositionMs())
                     .setPlaybackRate(playerPreferences.castPlaybackSpeed().get().toDouble())
                     .build()
                 controller.play(loadRequest.toJson().toString())
