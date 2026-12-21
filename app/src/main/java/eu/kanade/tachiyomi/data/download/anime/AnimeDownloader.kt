@@ -39,6 +39,7 @@ import eu.kanade.tachiyomi.ui.player.cache.VideoCacheProxy
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.HosterState
 import eu.kanade.tachiyomi.ui.player.loader.EpisodeLoader
 import eu.kanade.tachiyomi.ui.player.loader.HosterLoader
+import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
 import eu.kanade.tachiyomi.ui.player.utils.DownloadSegmentStamps.Companion.toSegmentType
 import eu.kanade.tachiyomi.util.storage.DiskUtil
 import eu.kanade.tachiyomi.util.storage.renameToOrCopy
@@ -116,6 +117,7 @@ class AnimeDownloader(
     private val store: AnimeDownloadStore,
     private val notifier: AnimeDownloadNotifier,
     private val preferences: DownloadPreferences,
+    private val playerPreferences: PlayerPreferences,
     private val setEpisodeSegments: SetEpisodeSegments,
     private val issueLog: AnimeDownloadIssueLog,
 ) {
@@ -549,8 +551,17 @@ class AnimeDownloader(
         try {
             var hosterName = ""
             var currentHoster: Hoster? = null
+            var linksReloaded = false
             suspend fun pickNextVideo(): Boolean {
-                val (hoster, video) = pickBestVideo(download, failedVideos) ?: return false
+                var picked = pickBestVideo(download, failedVideos, useCache = true)
+                // What the manual retry from the queue does: a busy site can answer without servers,
+                // or the cached links can all be stale, and asking again moments later works.
+                if (picked == null && !linksReloaded && playerPreferences.reloadLinksWhenNoneWork().get()) {
+                    linksReloaded = true
+                    logcat(LogPriority.WARN) { "${download.episode.name}: no video left, loading its links again" }
+                    picked = pickBestVideo(download, failedVideos, useCache = false)
+                }
+                val (hoster, video) = picked ?: return false
                 hosterName = hoster.hosterName
                 currentHoster = hoster
                 download.video = video
@@ -745,16 +756,24 @@ class AnimeDownloader(
         return HosterLoader.getResolvedVideo(download.source, video)?.takeIf { it.videoUrl.isNotEmpty() }
     }
 
-    /** @return the best video that hasn't failed yet and its hoster, or null if none is left. */
+    /**
+     * @param useCache whether the cached hoster and video lists can be reused.
+     * @return the best video that hasn't failed yet and its hoster, or null if none is left.
+     */
     private suspend fun pickBestVideo(
         download: AnimeDownload,
         failedVideos: Set<Pair<String, String>>,
+        useCache: Boolean,
     ): Pair<Hoster, Video>? {
-        val hosters = EpisodeLoader.getHosters(context, download.episode, download.anime, download.source)
-        if (hosters.isEmpty()) {
-            throw Exception(context.stringResource(AYMR.strings.video_list_empty_error))
-        }
-        return HosterLoader.getBestHosterVideo(context, download.source, hosters) { hoster, video ->
+        if (!useCache) EpisodeLoader.invalidateCache(context, download.episode, download.source)
+        val hosters = EpisodeLoader.getHosters(
+            context,
+            download.episode,
+            download.anime,
+            download.source,
+            useCache = useCache,
+        )
+        return HosterLoader.getBestHosterVideo(context, download.source, hosters, useCache) { hoster, video ->
             (hoster.hosterName to video.videoTitle) in failedVideos
         }
     }

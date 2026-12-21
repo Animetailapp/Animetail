@@ -1999,7 +1999,21 @@ class PlayerViewModel(
         }
     }
 
+    // The episode whose links were already loaded again because none of them worked
+    private var linksReloadedEpisodeId: Long? = null
+
     private fun onNoAvailableVideos() {
+        val episodeId = currentEpisode.value?.id
+        if (episodeId != null && linksReloadedEpisodeId != episodeId &&
+            playerPreferences.reloadLinksWhenNoneWork().get()
+        ) {
+            // What "Reload without cache" does: a busy site can answer without servers, or the
+            // cached links can all be stale, and asking again moments later works.
+            linksReloadedEpisodeId = episodeId
+            logcat(LogPriority.WARN) { "No video of episode $episodeId works, loading its links again" }
+            reloadHosters(useCache = false)
+            return
+        }
         updateIsLoadingEpisode(false)
         eventChannel.trySend(Event.ShowToast(context.stringResource(AYMR.strings.no_available_videos)))
     }
@@ -2359,6 +2373,7 @@ class PlayerViewModel(
             updateIsLoadingHosters(false)
 
             if (hosters.isEmpty()) {
+                if (!keepPlayback) updateIsLoadingEpisode(false)
                 eventChannel.trySend(Event.ShowToast(context.stringResource(AYMR.strings.no_hosters)))
                 return@launchIO
             }

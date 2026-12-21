@@ -153,6 +153,7 @@ class HosterLoader {
         /**
          * Like [getBestVideo], but also returns the hoster of the video.
          *
+         * @param useCache whether cached video lists can be reused.
          * @param isExcluded skips videos that already failed, e.g. in a previous download attempt.
          * It receives the video before it's resolved.
          */
@@ -160,10 +161,11 @@ class HosterLoader {
             context: Context,
             source: AnimeSource,
             hosterList: List<Hoster>,
+            useCache: Boolean = true,
             isExcluded: (Hoster, Video) -> Boolean = { _, _ -> false },
         ): Pair<Hoster, Video>? {
             hosterList.forEach { hoster ->
-                val hosterState = EpisodeLoader.loadHosterVideos(context, source, hoster)
+                val hosterState = EpisodeLoader.loadHosterVideos(context, source, hoster, useCache = useCache)
                     .markExcluded { isExcluded(hoster, it) }
                 if (hosterState !is HosterState.Ready) return@forEach
 

@@ -10,7 +10,9 @@ import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.animesource.online.ParsedAnimeHttpSource
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.HosterState
 import kotlinx.coroutines.CancellationException
+import logcat.LogPriority
 import mihon.app.di.appGraph
+import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.entries.anime.model.Anime
 import tachiyomi.domain.items.episode.model.Episode
 import tachiyomi.source.local.entries.anime.LocalAnimeSource
@@ -113,7 +115,11 @@ class EpisodeLoader {
         ): List<Hoster> {
             val hosterCache = HosterCache.shared(context)
             val cached = if (useCache) hosterCache.getHosters(source.id, episode.url) else null
-            val hosters = cached ?: fetchHosters(episode, source).also {
+            val hosters = cached ?: fetchHostersOrRetry(context, episode, source).also {
+                if (it.hasNoServers()) {
+                    logcat(LogPriority.WARN) { "${source.name}: no servers for ${episode.url}" }
+                    return@also
+                }
                 val incognito = isIncognito(context, source)
                 hosterCache.putHosters(source.id, episode.url, it, persist = !incognito)
                 if (!incognito) SourceServerNames.shared(context).record(source.id, it)
@@ -139,6 +145,16 @@ class EpisodeLoader {
 
         fun hasCachedVideos(context: Context, hoster: Hoster, source: AnimeSource): Boolean {
             return HosterCache.shared(context).getVideos(source.id, hoster) != null
+        }
+
+        private suspend fun fetchHostersOrRetry(
+            context: Context,
+            episode: Episode,
+            source: AnimeHttpSource,
+        ): List<Hoster> {
+            val retry = context.applicationContext.appGraph.playerPreferences.reloadLinksWhenNoneWork().get()
+            val delays = if (retry) HOSTER_LIST_RETRY_DELAYS else emptyList()
+            return fetchHostersRetrying(delays) { fetchHosters(episode, source) }
         }
 
         private suspend fun fetchHosters(episode: Episode, source: AnimeHttpSource): List<Hoster> {
