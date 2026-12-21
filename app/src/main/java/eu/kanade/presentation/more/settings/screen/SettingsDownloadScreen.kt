@@ -130,6 +130,11 @@ data object SettingsDownloadScreen : SearchableSettings {
                 subtitle = stringResource(TLMR.strings.pref_download_retry_fresh_link_summary),
             ),
             Preference.PreferenceItem.SwitchPreference(
+                preference = downloadPreferences.tryOtherServers,
+                title = stringResource(TLMR.strings.pref_download_try_other_servers),
+                subtitle = stringResource(TLMR.strings.pref_download_try_other_servers_summary),
+            ),
+            Preference.PreferenceItem.SwitchPreference(
                 preference = downloadPreferences.downloadReadAhead,
                 title = stringResource(TLMR.strings.pref_download_read_ahead),
                 subtitle = stringResource(TLMR.strings.pref_download_read_ahead_summary),

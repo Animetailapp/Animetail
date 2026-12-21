@@ -533,19 +533,21 @@ class AnimeDownloader(
             logcat(LogPriority.WARN) { "${download.episode.name}: $message" }
         }
 
-        // A video chosen by the user is kept; otherwise every failed video is skipped on the
-        // next pick, so the download moves on to the next hoster. Failures are keyed by hoster
-        // too because titles like "1080p" repeat across hosters.
+        // A video chosen by the user is tried first, with retries; otherwise, or once it failed,
+        // every failed video is skipped on the next pick, so the download moves on to the next
+        // hoster. Failures are keyed by hoster too because titles like "1080p" repeat across hosters.
         val queuedVideo = download.video
-        val canSwitchVideo = queuedVideo == null
+        var canSwitchVideo = queuedVideo == null
         val failedVideos = mutableSetOf<Pair<String, String>>()
+        val chosenVideoLabel = queuedVideo?.let { download.videoLabel ?: it.videoTitle }
         fun failedLabels(): List<String> {
-            val failedNow = if (canSwitchVideo) {
-                failedVideos.map { (hosterName, title) -> videoLabel(hosterName, title) }
-            } else {
-                listOfNotNull(download.videoLabel ?: queuedVideo?.videoTitle)
-            }
-            return (download.earlierFailedVideos + failedNow).distinct()
+            val failedNow = failedVideos.map { (hosterName, title) -> videoLabel(hosterName, title) }
+            return (download.earlierFailedVideos + listOfNotNull(chosenVideoLabel) + failedNow).distinct()
+        }
+        val skipVideo: (Hoster, Video) -> Boolean = { hoster, video ->
+            (hoster.hosterName to video.videoTitle) in failedVideos ||
+                (queuedVideo != null && isSameVideo(download, queuedVideo, hoster, video)) ||
+                videoLabel(hoster.hosterName, video.videoTitle) in download.earlierFailedVideos
         }
 
         try {
@@ -553,13 +555,13 @@ class AnimeDownloader(
             var currentHoster: Hoster? = null
             var linksReloaded = false
             suspend fun pickNextVideo(): Boolean {
-                var picked = pickBestVideo(download, failedVideos, useCache = true)
+                var picked = pickBestVideo(download, useCache = true, skipVideo)
                 // What the manual retry from the queue does: a busy site can answer without servers,
                 // or the cached links can all be stale, and asking again moments later works.
                 if (picked == null && !linksReloaded && playerPreferences.reloadLinksWhenNoneWork().get()) {
                     linksReloaded = true
                     logcat(LogPriority.WARN) { "${download.episode.name}: no video left, loading its links again" }
-                    picked = pickBestVideo(download, failedVideos, useCache = false)
+                    picked = pickBestVideo(download, useCache = false, skipVideo)
                 }
                 val (hoster, video) = picked ?: return false
                 hosterName = hoster.hosterName
@@ -572,15 +574,37 @@ class AnimeDownloader(
             }
             // A video picked from the episode's list to retry with isn't resolved yet
             if (queuedVideo?.initialized == false) {
-                download.video = HosterLoader.getResolvedVideo(download.source, queuedVideo)
+                val resolved = HosterLoader.getResolvedVideo(download.source, queuedVideo)
                     ?.takeIf { it.videoUrl.isNotEmpty() }
-                    ?: throw Exception(context.stringResource(TLMR.strings.download_video_unresolved))
+                if (resolved != null) {
+                    download.video = resolved
+                } else if (preferences.tryOtherServers.get() && pickNextVideo()) {
+                    canSwitchVideo = true
+                } else {
+                    throw Exception(context.stringResource(TLMR.strings.download_video_unresolved))
+                }
             }
 
             // A server failure isn't retried while another video is left to try; the last
             // video left gets the retries instead, in case the failure was temporary.
             var error = withIOContext {
                 getOrDownloadVideoFile(download, tmpDir, retryVideoFailures = !canSwitchVideo)
+            }
+            // Like afterVideoFailure: another server doesn't fix a local failure such as a full disk
+            if (!canSwitchVideo && !isDownloadSuccessful(download, tmpDir) &&
+                error?.isVideoFailure() != false && preferences.tryOtherServers.get() && pickNextVideo()
+            ) {
+                canSwitchVideo = true
+                issueLog.add(
+                    download,
+                    AnimeDownload.Failure(videoFailureReason(error), listOfNotNull(chosenVideoLabel)),
+                    AnimeDownloadIssue.Outcome.NEXT_VIDEO,
+                )
+                logcat(LogPriority.WARN) {
+                    "${download.episode.name}: $chosenVideoLabel failed (${error?.message}), " +
+                        "trying ${videoLabel(hosterName, download.video!!.videoTitle)}"
+                }
+                error = withIOContext { getOrDownloadVideoFile(download, tmpDir, retryVideoFailures = false) }
             }
             var lastVideoRetried = false
             // Each server gets one new link before the download moves on: links expire, and a
@@ -758,12 +782,13 @@ class AnimeDownloader(
 
     /**
      * @param useCache whether the cached hoster and video lists can be reused.
-     * @return the best video that hasn't failed yet and its hoster, or null if none is left.
+     * @param skipVideo whether a video, not resolved yet, already failed.
+     * @return the best video that isn't skipped and its hoster, or null if none is left.
      */
     private suspend fun pickBestVideo(
         download: AnimeDownload,
-        failedVideos: Set<Pair<String, String>>,
         useCache: Boolean,
+        skipVideo: (Hoster, Video) -> Boolean,
     ): Pair<Hoster, Video>? {
         if (!useCache) EpisodeLoader.invalidateCache(context, download.episode, download.source)
         val hosters = EpisodeLoader.getHosters(
@@ -773,9 +798,14 @@ class AnimeDownloader(
             download.source,
             useCache = useCache,
         )
-        return HosterLoader.getBestHosterVideo(context, download.source, hosters, useCache) { hoster, video ->
-            (hoster.hosterName to video.videoTitle) in failedVideos
-        }
+        return HosterLoader.getBestHosterVideo(context, download.source, hosters, useCache, skipVideo)
+    }
+
+    // The queue's "Retry with another video" labels the video with its hoster; a video picked in
+    // the player has no label, and its title may repeat across hosters, so its link decides.
+    private fun isSameVideo(download: AnimeDownload, chosen: Video, hoster: Hoster, video: Video): Boolean {
+        val label = download.videoLabel ?: return video.videoUrl.isNotEmpty() && video.videoUrl == chosen.videoUrl
+        return videoLabel(hoster.hosterName, video.videoTitle) == label
     }
 
     /**

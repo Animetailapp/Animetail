@@ -620,6 +620,8 @@
     <string name="player_video_option_priority">Audio and quality</string>
     <string name="pref_parallel_downloads_any_source">Download in parallel from any source</string>
     <string name="pref_download_retry_fresh_link">Retry failed downloads with a fresh link</string>
+    <string name="pref_download_try_other_servers">Try other servers when the chosen video fails</string>
+    <string name="pref_download_try_other_servers_summary">A download queued with a video picked by you, from the player or from the download queue, moves on to the other servers, in your server priority order, if that video can\'t be downloaded</string>
     <string name="pref_download_retry_fresh_link_summary">When a server\'s link fails, for example because it expired, it gets a new one from the same server once before trying another server</string>
     <string name="pref_download_read_ahead">Download ahead over several connections</string>
     <string name="pref_download_read_ahead_summary">Fetches the next parts of an episode at the same time, which speeds up servers that are slow per connection, such as MP4Upload. Turn it off if a server refuses several connections</string>
