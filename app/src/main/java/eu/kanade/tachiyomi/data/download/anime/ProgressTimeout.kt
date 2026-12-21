@@ -1,8 +1,10 @@
 package eu.kanade.tachiyomi.data.download.anime
 
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 import kotlin.time.Duration
@@ -27,5 +29,20 @@ internal suspend fun <T> withProgressTimeout(
         block { progress.trySend(Unit) }
     } finally {
         watchdog.cancel()
+    }
+}
+
+class LinkTimeoutException(timeout: Duration) : IOException("No video link after $timeout")
+
+/**
+ * Runs [block], which gets a video's links from its source, and fails it with
+ * [LinkTimeoutException] after [timeout]. An extractor that never answers would otherwise hold
+ * the download's slot forever, and the downloads queued behind it would never start.
+ */
+internal suspend fun <T> withLinkTimeout(timeout: Duration, block: suspend () -> T): T {
+    return try {
+        withTimeout(timeout) { block() }
+    } catch (_: TimeoutCancellationException) {
+        throw LinkTimeoutException(timeout)
     }
 }

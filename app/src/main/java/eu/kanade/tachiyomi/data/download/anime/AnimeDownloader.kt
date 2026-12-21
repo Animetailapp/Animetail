@@ -574,8 +574,9 @@ class AnimeDownloader(
             }
             // A video picked from the episode's list to retry with isn't resolved yet
             if (queuedVideo?.initialized == false) {
-                val resolved = HosterLoader.getResolvedVideo(download.source, queuedVideo)
-                    ?.takeIf { it.videoUrl.isNotEmpty() }
+                val resolved = withLinkTimeout(LINK_TIMEOUT) {
+                    HosterLoader.getResolvedVideo(download.source, queuedVideo)
+                }?.takeIf { it.videoUrl.isNotEmpty() }
                 if (resolved != null) {
                     download.video = resolved
                 } else if (preferences.tryOtherServers.get() && pickNextVideo()) {
@@ -758,9 +759,24 @@ class AnimeDownloader(
     /**
      * Extracts [videoTitle] from [hoster] again, skipping the link cache. Videos that came with the
      * hoster list only get new links by fetching the episode's hosters again.
+     *
+     * @return null if no new link was found, so the download moves on to the next video instead
+     * of failing.
      */
     private suspend fun freshVideo(download: AnimeDownload, hoster: Hoster, videoTitle: String): Video? {
         EpisodeLoader.invalidateCache(context, hoster, download.source)
+        return try {
+            withLinkTimeout(LINK_TIMEOUT) { extractVideo(download, hoster, videoTitle) }
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            logcat(LogPriority.WARN, e) {
+                "${download.episode.name}: couldn't get a fresh link from ${hoster.hosterName}"
+            }
+            null
+        }
+    }
+
+    private suspend fun extractVideo(download: AnimeDownload, hoster: Hoster, videoTitle: String): Video? {
         val freshHoster = if (hoster.videoList != null) {
             EpisodeLoader.getHosters(context, download.episode, download.anime, download.source, useCache = false)
                 .firstOrNull { it.hosterName == hoster.hosterName }
@@ -789,7 +805,7 @@ class AnimeDownloader(
         download: AnimeDownload,
         useCache: Boolean,
         skipVideo: (Hoster, Video) -> Boolean,
-    ): Pair<Hoster, Video>? {
+    ): Pair<Hoster, Video>? = withLinkTimeout(LINK_TIMEOUT) {
         if (!useCache) EpisodeLoader.invalidateCache(context, download.episode, download.source)
         val hosters = EpisodeLoader.getHosters(
             context,
@@ -798,7 +814,7 @@ class AnimeDownloader(
             download.source,
             useCache = useCache,
         )
-        return HosterLoader.getBestHosterVideo(context, download.source, hosters, useCache, skipVideo)
+        HosterLoader.getBestHosterVideo(context, download.source, hosters, useCache, skipVideo)
     }
 
     // The queue's "Retry with another video" labels the video with its hoster; a video picked in
@@ -1668,6 +1684,10 @@ internal fun finalizeEpisodeDir(animeDir: UniFile, tmpDir: UniFile, dirname: Str
 
 // An FFmpeg attempt that makes no progress for this long fails and is retried.
 private val STALL_TIMEOUT = 3.minutes
+
+// Extracting a hoster's videos can take a while (WebView, several requests), so this only
+// catches extractors that hang
+private val LINK_TIMEOUT = 2.minutes
 
 // FFmpeg treats a timestamp jump over 10 s on an HLS input as a discontinuity and shifts the stream.
 // fMP4 segments carry a whole segment of video before its audio, so segments longer than that
