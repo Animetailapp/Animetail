@@ -30,7 +30,7 @@ data class CastEpisodeInfo(
     val source: AnimeSource?,
     val animeTitle: String,
     val episodeName: String,
-    val thumbnailUrl: String?,
+    val artwork: CastArtwork?,
 )
 
 /** Builds the media sent to cast devices, serving downloads and torrents over the LAN. */
@@ -79,7 +79,7 @@ class CastMediaBuilder(context: Context) {
                     setHlsVideoSegmentFormat(formats.video)
                 }
             }
-            .addMetadata(episode)
+            .addMetadata(episode, artworkUrl(episode.artwork))
             .addTracks(video)
             // No duration: the local player's may belong to another video (another quality or server, or
             // the previous episode), and a longer one made forward seeks near the end overshoot it.
@@ -119,15 +119,23 @@ class CastMediaBuilder(context: Context) {
         return torrentServerUtils.getTorrentPlayLink(currentTorrent, TorrentFileIndex.OriginalOrder(index), quality)
     }
 
-    private fun MediaInfo.Builder.addMetadata(episode: CastEpisodeInfo): MediaInfo.Builder {
+    private fun MediaInfo.Builder.addMetadata(episode: CastEpisodeInfo, artworkUrl: String?): MediaInfo.Builder {
         val metadata = MediaMetadata(MediaMetadata.MEDIA_TYPE_MOVIE).apply {
             putString(MediaMetadata.KEY_TITLE, episode.animeTitle)
             putString(MediaMetadata.KEY_SUBTITLE, episode.episodeName)
-            episode.thumbnailUrl?.takeIf { it.isNotEmpty() }?.let { url ->
-                addImage(WebImage(Uri.parse(url)))
-            }
+            artworkUrl?.let { addImage(WebImage(Uri.parse(it))) }
         }
         return setMetadata(metadata)
+    }
+
+    // Custom covers and those of local anime are files on the phone, out of the device's reach.
+    private suspend fun artworkUrl(artwork: CastArtwork?): String? = when (artwork) {
+        null -> null
+
+        is CastArtwork.Web -> artwork.url
+
+        is CastArtwork.OnDevice -> getLocalServerUrl(artwork.uri) +
+            artwork.version.takeIf { it > 0 }?.let { "&v=$it" }.orEmpty()
     }
 
     private fun MediaInfo.Builder.addTracks(video: Video): MediaInfo.Builder {
