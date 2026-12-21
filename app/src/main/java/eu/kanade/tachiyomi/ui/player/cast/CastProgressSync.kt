@@ -13,7 +13,6 @@ import eu.kanade.tachiyomi.util.LocalHttpServerService
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -22,7 +21,6 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.longOrNull
@@ -42,7 +40,7 @@ object CastProgressSync {
 
     private const val EPISODE_ID = "episodeId"
     private const val SOURCE_ID = "sourceId"
-    private const val INTERVAL_MS = CastPosition.SAVE_INTERVAL_MS
+    private const val GOOGLE_CAST_REPORT_MS = 1_000L
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var started = false
@@ -53,6 +51,13 @@ object CastProgressSync {
     private var googleCastPosition: CastPosition? = null
     private var directPosition: CastPosition? = null
     private var speedCallback: RemoteMediaClient.Callback? = null
+
+    // The device may vanish without a last status (TV turned off, app closed on it), so the newest
+    // position it reported is kept apart from what was written, to save it when the media is lost.
+    private val positionLock = Any()
+    private var lastSeen: CastPosition? = null
+    private var lastSaved: CastPosition? = null
+    private var lastSavedAtMs = 0L
     private var serverRetry: RemoteMediaClient.Callback? = null
 
     /** Custom data that identifies [episodeId] of [sourceId] in the media sent to the device. */
@@ -73,7 +78,7 @@ object CastProgressSync {
     /**
      * Where the connected device is in [episodeId] right now, or null when it plays something else
      * or nothing. Sending an episode again starts from here: the saved progress trails it by up to
-     * [INTERVAL_MS]. Google Cast's session manager only answers on the main thread.
+     * [CastPosition.SAVE_INTERVAL_MS]. Google Cast's session manager only answers on the main thread.
      */
     @MainThread
     fun livePositionMs(context: Context, episodeId: Long): Long? {
@@ -86,6 +91,14 @@ object CastProgressSync {
         val client = runCatching { CastContext.getSharedInstance(context).sessionManager.currentCastSession }
             .getOrNull()?.takeIf { it.isConnected }?.remoteMediaClient ?: return null
         return client.episodePosition()?.takeIf { it.episodeId == episodeId && client.isPlayingOrPaused }?.progressMs
+    }
+
+    /**
+     * The last position a device reported in [episodeId], which stays after it stopped or
+     * disconnected, or null when the last report was of another episode.
+     */
+    fun lastSeenPositionMs(episodeId: Long): Long? = synchronized(positionLock) {
+        lastSeen?.takeIf { it.episodeId == episodeId }?.progressMs
     }
 
     /** Starts following cast sessions; later calls do nothing. */
@@ -105,9 +118,7 @@ object CastProgressSync {
     /** The direct backend reports its position with every status; save it at the same pace as Google Cast. */
     private fun followDirectSession(context: Context) {
         val controller = context.appGraph.directCastController
-        controller.state
-            .onEach { state -> if (state?.phase == DirectCastState.Phase.CONNECTED) lastConnectedDirectState = state }
-            .launchIn(scope)
+        controller.state.onEach { state -> followDirectReports(context, state) }.launchIn(scope)
         scope.launch {
             controller.state
                 .map { it?.phase == DirectCastState.Phase.CONNECTED }
@@ -116,29 +127,36 @@ object CastProgressSync {
                     if (!connected) return@collectLatest
                     try {
                         while (true) {
-                            delay(INTERVAL_MS)
+                            delay(CastPosition.SAVE_INTERVAL_MS)
                             val state = controller.state.value ?: continue
                             followDirectState(context, state)
                         }
                     } finally {
                         // Disconnecting ends the session between two ticks; keep where it was.
-                        lastConnectedDirectState?.let { state ->
-                            lastConnectedDirectState = null
-                            withContext(NonCancellable) { followDirectState(context, state) }
-                        }
+                        persistLastSeen(context)
                     }
                 }
         }
     }
 
-    @Volatile
-    private var lastConnectedDirectState: DirectCastState? = null
+    private fun followDirectReports(context: Context, state: DirectCastState?) {
+        if (state?.phase != DirectCastState.Phase.CONNECTED) return
+        val media = state.media ?: return
+        if (state.isPlayingOrPaused) {
+            state.episodePosition(System.currentTimeMillis())?.let(::noteSeen)
+            return
+        }
+        val stopped = media.playerState == CastV2Protocol.PlayerState.IDLE &&
+            media.idleReason != null && media.idleReason != "FINISHED"
+        if (stopped) persistLastSeen(context)
+    }
 
     private suspend fun followDirectState(context: Context, state: DirectCastState) {
         val media = state.media ?: return
         if (media.idleReason == "FINISHED") {
             directPosition?.let { saveFinished(context, it) }
             directPosition = null
+            forgetLastSeen()
             return
         }
         if (!state.isPlayingOrPaused) return
@@ -147,7 +165,7 @@ object CastProgressSync {
         directPosition?.takeIf { it.episodeId != position.episodeId && it.nearEnd }
             ?.let { saveFinished(context, it) }
         directPosition = position
-        savePosition(context, position)
+        saveNow(context, position)
     }
 
     private val DirectCastState.isPlayingOrPaused: Boolean
@@ -172,12 +190,36 @@ object CastProgressSync {
         return CastPosition(episodeId, sourceId, progressMs, durationMs)
     }
 
-    /** Saves where a paused or stopping Google Cast device is, which the progress ticks skip. */
-    private fun saveGoogleCastStop(context: Context, client: RemoteMediaClient) {
-        if (!client.isPlayingOrPaused) return
-        val position = client.episodePosition() ?: return
-        if (!position.worthSavingAfter(googleCastPosition, playing = false)) return
-        googleCastPosition = position
+    /** Saves where a paused Google Cast device is, which the progress ticks skip. */
+    private fun saveGoogleCastPause(context: Context, client: RemoteMediaClient) {
+        if (client.isPlayingOrPaused) client.episodePosition()?.let(::noteSeen)
+        persistLastSeen(context)
+    }
+
+    private fun noteSeen(position: CastPosition) = synchronized(positionLock) { lastSeen = position }
+
+    private fun forgetLastSeen() = synchronized(positionLock) { lastSeen = null }
+
+    private suspend fun saveNow(context: Context, position: CastPosition) {
+        synchronized(positionLock) {
+            lastSaved = position
+            lastSavedAtMs = System.currentTimeMillis()
+        }
+        savePosition(context, position)
+    }
+
+    /**
+     * Writes the last reported position when the media stops or the device is lost, which no
+     * status announces. Nothing is written when it is already what was saved.
+     */
+    private fun persistLastSeen(context: Context) {
+        val position = synchronized(positionLock) {
+            val seen = lastSeen ?: return
+            if (!seen.worthSavingAfter(lastSaved, playing = false)) return
+            lastSaved = seen
+            lastSavedAtMs = System.currentTimeMillis()
+            seen
+        }
         scope.launch { savePosition(context, position) }
     }
 
@@ -195,25 +237,34 @@ object CastProgressSync {
             if (client.isPlaying && durationMs > 0) {
                 val position = client.episodePosition(progressMs)?.copy(durationMs = durationMs)
                     ?: return@ProgressListener
+                noteSeen(position)
                 // A queue moves on to its next item without reporting that the last one finished.
                 googleCastPosition?.takeIf { it.episodeId != position.episodeId && it.nearEnd }
                     ?.let { scope.launch { saveFinished(context, it) } }
                 googleCastPosition = position
-                scope.launch { savePosition(context, position) }
+                val (saved, savedAtMs) = synchronized(positionLock) { lastSaved to lastSavedAtMs }
+                if (position.saveDue(saved, savedAtMs, System.currentTimeMillis())) {
+                    scope.launch { saveNow(context, position) }
+                }
             }
         }
         val callback = object : RemoteMediaClient.Callback() {
             override fun onStatusUpdated() {
                 val status = client.mediaStatus ?: return
-                if (status.playerState == MediaStatus.PLAYER_STATE_PAUSED) saveGoogleCastStop(context, client)
+                if (status.playerState == MediaStatus.PLAYER_STATE_PAUSED) saveGoogleCastPause(context, client)
                 if (status.playerState != MediaStatus.PLAYER_STATE_IDLE) return
-                if (status.idleReason != MediaStatus.IDLE_REASON_FINISHED) return
+                if (status.idleReason == MediaStatus.IDLE_REASON_NONE) return
+                if (status.idleReason != MediaStatus.IDLE_REASON_FINISHED) {
+                    persistLastSeen(context)
+                    return
+                }
                 val position = googleCastPosition ?: return
                 googleCastPosition = null
+                forgetLastSeen()
                 scope.launch { saveFinished(context, position) }
             }
         }
-        client.addProgressListener(listener, INTERVAL_MS)
+        client.addProgressListener(listener, GOOGLE_CAST_REPORT_MS)
         client.registerCallback(callback)
         followSpeed(context, client)
         serverRetry?.let { trackedClient?.unregisterCallback(it) }
@@ -236,6 +287,7 @@ object CastProgressSync {
     // The session's client is gone with it; the LAN servers stay up if another session took over.
     @Synchronized
     private fun onGoogleSessionEnded(context: Context, session: CastSession) {
+        persistLastSeen(context)
         val activeOtherGoogleSession = runCatching {
             CastContext.getSharedInstance(context).sessionManager.currentCastSession
         }.getOrNull()?.let { it !== session && (it.isConnected || it.isConnecting) } == true
@@ -293,14 +345,10 @@ object CastProgressSync {
         override fun onSessionResumed(session: CastSession, wasSuspended: Boolean) = track(context, session)
         override fun onSessionStarting(session: CastSession) = Unit
         override fun onSessionStartFailed(session: CastSession, error: Int) = Unit
-        override fun onSessionEnding(session: CastSession) {
-            session.remoteMediaClient?.let { saveGoogleCastStop(context, it) }
-        }
+        override fun onSessionEnding(session: CastSession) = persistLastSeen(context)
         override fun onSessionEnded(session: CastSession, error: Int) = onGoogleSessionEnded(context, session)
         override fun onSessionResuming(session: CastSession, sessionId: String) = Unit
         override fun onSessionResumeFailed(session: CastSession, error: Int) = Unit
-        override fun onSessionSuspended(session: CastSession, reason: Int) {
-            session.remoteMediaClient?.let { saveGoogleCastStop(context, it) }
-        }
+        override fun onSessionSuspended(session: CastSession, reason: Int) = persistLastSeen(context)
     }
 }

@@ -601,11 +601,13 @@ class CastManager(
     /**
      * Where a video sent from the player starts. The phone stays paused where casting began, so
      * sending the episode again (another quality, "send again", after reconnecting) continues from
-     * what the device played: its live position, or the last one it reported.
+     * what the device played: its live position, or the last one it reported, even if it stopped
+     * or was lost since.
      */
     private fun castStartPositionMs(): Long {
         val episodeId = viewModel?.currentEpisode?.value?.id
         episodeId?.let { CastProgressSync.livePositionMs(context, it) }?.let { return it }
+        episodeId?.let { CastProgressSync.lastSeenPositionMs(it) }?.let { return it }
         return viewModel?.pos?.value?.let { (it * 1000).toLong() } ?: 0L
     }
 

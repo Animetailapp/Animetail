@@ -17,6 +17,13 @@ internal data class CastPosition(
     fun worthSavingAfter(lastSaved: CastPosition?, playing: Boolean): Boolean =
         playing || lastSaved?.episodeId != episodeId || lastSaved.progressMs != progressMs
 
+    /**
+     * Whether a position reported often should be written now: the first one of an episode, then one
+     * every [SAVE_INTERVAL_MS], so frequent reports don't multiply the database writes.
+     */
+    fun saveDue(lastSaved: CastPosition?, lastSavedAtMs: Long, nowMs: Long): Boolean =
+        lastSaved?.episodeId != episodeId || nowMs - lastSavedAtMs >= SAVE_INTERVAL_MS
+
     companion object {
         const val SAVE_INTERVAL_MS = 10_000L
 

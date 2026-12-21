@@ -36,4 +36,19 @@ class CastPositionTest {
         position(1_420_000L).nearEnd shouldBe true
         position(1_419_999L).nearEnd shouldBe false
     }
+
+    @Test
+    fun `a position is saved once the interval has passed since the last save`() {
+        val saved = position(50_000L)
+
+        position(55_000L).saveDue(saved, lastSavedAtMs = 1_000L, nowMs = 10_999L) shouldBe false
+        position(60_000L).saveDue(saved, lastSavedAtMs = 1_000L, nowMs = 11_000L) shouldBe true
+    }
+
+    @Test
+    fun `the first position of an episode is saved right away`() {
+        position(1_000L, episodeId = 3L).saveDue(position(50_000L), lastSavedAtMs = 1_000L, nowMs = 1_500L) shouldBe
+            true
+        position(1_000L).saveDue(null, lastSavedAtMs = 0L, nowMs = 1L) shouldBe true
+    }
 }
