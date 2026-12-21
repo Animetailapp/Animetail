@@ -38,6 +38,7 @@ import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.browse.manga.components.MangaSourceIcon
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
+import eu.kanade.tachiyomi.data.cache.MangaCoverCache
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -227,6 +228,7 @@ private fun ClearDatabaseItem(
 class ClearDatabaseViewModel(
     private val mangaRepository: MangaRepository,
     private val historyRepository: MangaHistoryRepository,
+    private val coverCache: MangaCoverCache,
     private val getSourcesWithNonLibraryManga: GetMangaSourcesWithNonLibraryManga,
 ) : ViewModel() {
 
@@ -251,6 +253,7 @@ class ClearDatabaseViewModel(
         val state = state.value as? State.Ready ?: return@withNonCancellableContext
         mangaRepository.deleteNonLibraryManga(state.selection, keepReadManga)
         historyRepository.deleteResetHistory()
+        coverCache.deleteOrphanedCustomCovers(mangaRepository.getAllMangaIds())
     }
 
     fun toggleSelection(source: Source) = state.update { state ->

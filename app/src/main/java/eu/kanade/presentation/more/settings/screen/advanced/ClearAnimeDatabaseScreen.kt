@@ -46,6 +46,8 @@ import eu.kanade.presentation.browse.anime.components.AnimeSourceIcon
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.tachiyomi.animesource.model.FetchType
+import eu.kanade.tachiyomi.data.cache.AnimeBackgroundCache
+import eu.kanade.tachiyomi.data.cache.AnimeCoverCache
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -257,6 +259,8 @@ private fun ClearDatabaseItem(
 @ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())
 class ClearAnimeDatabaseViewModel(
     private val database: AnimeDatabase,
+    private val coverCache: AnimeCoverCache,
+    private val backgroundCache: AnimeBackgroundCache,
     private val getSourcesWithNonLibraryAnime: GetAnimeSourcesWithNonLibraryAnime,
     private val sourceManager: AnimeSourceManager,
 ) : ViewModel() {
@@ -336,6 +340,10 @@ class ClearAnimeDatabaseViewModel(
         database.animesQueries.deleteNonLibraryAnime(animeIds, keepWatchedAnime.toLong())
         database.animesQueries.removeParentIdByIds(orphaned)
         database.animehistoryQueries.removeResettedHistory()
+
+        val remainingAnimeIds = database.animesQueries.getAllAnimeIds().executeAsList()
+        coverCache.deleteOrphanedCustomCovers(remainingAnimeIds)
+        backgroundCache.deleteOrphanedCustomBackgrounds(remainingAnimeIds)
     }
 
     fun toggleSelection(source: AnimeSource) = state.update { state ->

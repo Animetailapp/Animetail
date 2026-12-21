@@ -77,14 +77,19 @@ fun Anime.prepUpdateBackground(
         }
     }
 }
+
+/**
+ * Clears the cached cover of an entry leaving the library. A custom cover stays while the entry
+ * exists in the database, so it is back if the entry is added again.
+ */
 fun Anime.removeCovers(coverCache: AnimeCoverCache): Anime {
-    if (!isLocal()) coverCache.deleteFromCache(this, true)
+    if (!isLocal()) coverCache.deleteFromCache(this, false)
     return this
 }
 
 fun Anime.removeBackgrounds(backgroundCache: AnimeBackgroundCache): Anime {
     if (isLocal()) return this
-    return if (backgroundCache.deleteFromCache(this, true) > 0) {
+    return if (backgroundCache.deleteFromCache(this, false) > 0) {
         return copy(backgroundLastModified = Instant.now().toEpochMilli())
     } else {
         this
@@ -100,7 +105,7 @@ suspend fun Anime.editCover(
     if (isLocal()) {
         coverManager.update(toSAnime(), stream)
         updateAnime.awaitUpdateCoverLastModified(id)
-    } else if (favorite) {
+    } else {
         coverCache.setCustomCoverToCache(this, stream)
         updateAnime.awaitUpdateCoverLastModified(id)
     }
@@ -115,7 +120,7 @@ suspend fun Anime.editBackground(
     if (isLocal()) {
         backgroundManager.update(toSAnime(), stream)
         updateAnime.awaitUpdateBackgroundLastModified(id)
-    } else if (favorite) {
+    } else {
         backgroundCache.setCustomBackgroundToCache(this, stream)
         updateAnime.awaitUpdateBackgroundLastModified(id)
     }

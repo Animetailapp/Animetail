@@ -120,6 +120,10 @@ class MangaRepositoryImpl(
         database.mangaQueries.deleteNonLibraryManga(sourceIds, keepReadManga.toLong())
     }
 
+    override suspend fun getAllMangaIds(): List<Long> {
+        return database.mangaQueries.getAllMangaIds().awaitAsList()
+    }
+
     override suspend fun setMangaCategories(mangaId: Long, categoryIds: List<Long>) {
         database.transaction {
             database.manga_categoryQueries.deleteMangaCategoryByMangaId(mangaId)

@@ -1596,8 +1596,6 @@ class PlayerActivity : BaseActivity() {
                         ArtType.Thumbnail -> AYMR.strings.thumbnail_updated
                     }
 
-                SetAsArt.AddToLibraryFirst -> MR.strings.notification_first_add_to_library
-
                 SetAsArt.Error -> MR.strings.notification_cover_update_failed
             },
         )
