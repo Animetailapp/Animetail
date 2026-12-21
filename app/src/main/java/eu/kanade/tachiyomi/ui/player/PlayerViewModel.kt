@@ -2331,8 +2331,10 @@ class PlayerViewModel(
     ) {
         val savedOrder = HosterPriority.parseNames(priority.get())
         val savedDisabled = HosterPriority.parseNames(disabled.get())
-        priority.set(HosterPriority.mergeOrder(savedOrder, episodeNames).joinToString(", "))
-        disabled.set(HosterPriority.mergeDisabled(savedDisabled, episodeNames, episodeDisabled).joinToString(", "))
+        priority.set(HosterPriority.joinNames(HosterPriority.mergeOrder(savedOrder, episodeNames)))
+        disabled.set(
+            HosterPriority.joinNames(HosterPriority.mergeDisabled(savedDisabled, episodeNames, episodeDisabled)),
+        )
     }
 
     // A video that is playing fine keeps playing; otherwise the first working video of the new

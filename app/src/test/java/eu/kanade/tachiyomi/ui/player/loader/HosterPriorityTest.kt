@@ -106,4 +106,16 @@ class HosterPriorityTest {
             sorted.map { it.videoTitle },
         )
     }
+
+    @Test
+    fun `names with commas survive a save and load`() {
+        val names = listOf("SUB Voe", "- Ryderjet: 720p (1280x720) - 1,20 Mbps", """C:\path""")
+
+        assertEquals(names, HosterPriority.parseNames(HosterPriority.joinNames(names)))
+    }
+
+    @Test
+    fun `plain comma separated lists still load`() {
+        assertEquals(listOf("Voe", "Byse", "HD-1"), HosterPriority.parseNames("Voe, Byse,HD-1, "))
+    }
 }

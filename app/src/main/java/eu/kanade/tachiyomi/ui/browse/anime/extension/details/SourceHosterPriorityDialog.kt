@@ -50,9 +50,9 @@ fun SourceHosterPriorityDialog(sourceId: Long, onDismissRequest: () -> Unit) {
         onConfirm = { order, disabledNames ->
             val savedOrder = HosterPriority.parseNames(preferences.hosterPriority().get())
             val savedDisabled = HosterPriority.parseNames(preferences.disabledHosters().get())
-            preferences.hosterPriority().set(HosterPriority.mergeOrder(savedOrder, order).joinToString(", "))
+            preferences.hosterPriority().set(HosterPriority.joinNames(HosterPriority.mergeOrder(savedOrder, order)))
             preferences.disabledHosters().set(
-                HosterPriority.mergeDisabled(savedDisabled, order, disabledNames).joinToString(", "),
+                HosterPriority.joinNames(HosterPriority.mergeDisabled(savedDisabled, order, disabledNames)),
             )
             onDismissRequest()
         },

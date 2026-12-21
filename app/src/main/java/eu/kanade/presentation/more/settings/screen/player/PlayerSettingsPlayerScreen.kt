@@ -194,8 +194,8 @@ data object PlayerSettingsPlayerScreen : SearchableSettings {
                 hosterNames = savedHosters,
                 disabledNames = disabledHosters,
                 onConfirm = { order, disabledNames ->
-                    priorityPref.set(order.joinToString(", "))
-                    disabledPref.set(disabledNames.joinToString(", "))
+                    priorityPref.set(HosterPriority.joinNames(order))
+                    disabledPref.set(HosterPriority.joinNames(disabledNames))
                     showPriorityDialog = false
                 },
                 onDismissRequest = { showPriorityDialog = false },
