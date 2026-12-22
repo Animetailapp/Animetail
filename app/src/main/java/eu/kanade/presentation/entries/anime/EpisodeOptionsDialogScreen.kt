@@ -54,6 +54,7 @@ import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -525,19 +526,10 @@ fun EpisodeOptionsDialog(
             .windowInsetsPadding(WindowInsets.systemBars),
         verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
     ) {
-        Text(
-            text = episodeTitle,
-            modifier = Modifier.padding(horizontal = TabbedDialogPaddings.Horizontal),
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-            style = MaterialTheme.typography.titleSmall,
-        )
-
-        Text(
-            text = stringResource(AYMR.strings.choose_video_quality),
-            modifier = Modifier.padding(horizontal = TabbedDialogPaddings.Horizontal),
-            fontStyle = FontStyle.Italic,
-            style = MaterialTheme.typography.bodyMedium,
+        SheetHeader(
+            episodeTitle = episodeTitle,
+            isLoading = resultList?.getOrNull()?.anyLoading() ?: true,
+            onReload = onReloadHosters,
         )
 
         // Closing from composition ran on every recomposition, and each one popped another screen.
@@ -565,7 +557,6 @@ fun EpisodeOptionsDialog(
                     selectedHosterVideoIndex = selectedHosterVideoIndex,
                     onShowAllQualities = onShowAllQualities,
                     onClickHoster = onClickHoster,
-                    onReloadHosters = onReloadHosters,
                     onClickVideo = onClickVideo,
                     getHosterList = getHosterList,
                     onDismissRequest = onDismissRequest,
@@ -587,7 +578,6 @@ private fun VideoList(
     selectedHosterVideoIndex: Pair<Int, Int>,
     onShowAllQualities: (Boolean) -> Unit,
     onClickHoster: (Int) -> Unit,
-    onReloadHosters: () -> Unit,
     onClickVideo: (Int, Int) -> Unit,
     getHosterList: () -> List<Hoster>?,
     onDismissRequest: () -> Unit,
@@ -700,10 +690,6 @@ private fun VideoList(
                     .padding(horizontal = TabbedDialogPaddings.Horizontal)
                     .heightIn(max = 600.dp),
             ) {
-                ReloadHostersRow(
-                    isLoading = hosterStateList.anyLoading(),
-                    onReload = onReloadHosters,
-                )
                 if (
                     hosterStateList.size == 1 &&
                     hosterStateList.first().name == Hoster.NO_HOSTER_LIST &&
@@ -731,23 +717,41 @@ private fun VideoList(
 }
 
 @Composable
-private fun ReloadHostersRow(
+private fun SheetHeader(
+    episodeTitle: String,
     isLoading: Boolean,
     onReload: () -> Unit,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.padding(start = TabbedDialogPaddings.Horizontal, end = MaterialTheme.padding.small),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.End,
     ) {
-        if (isLoading) {
-            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+        ) {
+            Text(
+                text = episodeTitle,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Text(
+                text = stringResource(AYMR.strings.choose_video_quality),
+                fontStyle = FontStyle.Italic,
+                style = MaterialTheme.typography.bodyMedium,
+            )
         }
         IconButton(onClick = onReload, enabled = !isLoading) {
-            Icon(
-                imageVector = Icons.Default.Refresh,
-                contentDescription = stringResource(AYMR.strings.player_hoster_reload),
-            )
+            if (isLoading) {
+                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+            } else {
+                Icon(
+                    imageVector = Icons.Default.Refresh,
+                    contentDescription = stringResource(AYMR.strings.player_hoster_reload),
+                )
+            }
         }
     }
 }
