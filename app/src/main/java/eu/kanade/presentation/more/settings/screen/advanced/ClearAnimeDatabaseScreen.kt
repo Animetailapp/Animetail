@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastMap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.cash.sqldelight.async.coroutines.awaitAsList
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
@@ -343,7 +344,7 @@ class ClearAnimeDatabaseViewModel(
         database.animehistoryQueries.removeResettedHistory()
 
         withIOContext {
-            val remainingAnimeIds = { database.animesQueries.getAllAnimeIds().executeAsList() }
+            val remainingAnimeIds: suspend () -> List<Long> = { database.animesQueries.getAllAnimeIds().awaitAsList() }
             coverCache.deleteOrphanedCustomCovers(remainingAnimeIds)
             backgroundCache.deleteOrphanedCustomBackgrounds(remainingAnimeIds)
         }

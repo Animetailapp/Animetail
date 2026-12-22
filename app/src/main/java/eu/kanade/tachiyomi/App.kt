@@ -19,6 +19,7 @@ import animetail.feature.mpvfiles.MpvConfig
 import aniyomi.core.common.torrent.TorrentPreferences
 import aniyomi.core.common.torrent.TorrentServerApi
 import aniyomi.core.common.torrent.TorrentServerUtils
+import app.cash.sqldelight.async.coroutines.awaitAsList
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
@@ -423,7 +424,7 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
      */
     private fun deleteOrphanedCustomImages() {
         ProcessLifecycleOwner.get().lifecycleScope.launchIO {
-            val animeIds = { animeDatabase.animesQueries.getAllAnimeIds().executeAsList() }
+            val animeIds: suspend () -> List<Long> = { animeDatabase.animesQueries.getAllAnimeIds().awaitAsList() }
             animeCoverCache.deleteOrphanedCustomCovers(animeIds)
             animeBackgroundCache.deleteOrphanedCustomBackgrounds(animeIds)
             coverCache.deleteOrphanedCustomCovers(mangaRepository::getAllMangaIds)
