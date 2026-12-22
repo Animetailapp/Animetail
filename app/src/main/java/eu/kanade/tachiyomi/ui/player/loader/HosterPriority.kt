@@ -3,7 +3,7 @@ package eu.kanade.tachiyomi.ui.player.loader
 import eu.kanade.tachiyomi.animesource.model.Video
 
 /**
- * User defined hoster order and disabled hosters, both stored as comma separated names.
+ * User defined hoster order and disabled hosters, both stored as comma separated names (see [joinNames]).
  *
  * Priority entries are keywords such as `"Voe, Byse"`: earlier keywords win and anything that
  * matches no keyword keeps the order chosen by the extension after the matched entries.
@@ -45,7 +45,33 @@ class HosterPriority(rawKeywords: String, rawDisabled: String = "") {
     }
 
     companion object {
-        fun parseNames(raw: String): List<String> = raw.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+        /** Reads a list written by [joinNames]; plain comma separated text, as older versions saved it, also works. */
+        fun parseNames(raw: String): List<String> {
+            val names = mutableListOf<String>()
+            val current = StringBuilder()
+            var index = 0
+            while (index < raw.length) {
+                val char = raw[index]
+                val next = raw.getOrNull(index + 1)
+                // Only the two escapes joinNames writes; any other backslash is part of an older saved name.
+                if (char == '\\' && (next == ',' || next == '\\')) {
+                    current.append(next)
+                    index += 2
+                    continue
+                }
+                if (char == ',') names += current.toString().also { current.clear() } else current.append(char)
+                index++
+            }
+            names += current.toString()
+            return names.map { it.trim() }.filter { it.isNotEmpty() }
+        }
+
+        /**
+         * Joins [names] with commas, escaping the commas inside a name: some extensions put the bitrate in the
+         * server name ("Ryderjet: 720p - 1,20 Mbps") and a plain join split it in two entries.
+         */
+        fun joinNames(names: Iterable<String>): String =
+            names.joinToString(", ") { it.replace("\\", "\\\\").replace(",", "\\,") }
 
         private val SERVER_SEPARATOR = Regex(""":| - |\(|\[|\|""")
         private val TRAILING_QUALITY = Regex("""\s+\d{3,4}p\b.*$""", RegexOption.IGNORE_CASE)
