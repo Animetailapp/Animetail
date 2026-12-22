@@ -30,8 +30,8 @@ class CastArtworkTest {
             CastArtwork.of("content://com.android.externalstorage/tree/cover.jpg", 7, null),
         )
         assertEquals(
-            CastArtwork.OnDevice("file:///storage/emulated/0/Animetail/local/Show/cover.jpg", 7),
-            CastArtwork.of("/storage/emulated/0/Animetail/local/Show/cover.jpg", 7, null),
+            CastArtwork.OnDevice("file:/storage/emulated/0/Animetail/local/My%20Show/cover.jpg", 7),
+            CastArtwork.of("/storage/emulated/0/Animetail/local/My Show/cover.jpg", 7, null),
         )
     }
 

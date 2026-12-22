@@ -1,5 +1,7 @@
 package eu.kanade.tachiyomi.ui.player.cast
 
+import java.io.File
+
 /** The cover a cast device shows for an episode. */
 sealed interface CastArtwork {
 
@@ -38,7 +40,7 @@ sealed interface CastArtwork {
                 ) || url.startsWith("https://", ignoreCase = true) -> Web(url)
 
                 // Local sources store plain paths as well as file and content URIs.
-                url.startsWith("/") -> OnDevice("file://$url", coverVersion)
+                url.startsWith("/") -> OnDevice(File(url).toURI().toString(), coverVersion)
 
                 else -> OnDevice(url, coverVersion)
             }
