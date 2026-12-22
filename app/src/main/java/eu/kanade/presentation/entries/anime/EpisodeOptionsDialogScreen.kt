@@ -288,9 +288,7 @@ class EpisodeOptionsDialogScreenModel(
                         val hosterStateList = hosterState.value!!.getOrThrow()
                         val (hosterIdx, videoIdx) = HosterLoader.selectBestVideo(hosterStateList)
                         if (hosterIdx == -1) {
-                            _hosterState.update { _ ->
-                                Result.failure(NoSuchElementException("No available videos"))
-                            }
+                            onNoVideos()
                             return@launchIO
                         }
 
@@ -359,9 +357,7 @@ class EpisodeOptionsDialogScreenModel(
 
                 val (newHosterIdx, newVideoIdx) = HosterLoader.selectBestVideo(hosterStateList)
                 if (newHosterIdx == -1) {
-                    _hosterState.update { _ ->
-                        Result.failure(NoSuchElementException("No available videos"))
-                    }
+                    onNoVideos()
                     return false
                 }
 
@@ -396,6 +392,15 @@ class EpisodeOptionsDialogScreenModel(
                     },
                 )
             } ?: values
+        }
+    }
+
+    /** Fails, which closes the sheet, unless there are download pages left to offer in the list. */
+    private fun onNoVideos() {
+        if (_hosterList.value.any { it.isDownloadPage }) {
+            _showAllQualities.update { _ -> true }
+        } else {
+            _hosterState.update { _ -> Result.failure(NoSuchElementException("No available videos")) }
         }
     }
 
@@ -512,7 +517,7 @@ fun EpisodeOptionsDialog(
             onDismissRequest()
         }
 
-        if (resultList == null || episode == null || anime == null || currentVideo == null) {
+        if (resultList == null || episode == null || anime == null || (currentVideo == null && !showAllQualities)) {
             LoadingScreen()
         } else {
             val hosterStateList = resultList.getOrNull()
@@ -545,7 +550,7 @@ private fun VideoList(
     showAllQualities: Boolean,
     hosterStateList: List<HosterState>,
     expandedList: List<Boolean>,
-    currentVideo: Video,
+    currentVideo: Video?,
     selectedHosterVideoIndex: Pair<Int, Int>,
     onShowAllQualities: (Boolean) -> Unit,
     onClickHoster: (Int) -> Unit,
@@ -571,7 +576,7 @@ private fun VideoList(
         exit = slideOutHorizontally(),
     ) {
         Column {
-            if (currentVideo.videoUrl.isNotEmpty() && !showAllQualities) {
+            if (currentVideo != null && currentVideo.videoUrl.isNotEmpty() && !showAllQualities) {
                 ClickableRow(
                     text = currentVideo.videoTitle,
                     icon = null,
