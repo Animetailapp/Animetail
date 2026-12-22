@@ -5,6 +5,7 @@ import dev.zacsweers.metro.ContributesIntoSet
 import dev.zacsweers.metro.Inject
 import eu.kanade.tachiyomi.network.NetworkPreferences
 import eu.kanade.tachiyomi.network.PREF_DOH_QUAD9
+import eu.kanade.tachiyomi.network.PREF_DOH_REMOVED_MULLVAD
 import mihon.core.migration.Migration
 import mihon.core.migration.MigrationContext
 
@@ -20,14 +21,10 @@ class RemoveMullvadDohMigration(
 
     override suspend fun invoke(migrationContext: MigrationContext): Boolean {
         val dohProvider = networkPreferences.dohProvider()
-        if (dohProvider.get() == REMOVED_MULLVAD_PROVIDER) {
+        if (dohProvider.get() == PREF_DOH_REMOVED_MULLVAD) {
             dohProvider.set(PREF_DOH_QUAD9)
         }
 
         return true
-    }
-
-    private companion object {
-        const val REMOVED_MULLVAD_PROVIDER = 9
     }
 }

@@ -18,6 +18,10 @@ const val PREF_DOH_ALIDNS = 5
 const val PREF_DOH_DNSPOD = 6
 const val PREF_DOH_360 = 7
 const val PREF_DOH_QUAD101 = 8
+
+/** Mullvad's DoH service was shut down; a value restored from an old backup still resolves through Quad9. */
+const val PREF_DOH_REMOVED_MULLVAD = 9
+
 const val PREF_DOH_CONTROLD = 10
 const val PREF_DOH_NJALLA = 11
 const val PREF_DOH_SHECAN = 12

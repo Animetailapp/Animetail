@@ -77,7 +77,7 @@ class NetworkHelper(
 
             PREF_DOH_ADGUARD -> builder.dohAdGuard()
 
-            PREF_DOH_QUAD9 -> builder.dohQuad9()
+            PREF_DOH_QUAD9, PREF_DOH_REMOVED_MULLVAD -> builder.dohQuad9()
 
             PREF_DOH_ALIDNS -> builder.dohAliDNS()
 
@@ -128,7 +128,7 @@ class NetworkHelper(
                 }
             }
 
-            // Unknown or removed providers (e.g. one restored from an old backup) use the system DNS
+            // Unknown providers (e.g. from a newer build's backup) use the system DNS
             else -> builder.systemDnsWithDohFallback()
         }
     }
