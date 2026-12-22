@@ -151,6 +151,7 @@ class PlayerActivity : BaseActivity() {
 
     /** Set once the user picks a rotation in the player; it then applies even on near-square screens. */
     private var orientationChosenInPlayer = false
+    private var hasRequestedOrientation = false
     private val mpv by lazy { viewModel.mpv }
     private var stopCommand: Job? = null
     val windowInsetsController by lazy { WindowCompat.getInsetsController(window, window.decorView) }
@@ -938,7 +939,7 @@ class PlayerActivity : BaseActivity() {
 
             "video-params/aspect" -> {
                 // The size is unknown when the file loads; this is the first moment a vertical video shows.
-                setupPlayerOrientation()
+                if (!isInPictureInPictureMode) setupPlayerOrientation()
                 if (isPipSupportedAndEnabled) {
                     runCatching {
                         setPictureInPictureParams(createPipParams())
@@ -1088,7 +1089,11 @@ class PlayerActivity : BaseActivity() {
 
     private fun setupPlayerOrientation() {
         if (player.isExiting) return
-        val videoAspect = player.getVideoOutAspect()
+        val videoAspect = player.getVideoFrameAspect()
+        // Between episodes the size is unknown again; keep what the previous video asked for instead of
+        // flipping to the default orientation and back.
+        if (videoAspect == null && hasRequestedOrientation && !orientationChosenInPlayer && dependsOnVideo()) return
+        hasRequestedOrientation = true
         val orientationType = if (
             isVerticalVideo(videoAspect) &&
             !orientationChosenInPlayer &&
@@ -1106,6 +1111,11 @@ class PlayerActivity : BaseActivity() {
         )
         if (requestedOrientation != orientation) requestedOrientation = orientation
     }
+
+    private fun dependsOnVideo(): Boolean =
+        playerPreferences.autoPortraitVerticalVideos().get() ||
+            (viewModel.orientationOverride.value ?: playerPreferences.defaultPlayerOrientationType().get()) ==
+            PlayerOrientation.Video
 
     /** The whole screen's shape (not this window's, which a forced orientation may letterbox). */
     private fun isNearSquareScreen(): Boolean {
@@ -1618,7 +1628,6 @@ class PlayerActivity : BaseActivity() {
         viewModel.onFileLoaded()
         setMpvOptions()
         setMpvMediaTitle()
-        runOnUiThread { setupPlayerOrientation() }
         setupChapters()
         // A downloaded file has none of the source's timestamps; use the ones saved at download
         setupDownloadSegments(EpisodeSegment.Source.Source)

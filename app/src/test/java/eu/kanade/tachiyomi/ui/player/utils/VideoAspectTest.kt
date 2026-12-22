@@ -34,4 +34,13 @@ class VideoAspectTest {
         assertFalse(isVerticalVideo(displayedAspect(16 / 9.0, 180)))
         assertFalse(isVerticalVideo(displayedAspect(0.5625, 90)))
     }
+
+    @Test
+    fun `frame size decides verticality`() {
+        assertNull(displayedAspect(null, 1280, 0))
+        assertNull(displayedAspect(720, 0, 0))
+        assertTrue(isVerticalVideo(displayedAspect(720, 1280, 0)))
+        assertFalse(isVerticalVideo(displayedAspect(1920, 1080, 0)))
+        assertTrue(isVerticalVideo(displayedAspect(1920, 1080, 90)))
+    }
 }

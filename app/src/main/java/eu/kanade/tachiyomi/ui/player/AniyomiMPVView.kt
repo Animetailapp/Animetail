@@ -79,6 +79,16 @@ class AniyomiMPVView(context: Context, attributes: AttributeSet?) : BaseMPVView(
         mpv?.getPropertyInt("video-params/rotate") ?: 0,
     )
 
+    /**
+     * Like [getVideoOutAspect] but from the frame size, so the aspect mode (Stretch) doesn't change it.
+     * Decides whether the video is vertical.
+     */
+    fun getVideoFrameAspect(): Double? = displayedAspect(
+        mpv?.getPropertyInt("video-params/w"),
+        mpv?.getPropertyInt("video-params/h"),
+        mpv?.getPropertyInt("video-params/rotate") ?: 0,
+    )
+
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
         super.surfaceChanged(holder, format, width, height)
         // The surface is resized by folding, rotating and the tabletop split; Stretch has to follow it.

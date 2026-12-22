@@ -49,5 +49,16 @@ fun displayedAspect(rawAspect: Double?, rotation: Int): Double? {
     return if (Math.floorMod(rotation, 180) == 90) 1.0 / rawAspect else rawAspect
 }
 
+/**
+ * The aspect ratio of the decoded frame as displayed, ignoring any `video-aspect-override`.
+ *
+ * Stretch mode overrides the aspect with the screen's, so `video-params/aspect` can't tell whether the
+ * video itself is vertical. Null until the size is known.
+ */
+fun displayedAspect(width: Int?, height: Int?, rotation: Int): Double? {
+    if (width == null || height == null || width <= 0 || height <= 0) return null
+    return displayedAspect(width / height.toDouble(), rotation)
+}
+
 /** True once the size is known and the video is taller than wide. */
 fun isVerticalVideo(displayedAspect: Double?): Boolean = displayedAspect != null && displayedAspect < 1.0
