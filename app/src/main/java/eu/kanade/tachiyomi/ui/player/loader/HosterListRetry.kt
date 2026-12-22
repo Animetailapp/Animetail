@@ -36,8 +36,9 @@ internal suspend fun fetchHostersRetrying(delays: List<Duration>, fetch: suspend
     return fetch()
 }
 
+// A 429 isn't retried: asking again a second later only extends the site's rate limit.
 private fun Exception.mayPass(): Boolean = when (this) {
     is IOException -> true
-    is HttpException -> code == 429 || code >= 500
+    is HttpException -> code >= 500
     else -> false
 }
