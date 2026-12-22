@@ -483,7 +483,6 @@
     <string name="player_chapter_type_mixedop">Opening mixto</string>
     <string name="toast_sleep_timer_ended">Temporizador de sueño terminado</string>
     <string name="no_available_videos">No hay videos disponibles</string>
-    <string name="no_working_video">Ningún servidor de la fuente tiene este video. Puede que lo hayan borrado; prueba en otra fuente.</string>
     <string name="no_hosters">La fuente no ofreció servidores para este episodio. Prueba más tarde o usa otra fuente.</string>
     <string name="no_episode_loaded">Ningún episodio cargado</string>
     <string name="select_hoster_from_empty_list">Hoster Seleccionado de lista vacía</string>

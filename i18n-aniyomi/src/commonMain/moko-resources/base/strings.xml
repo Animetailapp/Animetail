@@ -286,7 +286,6 @@
     <string name="no_next_episode">Next Episode not found!</string>
     <string name="no_prev_episode">Previous Episode not found!</string>
     <string name="no_available_videos">No available videos</string>
-    <string name="no_working_video">None of the source\'s servers has this video. It may have been deleted; try another source.</string>
     <string name="no_hosters">The source offered no servers for this episode. Try again later or use another source.</string>
     <string name="no_episode_loaded">No episode loaded</string>
     <string name="select_hoster_from_empty_list">Hoster selected from empty list</string>

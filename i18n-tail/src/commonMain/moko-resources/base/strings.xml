@@ -525,8 +525,9 @@
     <string name="pref_fast_video_start">Fast video start</string>
     <string name="pref_fast_video_start_summary">Analyzes less of the video before playing it so it starts sooner. If a video plays without audio, without picture or with the wrong size, turn this option off. Applies the next time the player opens</string>
     <string name="pref_retry_failed_video_parts">Retry parts of the video that fail</string>
+    <string name="no_working_video">None of the source\'s servers gave a working link for this video. Try again later or use another source.</string>
     <string name="pref_reload_links_when_none_work">Ask the source again when no link works</string>
-    <string name="pref_reload_links_when_none_work_summary">When an episode comes back without servers, which busy sites sometimes do, or none of its videos can be played or downloaded, asks the source again, skipping the link cache, before giving up</string>
+    <string name="pref_reload_links_when_none_work_summary">When an episode comes back without servers, which busy sites sometimes do, or none of its videos can be played or downloaded, asks the source again, skipping the link cache, before giving up. Also applies to downloads, casting and the next-episode preload</string>
     <string name="pref_retry_failed_video_parts_summary">When the connection or the server fails, waits and downloads that part again instead of skipping it, so playback doesn\'t jump ahead or show a broken picture. Applies the next time the player opens</string>
     <string name="opening_external_player">Opening in external player…</string>
     <!-- Opening and ending skip -->
