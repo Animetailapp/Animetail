@@ -120,6 +120,7 @@ import eu.kanade.tachiyomi.ui.player.utils.PlaybackStallDetector
 import eu.kanade.tachiyomi.ui.player.utils.RememberedTrack
 import eu.kanade.tachiyomi.ui.player.utils.SubtitlesForAudio
 import eu.kanade.tachiyomi.ui.player.utils.TrackSelect
+import eu.kanade.tachiyomi.ui.player.utils.VerticalVideoMemory
 import eu.kanade.tachiyomi.ui.player.utils.applyVideoAspect
 import eu.kanade.tachiyomi.ui.reader.SaveImageNotifier
 import eu.kanade.tachiyomi.util.editBackground
@@ -2077,6 +2078,13 @@ class PlayerViewModel(
             .filter { it.url != episodeUrl && it.id != nextEpisodeId }
             .map { it.url }
         VideoCacheProxy.preferEvictingOtherVideos(context, source.id, episodeUrl, playingKey, otherEpisodeUrls)
+    }
+
+    /** Stores whether the video playing now is vertical, so the next start can open in the right orientation. */
+    fun rememberVideoShape(vertical: Boolean) {
+        if (incognitoMode) return
+        val anime = currentAnime.value ?: return
+        viewModelScope.launchIO { VerticalVideoMemory.shared(context).remember(anime.id, anime.source, vertical) }
     }
 
     /** Called once mpv opened the current video, which is then remembered for the episode. */

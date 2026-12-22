@@ -62,3 +62,20 @@ fun displayedAspect(width: Int?, height: Int?, rotation: Int): Double? {
 
 /** True once the size is known and the video is taller than wide. */
 fun isVerticalVideo(displayedAspect: Double?): Boolean = displayedAspect != null && displayedAspect < 1.0
+
+/**
+ * Whether the player should open in portrait before the video size is known.
+ *
+ * @param animeVertical the shape remembered for this anime, which wins over its source's.
+ * @param sourceVertical the shape remembered for the source, used for an anime never played here.
+ * @param orientationChosenInPlayer true once the user picked an orientation in the player.
+ */
+fun shouldStartInPortrait(
+    autoPortraitEnabled: Boolean,
+    orientationChosenInPlayer: Boolean,
+    animeVertical: Boolean?,
+    sourceVertical: Boolean?,
+): Boolean {
+    if (!autoPortraitEnabled || orientationChosenInPlayer) return false
+    return (animeVertical ?: sourceVertical) == true
+}

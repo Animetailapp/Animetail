@@ -96,8 +96,10 @@ import eu.kanade.tachiyomi.ui.player.utils.ChapterUtils
 import eu.kanade.tachiyomi.ui.player.utils.ChapterUtils.Companion.getStringRes
 import eu.kanade.tachiyomi.ui.player.utils.DownloadSegmentStamps
 import eu.kanade.tachiyomi.ui.player.utils.LanguageTags
+import eu.kanade.tachiyomi.ui.player.utils.VerticalVideoMemory
 import eu.kanade.tachiyomi.ui.player.utils.isNearSquare
 import eu.kanade.tachiyomi.ui.player.utils.isVerticalVideo
+import eu.kanade.tachiyomi.ui.player.utils.shouldStartInPortrait
 import eu.kanade.tachiyomi.ui.player.utils.toRequestedOrientation
 import eu.kanade.tachiyomi.util.system.powerManager
 import eu.kanade.tachiyomi.util.system.toShareIntent
@@ -151,7 +153,10 @@ class PlayerActivity : BaseActivity() {
 
     /** Set once the user picks a rotation in the player; it then applies even on near-square screens. */
     private var orientationChosenInPlayer = false
-    private var hasRequestedOrientation = false
+
+    /** False while the orientation is only a guess from earlier videos, until the real size arrives. */
+    private var orientationFollowsVideoSize = false
+
     private val mpv by lazy { viewModel.mpv }
     private var stopCommand: Job? = null
     val windowInsetsController by lazy { WindowCompat.getInsetsController(window, window.decorView) }
@@ -453,6 +458,12 @@ class PlayerActivity : BaseActivity() {
 
         playerPreferences.autoPortraitVerticalVideos().changes()
             .drop(1)
+            .onEach { setupPlayerOrientation() }
+            .launchIn(lifecycleScope)
+
+        // The source is only known once the anime loads, which refines the guess made in onCreate
+        viewModel.currentAnime
+            .filterNotNull()
             .onEach { setupPlayerOrientation() }
             .launchIn(lifecycleScope)
 
@@ -1092,12 +1103,16 @@ class PlayerActivity : BaseActivity() {
         val videoAspect = player.getVideoFrameAspect()
         // Between episodes the size is unknown again; keep what the previous video asked for instead of
         // flipping to the default orientation and back.
-        if (videoAspect == null && hasRequestedOrientation && !orientationChosenInPlayer && dependsOnVideo()) return
-        hasRequestedOrientation = true
+        if (videoAspect == null && orientationFollowsVideoSize && !orientationChosenInPlayer && dependsOnVideo()) return
+        orientationFollowsVideoSize = videoAspect != null
+        if (videoAspect != null && !orientationChosenInPlayer) {
+            viewModel.rememberVideoShape(vertical = isVerticalVideo(videoAspect))
+        }
+        val autoPortrait = playerPreferences.autoPortraitVerticalVideos().get()
         val orientationType = if (
-            isVerticalVideo(videoAspect) &&
             !orientationChosenInPlayer &&
-            playerPreferences.autoPortraitVerticalVideos().get()
+            autoPortrait &&
+            (isVerticalVideo(videoAspect) || (videoAspect == null && rememberedVertical()))
         ) {
             PlayerOrientation.Video
         } else {
@@ -1110,6 +1125,19 @@ class PlayerActivity : BaseActivity() {
                 isNearSquareScreen(),
         )
         if (requestedOrientation != orientation) requestedOrientation = orientation
+    }
+
+    /** The shape of the last video of this anime, or of its source, while the new video's size is unknown. */
+    private fun rememberedVertical(): Boolean {
+        val animeId = viewModel.currentAnime.value?.id ?: intent.extras?.getLong("animeId") ?: return false
+        val sourceId = viewModel.currentAnime.value?.source
+        val memory = VerticalVideoMemory.shared(this)
+        return shouldStartInPortrait(
+            autoPortraitEnabled = playerPreferences.autoPortraitVerticalVideos().get(),
+            orientationChosenInPlayer = orientationChosenInPlayer,
+            animeVertical = memory.ofAnime(animeId),
+            sourceVertical = sourceId?.let(memory::ofSource),
+        )
     }
 
     private fun dependsOnVideo(): Boolean =
