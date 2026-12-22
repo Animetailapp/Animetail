@@ -795,7 +795,7 @@ class PlayerViewModel(
         // The paused phone still reports its own, older position (a resize redraws by seeking); while
         // casting, the device's position is the one shown and saved.
         if (isCasting.value) return false
-        if (!paused.value) currentEpisode.value?.id?.let(CastProgressSync::forgetLastSeen)
+        if (!paused.value) forgetCastPosition()
         onSecondReached(pos.toInt(), videoDuration.toInt())
         _pos.update { pos }
         return true
@@ -967,13 +967,20 @@ class PlayerViewModel(
         }
     }
 
+    // A seek on the phone, even while paused, moves it away from where the cast device stopped.
+    private fun forgetCastPosition() {
+        currentEpisode.value?.id?.let(CastProgressSync::forgetLastSeen)
+    }
+
     fun seekBy(offset: Int, precise: Boolean = false) {
+        forgetCastPosition()
         earlyEndDetector.onSeekRequested()
         mpv.command("seek", offset.toString(), if (precise) "relative+exact" else "relative")
     }
 
     fun seekTo(position: Int, precise: Boolean = true) {
         if (position !in 0..(mpv.getPropertyInt("duration") ?: 0)) return
+        forgetCastPosition()
         earlyEndDetector.onSeekRequested()
         mpv.command("seek", position.toString(), if (precise) "absolute" else "absolute+keyframes")
     }
@@ -1380,8 +1387,8 @@ class PlayerViewModel(
     fun updateCastProgress(position: Float, castDuration: Float, castEpisodeId: Long?) {
         _pos.update { position }
         if (castEpisodeId == null || castEpisodeId != currentEpisode.value?.id) return
-        // The phone may not have loaded the video (casting started before it did), so its own
-        // duration can be 0, which skipped the save and let the next pause write the old position.
+        // The phone may not have loaded the video yet, so its duration can be 0 and would skip the
+        // save; the device's own duration is used first. Nothing is saved only when neither is known.
         onSecondReached(position.toInt(), castDuration.toInt().takeIf { it > 0 } ?: duration.value.toInt())
     }
 
