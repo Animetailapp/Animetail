@@ -15,6 +15,10 @@ open class Hoster(
     val lazy: Boolean = false,
     val memo: JsonObject = JsonObject.EMPTY,
 ) {
+    /** Whether [hosterUrl] is a page to download the episode from in a browser, with no video to play. */
+    val isDownloadPage: Boolean
+        get() = internalData == DOWNLOAD_PAGE && hosterUrl.startsWith("http")
+
     @Transient
     @Volatile
     var status: State = State.IDLE
@@ -55,6 +59,9 @@ open class Hoster(
 
     companion object {
         const val NO_HOSTER_LIST = "no_hoster_list"
+
+        /** `internalData` with which an extension marks a hoster as a download page. */
+        const val DOWNLOAD_PAGE = "download_page"
 
         fun List<Video>.toHosterList(): List<Hoster> {
             return listOf(

@@ -931,4 +931,5 @@
     <string name="cast_device_type_dlna">DLNA</string>
     <string name="cast_device_type_fire_tv">Fire TV · %1$s</string>
     <string name="cast_device_type_samsung">Samsung · %1$s</string>
+    <string name="action_open_download_page">Open %s in browser</string>
 </resources>
