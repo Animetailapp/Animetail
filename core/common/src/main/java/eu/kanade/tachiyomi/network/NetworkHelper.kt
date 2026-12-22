@@ -87,8 +87,6 @@ class NetworkHelper(
 
             PREF_DOH_QUAD101 -> builder.dohQuad101()
 
-            PREF_DOH_MULLVAD -> builder.dohMullvad()
-
             PREF_DOH_CONTROLD -> builder.dohControlD()
 
             PREF_DOH_NJALLA -> builder.dohNajalla()
@@ -130,6 +128,7 @@ class NetworkHelper(
                 }
             }
 
+            // Unknown or removed providers (e.g. one restored from an old backup) use the system DNS
             else -> builder.systemDnsWithDohFallback()
         }
     }
