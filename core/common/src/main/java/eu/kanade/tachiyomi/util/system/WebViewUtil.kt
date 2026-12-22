@@ -22,6 +22,7 @@ object WebViewUtil {
     private const val SYSTEM_SETTINGS_PACKAGE = "com.android.settings"
 
     const val MINIMUM_WEBVIEW_VERSION = 118
+    const val PLAY_SERVICES_PACKAGE = "com.google.android.gms"
 
     /**
      * Uses the WebView's user agent string to create something similar to what Chrome on Android
