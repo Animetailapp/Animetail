@@ -37,3 +37,17 @@ fun PlayerOrientation.toRequestedOrientation(videoAspect: Double?, keepScreenOri
         PlayerOrientation.SensorLandscape -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
     }
 }
+
+/**
+ * The aspect ratio as displayed, or null while the video output doesn't know it yet.
+ *
+ * @param rawAspect mpv's `video-params/aspect`, null or ~0 until the first frame is configured.
+ * @param rotation the container's rotation flag in degrees, 90 and 270 swap width and height.
+ */
+fun displayedAspect(rawAspect: Double?, rotation: Int): Double? {
+    if (rawAspect == null || rawAspect < 0.001) return null
+    return if (Math.floorMod(rotation, 180) == 90) 1.0 / rawAspect else rawAspect
+}
+
+/** True once the size is known and the video is taller than wide. */
+fun isVerticalVideo(displayedAspect: Double?): Boolean = displayedAspect != null && displayedAspect < 1.0

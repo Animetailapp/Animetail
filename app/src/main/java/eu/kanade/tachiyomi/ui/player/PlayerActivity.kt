@@ -97,6 +97,7 @@ import eu.kanade.tachiyomi.ui.player.utils.ChapterUtils.Companion.getStringRes
 import eu.kanade.tachiyomi.ui.player.utils.DownloadSegmentStamps
 import eu.kanade.tachiyomi.ui.player.utils.LanguageTags
 import eu.kanade.tachiyomi.ui.player.utils.isNearSquare
+import eu.kanade.tachiyomi.ui.player.utils.isVerticalVideo
 import eu.kanade.tachiyomi.ui.player.utils.toRequestedOrientation
 import eu.kanade.tachiyomi.util.system.powerManager
 import eu.kanade.tachiyomi.util.system.toShareIntent
@@ -935,9 +936,13 @@ class PlayerActivity : BaseActivity() {
         when (property) {
             "speed" -> viewModel.playbackSpeed.update { value.toFloat() }
 
-            "video-params/aspect" -> if (isPipSupportedAndEnabled) {
-                runCatching {
-                    setPictureInPictureParams(createPipParams())
+            "video-params/aspect" -> {
+                // The size is unknown when the file loads; this is the first moment a vertical video shows.
+                setupPlayerOrientation()
+                if (isPipSupportedAndEnabled) {
+                    runCatching {
+                        setPictureInPictureParams(createPipParams())
+                    }
                 }
             }
         }
@@ -1084,9 +1089,8 @@ class PlayerActivity : BaseActivity() {
     private fun setupPlayerOrientation() {
         if (player.isExiting) return
         val videoAspect = player.getVideoOutAspect()
-        val isVerticalVideo = videoAspect != null && videoAspect > 0.0 && videoAspect < 1.0
         val orientationType = if (
-            isVerticalVideo &&
+            isVerticalVideo(videoAspect) &&
             !orientationChosenInPlayer &&
             playerPreferences.autoPortraitVerticalVideos().get()
         ) {
