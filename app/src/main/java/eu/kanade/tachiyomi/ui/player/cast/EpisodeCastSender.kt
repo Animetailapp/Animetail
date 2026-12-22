@@ -74,7 +74,9 @@ class EpisodeCastSender(private val context: Context) {
             return sendToDlna(anime, episode, video, mode, quiet)
         }
         val livePositionMs = withUIContext { CastProgressSync.livePositionMs(context, episode.id) }
-        if (mode != CastSendMode.ADD_TO_QUEUE && video == null && continuesOnDevice(livePositionMs)) return true
+        val keepsPlaying = mode != CastSendMode.ADD_TO_QUEUE && video == null &&
+            continuesOnDevice(livePositionMs, openControls = !quiet)
+        if (keepsPlaying) return true
         val castVideo = video ?: withIOContext { bestVideo(anime, episode) }
         if (castVideo == null) {
             if (!quiet) context.toast(TLMR.strings.cast_episode_no_video)
@@ -409,9 +411,11 @@ class EpisodeCastSender(private val context: Context) {
     /**
      * Opens the controls when the device already plays the episode, at [livePositionMs]. Loading the
      * same stream again restarted it a few seconds back, and some receivers then froze without audio.
+     * A batch send ([openControls] false) still keeps the playing episode but leaves the screen alone.
      */
-    private suspend fun continuesOnDevice(livePositionMs: Long?): Boolean {
+    private suspend fun continuesOnDevice(livePositionMs: Long?, openControls: Boolean): Boolean {
         if (livePositionMs == null || !graph.playerPreferences.castContinueSameEpisode().get()) return false
+        if (!openControls) return true
         withUIContext {
             if (usesDirectCast(context)) {
                 DirectCastActivity.open(context)
