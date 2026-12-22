@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Favorite
@@ -47,6 +49,7 @@ import eu.kanade.presentation.browse.anime.BrowseAnimeSourceContent
 import eu.kanade.presentation.browse.anime.MissingSourceScreen
 import eu.kanade.presentation.browse.anime.components.BrowseAnimeSourceToolbar
 import eu.kanade.presentation.category.components.ChangeCategoryDialog
+import eu.kanade.presentation.components.fadeTrailingEdge
 import eu.kanade.presentation.entries.anime.DuplicateAnimeDialog
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.core.common.Constants
@@ -171,75 +174,85 @@ fun BrowseAnimeSourceScreen(
                     onSearch = viewModel::search,
                 )
 
+                val chipsScrollState = rememberScrollState()
                 Row(
-                    modifier = Modifier
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = MaterialTheme.padding.small),
+                    modifier = Modifier.padding(horizontal = MaterialTheme.padding.small),
                     horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
                 ) {
-                    FilterChip(
-                        selected = state.listing == Listing.Popular,
-                        onClick = {
-                            viewModel.resetFilters()
-                            viewModel.setListing(Listing.Popular)
-                        },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Outlined.Favorite,
-                                contentDescription = null,
-                                modifier = Modifier
-                                    .size(FilterChipDefaults.IconSize),
-                            )
-                        },
-                        label = {
-                            Text(text = stringResource(MR.strings.popular))
-                        },
-                    )
-                    if (viewModel.source.supportsLatest) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fadeTrailingEdge(visible = chipsScrollState.canScrollForward)
+                            .horizontalScroll(chipsScrollState),
+                        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+                    ) {
                         FilterChip(
-                            selected = state.listing == Listing.Latest,
+                            selected = state.listing == Listing.Popular,
                             onClick = {
                                 viewModel.resetFilters()
-                                viewModel.setListing(Listing.Latest)
+                                viewModel.setListing(Listing.Popular)
                             },
                             leadingIcon = {
                                 Icon(
-                                    imageVector = Icons.Outlined.NewReleases,
+                                    imageVector = Icons.Outlined.Favorite,
                                     contentDescription = null,
                                     modifier = Modifier
                                         .size(FilterChipDefaults.IconSize),
                                 )
                             },
                             label = {
-                                Text(text = stringResource(MR.strings.latest))
+                                Text(text = stringResource(MR.strings.popular))
                             },
                         )
+                        if (viewModel.source.supportsLatest) {
+                            FilterChip(
+                                selected = state.listing == Listing.Latest,
+                                onClick = {
+                                    viewModel.resetFilters()
+                                    viewModel.setListing(Listing.Latest)
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Outlined.NewReleases,
+                                        contentDescription = null,
+                                        modifier = Modifier
+                                            .size(FilterChipDefaults.IconSize),
+                                    )
+                                },
+                                label = {
+                                    Text(text = stringResource(MR.strings.latest))
+                                },
+                            )
+                        }
+                        state.homeSections.forEachIndexed { index, name ->
+                            val selected = (state.listing as? Listing.Search)?.homeSection == index
+                            FilterChip(
+                                modifier = Modifier.bringIntoViewWhen(selected),
+                                selected = selected,
+                                onClick = { viewModel.onHomeSection(index) },
+                                label = { Text(text = name) },
+                            )
+                        }
+                        // KMK -->
+                        state.savedSearches.forEach { savedSearch ->
+                            val selected = (state.listing as? Listing.Search)?.savedSearchId == savedSearch.id
+                            FilterChip(
+                                modifier = Modifier.bringIntoViewWhen(selected),
+                                selected = selected,
+                                onClick = {
+                                    viewModel.onSavedSearch(savedSearch) {
+                                        context.toast(it)
+                                    }
+                                },
+                                label = {
+                                    Text(
+                                        text = savedSearch.name,
+                                    )
+                                },
+                            )
+                        }
+                        // KMK <--
                     }
-                    state.homeSections.forEachIndexed { index, name ->
-                        FilterChip(
-                            selected = (state.listing as? Listing.Search)?.homeSection == index,
-                            onClick = { viewModel.onHomeSection(index) },
-                            label = { Text(text = name) },
-                        )
-                    }
-                    // KMK -->
-                    state.savedSearches.forEach { savedSearch ->
-                        FilterChip(
-                            selected = state.listing is Listing.Search &&
-                                (state.listing as Listing.Search).savedSearchId == savedSearch.id,
-                            onClick = {
-                                viewModel.onSavedSearch(savedSearch) {
-                                    context.toast(it)
-                                }
-                            },
-                            label = {
-                                Text(
-                                    text = savedSearch.name,
-                                )
-                            },
-                        )
-                    }
-                    // KMK <--
                     if (state.filterable) {
                         FilterChip(
                             selected = state.listing is Listing.Search &&
@@ -407,4 +420,14 @@ fun BrowseAnimeSourceScreen(
             viewModel.search(it.query)
         }
     }
+}
+
+/** Scrolls the chip into view once it is selected: it can start off screen when its listing is opened from elsewhere. */
+@Composable
+private fun Modifier.bringIntoViewWhen(selected: Boolean): Modifier {
+    val requester = remember { BringIntoViewRequester() }
+    LaunchedEffect(selected) {
+        if (selected) requester.bringIntoView()
+    }
+    return bringIntoViewRequester(requester)
 }
