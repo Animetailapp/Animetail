@@ -1,10 +1,12 @@
 package eu.kanade.tachiyomi.data.download.anime
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -124,5 +126,16 @@ class ProgressTimeoutTest {
         }
 
         assertNull(result)
+    }
+
+    @Test
+    fun `link extraction that ignores cancellation still fails after the timeout`() = runTest {
+        assertThrows<LinkTimeoutException> {
+            withLinkTimeout(2.minutes) {
+                withContext(NonCancellable) { delay(10.minutes) }
+            }
+        }
+
+        assertEquals(2.minutes.inWholeMilliseconds, currentTime)
     }
 }

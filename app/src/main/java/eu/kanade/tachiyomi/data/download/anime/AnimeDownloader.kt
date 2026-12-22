@@ -570,7 +570,7 @@ class AnimeDownloader(
                 return true
             }
             if (canSwitchVideo && !pickNextVideo()) {
-                throw Exception(context.stringResource(AYMR.strings.no_working_video))
+                throw Exception(context.stringResource(TLMR.strings.no_working_video))
             }
             // A video picked from the episode's list to retry with isn't resolved yet
             if (queuedVideo?.initialized == false) {
@@ -805,16 +805,19 @@ class AnimeDownloader(
         download: AnimeDownload,
         useCache: Boolean,
         skipVideo: (Hoster, Video) -> Boolean,
-    ): Pair<Hoster, Video>? = withLinkTimeout(LINK_TIMEOUT) {
+    ): Pair<Hoster, Video>? {
         if (!useCache) EpisodeLoader.invalidateCache(context, download.episode, download.source)
-        val hosters = EpisodeLoader.getHosters(
+        val hosters = withLinkTimeout(LINK_TIMEOUT) {
+            EpisodeLoader.getHosters(context, download.episode, download.anime, download.source, useCache = useCache)
+        }
+        return HosterLoader.getBestHosterVideo(
             context,
-            download.episode,
-            download.anime,
             download.source,
-            useCache = useCache,
+            hosters,
+            useCache,
+            stepTimeout = LINK_TIMEOUT,
+            isExcluded = skipVideo,
         )
-        HosterLoader.getBestHosterVideo(context, download.source, hosters, useCache, skipVideo)
     }
 
     // The queue's "Retry with another video" labels the video with its hoster; a video picked in
