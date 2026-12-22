@@ -2002,6 +2002,8 @@ class PlayerViewModel(
     // The episode whose links were already loaded again because none of them worked
     private var linksReloadedEpisodeId: Long? = null
 
+    private var reloadHostersJob: Job? = null
+
     private fun onNoAvailableVideos() {
         val episodeId = currentEpisode.value?.id
         if (episodeId != null && linksReloadedEpisodeId != episodeId &&
@@ -2015,7 +2017,7 @@ class PlayerViewModel(
             return
         }
         updateIsLoadingEpisode(false)
-        eventChannel.trySend(Event.ShowToast(context.stringResource(AYMR.strings.no_working_video)))
+        eventChannel.trySend(Event.ShowToast(context.stringResource(TLMR.strings.no_working_video)))
     }
 
     /**
@@ -2362,7 +2364,8 @@ class PlayerViewModel(
         cancelHosterVideoLinksJob()
         updateIsLoadingHosters(true)
 
-        viewModelScope.launchIO {
+        reloadHostersJob?.cancel()
+        reloadHostersJob = viewModelScope.launchIO {
             val hosters = try {
                 EpisodeLoader.getHosters(context, episode, anime, source, useCache = useCache)
             } catch (e: Exception) {
@@ -2370,6 +2373,8 @@ class PlayerViewModel(
                 logcat(LogPriority.ERROR, e) { "Error reloading hosters" }
                 emptyList()
             }
+            // The list can arrive after the player moved to another episode.
+            if (currentEpisode.value?.id != episode.id) return@launchIO
             updateIsLoadingHosters(false)
 
             if (hosters.isEmpty()) {
@@ -2581,6 +2586,8 @@ class PlayerViewModel(
 
     suspend fun loadEpisode(episodeId: Long?): EpisodeLoadResult? {
         videoBeforeManualPick = null
+        reloadHostersJob?.cancel()
+        linksReloadedEpisodeId = null
         // Segments listed for the episode being left aren't needed anymore.
         VideoCacheProxy.stopPrefetching()
         val anime = currentAnime.value ?: return null
