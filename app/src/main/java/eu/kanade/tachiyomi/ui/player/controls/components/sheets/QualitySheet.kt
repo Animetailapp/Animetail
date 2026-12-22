@@ -65,6 +65,9 @@ sealed class HosterState(open val name: String) {
         get() = this is Idle || this is Error || (this is Ready && videoList.isEmpty())
 }
 
+/** Whether any hoster is still being extracted. */
+fun List<HosterState>.anyLoading(): Boolean = any { it is HosterState.Loading }
+
 /**
  * Names the hoster priority is edited with: the hosters, or for an extension without hosters the
  * servers named in its video titles.
