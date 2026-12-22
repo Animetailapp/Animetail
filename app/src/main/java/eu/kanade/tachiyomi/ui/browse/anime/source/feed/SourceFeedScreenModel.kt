@@ -23,6 +23,7 @@ import eu.kanade.presentation.browse.anime.SourceFeedUI
 import eu.kanade.tachiyomi.animesource.AnimeCatalogueSource
 import eu.kanade.tachiyomi.animesource.model.AnimeFilterList
 import eu.kanade.tachiyomi.animesource.model.AnimeHomeSection
+import eu.kanade.tachiyomi.ui.browse.anime.source.homeSectionsOrEmpty
 import eu.kanade.tachiyomi.ui.browse.feed.MAX_FEED_ITEMS
 import exh.util.nullIfBlank
 import kotlinx.collections.immutable.ImmutableList
@@ -234,17 +235,7 @@ open class SourceFeedScreenModel(
      */
     private suspend fun homeSections(source: AnimeCatalogueSource): List<AnimeHomeSection> {
         homeSections?.let { return it }
-        val sections = withIOContext {
-            try {
-                source.getHomeSections()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Throwable) {
-                emptyList()
-            }
-        }
-        homeSections = sections
-        return sections
+        return source.homeSectionsOrEmpty().also { homeSections = it }
     }
 
     /**

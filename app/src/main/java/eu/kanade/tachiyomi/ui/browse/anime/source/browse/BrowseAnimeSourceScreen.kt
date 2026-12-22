@@ -215,6 +215,13 @@ fun BrowseAnimeSourceScreen(
                             },
                         )
                     }
+                    state.homeSections.forEachIndexed { index, name ->
+                        FilterChip(
+                            selected = (state.listing as? Listing.Search)?.homeSection == index,
+                            onClick = { viewModel.onHomeSection(index) },
+                            label = { Text(text = name) },
+                        )
+                    }
                     // KMK -->
                     state.savedSearches.forEach { savedSearch ->
                         FilterChip(
@@ -237,7 +244,8 @@ fun BrowseAnimeSourceScreen(
                         FilterChip(
                             selected = state.listing is Listing.Search &&
                                 // KMK -->
-                                (state.listing as Listing.Search).savedSearchId == null,
+                                (state.listing as Listing.Search).savedSearchId == null &&
+                                (state.listing as Listing.Search).homeSection == null,
                             // KMK <--
                             onClick = viewModel::openFilterSheet,
                             leadingIcon = {
