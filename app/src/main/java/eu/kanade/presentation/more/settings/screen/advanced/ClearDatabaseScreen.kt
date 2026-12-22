@@ -50,6 +50,7 @@ import mihon.icons.materialsymbols.rounded.FlipToBack
 import mihon.icons.materialsymbols.rounded.SelectAll
 import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.core.common.util.lang.launchUI
+import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.core.common.util.lang.withNonCancellableContext
 import tachiyomi.domain.entries.manga.repository.MangaRepository
 import tachiyomi.domain.history.manga.repository.MangaHistoryRepository
@@ -253,7 +254,9 @@ class ClearDatabaseViewModel(
         val state = state.value as? State.Ready ?: return@withNonCancellableContext
         mangaRepository.deleteNonLibraryManga(state.selection, keepReadManga)
         historyRepository.deleteResetHistory()
-        coverCache.deleteOrphanedCustomCovers(mangaRepository.getAllMangaIds())
+        withIOContext {
+            coverCache.deleteOrphanedCustomCovers(mangaRepository::getAllMangaIds)
+        }
     }
 
     fun toggleSelection(source: Source) = state.update { state ->

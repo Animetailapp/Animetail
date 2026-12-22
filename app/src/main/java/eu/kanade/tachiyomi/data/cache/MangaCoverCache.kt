@@ -104,11 +104,11 @@ class MangaCoverCache(private val context: Context) {
     /**
      * Deletes the custom covers left behind by manga rows that were removed from the database.
      *
-     * @param existingMangaIds ids of every manga still in the database.
+     * @param loadExistingIds ids of every manga still in the database.
      * @return number of deleted files.
      */
-    fun deleteOrphanedCustomCovers(existingMangaIds: Collection<Long>): Int {
-        return customCovers.deleteOrphans(existingMangaIds)
+    suspend fun deleteOrphanedCustomCovers(loadExistingIds: suspend () -> Collection<Long>): Int {
+        return customCovers.deleteOrphans(loadExistingIds)
     }
 
     private fun getCacheDir(dir: String): File {

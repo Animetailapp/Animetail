@@ -59,6 +59,7 @@ import mihon.core.navigation.LocalNavigator
 import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.core.common.util.lang.launchUI
 import tachiyomi.core.common.util.lang.toLong
+import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.core.common.util.lang.withNonCancellableContext
 import tachiyomi.data.source.anime.mapSourceToDomainSource
 import tachiyomi.domain.source.anime.interactor.GetAnimeSourcesWithNonLibraryAnime
@@ -341,9 +342,11 @@ class ClearAnimeDatabaseViewModel(
         database.animesQueries.removeParentIdByIds(orphaned)
         database.animehistoryQueries.removeResettedHistory()
 
-        val remainingAnimeIds = database.animesQueries.getAllAnimeIds().executeAsList()
-        coverCache.deleteOrphanedCustomCovers(remainingAnimeIds)
-        backgroundCache.deleteOrphanedCustomBackgrounds(remainingAnimeIds)
+        withIOContext {
+            val remainingAnimeIds = { database.animesQueries.getAllAnimeIds().executeAsList() }
+            coverCache.deleteOrphanedCustomCovers(remainingAnimeIds)
+            backgroundCache.deleteOrphanedCustomBackgrounds(remainingAnimeIds)
+        }
     }
 
     fun toggleSelection(source: AnimeSource) = state.update { state ->

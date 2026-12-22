@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.data.cache
 
 import eu.kanade.tachiyomi.util.storage.DiskUtil
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
 import java.util.concurrent.ConcurrentHashMap
 
@@ -14,7 +15,9 @@ import java.util.concurrent.ConcurrentHashMap
 class CustomImageFiles(private val directory: File) {
 
     private val storedNames: MutableSet<String> by lazy {
-        ConcurrentHashMap.newKeySet<String>().apply { directory.list()?.let(::addAll) }
+        ConcurrentHashMap.newKeySet<String>().apply {
+            directory.list()?.filterNot { it.endsWith(PARTIAL_SUFFIX) }?.let(::addAll)
+        }
     }
 
     fun file(entryId: Long?): File = File(directory, fileName(entryId))
@@ -22,33 +25,53 @@ class CustomImageFiles(private val directory: File) {
     fun exists(entryId: Long?): Boolean = fileName(entryId) in storedNames
 
     fun write(entryId: Long?, stream: InputStream) {
-        file(entryId).outputStream().use { stream.copyTo(it) }
-        storedNames += fileName(entryId)
+        val target = file(entryId)
+        val partial = File(directory, "${target.name}$PARTIAL_SUFFIX")
+        partial.outputStream().use { stream.copyTo(it) }
+        if (!partial.renameTo(target)) {
+            partial.delete()
+            throw IOException("Couldn't store the custom image at ${target.name}")
+        }
+        storedNames += target.name
     }
 
     /**
      * @return whether a file was deleted.
      */
     fun delete(entryId: Long?): Boolean {
-        storedNames -= fileName(entryId)
         val file = file(entryId)
-        return file.exists() && file.delete()
+        if (!file.exists()) {
+            storedNames -= file.name
+            return false
+        }
+        val deleted = file.delete()
+        if (deleted) storedNames -= file.name
+        return deleted
     }
 
     /**
      * Deletes the images of entries whose database rows are gone.
      *
-     * @param existingIds ids of every entry still in the database.
+     * The stored names are read before the ids are loaded, so an image added in between (its row
+     * already exists, but may be missing from a list loaded earlier) is never mistaken for an orphan.
+     *
+     * @param loadExistingIds ids of every entry still in the database.
      * @return number of deleted files.
      */
-    fun deleteOrphans(existingIds: Collection<Long>): Int {
-        val ownedNames = existingIds.mapTo(HashSet(), ::fileName)
-        return storedNames.filterNot { it in ownedNames }
+    suspend fun deleteOrphans(loadExistingIds: suspend () -> Collection<Long>): Int {
+        val candidates = storedNames.toList()
+        val ownedNames = loadExistingIds().mapTo(HashSet(), ::fileName)
+        return candidates.filterNot { it in ownedNames }
             .count { name ->
-                storedNames -= name
-                File(directory, name).delete()
+                val deleted = File(directory, name).delete()
+                if (deleted) storedNames -= name
+                deleted
             }
     }
 
     private fun fileName(entryId: Long?): String = DiskUtil.hashKeyForDisk(entryId.toString())
+
+    private companion object {
+        const val PARTIAL_SUFFIX = ".tmp"
+    }
 }

@@ -104,11 +104,11 @@ class AnimeBackgroundCache(private val context: Context) {
     /**
      * Deletes the custom backgrounds left behind by anime rows that were removed from the database.
      *
-     * @param existingAnimeIds ids of every anime still in the database.
+     * @param loadExistingIds ids of every anime still in the database.
      * @return number of deleted files.
      */
-    fun deleteOrphanedCustomBackgrounds(existingAnimeIds: Collection<Long>): Int {
-        return customBackgrounds.deleteOrphans(existingAnimeIds)
+    suspend fun deleteOrphanedCustomBackgrounds(loadExistingIds: suspend () -> Collection<Long>): Int {
+        return customBackgrounds.deleteOrphans(loadExistingIds)
     }
 
     private fun getCacheDir(dir: String): File {
