@@ -864,6 +864,9 @@ class PlayerActivity : BaseActivity() {
 
             "volume" -> viewModel.setMPVVolume(value.toInt())
 
+            // A rotation flag swaps the displayed width and height without changing the aspect property.
+            "video-params/rotate" -> if (!isInPictureInPictureMode) setupPlayerOrientation()
+
             "volume-max" -> viewModel.volumeBoostCap = value.toInt() - 100
 
             // "chapter" -> viewModel.updateChapter(value)

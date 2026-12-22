@@ -259,6 +259,7 @@ class AniyomiMPVView(context: Context, attributes: AttributeSet?) : BaseMPVView(
         "chapter-list" to MPV.mpvFormat.MPV_FORMAT_NONE,
         "track-list" to MPV.mpvFormat.MPV_FORMAT_NONE,
         "video-params/aspect" to MPV.mpvFormat.MPV_FORMAT_DOUBLE,
+        "video-params/rotate" to MPV.mpvFormat.MPV_FORMAT_INT64,
         "speed" to MPV.mpvFormat.MPV_FORMAT_DOUBLE,
         "aid" to MPV.mpvFormat.MPV_FORMAT_STRING,
         "sid" to MPV.mpvFormat.MPV_FORMAT_STRING,
