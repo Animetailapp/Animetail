@@ -436,7 +436,7 @@
   <string name="pref_cast_retry_other_server">Reintentar episodios que fallan</string>
   <string name="pref_cast_retry_other_server_summary">Si la TV no puede reproducir un episodio en línea, se pide un enlace nuevo al mismo servidor y luego se prueba con hasta 2 servidores distintos antes de pasar al siguiente</string>
   <string name="pref_cast_continue_same_episode">Continuar el episodio que ya está en la TV</string>
-  <string name="pref_cast_continue_same_episode_summary">Enviar el episodio que la TV ya reproduce abre sus controles en vez de cargarlo de nuevo</string>
+  <string name="pref_cast_continue_same_episode_summary">Enviar el episodio que la TV ya reproduce abre sus controles en vez de cargarlo de nuevo. Desactívala para reenviarlo desde el inicio o recargar una transmisión congelada</string>
   <string name="pref_cast_keep_queue_on_drop">Conservar la cola si se pierde la conexión</string>
   <string name="pref_cast_keep_queue_on_drop_summary">Si la sesión de Google Cast termina sola, la cola se conserva para reanudarla al reconectar</string>
   <string name="pref_cast_queue_autoplay">Reproducir la cola automáticamente</string>
