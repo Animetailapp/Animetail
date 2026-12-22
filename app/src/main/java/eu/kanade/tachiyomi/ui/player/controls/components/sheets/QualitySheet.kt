@@ -13,14 +13,17 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -264,6 +267,8 @@ fun QualitySheetHosterContent(
     modifier: Modifier = Modifier,
     onDownloadVideo: ((Int, Int) -> Unit)? = null,
     downloadEnabled: Boolean = true,
+    downloadPages: List<Hoster> = emptyList(),
+    onOpenDownloadPage: (Hoster) -> Unit = {},
 ) {
     val validHosters = hosterState.withIndex().filter { (_, state) ->
         state is HosterState.Idle ||
@@ -309,6 +314,48 @@ fun QualitySheetHosterContent(
                 onClickVideo = onClickVideo,
                 onDownloadVideo = onDownloadVideo,
                 downloadEnabled = downloadEnabled,
+            )
+        }
+
+        items(downloadPages) { page ->
+            DownloadPageRow(name = page.hosterName, onClick = { onOpenDownloadPage(page) })
+        }
+    }
+}
+
+/** A hoster without videos, whose page only opens in the browser. Laid out as a [HosterTrack]. */
+@Composable
+private fun DownloadPageRow(
+    name: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .clickable(onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+    ) {
+        Spacer(modifier = Modifier.size(24.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = name,
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = stringResource(MR.strings.action_open_in_browser),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }

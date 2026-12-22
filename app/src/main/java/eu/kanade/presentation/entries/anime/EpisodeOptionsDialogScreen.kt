@@ -32,7 +32,6 @@ import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Cast
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.SystemUpdateAlt
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -646,14 +645,6 @@ private fun VideoList(
                     },
                     onDismissRequest = onDismissRequest,
                 )
-
-                DownloadPageRows(
-                    hosters = getHosterList().orEmpty().filter { it.isDownloadPage },
-                    onOpenPage = {
-                        context.openInBrowser(it)
-                        onDismissRequest()
-                    },
-                )
             }
         }
     }
@@ -689,6 +680,11 @@ private fun VideoList(
                         onClickHoster = onClickHoster,
                         onClickVideo = onClickVideo,
                         displayHosters = Pair(showFailedHosters, showEmptyHosters),
+                        downloadPages = getHosterList().orEmpty().filter { it.isDownloadPage },
+                        onOpenDownloadPage = {
+                            context.openInBrowser(it.hosterUrl)
+                            onDismissRequest()
+                        },
                     )
                 }
             }
@@ -756,20 +752,6 @@ private fun QualityOptions(
             icon = Icons.Outlined.Cast, // Icono para la nueva opción
             // The play now or queue dialog lives in this sheet, which closes once the episode is sent.
             onClick = onCastClicked,
-        )
-    }
-}
-
-@Composable
-private fun DownloadPageRows(
-    hosters: List<Hoster>,
-    onOpenPage: (String) -> Unit,
-) {
-    hosters.forEach { hoster ->
-        ClickableRow(
-            text = stringResource(TLMR.strings.action_open_download_page, hoster.hosterName),
-            icon = Icons.Outlined.Public,
-            onClick = { onOpenPage(hoster.hosterUrl) },
         )
     }
 }
