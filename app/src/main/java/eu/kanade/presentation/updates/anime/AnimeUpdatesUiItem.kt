@@ -35,6 +35,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.components.relativeDateText
+import eu.kanade.presentation.entries.anime.components.EpisodeConversionText
 import eu.kanade.presentation.entries.anime.components.EpisodeDownloadAction
 import eu.kanade.presentation.entries.anime.components.EpisodeDownloadIndicator
 import eu.kanade.presentation.entries.components.DotSeparatorText
@@ -42,6 +43,7 @@ import eu.kanade.presentation.entries.components.ItemCover
 import eu.kanade.presentation.util.relativeTimeSpanString
 import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadProvider
 import eu.kanade.tachiyomi.data.download.anime.model.AnimeDownload
+import eu.kanade.tachiyomi.data.download.anime.model.EpisodeDownloadProgress
 import eu.kanade.tachiyomi.ui.updates.anime.AnimeUpdatesItem
 import mihon.app.di.appGraph
 import tachiyomi.core.common.util.lang.withIOContext
@@ -162,7 +164,7 @@ private fun AnimeUpdatesUiItem(
     onDownloadEpisode: ((EpisodeDownloadAction) -> Unit)?,
     // Download Indicator
     downloadStateProvider: () -> AnimeDownload.State,
-    downloadProgressProvider: () -> Int,
+    downloadProgressProvider: () -> EpisodeDownloadProgress,
     // AM (FILE_SIZE) -->
     updatesItem: AnimeUpdatesItem,
     // <-- AM (FILE_SIZE)
@@ -291,6 +293,7 @@ private fun AnimeUpdatesUiItem(
         }
         // <-- AM (FILE_SIZE)
 
+        EpisodeConversionText(downloadProgressProvider)
         EpisodeDownloadIndicator(
             enabled = onDownloadEpisode != null,
             modifier = Modifier.padding(start = 4.dp),

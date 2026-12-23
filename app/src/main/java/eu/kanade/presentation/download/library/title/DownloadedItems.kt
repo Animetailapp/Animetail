@@ -92,6 +92,12 @@ internal fun DownloadedItems(
                     onDetails = actions.onOpenTitle,
                     onDeleteFinished = if (finished.isNotEmpty()) ({ pendingDelete = finished }) else null,
                     onDeleteAll = if (details.items.isNotEmpty()) ({ pendingDelete = details.items }) else null,
+                    onKeepVideos = details.items
+                        .filter { it.file?.keptOriginalBytes != null }
+                        .takeIf { it.isNotEmpty() }
+                        ?.let { converted ->
+                            { keep -> actions.onKeepVideo(converted.mapTo(HashSet()) { it.id }, keep) }
+                        },
                 )
             }
             if (details.description?.isNotBlank() == true || details.genres.isNotEmpty()) {

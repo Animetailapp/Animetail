@@ -90,6 +90,7 @@ import eu.kanade.tachiyomi.animesource.model.FetchType
 import eu.kanade.tachiyomi.animesource.model.SAnime
 import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadProvider
 import eu.kanade.tachiyomi.data.download.anime.model.AnimeDownload
+import eu.kanade.tachiyomi.data.download.anime.model.EpisodeDownloadProgress
 import eu.kanade.tachiyomi.source.anime.getNameForAnimeInfo
 import eu.kanade.tachiyomi.ui.entries.anime.AnimeSeasonItem
 import eu.kanade.tachiyomi.ui.entries.anime.AnimeViewModel
@@ -203,7 +204,7 @@ fun AnimeScreen(
     onRelatedAnimeClick: (Anime) -> Unit,
     onRelatedAnimeLongClick: (Anime) -> Unit,
     // KMK <--
-    downloadProgressProvider: (Long) -> Int = { 0 },
+    downloadProgressProvider: (Long) -> EpisodeDownloadProgress = { EpisodeDownloadProgress() },
 ) {
     val context = LocalContext.current
     val onCopyTagToClipboard: (tag: String) -> Unit = {
@@ -437,7 +438,7 @@ private fun AnimeScreenSmallImpl(
     onRelatedAnimeClick: (Anime) -> Unit,
     onRelatedAnimeLongClick: (Anime) -> Unit,
     // KMK <--
-    downloadProgressProvider: (Long) -> Int = { 0 },
+    downloadProgressProvider: (Long) -> EpisodeDownloadProgress = { EpisodeDownloadProgress() },
 ) {
     val density = LocalDensity.current
     val offsetGridPaddingPx = with(density) { GRID_PADDING.roundToPx() }
@@ -936,7 +937,7 @@ fun AnimeScreenLargeImpl(
     onRelatedAnimeClick: (Anime) -> Unit,
     onRelatedAnimeLongClick: (Anime) -> Unit,
     // KMK <--
-    downloadProgressProvider: (Long) -> Int = { 0 },
+    downloadProgressProvider: (Long) -> EpisodeDownloadProgress = { EpisodeDownloadProgress() },
 ) {
     val layoutDirection = LocalLayoutDirection.current
     val density = LocalDensity.current
@@ -1439,7 +1440,7 @@ private fun LazyGridScope.sharedEpisodeItems(
     episodeSwipeEndAction: LibraryPreferences.EpisodeSwipeAction,
     onEpisodeClicked: (Episode, Boolean) -> Unit,
     onDownloadEpisode: ((List<EpisodeList.Item>, EpisodeDownloadAction) -> Unit)?,
-    downloadProgressProvider: (Long) -> Int = { 0 },
+    downloadProgressProvider: (Long) -> EpisodeDownloadProgress = { EpisodeDownloadProgress() },
     onEpisodeSelected: (EpisodeList.Item, Boolean, Boolean, Boolean) -> Unit,
     onEpisodeSwipe: (EpisodeList.Item, LibraryPreferences.EpisodeSwipeAction) -> Unit,
     itemModifier: Modifier = Modifier,

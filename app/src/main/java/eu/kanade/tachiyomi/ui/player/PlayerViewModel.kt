@@ -80,6 +80,7 @@ import eu.kanade.tachiyomi.data.database.models.anime.toDomainEpisode
 import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadCache
 import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadManager
 import eu.kanade.tachiyomi.data.download.anime.model.AnimeDownload
+import eu.kanade.tachiyomi.data.download.anime.model.episodeProgress
 import eu.kanade.tachiyomi.data.saver.Image
 import eu.kanade.tachiyomi.data.saver.ImageSaver
 import eu.kanade.tachiyomi.data.saver.Location
@@ -367,8 +368,8 @@ class PlayerViewModel(
     }
         .flatMapLatest { download ->
             if (download == null) return@flatMapLatest flowOf(null)
-            combine(download.statusFlow, download.progressFlow) { status, progress ->
-                VideoDownloadState(download.video?.videoTitle, status, progress)
+            combine(download.statusFlow, download.progressFlow, download.conversionFlow) { status, _, _ ->
+                VideoDownloadState(download.video?.videoTitle, status, download.episodeProgress)
             }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
