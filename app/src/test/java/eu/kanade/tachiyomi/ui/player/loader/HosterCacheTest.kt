@@ -27,6 +27,26 @@ class HosterCacheTest {
     private val videos = listOf(Video(videoUrl = "https://cdn.example/master.m3u8", videoTitle = "720p"))
 
     @Test
+    fun `server catalog identifies sources and variants without exposing private entries`() {
+        val catalogCache = HosterCache(maxEpisodes = 3)
+        val placeholder = Hoster(
+            hosterUrl = "",
+            hosterName = Hoster.NO_HOSTER_LIST,
+            videoList = listOf(Video(videoUrl = "https://cdn.example/video", videoTitle = "HD-1: 720p")),
+        )
+        catalogCache.putHosters(SOURCE, "/public", listOf(voe))
+        catalogCache.putVideos(SOURCE, voe, videos)
+        catalogCache.putHosters(SOURCE + 1, "/public", listOf(placeholder))
+        catalogCache.putHosters(SOURCE + 2, "/private", listOf(byse), persist = false)
+        catalogCache.putVideos(SOURCE + 2, byse, videos, persist = false)
+
+        assertEquals(
+            mapOf(SOURCE to mapOf("SUB Voe" to listOf("720p")), SOURCE + 1 to mapOf("HD-1" to listOf("HD-1: 720p"))),
+            catalogCache.serverCatalog(),
+        )
+    }
+
+    @Test
     fun `entries expire after the ttl`() {
         cache.putHosters(SOURCE, "/ep/1", listOf(voe))
 

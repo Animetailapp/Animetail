@@ -9,6 +9,7 @@ import eu.kanade.tachiyomi.ui.player.cast.CastBackend
 import eu.kanade.tachiyomi.ui.player.cast.CastControls
 import eu.kanade.tachiyomi.ui.player.cast.CastSendMode
 import eu.kanade.tachiyomi.ui.player.utils.ChapterSkipMode
+import kotlinx.serialization.json.Json
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.preference.getEnum
 
@@ -55,6 +56,12 @@ class PlayerPreferences(
     fun hosterPriority() = preferenceStore.getString("pref_hoster_priority", "")
     fun disabledHosters() = preferenceStore.getString("pref_disabled_hosters", "")
     fun videoOptionPriority() = preferenceStore.getString("pref_video_option_priority", "")
+    internal fun serverVariantOrder(key: String) = preferenceStore.getObject(
+        key = "pref_server_variant_order|$key",
+        defaultValue = emptyList<String>(),
+        serializer = { Json.encodeToString(it) },
+        deserializer = { Json.decodeFromString<List<String>>(it) },
+    )
     fun disabledVideoOptions() = preferenceStore.getString("pref_disabled_video_options", "")
     fun hosterCacheMinutes() = preferenceStore.getInt("pref_hoster_cache_minutes", 120)
     fun hosterListCacheMinutes() = preferenceStore.getInt("pref_hoster_list_cache_minutes", 1440)

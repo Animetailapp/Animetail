@@ -67,16 +67,30 @@ class HosterCache(
         hosters.freshValue(key, ttl)
     }
 
-    /**
-     * Names of the hosters cached for any episode of the source, even expired ones, or of the servers
-     * in the video titles for extensions without hosters.
-     */
-    fun hosterNames(sourceId: Long): List<String> = synchronized(this) {
+    /** Names and known video choices from non-incognito episodes, grouped by source and hoster. */
+    fun serverCatalog(): Map<Long, Map<String, List<String>>> = synchronized(this) {
         restoreIfNeeded()
-        val prefix = "$sourceId|"
-        hosters.filterKeys { it.startsWith(prefix) }.values
-            .flatMap { entry -> entry.value }
-            .serverNames()
+        val catalog = linkedMapOf<Long, MutableMap<String, LinkedHashSet<String>>>()
+        val cachedVideos = videos.toMap()
+        hosters.forEach { (key, entry) ->
+            if (!entry.persisted) return@forEach
+            val sourceId = key.substringBefore('|').toLongOrNull() ?: return@forEach
+            val servers = catalog.getOrPut(sourceId, ::linkedMapOf)
+            entry.value.forEach { hoster ->
+                val titles = (
+                    hoster.videoList?.takeIf { it.isNotEmpty() } ?: cachedVideos[hosterKey(sourceId, hoster)]
+                        ?.takeIf { it.persisted }?.value
+                    ).orEmpty().map { it.videoTitle }
+                if (hoster.hosterName == Hoster.NO_HOSTER_LIST) {
+                    titles.forEach { title ->
+                        servers.getOrPut(HosterPriority.serverName(title), ::linkedSetOf).add(title)
+                    }
+                } else {
+                    servers.getOrPut(hoster.hosterName, ::linkedSetOf).addAll(titles)
+                }
+            }
+        }
+        catalog.mapValues { (_, servers) -> servers.mapValues { (_, titles) -> titles.toList() } }
     }
 
     fun putHosters(sourceId: Long, episodeUrl: String, hosterList: List<Hoster>, persist: Boolean = true) {

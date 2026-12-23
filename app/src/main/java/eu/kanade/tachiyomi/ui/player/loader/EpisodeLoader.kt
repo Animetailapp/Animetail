@@ -286,11 +286,17 @@ class EpisodeLoader {
                     preferences.disabledVideoOptions().get(),
                 )
                 val loaded = getVideos(context, source, hoster, useCache)
+                fun sortVariants(server: String, variants: List<Video>): List<Video> {
+                    val order = preferences.serverVariantOrder(ServerVariantPriority.key(source.id, server)).get()
+                    return ServerVariantPriority.sort(optionPriority.sort(variants), order)
+                }
                 // Without hosters the list is already in server priority: options only order each server's videos
                 val videos = if (hoster.hosterName == Hoster.NO_HOSTER_LIST) {
-                    loaded.groupBy { HosterPriority.serverName(it.videoTitle) }.values.flatMap(optionPriority::sort)
+                    loaded.groupBy { HosterPriority.serverName(it.videoTitle) }.flatMap { (server, variants) ->
+                        sortVariants(server, variants)
+                    }
                 } else {
-                    optionPriority.sort(loaded)
+                    sortVariants(hoster.hosterName, loaded)
                 }
                 HosterState.Ready(hoster.hosterName, videos, List(videos.size) { Video.State.QUEUE })
             } catch (e: Exception) {
