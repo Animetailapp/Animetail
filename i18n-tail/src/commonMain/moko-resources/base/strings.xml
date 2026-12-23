@@ -933,6 +933,10 @@
     <string name="cast_device_type_samsung">Samsung · %1$s</string>
     <string name="pref_discord_only_during_playback">Only while watching or reading</string>
     <string name="pref_discord_only_during_playback_summary">Connects to Discord when you open an episode or chapter and hides your activity when you close it</string>
+    <string name="pref_discord_show_anime">Show what you watch</string>
+    <string name="pref_discord_show_manga">Show what you read</string>
+    <string name="pref_discord_hide_incognito_activity">Don\'t show hidden entries at all</string>
+    <string name="pref_discord_hide_incognito_activity_summary">Entries hidden by incognito, their category or an NSFW extension show no activity, instead of one without the title</string>
     <string name="pref_discord_title_in_status">Show the title in your status</string>
     <string name="pref_discord_title_in_status_summary">Shows the anime or manga title next to your name instead of the app name. Entries hidden by incognito and NSFW extensions keep the app name</string>
 </resources>

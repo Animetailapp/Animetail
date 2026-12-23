@@ -167,6 +167,16 @@ data object SettingsDiscordScreen : SearchableSettings {
                         subtitle = stringResource(R.string.pref_discord_only_during_playback_summary),
                     ),
                     Preference.PreferenceItem.SwitchPreference(
+                        preference = connectionsPreferences.discordShowAnime(),
+                        enabled = enableDRPC,
+                        title = stringResource(R.string.pref_discord_show_anime),
+                    ),
+                    Preference.PreferenceItem.SwitchPreference(
+                        preference = connectionsPreferences.discordShowManga(),
+                        enabled = enableDRPC,
+                        title = stringResource(R.string.pref_discord_show_manga),
+                    ),
+                    Preference.PreferenceItem.SwitchPreference(
                         preference = connectionsPreferences.discordTitleInStatus(),
                         enabled = enableDRPC,
                         title = stringResource(R.string.pref_discord_title_in_status),
@@ -282,6 +292,11 @@ data object SettingsDiscordScreen : SearchableSettings {
                     preference = discordRPCIncognitoPref,
                     title = stringResource(R.string.pref_discord_incognito),
                     subtitle = stringResource(R.string.pref_discord_incognito_summary),
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = connectionsPreferences.discordHideIncognitoActivity(),
+                    title = stringResource(R.string.pref_discord_hide_incognito_activity),
+                    subtitle = stringResource(R.string.pref_discord_hide_incognito_activity_summary),
                 ),
                 Preference.PreferenceItem.TextPreference(
                     title = stringResource(R.string.general_categories),

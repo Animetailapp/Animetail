@@ -130,7 +130,7 @@ class DiscordRPCService : Service() {
         private val playbackScreens = setOf(DiscordScreen.VIDEO, DiscordScreen.MANGA)
 
         fun start(context: Context) {
-            if (isHiddenOn(context, currentScreen)) return
+            if (isIdleHidden(context, currentScreen)) return
             handler.removeCallbacksAndMessages(null)
             if (context.appGraph.connectionsPreferences.enableDiscordRPC().get()) {
                 since = System.currentTimeMillis()
@@ -146,9 +146,19 @@ class DiscordRPCService : Service() {
         }
 
         /** Whether [screen] stays out of Discord because the user only wants to show what they watch or read. */
-        private fun isHiddenOn(context: Context, screen: DiscordScreen): Boolean {
+        private fun isIdleHidden(context: Context, screen: DiscordScreen): Boolean {
             return screen !in playbackScreens &&
                 context.appGraph.connectionsPreferences.discordOnlyDuringPlayback().get()
+        }
+
+        private fun isHiddenOn(context: Context, screen: DiscordScreen, incognito: Boolean = false): Boolean {
+            val preferences = context.appGraph.connectionsPreferences
+            val showsMedia = when (screen) {
+                DiscordScreen.VIDEO -> preferences.discordShowAnime().get()
+                DiscordScreen.MANGA -> preferences.discordShowManga().get()
+                else -> return isIdleHidden(context, screen)
+            }
+            return !showsMedia || (incognito && preferences.discordHideIncognitoActivity().get())
         }
 
         private fun startForPlayback(context: Context) {
@@ -157,7 +167,8 @@ class DiscordRPCService : Service() {
 
         private fun hidePresence(context: Context) {
             DiscordRpcManager.clear()
-            stop(context)
+            // Otherwise it stays connected, to show the menus again when the player or the reader closes
+            if (context.appGraph.connectionsPreferences.discordOnlyDuringPlayback().get()) stop(context)
         }
 
         private var since = 0L
@@ -251,7 +262,7 @@ class DiscordRPCService : Service() {
                 activeReaderData = null
             }
 
-            if (isHiddenOn(context, discordScreen)) return hidePresence(context)
+            if (isHiddenOn(context, discordScreen, playerData.incognitoMode)) return hidePresence(context)
             if (!DiscordRpcManager.isReady()) return
             updateDiscordRPC(context, playerData, discordScreen)
         }
@@ -349,7 +360,7 @@ class DiscordRPCService : Service() {
                 activeReaderData = null
                 activePlayerData = null
             }
-            if (isHiddenOn(context, discordScreen)) return hidePresence(context)
+            if (isHiddenOn(context, discordScreen, readerData.incognitoMode)) return hidePresence(context)
             if (!DiscordRpcManager.isReady()) return
             updateDiscordRPC(context, readerData, discordScreen)
         }
@@ -438,7 +449,7 @@ class DiscordRPCService : Service() {
                 currentScreen = DiscordScreen.VIDEO
                 activePlayerData = data
                 activeReaderData = null
-                startForPlayback(context)
+                if (!isHiddenOn(context, DiscordScreen.VIDEO, data.incognitoMode)) startForPlayback(context)
 
                 if (!DiscordRpcManager.isReady()) return
 
@@ -488,7 +499,7 @@ class DiscordRPCService : Service() {
                 currentScreen = DiscordScreen.MANGA
                 activeReaderData = data
                 activePlayerData = null
-                startForPlayback(context)
+                if (!isHiddenOn(context, DiscordScreen.MANGA, data.incognitoMode)) startForPlayback(context)
 
                 if (!DiscordRpcManager.isReady()) return
 

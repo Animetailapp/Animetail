@@ -664,6 +664,10 @@
     <string name="cast_device_type_samsung">Samsung · %1$s</string>
     <string name="pref_discord_only_during_playback">Solo mientras ves o lees</string>
     <string name="pref_discord_only_during_playback_summary">Se conecta a Discord al abrir un episodio o capítulo y oculta tu actividad al cerrarlo</string>
+    <string name="pref_discord_show_anime">Mostrar lo que ves</string>
+    <string name="pref_discord_show_manga">Mostrar lo que lees</string>
+    <string name="pref_discord_hide_incognito_activity">No mostrar nada de las entradas ocultas</string>
+    <string name="pref_discord_hide_incognito_activity_summary">Las entradas ocultas por el modo incógnito, por su categoría o por una extensión NSFW no muestran actividad, en lugar de una sin título</string>
     <string name="pref_discord_title_in_status">Mostrar el título en tu estado</string>
     <string name="pref_discord_title_in_status_summary">Muestra el título del anime o manga junto a tu nombre en lugar del nombre de la app. Las entradas ocultas por el modo incógnito y las extensiones NSFW conservan el nombre de la app</string>
 </resources>
