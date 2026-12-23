@@ -36,6 +36,8 @@ class ConnectionsPreferences(
 
     fun discordOnlyDuringPlayback() = preferenceStore.getBoolean("pref_discord_only_during_playback", false)
 
+    fun discordTitleInStatus() = preferenceStore.getBoolean("pref_discord_title_in_status", false)
+
     fun discordRPCStatus() = preferenceStore.getInt("pref_discord_rpc_status", 1)
 
     fun discordRPCIncognito() = preferenceStore.getBoolean("pref_discord_rpc_incognito", false)

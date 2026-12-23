@@ -240,6 +240,7 @@ void DiscordBridge::SetActivity(
     int activityType,
     const char* name, const char* state, const char* details,
     int64_t startSecs, int64_t endSecs,
+    bool showDetailsInStatus,
     const char* largeImage, const char* largeText,
     const char* smallImage, const char* smallText,
     const char* button1Label, const char* button1Url,
@@ -269,6 +270,9 @@ void DiscordBridge::SetActivity(
         if (name) activity.SetName(std::string(name));
         if (state) activity.SetState(std::string(state));
         if (details) activity.SetDetails(std::string(details));
+        if (details && showDetailsInStatus) {
+            activity.SetStatusDisplayType(discordpp::StatusDisplayTypes::Details);
+        }
 
         if (startSecs > 0 || endSecs > 0) {
             discordpp::ActivityTimestamps ts;
@@ -580,6 +584,7 @@ Java_eu_kanade_tachiyomi_data_connections_discord_DiscordRpcManager_nativeSetAct
     jint activityType,
     jstring name, jstring state, jstring details,
     jlong startSecs, jlong endSecs,
+    jboolean showDetailsInStatus,
     jstring largeImage, jstring largeText,
     jstring smallImage, jstring smallText,
     jstring button1Label, jstring button1Url,
@@ -601,6 +606,7 @@ Java_eu_kanade_tachiyomi_data_connections_discord_DiscordRpcManager_nativeSetAct
         static_cast<int>(activityType),
         cName, cState, cDetails,
         static_cast<int64_t>(startSecs), static_cast<int64_t>(endSecs),
+        showDetailsInStatus == JNI_TRUE,
         cLargeImage, cLargeText, cSmallImage, cSmallText,
         cBtn1Label, cBtn1Url, cBtn2Label, cBtn2Url
     );

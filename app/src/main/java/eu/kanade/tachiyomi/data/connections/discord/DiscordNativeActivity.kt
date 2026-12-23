@@ -12,6 +12,8 @@ data class DiscordNativeActivity(
     val details: String?,
     val startTimestamp: Long = 0L,
     val endTimestamp: Long? = null,
+    /** Shows [details] next to the user's name instead of [name]. */
+    val showDetailsInStatus: Boolean = false,
     val largeImage: String?,
     val largeText: String?,
     val smallImage: String?,

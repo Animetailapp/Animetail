@@ -319,6 +319,8 @@ class DiscordRPCService : Service() {
                     state = state,
                     startTimestamp = startTimestamp,
                     endTimestamp = endTimestamp,
+                    showDetailsInStatus = playerData.animeTitle != null &&
+                        connectionsPreferences.discordTitleInStatus().get(),
                     largeImage = largeImage,
                     largeText = name,
                     smallImage = smallImage,
@@ -385,6 +387,8 @@ class DiscordRPCService : Service() {
                     details = details,
                     state = state,
                     startTimestamp = if (showTimestamp) sinceTime / 1000L else 0L,
+                    showDetailsInStatus = readerData.mangaTitle != null &&
+                        connectionsPreferences.discordTitleInStatus().get(),
                     largeImage = largeImage,
                     largeText = name,
                     smallImage = smallImage,
