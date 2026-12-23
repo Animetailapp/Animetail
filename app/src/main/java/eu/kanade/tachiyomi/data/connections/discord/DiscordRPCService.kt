@@ -12,7 +12,6 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.util.Log
-import androidx.compose.ui.util.fastAny
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.notification.NotificationReceiver
 import eu.kanade.tachiyomi.data.notification.Notifications
@@ -22,7 +21,7 @@ import kotlinx.coroutines.Job
 import mihon.app.di.appGraph
 import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.core.common.util.lang.withIOContext
-import tachiyomi.domain.category.model.Category.Companion.UNCATEGORIZED_ID
+import tachiyomi.domain.category.model.Category
 import kotlin.math.ceil
 import kotlin.math.floor
 
@@ -556,26 +555,22 @@ class DiscordRPCService : Service() {
             return graph.getMangaTracks.await(mangaId).mangaTrackerLink(graph.trackerManager)
         }
 
-        private suspend fun getAnimeCategories(context: Context, id: Long?): List<String> {
-            return context.appGraph.getAnimeCategories
-                .await(id!!)
-                .map { it.id.toString() }
-                .run { ifEmpty { plus(UNCATEGORIZED_ID.toString()) } }
+        /** A season isn't filed in categories itself, it's in those of the anime it belongs to. */
+        private suspend fun getAnimeCategories(context: Context, id: Long): List<Category> {
+            val parentId = context.appGraph.getAnime.await(id)?.parentId
+            return listOfNotNull(id, parentId).flatMap { context.appGraph.getAnimeCategories.await(it) }
         }
 
-        private suspend fun getMangaCategories(context: Context, id: Long?): List<String> {
-            return context.appGraph.getMangaCategories
-                .await(id!!)
-                .map { it.id.toString() }
-                .run { ifEmpty { plus(UNCATEGORIZED_ID.toString()) } }
+        private suspend fun getMangaCategories(context: Context, id: Long): List<Category> {
+            return context.appGraph.getMangaCategories.await(id)
         }
 
-        private fun isIncognito(context: Context, categories: List<String>, incognitoMode: Boolean): Boolean {
+        /** Entries in a secret category are never named, whatever the Discord settings say. */
+        private fun isIncognito(context: Context, categories: List<Category>, incognitoMode: Boolean): Boolean {
             val connectionsPreferences = context.appGraph.connectionsPreferences
             val discordIncognitoMode = connectionsPreferences.discordRPCIncognito().get()
             val incognitoCategories = connectionsPreferences.discordRPCIncognitoCategories().get()
-            val incognitoCategory = categories.fastAny { it in incognitoCategories }
-            return discordIncognitoMode || incognitoMode || incognitoCategory
+            return discordIncognitoMode || incognitoMode || categories.areHidden(incognitoCategories)
         }
 
         private fun getFormattedEpisodeNumber(

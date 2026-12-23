@@ -55,3 +55,13 @@ ON CONFLICT(chapter_id) DO UPDATE SET
 getReadDuration:
 SELECT coalesce(sum(read_duration), 0)
 FROM history;
+
+getReadCountsSince:
+SELECT history.manga_id, COUNT(*) AS read_count
+FROM history
+JOIN chapter
+ON chapter.id = history.chapter_id
+WHERE history.read_at >= :since
+AND chapter.user_read = 1
+GROUP BY history.manga_id
+ORDER BY read_count DESC;
