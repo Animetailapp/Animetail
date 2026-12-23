@@ -9,7 +9,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import eu.kanade.presentation.more.settings.Preference
+import eu.kanade.tachiyomi.data.connections.discord.log.DiscordActivityLog
 import eu.kanade.tachiyomi.data.connections.discord.log.DiscordLogEvent
+import eu.kanade.tachiyomi.data.connections.discord.log.DiscordSummaryJob
 import eu.kanade.tachiyomi.data.connections.discord.log.discordWebhookUrl
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.collections.immutable.persistentListOf
@@ -53,18 +55,33 @@ internal fun discordLogGroup(): Preference.PreferenceGroup {
                 title = stringResource(TLMR.strings.pref_discord_log_events),
                 enabled = isSetUp,
             ),
+            Preference.PreferenceItem.SwitchPreference(
+                preference = preferences.discordLogWeeklySummary(),
+                title = stringResource(TLMR.strings.pref_discord_log_weekly_summary),
+                subtitle = stringResource(TLMR.strings.pref_discord_log_weekly_summary_summary),
+                enabled = isSetUp,
+                onValueChanged = {
+                    DiscordSummaryJob.setupTask(context, enabled = it)
+                    true
+                },
+            ),
+            Preference.PreferenceItem.TextPreference(
+                title = stringResource(TLMR.strings.pref_discord_log_summary_now),
+                enabled = isSetUp,
+                onClick = { scope.launchIO { sendMessage(context, DiscordActivityLog::sendSummaryNow) } },
+            ),
             Preference.PreferenceItem.TextPreference(
                 title = stringResource(TLMR.strings.pref_discord_log_test),
                 enabled = isSetUp,
-                onClick = { scope.launchIO { sendTestMessage(context) } },
+                onClick = { scope.launchIO { sendMessage(context, DiscordActivityLog::sendTest) } },
             ),
             Preference.PreferenceItem.InfoPreference(stringResource(TLMR.strings.pref_discord_log_privacy)),
         ),
     )
 }
 
-private suspend fun sendTestMessage(context: Context) {
-    val sent = context.appGraph.discordActivityLog.sendTest()
+private suspend fun sendMessage(context: Context, send: suspend DiscordActivityLog.() -> Boolean) {
+    val sent = context.appGraph.discordActivityLog.send()
     withUIContext {
         context.toast(if (sent) TLMR.strings.discord_log_test_sent else TLMR.strings.discord_log_test_failed)
     }

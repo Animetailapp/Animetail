@@ -957,4 +957,10 @@
     <string name="discord_log_episode">episode %1$s</string>
     <string name="discord_log_chapter">chapter %1$s</string>
     <string name="discord_log_test_message">What you watch and read will appear here</string>
+    <string name="pref_discord_log_weekly_summary">Weekly summary</string>
+    <string name="pref_discord_log_weekly_summary_summary">A single message every Sunday evening with what you watched and read. To get only this one, clear the events above</string>
+    <string name="pref_discord_log_summary_now">Send the summary now</string>
+    <string name="discord_log_summary_title">Summary of the week</string>
+    <string name="discord_log_summary_empty">Nothing watched or read this week</string>
+    <string name="discord_log_summary_more">and %1$d more</string>
 </resources>

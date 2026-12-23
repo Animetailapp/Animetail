@@ -39,6 +39,10 @@ class ConnectionsPreferences(
 
     fun discordLogEvents() = preferenceStore.getStringSet("pref_discord_log_events", DiscordLogEvent.defaults)
 
+    fun discordLogWeeklySummary() = preferenceStore.getBoolean("pref_discord_log_weekly_summary", false)
+
+    fun discordLogLastSummary() = preferenceStore.getLong(Preference.appStateKey("discord_log_last_summary"), 0L)
+
     fun enableDiscordRPC() = preferenceStore.getBoolean("pref_enable_discord_rpc", false)
 
     fun discordRPCStatus() = preferenceStore.getInt("pref_discord_rpc_status", 1)

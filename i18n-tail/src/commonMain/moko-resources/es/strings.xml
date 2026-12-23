@@ -688,4 +688,10 @@
     <string name="discord_log_episode">el episodio %1$s</string>
     <string name="discord_log_chapter">el capítulo %1$s</string>
     <string name="discord_log_test_message">Aquí aparecerá lo que veas y leas</string>
+    <string name="pref_discord_log_weekly_summary">Resumen semanal</string>
+    <string name="pref_discord_log_weekly_summary_summary">Un solo mensaje cada domingo por la noche con lo que viste y leíste. Para recibir solo este, quita los eventos de arriba</string>
+    <string name="pref_discord_log_summary_now">Enviar el resumen ahora</string>
+    <string name="discord_log_summary_title">Resumen de la semana</string>
+    <string name="discord_log_summary_empty">Esta semana no viste ni leíste nada</string>
+    <string name="discord_log_summary_more">y %1$d más</string>
 </resources>

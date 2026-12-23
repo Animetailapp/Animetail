@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.data.connections.discord.log
 
 import android.content.Context
+import dev.icerock.moko.resources.PluralsResource
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
@@ -19,6 +20,7 @@ import eu.kanade.tachiyomi.source.model.SManga
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import logcat.LogPriority
+import tachiyomi.core.common.i18n.pluralStringResource
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.core.common.util.system.logcat
@@ -29,6 +31,8 @@ import tachiyomi.domain.entries.anime.interactor.GetAnime
 import tachiyomi.domain.entries.anime.model.Anime
 import tachiyomi.domain.entries.manga.interactor.GetManga
 import tachiyomi.domain.entries.manga.model.Manga
+import tachiyomi.domain.history.anime.repository.AnimeHistoryRepository
+import tachiyomi.domain.history.manga.repository.MangaHistoryRepository
 import tachiyomi.domain.items.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.items.chapter.model.Chapter
 import tachiyomi.domain.items.episode.interactor.GetEpisodesByAnimeId
@@ -36,7 +40,13 @@ import tachiyomi.domain.items.episode.model.Episode
 import tachiyomi.domain.source.anime.service.AnimeSourceManager
 import tachiyomi.domain.source.manga.service.MangaSourceManager
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.i18n.tail.TLMR
+import java.time.Duration
+import java.time.Instant
+import java.util.Date
+
+private val SUMMARY_PERIOD = Duration.ofDays(7)
 
 /**
  * Writes what the user watches and reads to a channel of their own through a Discord webhook, only the events chosen
@@ -57,6 +67,8 @@ class DiscordActivityLog(
     private val getMangaIncognitoState: GetMangaIncognitoState,
     private val getEpisodesByAnimeId: GetEpisodesByAnimeId,
     private val getChaptersByMangaId: GetChaptersByMangaId,
+    private val animeHistoryRepository: AnimeHistoryRepository,
+    private val mangaHistoryRepository: MangaHistoryRepository,
     private val animeSourceManager: AnimeSourceManager,
     private val mangaSourceManager: MangaSourceManager,
     private val animeExtensionManager: AnimeExtensionManager,
@@ -119,6 +131,39 @@ class DiscordActivityLog(
             coverUrl = null,
         )
     }
+
+    /**
+     * Sends what was seen and read since the last summary, a week ago at most. Returns false if Discord couldn't be
+     * reached.
+     */
+    suspend fun sendWeeklySummary(): Boolean {
+        val now = Instant.now()
+        val lastSummary = Instant.ofEpochMilli(preferences.discordLogLastSummary().get())
+        val sent = sendSummary(since = maxOf(lastSummary, now.minus(SUMMARY_PERIOD)))
+        if (sent) preferences.discordLogLastSummary().set(now.toEpochMilli())
+        return sent
+    }
+
+    /** Sends the last seven days without waiting for Sunday. */
+    suspend fun sendSummaryNow(): Boolean = sendSummary(since = Instant.now().minus(SUMMARY_PERIOD))
+
+    private suspend fun sendSummary(since: Instant): Boolean {
+        val seen = animeHistoryRepository.getSeenCountsSince(Date.from(since)).mapNotNull { (animeId, count) ->
+            visibleAnime(animeId)?.let { "${it.title}: ${countText(AYMR.plurals.anime_num_episodes, count)}" }
+        }
+        val read = mangaHistoryRepository.getReadCountsSince(Date.from(since)).mapNotNull { (mangaId, count) ->
+            visibleManga(mangaId)?.let { "${it.title}: ${countText(MR.plurals.manga_num_chapters, count)}" }
+        }
+        val lines = (seen + read).ifEmpty { listOf(context.stringResource(TLMR.strings.discord_log_summary_empty)) }
+        return post(
+            title = context.stringResource(TLMR.strings.discord_log_summary_title),
+            text = summaryText(lines) { context.stringResource(TLMR.strings.discord_log_summary_more, it) },
+            coverUrl = null,
+        )
+    }
+
+    private fun countText(plural: PluralsResource, count: Long): String =
+        context.pluralStringResource(plural, count.toInt(), count)
 
     private fun enqueue(vararg events: DiscordLogEvent, sendEvent: suspend () -> Unit) {
         if (preferences.discordLogWebhook().get().isBlank() || events.none(::isChosen)) return
