@@ -149,6 +149,12 @@ class PlayerPreferences(
     /** Keeps the cast speed for the next connection instead of starting each one at 1x. */
     fun castRememberSpeed() = preferenceStore.getBoolean("pref_cast_remember_speed", false)
 
+    /** The first time of the cast controls counts down instead of up. */
+    fun castStartTimeRemaining() = preferenceStore.getBoolean("pref_cast_start_time_remaining", false)
+
+    /** The second time of the cast controls shows what is left instead of the length. */
+    fun castEndTimeRemaining() = preferenceStore.getBoolean("pref_cast_end_time_remaining", false)
+
     /** Direct casting plays the next queued episode when one ends. */
     fun castQueueAutoplay() = preferenceStore.getBoolean("pref_cast_queue_autoplay", true)
 

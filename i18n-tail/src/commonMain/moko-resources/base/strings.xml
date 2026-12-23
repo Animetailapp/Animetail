@@ -684,6 +684,7 @@
 
 
     <string name="cast_status_paused">Paused</string>
+    <string name="cast_switch_time">Switch the time shown</string>
 
 
     <string name="cast_status_finished">Finished</string>
