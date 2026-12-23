@@ -342,7 +342,6 @@
     <string name="information_webview_required">Uygulamanın çalışabilmesi için WebView gereklidir</string>
     <string name="licenses">Açık kaynak lisansları</string>
     <string name="label_downloaded_only">Yalnızca indirilen</string>
-    <string name="recent_manga_time">Böl. %1$s - %2$s</string>
     <string name="restoring_backup_error">Yedek geri yüklenemedi</string>
     <string name="creating_backup_error">Yedekleme başarısız</string>
     <string name="restoring_backup_canceled">Geri yükleme iptal edildi</string>

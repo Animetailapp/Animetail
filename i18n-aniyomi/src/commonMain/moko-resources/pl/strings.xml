@@ -182,7 +182,6 @@
     <string name="share_screenshot_info">%1$s: %2$s, %3$s</string>
     <string name="episode_progress">Postęp: %1$s/%2$s</string>
     <string name="episode_progress_no_total">Postęp: %1$s</string>
-    <string name="recent_anime_time">Odc. %1$s - %2$s</string>
     <string name="video_list_empty_error">Nie znaleziono wideo</string>
     <string name="notification_new_episodes">Znaleziono nowe odcinki</string>
     <string name="information_no_recent_anime">Nic niedawno nie oglądane</string>
