@@ -454,6 +454,7 @@ class CastManager(
         val client = remoteClient() ?: return
         val stopped = GoogleCastStoppedQueue.stopped.value
         if (stopped != null) return resumeStoppedQueueAt(client, stopped, itemId)
+        CastProgressSync.onQueueJump()
         client.queueJumpToItem(itemId, null).setResultCallback { result ->
             if (result.status.isSuccess) {
                 updateQueueItems()

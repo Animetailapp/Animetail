@@ -54,11 +54,16 @@ object CastProgressSync {
         val nearEnd: Boolean get() = progressMs >= durationMs - END_MARGIN_MS
     }
     private var speedCallback: RemoteMediaClient.Callback? = null
-    private var serverRetry: RemoteMediaClient.Callback? = null
+    private var serverRetry: GoogleCastServerRetry? = null
 
     /** Custom data that identifies [episodeId] of [sourceId] in the media sent to the device. */
     fun episodeData(episodeId: Long?, sourceId: Long?): JSONObject? = episodeId?.let {
         JSONObject().put(EPISODE_ID, it).apply { sourceId?.let { put(SOURCE_ID, it) } }
+    }
+
+    /** The user picks another video of the Google Cast queue, so the current one doesn't end by itself. */
+    fun onQueueJump() {
+        serverRetry?.onJump()
     }
 
     fun episodeId(client: RemoteMediaClient): Long? = episodeId(client.mediaInfo?.customData)
