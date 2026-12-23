@@ -56,7 +56,6 @@ object CastProgressSync {
     // position it reported is kept apart from what was written, to save it when the media is lost.
     private val positionLock = Any()
 
-    @Volatile
     private var lastSeen: CastPosition? = null
     private var lastSaved: CastPosition? = null
     private var lastSavedAtMs = 0L
@@ -103,11 +102,16 @@ object CastProgressSync {
         lastSeen?.takeIf { it.episodeId == episodeId }?.progressMs
     }
 
-    /** Drops [episodeId]'s last cast position once the phone plays it again, so a later cast starts where the phone is. */
+    /**
+     * Drops [episodeId]'s last cast position once the phone plays it again, so a later cast starts
+     * where the phone is and a save of that position still pending isn't written over the phone's.
+     */
     fun forgetLastSeen(episodeId: Long) {
-        if (lastSeen?.episodeId != episodeId) return
         synchronized(positionLock) {
+            EpisodeProgressWrites.shared.onPhoneMoved(episodeId)
             if (lastSeen?.episodeId == episodeId) lastSeen = null
+            // Its save may be dropped, so the same position has to be written if the device goes back to it.
+            if (lastSaved?.episodeId == episodeId) lastSaved = null
         }
     }
 
@@ -187,7 +191,9 @@ object CastProgressSync {
         val episodeId = episodeId(media.customData) ?: return null
         val durationMs = media.durationSeconds?.takeIf { it > 0 }?.let { (it * 1000).toLong() } ?: return null
         val progressMs = (estimatedPositionSeconds(nowMs) * 1000).toLong()
-        return CastPosition(episodeId, media.customData.long(SOURCE_ID), progressMs, durationMs)
+        val sourceId = media.customData.long(SOURCE_ID)
+        val revision = EpisodeProgressWrites.shared.revision(episodeId)
+        return CastPosition(episodeId, sourceId, progressMs, durationMs, revision)
     }
 
     private val RemoteMediaClient.isPlayingOrPaused: Boolean
@@ -197,7 +203,8 @@ object CastProgressSync {
         val episodeId = episodeId(this) ?: return null
         val durationMs = streamDuration.takeIf { it > 0 } ?: return null
         val sourceId = mediaInfo?.customData?.optLong(SOURCE_ID, -1L)?.takeIf { it != -1L }
-        return CastPosition(episodeId, sourceId, progressMs, durationMs)
+        val revision = EpisodeProgressWrites.shared.revision(episodeId)
+        return CastPosition(episodeId, sourceId, progressMs, durationMs, revision)
     }
 
     /** Saves where a paused Google Cast device is, which the progress ticks skip. */
@@ -341,6 +348,7 @@ object CastProgressSync {
                 sourceId = position.sourceId,
                 progressMs = position.progressMs,
                 durationMs = position.durationMs,
+                revision = position.revision,
                 finished = finished,
             )
         } catch (e: Exception) {

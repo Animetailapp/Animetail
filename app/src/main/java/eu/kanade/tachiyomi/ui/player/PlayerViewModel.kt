@@ -88,6 +88,7 @@ import eu.kanade.tachiyomi.data.track.anilist.Anilist
 import eu.kanade.tachiyomi.data.track.myanimelist.MyAnimeList
 import eu.kanade.tachiyomi.ui.player.cache.VideoCacheProxy
 import eu.kanade.tachiyomi.ui.player.cast.CastProgressSync
+import eu.kanade.tachiyomi.ui.player.cast.EpisodeProgressWrites
 import eu.kanade.tachiyomi.ui.player.controls.components.IndexedSegment
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.HosterState
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.PriorityChoice
@@ -2771,7 +2772,9 @@ class PlayerViewModel(
     }
 
     private val episodeCompletion = EpisodeCompletionTracker()
-    private val episodeProgressSaver = EpisodeProgressSaver { updateEpisode.await(it) }
+    private val episodeProgressSaver = EpisodeProgressSaver { update ->
+        EpisodeProgressWrites.shared.fromPhone { updateEpisode.await(update) }
+    }
 
     /**
      * Saves this [episode] last seen history if incognito mode isn't on.

@@ -6,7 +6,7 @@ import org.junit.jupiter.api.Test
 class CastPositionTest {
 
     private fun position(progressMs: Long, episodeId: Long = 1L) =
-        CastPosition(episodeId, sourceId = 2L, progressMs = progressMs, durationMs = 1_440_000L)
+        CastPosition(episodeId, sourceId = 2L, progressMs = progressMs, durationMs = 1_440_000L, revision = 0L)
 
     @Test
     fun `a playing device is saved on every tick`() {

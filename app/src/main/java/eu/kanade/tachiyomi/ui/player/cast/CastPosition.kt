@@ -1,11 +1,17 @@
 package eu.kanade.tachiyomi.ui.player.cast
 
-/** Where the cast device is in a library episode, as it last reported it. */
+/**
+ * Where the cast device is in a library episode, as it last reported it.
+ *
+ * @property revision the one of [EpisodeProgressWrites] when it was read, which tells whether the
+ * phone moved in the episode since.
+ */
 internal data class CastPosition(
     val episodeId: Long,
     val sourceId: Long?,
     val progressMs: Long,
     val durationMs: Long,
+    val revision: Long,
 ) {
     val nearEnd: Boolean get() = progressMs >= durationMs - END_MARGIN_MS
 
