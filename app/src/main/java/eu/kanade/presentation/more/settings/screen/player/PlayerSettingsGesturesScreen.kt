@@ -33,6 +33,7 @@ import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.i18n.tail.TLMR
 import tachiyomi.presentation.core.components.WheelTextPicker
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.collectAsState
 
 @Serializable
 data object PlayerSettingsGesturesScreen : SearchableSettings {
@@ -78,6 +79,7 @@ data object PlayerSettingsGesturesScreen : SearchableSettings {
     private fun getSeekingGroup(gesturePreferences: GesturePreferences): Preference.PreferenceGroup {
         val scope = rememberCoroutineScope()
         val horizontalSwipeGesture = gesturePreferences.horizontalSwipeGesture()
+        val currentHorizontalSwipe by horizontalSwipeGesture.collectAsState()
         val showSeekbar = gesturePreferences.showSeekBar()
         val defaultSkipIntroLength by gesturePreferences.defaultIntroLength().stateIn(scope).collectAsState()
         val skipLengthPreference = gesturePreferences.skipLengthPreference()
@@ -104,6 +106,12 @@ data object PlayerSettingsGesturesScreen : SearchableSettings {
                         .associateWith { stringResource(it.stringRes) }
                         .toPersistentMap(),
                     title = stringResource(TLMR.strings.pref_horizontal_swipe_gesture),
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = gesturePreferences.swipeSeekLiveVideo(),
+                    title = stringResource(TLMR.strings.pref_swipe_seek_live_video),
+                    subtitle = stringResource(TLMR.strings.pref_swipe_seek_live_video_summary),
+                    enabled = currentHorizontalSwipe == HorizontalSwipeGesture.Seek,
                 ),
                 Preference.PreferenceItem.SwitchPreference(
                     preference = showSeekbar,

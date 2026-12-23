@@ -791,7 +791,8 @@ class PlayerViewModel(
         stallDetector.onPosition(pos)
         val videoDuration = duration.value
         if (!earlyEndDetector.onPosition(pos, videoDuration)) return false
-        onSecondReached(pos.toInt(), videoDuration.toInt())
+        // Swiping past the end isn't watching it: the episode would be marked as seen
+        if (gestureSeekAmount.value == null) onSecondReached(pos.toInt(), videoDuration.toInt())
         _pos.update { pos }
         return true
     }
@@ -970,6 +971,12 @@ class PlayerViewModel(
         if (position !in 0..(mpv.getPropertyInt("duration") ?: 0)) return
         earlyEndDetector.onSeekRequested()
         mpv.command("seek", position.toString(), if (precise) "absolute" else "absolute+keyframes")
+    }
+
+    /** Shows the frame near [position] while the user is still swiping; reaching the end would start the next episode. */
+    fun previewSeek(position: Int) {
+        val lastPosition = (duration.value.toInt() - PREVIEW_SEEK_END_MARGIN_SECONDS).coerceAtLeast(0)
+        seekTo(position.coerceIn(0, lastPosition), precise = false)
     }
 
     fun changeBrightnessTo(
@@ -3064,6 +3071,9 @@ class PlayerViewModel(
         // Chapters and positions can still belong to the previous video while one is loading
         if (isLoadingEpisode.value) return
 
+        // Swiping through the opening or ending isn't watching it
+        if (gestureSeekAmount.value != null) return
+
         val action = chapterSkipPlanner.onPosition(
             episodeKey = currentEpisode.value?.id,
             position = position,
@@ -3191,6 +3201,8 @@ class PlayerViewModel(
         data class SetKeyboardVisibility(val visible: Boolean?) : Event()
     }
 }
+
+private const val PREVIEW_SEEK_END_MARGIN_SECONDS = 2
 
 fun CustomButton.execute(mpv: MPV) {
     mpv.command("script-message", "call_button_$id")

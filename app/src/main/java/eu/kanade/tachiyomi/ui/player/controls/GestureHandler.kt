@@ -106,6 +106,7 @@ fun GestureHandler(
     val swapVolumeBrightness by gesturePreferences.swapVolumeBrightness().collectAsState()
     val horizontalSwipeGesture by gesturePreferences.horizontalSwipeGesture().collectAsState()
     val preciseSeeking by gesturePreferences.playerSmoothSeek().collectAsState()
+    val swipeSeekLiveVideo by gesturePreferences.swipeSeekLiveVideo().collectAsState()
     val showSeekbar by gesturePreferences.showSeekBar().collectAsState()
     var isLongPressing by remember { mutableStateOf(false) }
     var speedBeforeLongPress by remember { mutableFloatStateOf(1f) }
@@ -185,22 +186,27 @@ fun GestureHandler(
                 var startingPosition = position.toInt()
                 var startingX = 0f
                 var wasPlayerAlreadyPause = false
+                var lastLiveSeekAt = 0L
+                val finishSeek = {
+                    // Seek first: the new position only counts as asked for once the seek was requested.
+                    viewModel.seekTo(viewModel.seekPosition.value.coerceIn(0f, duration).toInt(), preciseSeeking)
+                    viewModel.gestureSeekAmount.update { null }
+                    viewModel.updatePlayBackPos(viewModel.seekPosition.value)
+                    viewModel.updateIsSeeking(false)
+                    viewModel.hideSeekBar()
+                    if (!wasPlayerAlreadyPause) viewModel.unpause()
+                }
                 detectHorizontalDragGestures(
                     onDragStart = {
                         startingPosition = position.toInt()
                         startingX = it.x
                         wasPlayerAlreadyPause = viewModel.paused.value
+                        viewModel.updateSeekPos(position)
                         viewModel.updateIsSeeking(true)
+                        if (swipeSeekLiveVideo) viewModel.pause()
                     },
-                    onDragEnd = {
-                        // Seek first: the new position only counts as asked for once the seek was requested.
-                        viewModel.seekTo(viewModel.seekPosition.value.coerceIn(0f, duration).toInt(), preciseSeeking)
-                        viewModel.updatePlayBackPos(viewModel.seekPosition.value)
-                        viewModel.updateIsSeeking(false)
-                        viewModel.gestureSeekAmount.update { null }
-                        viewModel.hideSeekBar()
-                        if (!wasPlayerAlreadyPause) viewModel.unpause()
-                    },
+                    onDragEnd = finishSeek,
+                    onDragCancel = finishSeek,
                 ) { change, dragAmount ->
                     if (position <= 0f && dragAmount < 0) return@detectHorizontalDragGestures
                     if (position >= duration && dragAmount > 0) return@detectHorizontalDragGestures
@@ -213,6 +219,10 @@ fun GestureHandler(
                             )
                         }
                         viewModel.updateSeekPos(it.toFloat().coerceIn(0f, duration))
+                        if (swipeSeekLiveVideo && change.uptimeMillis - lastLiveSeekAt >= LIVE_SEEK_INTERVAL_MS) {
+                            lastLiveSeekAt = change.uptimeMillis
+                            viewModel.previewSeek(it)
+                        }
                     }
 
                     if (showSeekbar) viewModel.showSeekBar()
@@ -407,3 +417,6 @@ fun calculateNewHorizontalGestureValue(originalValue: Int, startingX: Float, new
 fun calculateNewHorizontalGestureValue(originalValue: Float, startingX: Float, newX: Float, sensitivity: Float): Float {
     return originalValue + ((newX - startingX) * sensitivity)
 }
+
+/** Wait between seeks of the video itself while swiping, so slow streams can keep up. */
+private const val LIVE_SEEK_INTERVAL_MS = 150L
