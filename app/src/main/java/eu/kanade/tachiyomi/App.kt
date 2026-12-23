@@ -513,6 +513,10 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
             }
 
             if (isChromiumCall) return WebViewUtil.spoofedPackageName(applicationContext)
+
+            // When a page uses BarcodeDetector, WebView checks our Play services version against its own and the
+            // mismatch crashes the app. Play services skips that check for its own package.
+            if (WebViewUtil.isBarcodeDetectionCall(stackTrace)) return WebViewUtil.PLAY_SERVICES_PACKAGE
         } catch (_: Exception) {
         }
 
