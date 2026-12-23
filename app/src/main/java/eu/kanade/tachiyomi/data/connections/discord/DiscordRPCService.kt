@@ -18,6 +18,7 @@ import eu.kanade.tachiyomi.data.notification.NotificationReceiver
 import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.util.system.notificationBuilder
 import kotlinx.coroutines.DelicateCoroutinesApi
+import kotlinx.coroutines.Job
 import mihon.app.di.appGraph
 import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.core.common.util.lang.withIOContext
@@ -29,10 +30,12 @@ class DiscordRPCService : Service() {
 
     private val appGraph by lazy { applicationContext.appGraph }
     private val scope get() = appGraph.coroutineScope
+    private var connectionJob: Job? = null
 
     @OptIn(DelicateCoroutinesApi::class)
     override fun onCreate() {
         super.onCreate()
+        isRunning = true
         // Initialize the native SDK if not already done
         if (!DiscordRpcManager.isInitialized()) {
             DiscordRpcManager.init(applicationContext)
@@ -48,7 +51,7 @@ class DiscordRPCService : Service() {
             }
 
             // Listen for connection ready state and update RPC automatically when established
-            scope.launchIO {
+            connectionJob = scope.launchIO {
                 DiscordRpcManager.connectionStatus.collect { status ->
                     if (status == DiscordRpcManager.Status.Connected) {
                         try {
@@ -93,6 +96,8 @@ class DiscordRPCService : Service() {
     }
 
     override fun onDestroy() {
+        isRunning = false
+        connectionJob?.cancel()
         NotificationReceiver.dismissNotification(this, Notifications.ID_DISCORD_RPC)
         DiscordRpcManager.destroy()
         super.onDestroy()
@@ -119,7 +124,13 @@ class DiscordRPCService : Service() {
 
         private val handler = Handler(Looper.getMainLooper())
 
+        @Volatile
+        private var isRunning = false
+
+        private val playbackScreens = setOf(DiscordScreen.VIDEO, DiscordScreen.MANGA)
+
         fun start(context: Context) {
+            if (isHiddenOn(context, currentScreen)) return
             handler.removeCallbacksAndMessages(null)
             if (context.appGraph.connectionsPreferences.enableDiscordRPC().get()) {
                 since = System.currentTimeMillis()
@@ -132,6 +143,21 @@ class DiscordRPCService : Service() {
                 { context.stopService(Intent(context, DiscordRPCService::class.java)) },
                 delay,
             )
+        }
+
+        /** Whether [screen] stays out of Discord because the user only wants to show what they watch or read. */
+        private fun isHiddenOn(context: Context, screen: DiscordScreen): Boolean {
+            return screen !in playbackScreens &&
+                context.appGraph.connectionsPreferences.discordOnlyDuringPlayback().get()
+        }
+
+        private fun startForPlayback(context: Context) {
+            if (isRunning) handler.removeCallbacksAndMessages(null) else start(context)
+        }
+
+        private fun hidePresence(context: Context) {
+            DiscordRpcManager.clear()
+            stop(context)
         }
 
         private var since = 0L
@@ -191,6 +217,7 @@ class DiscordRPCService : Service() {
                 activePlayerData = null
                 activeReaderData = null
             }
+            if (isHiddenOn(context, discordScreen)) return hidePresence(context)
             if (!DiscordRpcManager.isReady()) return
             when (lastUsedScreen) {
                 DiscordScreen.VIDEO -> {
@@ -224,6 +251,7 @@ class DiscordRPCService : Service() {
                 activeReaderData = null
             }
 
+            if (isHiddenOn(context, discordScreen)) return hidePresence(context)
             if (!DiscordRpcManager.isReady()) return
             updateDiscordRPC(context, playerData, discordScreen)
         }
@@ -319,6 +347,7 @@ class DiscordRPCService : Service() {
                 activeReaderData = null
                 activePlayerData = null
             }
+            if (isHiddenOn(context, discordScreen)) return hidePresence(context)
             if (!DiscordRpcManager.isReady()) return
             updateDiscordRPC(context, readerData, discordScreen)
         }
@@ -405,6 +434,7 @@ class DiscordRPCService : Service() {
                 currentScreen = DiscordScreen.VIDEO
                 activePlayerData = data
                 activeReaderData = null
+                startForPlayback(context)
 
                 if (!DiscordRpcManager.isReady()) return
 
@@ -454,6 +484,7 @@ class DiscordRPCService : Service() {
                 currentScreen = DiscordScreen.MANGA
                 activeReaderData = data
                 activePlayerData = null
+                startForPlayback(context)
 
                 if (!DiscordRpcManager.isReady()) return
 

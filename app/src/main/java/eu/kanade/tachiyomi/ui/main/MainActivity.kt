@@ -479,6 +479,13 @@ class MainActivity : BaseActivity() {
                             }
                         }.launchIn(this)
 
+                    connectionsPreferences.discordOnlyDuringPlayback().changes()
+                        .drop(1)
+                        .onEach {
+                            DiscordRPCService.start(this@MainActivity.applicationContext)
+                            DiscordRPCService.setScreen(this@MainActivity, DiscordScreen.MORE)
+                        }.launchIn(this)
+
                     connectionsPreferences.discordRPCStatus().changes()
                         .drop(1)
                         .onEach {

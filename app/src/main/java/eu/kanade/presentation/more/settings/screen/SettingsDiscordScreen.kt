@@ -161,6 +161,12 @@ data object SettingsDiscordScreen : SearchableSettings {
                         title = stringResource(R.string.pref_enable_discord_rpc),
                     ),
                     Preference.PreferenceItem.SwitchPreference(
+                        preference = connectionsPreferences.discordOnlyDuringPlayback(),
+                        enabled = enableDRPC,
+                        title = stringResource(R.string.pref_discord_only_during_playback),
+                        subtitle = stringResource(R.string.pref_discord_only_during_playback_summary),
+                    ),
+                    Preference.PreferenceItem.SwitchPreference(
                         preference = useChapterTitlesPref,
                         enabled = enableDRPC,
                         title = stringResource(id = R.string.show_chapters_titles_title),
