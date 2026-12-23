@@ -177,6 +177,7 @@ class EpisodeCastSender(private val context: Context) {
             client.load(request).awaitResult()
         }
         if (result.status.isSuccess && !append) {
+            GoogleCastStoppedQueue.clear()
             context.startActivity(Intent(context, ExpandedControlsActivity::class.java))
         }
         if (!result.status.isSuccess) logcat(LogPriority.ERROR) { "Cast: couldn't queue downloads: ${result.status}" }
@@ -482,6 +483,7 @@ class EpisodeCastSender(private val context: Context) {
         val playbackRate = CastPlaybackSpeed(graph.playerPreferences).forLoad(client, mediaInfo)
         val result = client.load(loadRequest(mediaInfo, startMs, playbackRate)).awaitResult()
         if (result.status.isSuccess) {
+            GoogleCastStoppedQueue.clear()
             context.startActivity(Intent(context, ExpandedControlsActivity::class.java))
         } else {
             logcat(LogPriority.ERROR) { "Cast device couldn't load the episode: ${result.status}" }

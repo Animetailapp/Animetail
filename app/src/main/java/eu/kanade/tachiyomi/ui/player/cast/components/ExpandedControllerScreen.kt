@@ -266,6 +266,11 @@ fun ExpandedControllerScreen(
         }
     }
 
+    // Statuses are ignored while a video is stopped, so the one of a video sent again may have been missed.
+    LaunchedEffect(stoppedMedia) {
+        if (stoppedMedia == null) mediaCallback.onStatusUpdated()
+    }
+
     // Callbacks bring metadata changes; this slow check only covers one that got lost.
     LaunchedEffect(client, stoppedMedia) {
         val visibleClient = client?.takeIf { stoppedMedia == null } ?: return@LaunchedEffect
