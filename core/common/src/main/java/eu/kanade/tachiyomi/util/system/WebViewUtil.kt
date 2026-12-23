@@ -62,6 +62,12 @@ object WebViewUtil {
         return context.packageManager.hasSystemFeature(PackageManager.FEATURE_WEBVIEW)
     }
 
+    /** WebView starts face and text detection from the same class, those have to get the real package name. */
+    fun isBarcodeDetectionCall(stackTrace: Array<StackTraceElement>): Boolean = stackTrace.any { trace ->
+        trace.className == "org.chromium.shape_detection.InterfaceRegistrar" &&
+            trace.methodName == "bindBarcodeDetectionProvider"
+    }
+
     fun spoofedPackageName(context: Context): String {
         return runCatching { context.packageManager.getPackageInfo(CHROME_PACKAGE, 0) }
             .recoverCatching { context.packageManager.getPackageInfo(SYSTEM_SETTINGS_PACKAGE, 0) }

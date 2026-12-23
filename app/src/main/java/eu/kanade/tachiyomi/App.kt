@@ -516,10 +516,7 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
 
             // When a page uses BarcodeDetector, WebView checks our Play services version against its own and the
             // mismatch crashes the app. Play services skips that check for its own package.
-            val isBarcodeDetectionCall = stackTrace.any { trace ->
-                trace.className == "org.chromium.shape_detection.InterfaceRegistrar"
-            }
-            if (isBarcodeDetectionCall) return WebViewUtil.PLAY_SERVICES_PACKAGE
+            if (WebViewUtil.isBarcodeDetectionCall(stackTrace)) return WebViewUtil.PLAY_SERVICES_PACKAGE
         } catch (_: Exception) {
         }
 
