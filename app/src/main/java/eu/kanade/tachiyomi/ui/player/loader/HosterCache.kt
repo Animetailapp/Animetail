@@ -9,9 +9,12 @@ import eu.kanade.tachiyomi.ui.player.cache.isLoopbackUrl
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import mihon.app.di.appGraph
 import tachiyomi.core.common.util.system.logcat
@@ -106,6 +109,16 @@ class HosterCache(
                 videos.remove(hosterKey(sourceId, hoster))
             }
         }
+    }
+
+    /**
+     * Stops [load] before dropping the lists of the episode: a request that doesn't react to the
+     * cancellation still stores its links when it ends. The wait goes on if the caller is cancelled
+     * too, so whoever waits for the caller also waits for [load].
+     */
+    suspend fun invalidateEpisodeAfter(load: Job?, sourceId: Long, episodeUrl: String) {
+        withContext(NonCancellable) { load?.cancelAndJoin() }
+        invalidateEpisode(sourceId, episodeUrl)
     }
 
     /** Writes to disk right away, so call it off the main thread. */

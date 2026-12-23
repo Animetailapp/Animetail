@@ -94,12 +94,12 @@ import eu.kanade.tachiyomi.ui.player.controls.components.sheets.QualitySheetVide
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.anyLoading
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.getChangedAt
 import eu.kanade.tachiyomi.ui.player.loader.EpisodeLoader
+import eu.kanade.tachiyomi.ui.player.loader.HosterCache
 import eu.kanade.tachiyomi.ui.player.loader.HosterLoader
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -241,18 +241,19 @@ class EpisodeOptionsDialogScreenModel(
         val episode = _episode.value ?: return
         val source = _source.value ?: return
         val previousLoad = loadJob
-        EpisodeLoader.invalidateCache(context, episode, source)
         _selectedHosterVideoIndex.update { _ -> Pair(-1, -1) }
         _hosterState.update { values ->
             values?.getOrNull()?.let { states -> Result.success(states.map { HosterState.Loading(it.name) }) }
                 ?: values
         }
-        loadHosters(useCache = false, previousLoad = previousLoad)
+        loadHosters(useCache = false) {
+            HosterCache.shared(context).invalidateEpisodeAfter(previousLoad, source.id, episode.url)
+        }
     }
 
-    private fun loadHosters(useCache: Boolean, previousLoad: Job? = null) {
+    private fun loadHosters(useCache: Boolean, beforeLoading: suspend () -> Unit = {}) {
         loadJob = viewModelScope.launchIO {
-            previousLoad?.cancelAndJoin()
+            beforeLoading()
             val hasFoundPreferredVideo = AtomicBoolean(false)
             val episode = _episode.value!!
             val anime = _anime.value!!
