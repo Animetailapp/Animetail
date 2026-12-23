@@ -17,6 +17,7 @@ import mihon.core.navigation.ExtensionStoresRoute
 import mihon.core.navigation.LocalNavigator
 import mihon.domain.extension.model.ContentWarning
 import tachiyomi.core.common.i18n.stringResource
+import tachiyomi.core.common.preference.inverted
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.i18n.tail.TLMR
@@ -95,8 +96,8 @@ data object SettingsBrowseScreen : SearchableSettings {
                 title = stringResource(TLMR.strings.feed),
                 preferenceItems = listOf(
                     Preference.PreferenceItem.SwitchPreference(
-                        preference = uiPreferences.hideFeedTab,
-                        title = stringResource(TLMR.strings.pref_hide_feed),
+                        preference = uiPreferences.hideFeedTab.inverted(),
+                        title = stringResource(TLMR.strings.pref_show_feed_tab),
                     ),
                     Preference.PreferenceItem.SwitchPreference(
                         preference = uiPreferences.feedTabInFront,
@@ -106,8 +107,8 @@ data object SettingsBrowseScreen : SearchableSettings {
                     ),
                     // KMK -->
                     Preference.PreferenceItem.SwitchPreference(
-                        preference = sourcePreferences.hideInLibraryFeedItems,
-                        title = stringResource(MR.strings.pref_hide_in_library_items),
+                        preference = sourcePreferences.hideInLibraryFeedItems.inverted(),
+                        title = stringResource(TLMR.strings.pref_show_in_library_items),
                     ),
                     // KMK <--
                 ),
@@ -118,12 +119,12 @@ data object SettingsBrowseScreen : SearchableSettings {
                 title = stringResource(MR.strings.label_sources),
                 preferenceItems = listOf(
                     Preference.PreferenceItem.SwitchPreference(
-                        preference = sourcePreferences.hideInAnimeLibraryItems,
-                        title = stringResource(AYMR.strings.pref_hide_in_anime_library_items),
+                        preference = sourcePreferences.hideInAnimeLibraryItems.inverted(),
+                        title = stringResource(TLMR.strings.pref_show_in_anime_library_items),
                     ),
                     Preference.PreferenceItem.SwitchPreference(
-                        preference = sourcePreferences.hideInLibraryItems,
-                        title = stringResource(AYMR.strings.pref_hide_in_manga_library_items),
+                        preference = sourcePreferences.hideInLibraryItems.inverted(),
+                        title = stringResource(TLMR.strings.pref_show_in_manga_library_items),
                     ),
                     Preference.PreferenceItem.TextPreference(
                         title = stringResource(AYMR.strings.label_anime_extension_repos),

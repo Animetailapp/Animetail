@@ -2,7 +2,10 @@ package tachiyomi.core.common.preference
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 
 interface Preference<T> {
 
@@ -75,4 +78,22 @@ operator fun <T> Preference<Set<T>>.minusAssign(item: T) {
 fun Preference<Boolean>.toggle(): Boolean {
     set(!get())
     return get()
+}
+
+/**
+ * A view of this preference with the opposite value, for settings worded the other way round than they are stored. The
+ * stored key and value stay the same, so existing choices and backups keep working.
+ */
+fun Preference<Boolean>.inverted(): Preference<Boolean> = InvertedPreference(this)
+
+private data class InvertedPreference(private val source: Preference<Boolean>) : Preference<Boolean> by source {
+    override fun get() = !source.get()
+
+    override fun set(value: Boolean) = source.set(!value)
+
+    override fun defaultValue() = !source.defaultValue()
+
+    override fun changes() = source.changes().map { !it }
+
+    override fun stateIn(scope: CoroutineScope) = changes().stateIn(scope, SharingStarted.Eagerly, get())
 }
