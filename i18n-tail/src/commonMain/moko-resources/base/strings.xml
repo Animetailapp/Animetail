@@ -980,4 +980,10 @@
     <string name="download_state_converting">Converting to the format picked in the settings…</string>
     <string name="download_conversion_failed">A download couldn\'t be converted, so the original video was kept</string>
     <string name="track_no_services_available">None of your connected tracking services can track this entry</string>
+
+    <string name="pref_category_long_press">Long press</string>
+    <string name="pref_long_press_gesture">Long press action</string>
+    <string name="long_press_screenshot">Screenshot options</string>
+    <string name="long_press_speed_2x">Hold to play at 2x speed</string>
+    <string name="player_sheets_more_screenshot">Screenshot</string>
 </resources>

@@ -58,6 +58,7 @@ import eu.kanade.presentation.player.components.LeftSideOvalShape
 import eu.kanade.presentation.player.components.RightSideOvalShape
 import eu.kanade.presentation.theme.playerRippleConfiguration
 import eu.kanade.tachiyomi.ui.player.HorizontalSwipeGesture
+import eu.kanade.tachiyomi.ui.player.LongPressGesture
 import eu.kanade.tachiyomi.ui.player.Panels
 import eu.kanade.tachiyomi.ui.player.PlayerUpdates
 import eu.kanade.tachiyomi.ui.player.PlayerViewModel
@@ -70,6 +71,8 @@ import mihon.app.di.appGraph
 import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.util.collectAsState
+
+private const val LONG_PRESS_SPEED = 2.0
 
 @Composable
 fun GestureHandler(
@@ -107,6 +110,7 @@ fun GestureHandler(
     val horizontalSwipeGesture by gesturePreferences.horizontalSwipeGesture().collectAsState()
     val preciseSeeking by gesturePreferences.playerSmoothSeek().collectAsState()
     val showSeekbar by gesturePreferences.showSeekBar().collectAsState()
+    val longPressGesture by gesturePreferences.longPressGesture().collectAsState()
     var isLongPressing by remember { mutableStateOf(false) }
     var speedBeforeLongPress by remember { mutableFloatStateOf(1f) }
     val currentVolume by viewModel.currentVolume.collectAsState()
@@ -174,8 +178,17 @@ fun GestureHandler(
                             // Read now, as the speed may have changed since the gesture detector started.
                             speedBeforeLongPress = viewModel.playbackSpeed.value
                             isLongPressing = true
-                            viewModel.pause()
-                            viewModel.sheetShown.update { Sheets.Screenshot }
+                            when (longPressGesture) {
+                                LongPressGesture.Screenshot -> {
+                                    viewModel.pause()
+                                    viewModel.sheetShown.update { Sheets.Screenshot }
+                                }
+
+                                LongPressGesture.Speed -> {
+                                    viewModel.mpv.setPropertyDouble("speed", LONG_PRESS_SPEED)
+                                    viewModel.playerUpdate.update { PlayerUpdates.DoubleSpeed }
+                                }
+                            }
                         }
                     },
                 )
