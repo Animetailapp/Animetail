@@ -120,6 +120,31 @@ class HosterCacheTest {
     }
 
     @Test
+    fun `a request started before a reload cannot bring the old links back`() {
+        cache.putHosters(SOURCE, "/ep/1", listOf(voe))
+        val beforeReload = cache.invalidations
+
+        cache.invalidateEpisode(SOURCE, "/ep/1")
+        cache.putHosters(SOURCE, "/ep/1", listOf(voe), fetchedSince = beforeReload)
+        cache.putVideos(SOURCE, voe, videos, fetchedSince = beforeReload)
+
+        assertNull(cache.getHosters(SOURCE, "/ep/1"))
+        assertNull(cache.getVideos(SOURCE, voe))
+    }
+
+    @Test
+    fun `a late request does not replace the links of the reload`() {
+        val beforeReload = cache.invalidations
+        cache.invalidateEpisode(SOURCE, "/ep/1")
+        val afterReload = cache.invalidations
+
+        cache.putHosters(SOURCE, "/ep/1", listOf(byse), fetchedSince = afterReload)
+        cache.putHosters(SOURCE, "/ep/1", listOf(voe), fetchedSince = beforeReload)
+
+        assertEquals(listOf(byse), cache.getHosters(SOURCE, "/ep/1"))
+    }
+
+    @Test
     fun `least recently used episodes are evicted first`() {
         cache.putHosters(SOURCE, "/ep/1", listOf(voe))
         cache.putHosters(SOURCE, "/ep/2", listOf(voe))
