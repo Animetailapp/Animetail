@@ -220,6 +220,7 @@ data object SettingsDiscordScreen : SearchableSettings {
                     ),
                 ),
             ),
+            discordLogGroup(),
             Preference.PreferenceItem.TextPreference(
                 title = stringResource(R.string.logout),
                 onClick = { dialog = LogoutConnectionsDialog(connectionsManager.discord) },
