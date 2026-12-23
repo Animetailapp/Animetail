@@ -448,6 +448,7 @@
   <string name="cast_status_buffering">Cargando…</string>
   <string name="cast_status_playing">Reproduciendo</string>
   <string name="cast_status_paused">En pausa</string>
+  <string name="cast_switch_time">Cambiar el tiempo que se muestra</string>
   <string name="cast_status_finished">Terminado</string>
   <string name="cast_status_failed">La TV no pudo reproducir este video</string>
   <string name="cast_playing_on">En %1$s</string>

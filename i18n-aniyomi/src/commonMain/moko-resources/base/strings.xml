@@ -33,7 +33,6 @@
     <string name="pref_incognito_mode_summary">Pauses your history</string>
     <string name="manga_from_library">Manga from library</string>
     <string name="also_set_chapter_settings_for_library">Also apply to all manga in my library</string>
-    <string name="dialog_with_checkbox_reset">Reset all chapters for this manga</string>
     <string name="download_insufficient_space">Couldn\'t download due to low storage space</string>
     <string name="download_queue_size_warning">Warning: large bulk downloads may lead to sources becoming slower and/or blocking Aniyomi. Tap to learn more.</string>
     <string name="pref_invalidate_download_cache_summary">Force app to recheck downloaded chapters and episodes</string>
@@ -549,12 +548,9 @@
     <string name="want_to_read">Want to read</string>
     <string name="want_to_watch">Want to watch</string>
     <string name="repeating_anime">Rewatching</string>
-    <string name="dialog_with_checkbox_remove_description_anime">This will remove the watch date of this episode. Are you sure?</string>
-    <string name="dialog_with_checkbox_reset_anime">Reset all episodes for this anime</string>
     <string name="share_screenshot_info">%1$s: %2$s, %3$s</string>
     <string name="episode_progress">%1$s/%2$s</string>
     <string name="episode_progress_no_total">%1$s</string>
-    <string name="recent_anime_time">Ep. %1$s - %2$s</string>
     <string name="video_list_empty_error">No video found</string>
     <string name="notification_new_episodes">New episodes found</string>
     <string name="information_no_recent_anime">Nothing watched recently</string>
@@ -696,4 +692,11 @@
     <string name="hoster_priority_position_of">Position %1$d of %2$d</string>
     <string name="hoster_priority_variant_order">Variant order</string>
     <string name="hoster_priority_unsaved_changes">Unsaved changes</string>
+    <string name="history_continue_watching">Continue watching</string>
+    <string name="history_episode_number">Ep. %1$s</string>
+    <string name="history_time_left">%1$s left</string>
+    <string name="history_remaining_under_minute">&lt;1 min</string>
+    <string name="history_remaining_minutes">%1$d min</string>
+    <string name="history_remaining_hours">%1$d h %2$02d min</string>
+    <string name="history_seen">Seen</string>
 </resources>

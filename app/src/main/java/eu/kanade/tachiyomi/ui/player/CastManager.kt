@@ -49,6 +49,8 @@ import eu.kanade.tachiyomi.ui.player.cast.direct.ui.CastPlaybackStatus
 import eu.kanade.tachiyomi.ui.player.cast.endStaleSession
 import eu.kanade.tachiyomi.ui.player.cast.googleCastPlaybackStatus
 import eu.kanade.tachiyomi.ui.player.cast.isPlayServicesAvailable
+import eu.kanade.tachiyomi.ui.player.cast.relativeSeekTarget
+import eu.kanade.tachiyomi.ui.player.cast.seekBy
 import eu.kanade.tachiyomi.ui.player.cast.staleCastSessions
 import eu.kanade.tachiyomi.ui.player.settings.CastSubtitlePreferences
 import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
@@ -1045,17 +1047,10 @@ class CastManager(
 
     fun seekRelative(offset: Int) {
         if (backend == CastBackend.DIRECT) {
-            val position = getCurrentCastPosition() / 1000.0
-            return seekTo((position + offset).coerceAtLeast(0.0))
+            val durationMs = ((directController?.state?.value?.media?.durationSeconds ?: 0.0) * 1000).toLong()
+            return seekTo(relativeSeekTarget(getCurrentCastPosition(), offset * 1000L, durationMs) / 1000.0)
         }
-        castSession?.remoteMediaClient?.let { client ->
-            val newPosition = client.approximateStreamPosition + (offset * 1000)
-            client.seek(
-                MediaSeekOptions.Builder()
-                    .setPosition(newPosition)
-                    .build(),
-            )
-        }
+        castSession?.remoteMediaClient?.seekBy(offset * 1000L)
     }
 
     fun nextVideo() {
@@ -1070,6 +1065,7 @@ class CastManager(
 
     private fun jumpToNeighbor(offset: Int) {
         val client = remoteClient() ?: return
+        logcat(LogPriority.INFO) { "Previous or next button: $offset" }
         val stopped = GoogleCastStoppedQueue.stopped.value
         val neighborId = if (stopped != null) {
             stopped.neighborOfCurrent(offset)

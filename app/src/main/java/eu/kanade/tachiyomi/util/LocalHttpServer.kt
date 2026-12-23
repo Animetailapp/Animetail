@@ -57,6 +57,13 @@ class LocalHttpServer(
             return newFixedLengthResponse(Response.Status.NOT_FOUND, "text/plain", "File not found")
         }
 
+        // Sending the whole file instead would hand the receiver the start of the video as its end.
+        if (session.headers["range"]?.let { ByteRange.startsPastEnd(it, fileLength) } == true) {
+            val response = newFixedLengthResponse(Response.Status.RANGE_NOT_SATISFIABLE, "text/plain", "")
+            response.addHeader("Content-Range", "bytes */$fileLength")
+            return withCorsHeaders(response)
+        }
+
         // An unclamped end would announce more bytes than the file has and leave the receiver waiting.
         val range = session.headers["range"]?.let { ByteRange.resolve(it, fileLength) }
         // A probe only needs the headers; NanoHTTPD still announces the length it is given.

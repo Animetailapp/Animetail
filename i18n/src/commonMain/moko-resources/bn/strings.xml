@@ -376,7 +376,6 @@
     <string name="notification_chapters_single_and_more">অধ্যায় %1$s এবং %2$d আরও</string>
     <string name="notification_chapters_single">অধ্যায় %1$s</string>
     <string name="download_insufficient_space">কম সঞ্চয়স্থানের কারণে অধ্যায়গুলি ডাউনলোড করা যায়নি</string>
-    <string name="recent_manga_time">অঃ %1$s - %2$s</string>
     <string name="updating_library">সংগ্রহশালার হালনাগাদ হচ্ছে</string>
     <string name="loader_not_implemented_error">উৎস খুঁজে পাওয়া যায়নি</string>
     <string name="page_list_empty_error">কোনও পৃষ্ঠা পাওয়া যায় নি</string>

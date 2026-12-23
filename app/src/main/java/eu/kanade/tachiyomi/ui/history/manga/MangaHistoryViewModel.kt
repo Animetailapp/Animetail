@@ -9,11 +9,13 @@ import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.binding
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
-import eu.kanade.core.util.insertSeparators
 import eu.kanade.domain.entries.manga.interactor.UpdateManga
+import eu.kanade.domain.history.HistoryContent
+import eu.kanade.domain.history.HistoryEntry
+import eu.kanade.domain.history.toHistoryEntry
+import eu.kanade.domain.items.chapter.interactor.SetReadStatus
 import eu.kanade.domain.track.manga.interactor.AddMangaTracks
-import eu.kanade.presentation.history.manga.MangaHistoryUiModel
-import eu.kanade.tachiyomi.util.lang.toLocalDate
+import eu.kanade.tachiyomi.ui.history.PendingHistoryRemoval
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -46,7 +48,7 @@ import tachiyomi.domain.entries.manga.model.Manga
 import tachiyomi.domain.history.manga.interactor.GetMangaHistory
 import tachiyomi.domain.history.manga.interactor.GetNextChapters
 import tachiyomi.domain.history.manga.interactor.RemoveMangaHistory
-import tachiyomi.domain.history.manga.model.MangaHistoryWithRelations
+import tachiyomi.domain.items.chapter.interactor.GetChapter
 import tachiyomi.domain.items.chapter.model.Chapter
 import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.source.manga.service.MangaSourceManager
@@ -60,11 +62,13 @@ class MangaHistoryViewModel(
     private val getCategories: GetMangaCategories,
     private val getDuplicateLibraryManga: GetDuplicateLibraryManga,
     private val getHistory: GetMangaHistory,
+    private val getChapter: GetChapter,
     private val getManga: GetManga,
     private val getNextChapters: GetNextChapters,
     private val libraryPreferences: LibraryPreferences,
     private val removeHistory: RemoveMangaHistory,
     private val setMangaCategories: SetMangaCategories,
+    private val setReadStatus: SetReadStatus,
     private val updateManga: UpdateManga,
     private val sourceManager: MangaSourceManager,
 ) : ViewModel() {
@@ -78,40 +82,37 @@ class MangaHistoryViewModel(
 
     private val dialog = MutableStateFlow<Dialog?>(null)
 
+    private val pendingRemoval = PendingHistoryRemoval()
+
     private val history = searchQuery
         .flatMapLatest { query ->
-            getHistory.subscribe(query ?: "")
+            getHistory.subscribeEntries(query ?: "")
                 .distinctUntilChanged()
                 .catch { error ->
                     logcat(LogPriority.ERROR, error)
                     _events.send(Event.InternalError)
                 }
-                .map { it.toHistoryUiModels() }
+                .map { entries ->
+                    entries.map { it.toHistoryEntry(sourceManager.getOrStub(it.coverData.sourceId).name) }
+                }
                 .flowOn(Dispatchers.IO)
         }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5.seconds), emptyList())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5.seconds), null)
 
     val state: StateFlow<State> = combine(
         searchQuery,
         history,
+        pendingRemoval.hiddenIds,
         dialog,
-    ) { searchQuery, history, dialog ->
-        State(searchQuery = searchQuery, list = history, dialog = dialog)
+    ) { searchQuery, history, hiddenIds, dialog ->
+        State(searchQuery = searchQuery, list = history?.toContent(hiddenIds, searchQuery), dialog = dialog)
     }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5.seconds), State())
 
-    private fun List<MangaHistoryWithRelations>.toHistoryUiModels(): List<MangaHistoryUiModel> {
-        return map { MangaHistoryUiModel.Item(it) }
-            .insertSeparators { before, after ->
-                val beforeDate = before?.item?.readAt?.time?.toLocalDate()
-                val afterDate = after?.item?.readAt?.time?.toLocalDate()
-                when {
-                    beforeDate != afterDate && afterDate != null -> MangaHistoryUiModel.Header(afterDate)
-
-                    // Return null to avoid adding a separator between two items.
-                    else -> null
-                }
-            }
+    private fun List<HistoryEntry>.toContent(hiddenIds: Set<Long>, searchQuery: String?): HistoryContent {
+        val content = HistoryContent.from(filterNot { it.historyId in hiddenIds })
+        // Searching narrows the list down, so a carousel of unrelated titles would only get in the way.
+        return if (searchQuery.isNullOrBlank()) content else content.copy(continueEntries = emptyList())
     }
 
     suspend fun getNextChapter(): Chapter? {
@@ -129,15 +130,33 @@ class MangaHistoryViewModel(
         _events.send(Event.OpenChapter(chapter))
     }
 
-    fun removeFromHistory(history: MangaHistoryWithRelations) {
+    fun markChaptersRead(chapterIds: List<Long>) {
         viewModelScope.launchIO {
-            removeHistory.await(history)
+            val chapters = chapterIds.mapNotNull { getChapter.await(it) }
+            setReadStatus.await(read = true, chapters = chapters.toTypedArray())
         }
     }
 
-    fun removeAllFromHistory(mangaId: Long) {
+    /** Hides the rows right away; [commitRemoval] or [restoreHistory] settles them once the snackbar closes. */
+    fun removeFromHistory(historyIds: List<Long>) {
+        if (historyIds.isEmpty()) return
+        pendingRemoval.hide(historyIds)
+        _events.trySend(Event.EntriesRemoved(historyIds))
+    }
+
+    fun removeTitleFromHistory(mangaId: Long) {
+        val historyIds = history.value.orEmpty().filter { it.titleId == mangaId }.map { it.historyId }
+        removeFromHistory(historyIds)
+    }
+
+    fun restoreHistory(historyIds: List<Long>) {
+        pendingRemoval.release(historyIds)
+    }
+
+    fun commitRemoval(historyIds: List<Long>) {
         viewModelScope.launchIO {
-            removeHistory.await(mangaId)
+            removeHistory.awaitEntries(historyIds)
+            pendingRemoval.release(historyIds)
         }
     }
 
@@ -257,13 +276,12 @@ class MangaHistoryViewModel(
     @Immutable
     data class State(
         val searchQuery: String? = null,
-        val list: List<MangaHistoryUiModel>? = null,
+        val list: HistoryContent? = null,
         val dialog: Dialog? = null,
     )
 
     sealed interface Dialog {
         data object DeleteAll : Dialog
-        data class Delete(val history: MangaHistoryWithRelations) : Dialog
         data class DuplicateManga(val manga: Manga, val duplicate: Manga) : Dialog
         data class ChangeCategory(
             val manga: Manga,
@@ -273,6 +291,7 @@ class MangaHistoryViewModel(
     }
 
     sealed interface Event {
+        data class EntriesRemoved(val historyIds: List<Long>) : Event
         data class OpenChapter(val chapter: Chapter?) : Event
         data object InternalError : Event
         data object HistoryCleared : Event
