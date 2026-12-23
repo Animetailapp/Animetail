@@ -90,6 +90,19 @@ class HosterListRetryTest {
     }
 
     @Test
+    fun `a used up bandwidth quota is not asked again`() = runTest {
+        var calls = 0
+        val error = runCatching {
+            fetchHostersRetrying(delays) {
+                calls++
+                throw HttpException(509)
+            }
+        }.exceptionOrNull()
+        assertTrue(error is HttpException)
+        assertEquals(1, calls)
+    }
+
+    @Test
     fun `gives up with the last answer once the retries run out`() = runTest {
         var calls = 0
         val hosters = fetchHostersRetrying(delays) {
