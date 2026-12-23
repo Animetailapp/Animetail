@@ -60,8 +60,10 @@ class DirectCastSession private constructor(
             val payload = message.payloadUtf8 ?: return@onEach
             val envelope = runCatching { CastV2Protocol.envelope(payload) }.getOrNull() ?: return@onEach
             when (message.namespace) {
-                NS_RECEIVER -> if (envelope.type == "RECEIVER_STATUS" && !envelope.predatesJoin()) {
-                    _state.update { it.onReceiverStatus(CastV2Protocol.receiverStatus(envelope.body)) }
+                NS_RECEIVER -> if (envelope.type == "RECEIVER_STATUS") {
+                    val status = CastV2Protocol.receiverStatus(envelope.body)
+                    // Checked inside the update, which runs again if the app is joined meanwhile
+                    _state.update { if (envelope.predatesJoin()) it else it.onReceiverStatus(status) }
                 }
 
                 NS_MEDIA -> if (envelope.type == "MEDIA_STATUS") {
