@@ -314,8 +314,11 @@ class DiscordRPCService : Service() {
                 null
             }
 
-            val button1Label = if (showButtons && showDownloadButton) DOWNLOAD_BUTTON_LABEL else null
-            val button1Url = if (showButtons && showDownloadButton) DOWNLOAD_BUTTON_URL else null
+            val trackerLink = playerData.trackerLink.takeIf { showButtons }
+            val button1Label = trackerLink?.label(context)
+                ?: DOWNLOAD_BUTTON_LABEL.takeIf { showButtons && showDownloadButton }
+            val button1Url = trackerLink?.url
+                ?: DOWNLOAD_BUTTON_URL.takeIf { showButtons && showDownloadButton }
             val button2Label = if (showButtons && showDiscordButton) DISCORD_BUTTON_LABEL else null
             val button2Url = if (showButtons && showDiscordButton) DISCORD_BUTTON_URL else null
 
@@ -383,8 +386,11 @@ class DiscordRPCService : Service() {
             val showDownloadButton = connectionsPreferences.discordShowDownloadButton().get()
             val showDiscordButton = connectionsPreferences.discordShowDiscordButton().get()
 
-            val button1Label = if (showButtons && showDownloadButton) DOWNLOAD_BUTTON_LABEL else null
-            val button1Url = if (showButtons && showDownloadButton) DOWNLOAD_BUTTON_URL else null
+            val trackerLink = readerData.trackerLink.takeIf { showButtons }
+            val button1Label = trackerLink?.label(context)
+                ?: DOWNLOAD_BUTTON_LABEL.takeIf { showButtons && showDownloadButton }
+            val button1Url = trackerLink?.url
+                ?: DOWNLOAD_BUTTON_URL.takeIf { showButtons && showDownloadButton }
             val button2Label = if (showButtons && showDiscordButton) DISCORD_BUTTON_LABEL else null
             val button2Url = if (showButtons && showDiscordButton) DISCORD_BUTTON_URL else null
 
@@ -443,6 +449,7 @@ class DiscordRPCService : Service() {
                     thumbnailUrl = animeThumbnail,
                     startTimestamp = startTime,
                     endTimestamp = end,
+                    trackerLink = if (discordIncognito) null else getAnimeTrackerLink(context, playerData.animeId),
                 )
 
                 // Update current state
@@ -493,6 +500,7 @@ class DiscordRPCService : Service() {
                     chapterProgress = readerData.chapterProgress,
                     chapterNumber = chapterNumber,
                     thumbnailUrl = mangaThumbnail,
+                    trackerLink = if (discordIncognito) null else getMangaTrackerLink(context, readerData.mangaId),
                 )
 
                 // Update current state
@@ -524,6 +532,18 @@ class DiscordRPCService : Service() {
             if (trimmed.length < 2) return "$trimmed " // Pad with space to satisfy length >= 2
             if (trimmed.length > 128) return trimmed.take(128)
             return trimmed
+        }
+
+        private suspend fun getAnimeTrackerLink(context: Context, animeId: Long): TrackerLink? {
+            val graph = context.appGraph
+            if (!graph.connectionsPreferences.discordShowTrackerButton().get()) return null
+            return graph.getAnimeTracks.await(animeId).animeTrackerLink(graph.trackerManager)
+        }
+
+        private suspend fun getMangaTrackerLink(context: Context, mangaId: Long): TrackerLink? {
+            val graph = context.appGraph
+            if (!graph.connectionsPreferences.discordShowTrackerButton().get()) return null
+            return graph.getMangaTracks.await(mangaId).mangaTrackerLink(graph.trackerManager)
         }
 
         private suspend fun getAnimeCategories(context: Context, id: Long?): List<String> {

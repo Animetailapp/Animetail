@@ -30,6 +30,7 @@ data class PlayerData(
     val thumbnailUrl: String? = null,
     val startTimestamp: Long? = null,
     val endTimestamp: Long? = null,
+    val trackerLink: TrackerLink? = null,
 )
 
 data class ReaderData(
@@ -39,6 +40,7 @@ data class ReaderData(
     val chapterProgress: Pair<Int, Int> = Pair(0, 0),
     val chapterNumber: String? = null,
     val thumbnailUrl: String? = null,
+    val trackerLink: TrackerLink? = null,
 )
 
 // Enum class for standard Rich Presence in-app screens

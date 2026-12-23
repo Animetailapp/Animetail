@@ -65,6 +65,8 @@ class ConnectionsPreferences(
 
     fun discordShowDownloadButton() = preferenceStore.getBoolean("pref_discord_show_download_button", true)
 
+    fun discordShowTrackerButton() = preferenceStore.getBoolean("pref_discord_show_tracker_button", false)
+
     fun discordShowDiscordButton() = preferenceStore.getBoolean("pref_discord_show_discord_button", true)
 
     fun discordAccounts() = preferenceStore.getString("discord_accounts", "")

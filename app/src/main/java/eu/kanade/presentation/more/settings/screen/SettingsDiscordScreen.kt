@@ -235,6 +235,12 @@ data object SettingsDiscordScreen : SearchableSettings {
                         enabled = showButtons,
                     ),
                     Preference.PreferenceItem.SwitchPreference(
+                        preference = connectionsPreferences.discordShowTrackerButton(),
+                        title = stringResource(R.string.pref_discord_show_tracker_button),
+                        subtitle = stringResource(R.string.pref_discord_show_tracker_button_summary),
+                        enabled = showButtons,
+                    ),
+                    Preference.PreferenceItem.SwitchPreference(
                         preference = showDiscordButtonPref,
                         title = stringResource(R.string.pref_discord_show_discord_button),
                         subtitle = stringResource(R.string.pref_discord_show_discord_button_summary),
