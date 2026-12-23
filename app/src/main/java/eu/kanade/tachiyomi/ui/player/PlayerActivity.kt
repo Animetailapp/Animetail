@@ -1794,7 +1794,9 @@ class PlayerActivity : BaseActivity() {
     private fun updateDiscordRPC(exitingPlayer: Boolean) {
         if (!connectionsPreferences.enableDiscordRPC().get()) return
 
-        viewModel.viewModelScope.launchIO {
+        // The view model's scope is cancelled while the player closes, before the activity could be hidden
+        val scope = if (exitingPlayer) appGraph.coroutineScope else viewModel.viewModelScope
+        scope.launchIO {
             try {
                 if (!exitingPlayer) {
                     val timePos = mpv.getPropertyInt("time-pos") ?: return@launchIO
@@ -1839,7 +1841,7 @@ class PlayerActivity : BaseActivity() {
                     )
                 } else {
                     val lastUsedScreen = DiscordRPCService.lastUsedScreen
-                    DiscordRPCService.setAnimeScreen(this@PlayerActivity, lastUsedScreen)
+                    DiscordRPCService.setAnimeScreen(applicationContext, lastUsedScreen)
                 }
             } catch (e: Exception) {
                 logcat(LogPriority.ERROR) { "Error updating Discord RPC: ${e.message}" }

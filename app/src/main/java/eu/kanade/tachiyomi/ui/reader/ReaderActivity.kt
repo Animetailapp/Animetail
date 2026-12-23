@@ -1258,7 +1258,9 @@ class ReaderActivity : BaseActivity() {
     // AM (DISCORD) -->
     private fun updateDiscordRPC(exitingReader: Boolean) {
         if (connectionsPreferences.enableDiscordRPC().get()) {
-            viewModel.viewModelScope.launchIO {
+            // The view model's scope is already cancelled when the reader closes
+            val scope = if (exitingReader) graph.coroutineScope else viewModel.viewModelScope
+            scope.launchIO {
                 if (!exitingReader) {
                     DiscordRPCService.setReaderActivity(
                         context = this@ReaderActivity,
@@ -1280,7 +1282,7 @@ class ReaderActivity : BaseActivity() {
                     )
                 } else {
                     val lastUsedScreen = DiscordRPCService.lastUsedScreen
-                    DiscordRPCService.setMangaScreen(this@ReaderActivity, lastUsedScreen)
+                    DiscordRPCService.setMangaScreen(applicationContext, lastUsedScreen)
                 }
             }
         }
