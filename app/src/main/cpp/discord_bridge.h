@@ -15,6 +15,7 @@ public:
     void Shutdown();
     void SetTokenAndConnect(const char* token);
     void Connect();
+    bool UseDiscordApp();
     void SetActivity(
         int activityType,
         const char* name, const char* state, const char* details,

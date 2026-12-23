@@ -44,8 +44,12 @@ class DiscordRPCService : Service() {
         val effectiveToken = DiscordTokenStore.retrieve()
         val effectiveRefreshToken = DiscordTokenStore.retrieveRefreshToken()
 
-        if (!effectiveToken.isNullOrBlank() || !effectiveRefreshToken.isNullOrBlank()) {
-            if (!DiscordRpcManager.isAuthorized()) {
+        val hasSession = !effectiveToken.isNullOrBlank() || !effectiveRefreshToken.isNullOrBlank()
+
+        if (hasSession || DiscordRpcManager.canUseDiscordApp(this)) {
+            if (!hasSession) {
+                DiscordRpcManager.useDiscordApp()
+            } else if (!DiscordRpcManager.isAuthorized()) {
                 DiscordRpcManager.reconnectWithToken(effectiveToken ?: "")
             }
 

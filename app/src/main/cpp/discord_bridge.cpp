@@ -362,6 +362,10 @@ void DiscordBridge::Clear() {
     }
     LOGI("Clear: clearing rich presence");
     try {
+        if (!authorized_) {
+            client_->ClearRichPresence();
+            return;
+        }
         discordpp::Activity activity;
         LOGI("Clear: calling client_->UpdateRichPresence with empty activity...");
         client_->UpdateRichPresence(
@@ -465,6 +469,16 @@ void DiscordBridge::Connect() {
     } catch (...) {
         LOGE("Connect threw unknown exception");
     }
+}
+
+// Without a token the SDK hands the activity to the Discord app of the device, no connection is needed.
+bool DiscordBridge::UseDiscordApp() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (!client_) { LOGE("UseDiscordApp: no client"); return false; }
+    authorized_ = false;
+    ready_ = true;
+    LOGI("UseDiscordApp: ready");
+    return true;
 }
 
 void DiscordBridge::RunCallbacks() {
@@ -576,6 +590,13 @@ Java_eu_kanade_tachiyomi_data_connections_discord_DiscordRpcManager_nativeConnec
     JNIEnv* env, jobject thiz
 ) {
     g_discordBridge.Connect();
+}
+
+JNIEXPORT jboolean JNICALL
+Java_eu_kanade_tachiyomi_data_connections_discord_DiscordRpcManager_nativeUseDiscordApp(
+    JNIEnv* env, jobject thiz
+) {
+    return g_discordBridge.UseDiscordApp() ? JNI_TRUE : JNI_FALSE;
 }
 
 JNIEXPORT void JNICALL
