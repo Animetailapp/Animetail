@@ -98,6 +98,7 @@ import eu.kanade.tachiyomi.ui.player.cast.components.google.GoogleCastQueueSheet
 import eu.kanade.tachiyomi.ui.player.cast.components.google.GoogleCastVolumeSheet
 import eu.kanade.tachiyomi.ui.player.cast.components.google.rememberGoogleCastQueue
 import eu.kanade.tachiyomi.ui.player.cast.components.volume.volumeIcon
+import eu.kanade.tachiyomi.ui.player.cast.seekBy
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import logcat.LogPriority
@@ -474,13 +475,7 @@ fun ExpandedControllerScreen(
                         }
                         FilledIconButton(
                             enabled = hasMedia && stoppedMedia == null,
-                            onClick = {
-                                client?.seek(
-                                    MediaSeekOptions.Builder()
-                                        .setPosition(currentPosition - 10000)
-                                        .build(),
-                                )
-                            },
+                            onClick = { client?.seekBy(-10_000L) },
                             colors = IconButtonDefaults.filledIconButtonColors(
                                 containerColor = MaterialTheme.colorScheme.surfaceVariant,
                             ),
@@ -542,13 +537,7 @@ fun ExpandedControllerScreen(
 
                         FilledIconButton(
                             enabled = hasMedia && stoppedMedia == null,
-                            onClick = {
-                                client?.seek(
-                                    MediaSeekOptions.Builder()
-                                        .setPosition(currentPosition + 30000)
-                                        .build(),
-                                )
-                            },
+                            onClick = { client?.seekBy(30_000L) },
                             colors = IconButtonDefaults.filledIconButtonColors(
                                 containerColor = MaterialTheme.colorScheme.surfaceVariant,
                             ),
