@@ -138,6 +138,10 @@ SELECT
     auto_download
 FROM animes;
 
+getAllAnimeIds:
+SELECT _id
+FROM animes;
+
 getAllAnimeSourceAndUrl:
 SELECT source, url
 FROM animes;

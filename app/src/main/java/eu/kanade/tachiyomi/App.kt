@@ -19,6 +19,7 @@ import animetail.feature.mpvfiles.MpvConfig
 import aniyomi.core.common.torrent.TorrentPreferences
 import aniyomi.core.common.torrent.TorrentServerApi
 import aniyomi.core.common.torrent.TorrentServerUtils
+import app.cash.sqldelight.async.coroutines.awaitAsList
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
@@ -158,6 +159,7 @@ import org.conscrypt.Conscrypt
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
+import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.backup.service.BackupPreferences
 import tachiyomi.domain.category.anime.interactor.CreateAnimeCategoryWithName
@@ -218,6 +220,7 @@ import tachiyomi.domain.entries.manga.interactor.SetCustomMangaInfo
 import tachiyomi.domain.entries.manga.interactor.SetMangaChapterFlags
 import tachiyomi.domain.entries.manga.interactor.UpdateMangaNotes
 import tachiyomi.domain.entries.manga.model.Manga
+import tachiyomi.domain.entries.manga.repository.MangaRepository
 import tachiyomi.domain.history.anime.interactor.GetAnimeHistory
 import tachiyomi.domain.history.anime.interactor.GetNextEpisodes
 import tachiyomi.domain.history.anime.interactor.RemoveAnimeHistory
@@ -265,6 +268,7 @@ import tachiyomi.domain.track.manga.interactor.InsertMangaTrack
 import tachiyomi.domain.updates.anime.interactor.GetAnimeUpdates
 import tachiyomi.domain.updates.manga.interactor.GetMangaUpdates
 import tachiyomi.i18n.MR
+import tachiyomi.mi.data.AnimeDatabase
 import tachiyomi.presentation.widget.entries.anime.AnimeWidgetManager
 import tachiyomi.presentation.widget.entries.manga.MangaWidgetManager
 import tachiyomi.source.local.image.anime.LocalAnimeBackgroundManager
@@ -299,6 +303,10 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
     @Inject lateinit var animeCoverCache: AnimeCoverCache
 
     @Inject lateinit var animeBackgroundCache: AnimeBackgroundCache
+
+    @Inject lateinit var mangaRepository: MangaRepository
+
+    @Inject lateinit var animeDatabase: AnimeDatabase
 
     @Inject lateinit var networkHelper: NetworkHelper
 
@@ -402,10 +410,24 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
         }
 
         initializeMigrator()
+        deleteOrphanedCustomImages()
 
         val syncTriggerOpt = syncPreferences.getSyncTriggerOptions()
         if (syncPreferences.isSyncEnabled() && syncTriggerOpt.syncOnAppStart) {
             SyncDataJob.startNow(this@App)
+        }
+    }
+
+    /**
+     * Custom images are removed together with their entries, but the process can die between the two.
+     * Row ids are reused by SQLite, so a leftover file could later show up on an unrelated entry.
+     */
+    private fun deleteOrphanedCustomImages() {
+        ProcessLifecycleOwner.get().lifecycleScope.launchIO {
+            val animeIds: suspend () -> List<Long> = { animeDatabase.animesQueries.getAllAnimeIds().awaitAsList() }
+            animeCoverCache.deleteOrphanedCustomCovers(animeIds)
+            animeBackgroundCache.deleteOrphanedCustomBackgrounds(animeIds)
+            coverCache.deleteOrphanedCustomCovers(mangaRepository::getAllMangaIds)
         }
     }
 
