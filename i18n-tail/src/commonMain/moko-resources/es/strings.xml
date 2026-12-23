@@ -672,6 +672,7 @@
     <string name="pref_discord_show_tracker_button_summary">Enlaza a la ficha del título en tu servicio de seguimiento en lugar del botón de descarga. Los títulos sin seguimiento conservan el botón de descarga</string>
     <string name="discord_view_on_tracker">Ver en %1$s</string>
     <string name="pref_discord_hide_paused_after">Ocultar la actividad tras estar en pausa</string>
+    <string name="discord_paused_at">En pausa en %1$s</string>
     <string name="pref_discord_title_in_status">Mostrar el título en tu estado</string>
     <string name="pref_discord_title_in_status_summary">Muestra el título del anime o manga junto a tu nombre en lugar del nombre de la app. Las entradas ocultas por el modo incógnito y las extensiones NSFW conservan el nombre de la app</string>
 </resources>

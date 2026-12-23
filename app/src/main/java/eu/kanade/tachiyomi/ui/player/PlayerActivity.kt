@@ -103,6 +103,7 @@ import eu.kanade.tachiyomi.util.system.toShareIntent
 import eu.kanade.tachiyomi.util.system.toast
 import `is`.xyz.mpv.MPV
 import `is`.xyz.mpv.MPVNode
+import `is`.xyz.mpv.Utils
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
@@ -1796,10 +1797,12 @@ class PlayerActivity : BaseActivity() {
     // AM (DISCORD) -->
     private var hidePausedActivityJob: Job? = null
 
+    /** The video is also paused in the player while it plays on a cast device, that doesn't count. */
+    private fun isPausedHere() = viewModel.paused.value && !viewModel.isCasting.value
+
     private fun hideActivityIfStillPaused(): Job? {
         val minutes = connectionsPreferences.discordHidePausedAfter().get()
-        // The video is also paused here while it plays on a cast device
-        if (minutes == 0 || !viewModel.paused.value || viewModel.isCasting.value) return null
+        if (minutes == 0 || !isPausedHere()) return null
         return viewModel.viewModelScope.launchIO {
             delay(minutes.minutes)
             DiscordRPCService.hideWhilePaused(applicationContext)
@@ -1866,6 +1869,7 @@ class PlayerActivity : BaseActivity() {
                             ),
                             startTimestamp = startTimestamp.timeInMillis,
                             endTimestamp = endTimestamp.timeInMillis,
+                            pausedAt = Utils.prettyTime(timePos).takeIf { isPausedHere() },
                         ),
                     )
                 } else {

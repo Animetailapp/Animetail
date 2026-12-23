@@ -292,6 +292,7 @@ class DiscordRPCService : Service() {
             val showDownloadButton = connectionsPreferences.discordShowDownloadButton().get()
             val showDiscordButton = connectionsPreferences.discordShowDiscordButton().get()
 
+            val isPaused = playerData.pausedAt != null
             val name = appName
             val details = sanitizeField(
                 when {
@@ -306,18 +307,18 @@ class DiscordRPCService : Service() {
                     !showProgress -> null
                     playerData.episodeNumber != null -> playerData.episodeNumber
                     else -> context.getString(discordScreen.text)
-                },
+                }.withPause(context, playerData.pausedAt.takeIf { showTimestamp }, isPaused),
             )
 
             val imageUrl = playerData.thumbnailUrl.takeUnless { it.isNullOrBlank() } ?: discordScreen.imageUrl
 
-            val startTimestamp = if (showTimestamp) {
+            val startTimestamp = if (showTimestamp && !isPaused) {
                 (playerData.startTimestamp ?: since) / 1000L
             } else {
                 0L
             }
 
-            val endTimestamp = if (showTimestamp) {
+            val endTimestamp = if (showTimestamp && !isPaused) {
                 playerData.endTimestamp?.let { it / 1000L }
             } else {
                 null
@@ -459,6 +460,7 @@ class DiscordRPCService : Service() {
                     thumbnailUrl = animeThumbnail,
                     startTimestamp = startTime,
                     endTimestamp = end,
+                    pausedAt = playerData.pausedAt,
                     trackerLink = if (discordIncognito) null else getAnimeTrackerLink(context, playerData.animeId),
                 )
 
@@ -542,6 +544,14 @@ class DiscordRPCService : Service() {
             if (trimmed.length < 2) return "$trimmed " // Pad with space to satisfy length >= 2
             if (trimmed.length > 128) return trimmed.take(128)
             return trimmed
+        }
+
+        /** Discord always counts the time by itself, so a paused video is told with text. */
+        private fun String?.withPause(context: Context, position: String?, isPaused: Boolean): String? {
+            if (!isPaused) return this
+            val paused = position?.let { context.getString(R.string.discord_paused_at, it) }
+                ?: context.getString(R.string.paused)
+            return listOfNotNull(this, paused).joinToString(" · ")
         }
 
         private suspend fun getAnimeTrackerLink(context: Context, animeId: Long): TrackerLink? {
