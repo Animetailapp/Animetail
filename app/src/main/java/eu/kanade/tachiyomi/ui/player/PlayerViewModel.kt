@@ -102,6 +102,7 @@ import eu.kanade.tachiyomi.ui.player.loader.NextEpisodePreloader
 import eu.kanade.tachiyomi.ui.player.loader.PendingHosters
 import eu.kanade.tachiyomi.ui.player.loader.RememberedTracks
 import eu.kanade.tachiyomi.ui.player.loader.RememberedTracksStore
+import eu.kanade.tachiyomi.ui.player.loader.canOpen
 import eu.kanade.tachiyomi.ui.player.network.NetworkStreamRequest
 import eu.kanade.tachiyomi.ui.player.network.NetworkStreamSource
 import eu.kanade.tachiyomi.ui.player.settings.GesturePreferences
@@ -2106,6 +2107,12 @@ class PlayerViewModel(
     @Volatile
     private var videoBeforeManualPick: Pair<Int, Int>? = null
 
+    private var failedVideoReload: Job? = null
+
+    // Failed videos whose link is being checked, by hoster and video index. The same indices belong
+    // to other videos once the episode changes, so the video is compared too.
+    private val checkedVideos = ConcurrentHashMap<Pair<Int, Int>, Video>()
+
     /**
      * Identifies the video currently handed to mpv. A broken HLS playlist makes mpv retry every
      * segment as a separate file, so a single failure arrives as a burst of errors that may still
@@ -2267,15 +2274,18 @@ class PlayerViewModel(
     }
 
     private suspend fun retryWithFreshLinks(source: AnimeSource, hosterIdx: Int, failedVideo: Video): Boolean {
-        val cachedHoster = hosterList.value.getOrNull(hosterIdx) ?: return false
+        val hosters = hosterList.value
+        val cachedHoster = hosters.getOrNull(hosterIdx) ?: return false
         val hoster = if (cachedHoster.videoList != null) {
             refetchedHoster(source, cachedHoster) ?: return false
         } else {
             cachedHoster
         }
-        _hosterList.update { list -> list.toMutableList().also { it[hosterIdx] = hoster } }
+        // The player can move to another episode while the links are fetched.
+        if (!_hosterList.compareAndSet(hosters, hosters.toMutableList().also { it[hosterIdx] = hoster })) return false
+        val updatedHosters = hosterList.value
         val refreshed = EpisodeLoader.loadHosterVideos(context, source, hoster, force = true, useCache = false)
-        _hosterState.updateAt(hosterIdx, refreshed)
+        if (!hosterStateWriter.updateAt(updatedHosters, hosterIdx, refreshed)) return false
 
         val videoIdx = (refreshed as? HosterState.Ready)
             ?.videoList?.indexOfFirst { it.videoTitle == failedVideo.videoTitle }
@@ -2287,8 +2297,15 @@ class PlayerViewModel(
     private suspend fun refetchedHoster(source: AnimeSource, hoster: Hoster): Hoster? {
         val episode = currentEpisode.value?.toDomainEpisode() ?: return null
         val anime = currentAnime.value ?: return null
-        return EpisodeLoader.getHosters(context, episode, anime, source, useCache = false)
-            .firstOrNull { it.hosterName == hoster.hosterName }
+        return try {
+            EpisodeLoader.getHosters(context, episode, anime, source, useCache = false)
+                .firstOrNull { it.hosterName == hoster.hosterName }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logcat(LogPriority.WARN, e) { "Failed to fetch new links of ${hoster.hosterName}" }
+            null
+        }
     }
 
     /**
@@ -2374,16 +2391,25 @@ class PlayerViewModel(
 
     fun onVideoClicked(hosterIndex: Int, videoIndex: Int) {
         val hosterState = _hosterState.value.getOrNull(hosterIndex) as? HosterState.Ready ?: return
-        if (videoIndex !in hosterState.videoList.indices) return
+        val video = hosterState.videoList.getOrNull(videoIndex) ?: return
+        val videoState = hosterState.videoState[videoIndex]
+        if (videoState == Video.State.LOAD_VIDEO && failedVideoReload?.isActive == true) return
+        if (checkedVideos[hosterIndex to videoIndex] === video) return
+        failedVideoReload?.cancel()
 
         val playing = _selectedHosterVideoIndex.value
         videoBeforeManualPick = playing.takeIf {
             it.first != -1 && it != hosterIndex to videoIndex && !isLoadingEpisode.value
         }
 
-        // Failed videos stay clickable so they can be retried.
+        val source = currentSource.value
+        if (videoState == Video.State.ERROR && source != null) {
+            failedVideoReload = viewModelScope.launchIO { reloadFailedVideo(source, hosterIndex, videoIndex, video) }
+            return
+        }
+
         viewModelScope.launchIO {
-            val success = loadVideo(currentSource.value, hosterIndex, videoIndex)
+            val success = loadVideo(source, hosterIndex, videoIndex)
             if (success) {
                 if (sheetShown.value == Sheets.QualityTracks) {
                     dismissSheet()
@@ -2392,6 +2418,80 @@ class PlayerViewModel(
                 updateIsLoadingEpisode(false)
             }
         }
+    }
+
+    // The link that failed has often expired, so playing it again would only fail the same way.
+    private suspend fun reloadFailedVideo(source: AnimeSource, hosterIndex: Int, videoIndex: Int, video: Video) {
+        val hosters = hosterList.value
+        updateVideoState(hosterIndex, videoIndex, video, Video.State.LOAD_VIDEO)
+        val reloaded = try {
+            videoSelectionMutex.withLock { retryWithFreshLinks(source, hosterIndex, video) }
+        } finally {
+            val current = (_hosterState.value.getOrNull(hosterIndex) as? HosterState.Ready)
+            if (current?.videoList?.getOrNull(videoIndex) === video &&
+                current.videoState[videoIndex] == Video.State.LOAD_VIDEO
+            ) {
+                updateVideoState(hosterIndex, videoIndex, video, Video.State.ERROR)
+            }
+        }
+        if (reloaded) {
+            if (sheetShown.value == Sheets.QualityTracks) dismissSheet()
+            return
+        }
+        updateIsLoadingEpisode(false)
+        hosters.getOrNull(hosterIndex)?.let { showNoVideosToast(it.hosterName) }
+    }
+
+    /**
+     * Fetches a new link for a failed video, bypassing the cache, and checks that the host serves
+     * it. The current video keeps playing, only the state of the failed one changes.
+     */
+    fun checkFailedVideo(hosterIndex: Int, videoIndex: Int) {
+        val source = currentSource.value as? AnimeHttpSource ?: return
+        val hoster = hosterList.value.getOrNull(hosterIndex) ?: return
+        val hosterState = _hosterState.value.getOrNull(hosterIndex) as? HosterState.Ready ?: return
+        val video = hosterState.videoList.getOrNull(videoIndex) ?: return
+        if (hosterState.videoState[videoIndex] != Video.State.ERROR) return
+        checkedVideos[hosterIndex to videoIndex] = video
+
+        updateVideoState(hosterIndex, videoIndex, video, Video.State.LOAD_VIDEO)
+        viewModelScope.launchIO {
+            var workingVideo: Video? = null
+            try {
+                workingVideo = freshWorkingVideo(source, hoster, video.videoTitle)
+            } finally {
+                checkedVideos.remove(hosterIndex to videoIndex, video)
+                val current = _hosterState.value.getOrNull(hosterIndex) as? HosterState.Ready
+                // The hosters may belong to another episode by now
+                if (current?.videoList?.getOrNull(videoIndex) === video) {
+                    val state = if (workingVideo != null) Video.State.QUEUE else Video.State.ERROR
+                    updateVideoState(hosterIndex, videoIndex, workingVideo ?: video, state)
+                    val message = if (workingVideo != null) {
+                        TLMR.strings.player_link_works
+                    } else {
+                        TLMR.strings.player_link_still_fails
+                    }
+                    eventChannel.trySend(Event.ShowToast(context.stringResource(message, hoster.hosterName)))
+                }
+            }
+        }
+    }
+
+    private suspend fun freshWorkingVideo(source: AnimeHttpSource, cachedHoster: Hoster, videoTitle: String): Video? {
+        val hoster = if (cachedHoster.videoList != null) {
+            refetchedHoster(source, cachedHoster) ?: return null
+        } else {
+            cachedHoster
+        }
+        val refreshed = EpisodeLoader.loadHosterVideos(context, source, hoster, force = true, useCache = false)
+        val video = (refreshed as? HosterState.Ready)?.videoList?.firstOrNull { it.videoTitle == videoTitle }
+            ?: return null
+        return HosterLoader.getResolvedVideo(source, video)?.takeIf { source.client.canOpen(it, source.headers) }
+    }
+
+    private fun showNoVideosToast(hosterName: String) {
+        val message = context.stringResource(AYMR.strings.no_available_videos)
+        eventChannel.trySend(Event.ShowToast("$hosterName: $message"))
     }
 
     /**
@@ -2487,31 +2587,47 @@ class PlayerViewModel(
         downloadManager.cancelQueuedDownloads(listOf(download))
     }
 
+    /** Opens or closes a hoster with videos. One without them is loaded again and played if it gets any. */
     fun onHosterClicked(index: Int) {
-        val state = hosterState.value[index]
+        val state = hosterState.value.getOrNull(index) ?: return
         when {
-            state.canReload -> {
-                // Captured together: the episode can change before the extraction starts.
-                val source = currentSource.value ?: return
-                val hosters = hosterList.value
-                val hoster = hosters.getOrNull(index) ?: return
-                pendingHosters.remove(index)
-                if (!hosterStateWriter.updateAt(hosters, index, HosterState.Loading(hoster.hosterName))) return
+            state.canReload -> reloadHoster(index, play = true)
+            state is HosterState.Ready -> _hosterExpandedList.updateAt(index, !_hosterExpandedList.value[index])
+        }
+    }
 
-                viewModelScope.launchIO {
-                    if (!hosterStateWriter.isCurrent(hosters)) return@launchIO
-                    val hosterState = EpisodeLoader.loadHosterVideos(
-                        context = context,
-                        source = source,
-                        hoster = hoster,
-                        force = true,
-                    )
-                    hosterStateWriter.updateAt(hosters, index, hosterState)
-                }
+    /** Looks for the videos of a hoster that has none, without leaving the current one. */
+    fun onHosterReloadClicked(index: Int) {
+        if (hosterState.value.getOrNull(index)?.canReload == true) reloadHoster(index, play = false)
+    }
+
+    private fun reloadHoster(index: Int, play: Boolean) {
+        // Captured together: the episode can change before the extraction starts.
+        val source = currentSource.value ?: return
+        val hosters = hosterList.value
+        val hoster = hosters.getOrNull(index) ?: return
+        pendingHosters.remove(index)
+        if (!hosterStateWriter.updateAt(hosters, index, HosterState.Loading(hoster.hosterName))) return
+        val selectedBefore = selectedHosterVideoIndex.value
+
+        viewModelScope.launchIO {
+            if (!hosterStateWriter.isCurrent(hosters)) return@launchIO
+            val reloaded = EpisodeLoader.loadHosterVideos(
+                context = context,
+                source = source,
+                hoster = hoster,
+                force = true,
+                useCache = play,
+            )
+            if (!hosterStateWriter.updateAt(hosters, index, reloaded)) return@launchIO
+            if (reloaded.canReload) {
+                showNoVideosToast(hoster.hosterName)
+                return@launchIO
             }
-
-            state is HosterState.Ready -> {
-                _hosterExpandedList.updateAt(index, !_hosterExpandedList.value[index])
+            // Another video may have been picked while this hoster was loading
+            if (play && selectedHosterVideoIndex.value == selectedBefore) {
+                val videos = (reloaded as? HosterState.Ready)?.videoList ?: return@launchIO
+                onVideoClicked(index, videos.indexOfFirst { it.preferred }.coerceAtLeast(0))
             }
         }
     }

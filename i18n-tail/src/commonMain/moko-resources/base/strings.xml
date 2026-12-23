@@ -931,4 +931,6 @@
     <string name="cast_device_type_dlna">DLNA</string>
     <string name="cast_device_type_fire_tv">Fire TV · %1$s</string>
     <string name="cast_device_type_samsung">Samsung · %1$s</string>
+    <string name="player_link_works">%s: the new link works</string>
+    <string name="player_link_still_fails">%s: the link still fails</string>
 </resources>
