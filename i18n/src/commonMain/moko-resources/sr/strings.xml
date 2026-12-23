@@ -271,7 +271,6 @@
     <string name="migrate">Мигрирај</string>
     <string name="migration_selection_prompt">Одаберите извор са којег ћете мигрирати</string>
     <string name="migration_dialog_what_to_include">Изаберите податке које желите да укључите</string>
-    <string name="recent_manga_time">Погл. %1$s - %2$s</string>
     <string name="updating_library">Ажурирање колекције</string>
     <string name="transition_pages_error">Учитавање страница није успело: %1$s</string>
     <string name="transition_pages_loading">Учитавање страница…</string>

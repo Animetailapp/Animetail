@@ -7,24 +7,33 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.zacsweers.metrox.viewmodel.metroViewModel
+import eu.kanade.domain.history.HistoryMedia
 import eu.kanade.presentation.category.components.ChangeCategoryDialog
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.TabContent
 import eu.kanade.presentation.entries.anime.DuplicateAnimeDialog
+import eu.kanade.presentation.history.HistoryActions
 import eu.kanade.presentation.history.HistoryDeleteAllDialog
-import eu.kanade.presentation.history.HistoryDeleteDialog
-import eu.kanade.presentation.history.anime.AnimeHistoryScreen
+import eu.kanade.presentation.history.HistoryScreen
 import eu.kanade.tachiyomi.data.connections.discord.DiscordRPCService
 import eu.kanade.tachiyomi.data.connections.discord.DiscordScreen
 import eu.kanade.tachiyomi.ui.browse.anime.migration.search.MigrateAnimeDialog
 import eu.kanade.tachiyomi.ui.browse.anime.migration.search.MigrateAnimeDialogScreenModel
+import eu.kanade.tachiyomi.ui.entries.anime.cast.AnimeCastDialogs
+import eu.kanade.tachiyomi.ui.entries.anime.cast.rememberAnimeCastController
+import eu.kanade.tachiyomi.ui.history.showHistoryRemoved
 import eu.kanade.tachiyomi.ui.main.MainActivity
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.launch
 import mihon.app.di.appGraph
 import mihon.core.navigation.AnimeRoute
 import mihon.core.navigation.CategoryRoute
@@ -43,12 +52,21 @@ fun animeHistoryTab(
     context: Context,
     fromMore: Boolean,
 ): TabContent {
-    val snackbarHostState = SnackbarHostState()
+    val snackbarHostState = remember { SnackbarHostState() }
 
     val navigator = LocalNavigator.current
     val viewModel = metroViewModel<AnimeHistoryViewModel>()
     val state by viewModel.state.collectAsStateWithLifecycle()
     val searchQuery = state.searchQuery ?: ""
+    val cast = rememberAnimeCastController()
+    val scope = rememberCoroutineScope()
+
+    fun castEpisode(episode: Episode) {
+        scope.launch {
+            val anime = viewModel.getAnime(episode.animeId) ?: return@launch
+            cast.send(anime, listOf(episode))
+        }
+    }
 
     suspend fun openEpisode(context: Context, episode: Episode?) {
         val playerPreferences = context.appGraph.playerPreferences
@@ -75,32 +93,32 @@ fun animeHistoryTab(
         titleRes = AYMR.strings.label_anime_history,
         searchEnabled = true,
         content = { contentPadding, _ ->
-            AnimeHistoryScreen(
-                state = state,
+            HistoryScreen(
+                content = state.list,
+                media = HistoryMedia.Anime,
                 searchQuery = searchQuery,
                 snackbarHostState = snackbarHostState,
-                onClickCover = { navigator.push(AnimeRoute(it)) },
-                onClickResume = viewModel::getNextEpisodeForAnime,
-                onDialogChange = viewModel::setDialog,
-                onClickFavorite = viewModel::addFavorite,
+                actions = HistoryActions(
+                    onClickCover = { navigator.push(AnimeRoute(it.titleId)) },
+                    onClickResume = {
+                        viewModel.getNextEpisodeForAnime(it.titleId, it.itemId, toCast = cast.castsTappedEpisodes)
+                    },
+                    onClickFavorite = { viewModel.addFavorite(it.titleId) },
+                    onRemove = viewModel::removeFromHistory,
+                    onRemoveTitle = viewModel::removeTitleFromHistory,
+                    onMarkSeen = viewModel::markEpisodesSeen,
+                    onCast = if (cast.canSendEpisodes) {
+                        { viewModel.getNextEpisodeForAnime(it.titleId, it.itemId, toCast = true) }
+                    } else {
+                        null
+                    },
+                ),
+                contentPadding = contentPadding,
             )
+            AnimeCastDialogs(cast)
 
             val onDismissRequest = { viewModel.setDialog(null) }
             when (val dialog = state.dialog) {
-                is AnimeHistoryViewModel.Dialog.Delete -> {
-                    HistoryDeleteDialog(
-                        onDismissRequest = onDismissRequest,
-                        onDelete = { all ->
-                            if (all) {
-                                viewModel.removeAllFromHistory(dialog.history.animeId)
-                            } else {
-                                viewModel.removeFromHistory(dialog.history)
-                            }
-                        },
-                        isManga = false,
-                    )
-                }
-
                 is AnimeHistoryViewModel.Dialog.DeleteAll -> {
                     HistoryDeleteAllDialog(
                         onDismissRequest = onDismissRequest,
@@ -159,7 +177,8 @@ fun animeHistoryTab(
                 // AM (DISCORD) -->
                 DiscordRPCService.setScreen(context, DiscordScreen.HISTORY)
                 // <-- AM (DISCORD)
-                viewModel.events.collectLatest { e ->
+                var removalSnackbar: Job? = null
+                viewModel.events.collect { e ->
                     when (e) {
                         AnimeHistoryViewModel.Event.InternalError ->
                             snackbarHostState.showSnackbar(context.stringResource(MR.strings.internal_error))
@@ -167,14 +186,36 @@ fun animeHistoryTab(
                         AnimeHistoryViewModel.Event.HistoryCleared ->
                             snackbarHostState.showSnackbar(context.stringResource(MR.strings.clear_history_completed))
 
+                        is AnimeHistoryViewModel.Event.EntriesRemoved -> {
+                            // Cancelling commits the previous removal and frees the host for this snackbar.
+                            removalSnackbar?.cancelAndJoin()
+                            removalSnackbar = launch {
+                                snackbarHostState.showHistoryRemoved(
+                                    message = context.stringResource(MR.strings.history_removed),
+                                    undoLabel = context.stringResource(MR.strings.history_undo),
+                                    onUndo = { viewModel.restoreHistory(e.historyIds) },
+                                    onCommit = { viewModel.commitRemoval(e.historyIds) },
+                                )
+                            }
+                        }
+
                         is AnimeHistoryViewModel.Event.OpenEpisode -> openEpisode(context, e.episode)
+
+                        is AnimeHistoryViewModel.Event.CastEpisode -> castEpisode(e.episode)
                     }
                 }
             }
 
             LaunchedEffect(Unit) {
                 resumeLastEpisodeSeenEvent.receiveAsFlow().collectLatest {
-                    openEpisode(context, viewModel.getNextEpisode())
+                    val episode = viewModel.getNextEpisode()
+                    if (episode != null &&
+                        cast.castsTappedEpisodes
+                    ) {
+                        castEpisode(episode)
+                    } else {
+                        openEpisode(context, episode)
+                    }
                 }
             }
         },

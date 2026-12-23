@@ -141,8 +141,6 @@
     <string name="title">Título</string>
     <string name="status">Estado</string>
     <string name="chapters">Capítulos</string>
-    <string name="dialog_with_checkbox_remove_description">Esto eliminará la fecha de lectura de este capítulo. ¿Estás seguro?</string>
-    <string name="dialog_with_checkbox_reset">Reiniciar todos los capítulos de la serie actual</string>
     <string name="chapter_progress">Pág: %1$d</string>
     <string name="no_next_chapter">Siguiente capítulo no encontrado</string>
     <string name="decode_image_error">No se pudo cargar la imagen</string>
@@ -395,7 +393,6 @@
     <string name="licenses">Licencias de código abierto</string>
     <string name="website">Página web</string>
     <string name="label_downloaded_only">Sólo ya descargados</string>
-    <string name="recent_manga_time">Caps. %1$s-%2$s</string>
     <string name="restoring_backup_canceled">Se ha cancelado la restauración</string>
     <string name="restoring_backup_error">Ha fallado la restauración de la copia de respaldo</string>
     <string name="restore_in_progress">La restauración ya está en curso</string>
@@ -957,4 +954,16 @@
     <string name="donationCampaign.paragraph3">De todas formas, Animetail seguirá siendo mantenido por mí y los voluntarios, y se mantendrá como código abierto.</string>
     <string name="donationCampaign.dismiss">Descartar</string>
     <string name="donationCampaign.contactPlatform">Discord</string>
+    <string name="history_continue_reading">Continuar leyendo</string>
+    <string name="history_chapter_number">Cap. %1$s</string>
+    <string name="history_page_number">Página %1$s</string>
+    <string name="history_read">Leído</string>
+    <string name="history_removed">Eliminado del historial</string>
+    <string name="history_undo">Deshacer</string>
+    <string name="history_remove_entry">Eliminar del historial</string>
+    <string name="history_remove_all_of_title">Eliminar todo el historial de este título</string>
+    <string name="history_open_details">Ver detalles</string>
+    <string name="history_show_more">Ver %1$d más</string>
+    <string name="history_show_less">Ver menos</string>
+    <string name="history_last_opened">última vez %1$s</string>
 </resources>
