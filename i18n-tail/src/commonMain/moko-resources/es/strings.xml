@@ -662,6 +662,7 @@
     <string name="cast_device_type_dlna">DLNA</string>
     <string name="cast_device_type_fire_tv">Fire TV · %1$s</string>
     <string name="cast_device_type_samsung">Samsung · %1$s</string>
+    <string name="discord_login_needed_for_activity">Hace falta para mostrar tu actividad en Discord, no para el registro en un canal</string>
     <string name="pref_category_discord_log">Registro de actividad en un canal</string>
     <string name="pref_discord_log_webhook">Dirección del webhook</string>
     <string name="pref_discord_log_webhook_unset">Sin configurar</string>
