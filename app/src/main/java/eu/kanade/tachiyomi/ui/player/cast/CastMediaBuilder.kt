@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.ui.player.cast
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.BitmapFactory
 import android.net.Uri
 import aniyomi.core.common.torrent.TorrentFileIndex
 import com.google.android.gms.cast.MediaInfo
@@ -11,6 +12,7 @@ import com.google.android.gms.common.images.WebImage
 import eu.kanade.tachiyomi.animesource.AnimeSource
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
+import eu.kanade.tachiyomi.util.LocalFileRegistry
 import eu.kanade.tachiyomi.util.LocalHttpServer
 import eu.kanade.tachiyomi.util.LocalHttpServerService
 import kotlinx.coroutines.Dispatchers
@@ -22,7 +24,6 @@ import tachiyomi.core.common.util.system.logcat
 import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.Socket
-import java.net.URLEncoder
 
 /** What a cast device shows about the episode it plays. */
 data class CastEpisodeInfo(
@@ -30,7 +31,7 @@ data class CastEpisodeInfo(
     val source: AnimeSource?,
     val animeTitle: String,
     val episodeName: String,
-    val thumbnailUrl: String?,
+    val artwork: CastArtwork?,
 )
 
 /** Builds the media sent to cast devices, serving downloads and torrents over the LAN. */
@@ -79,7 +80,7 @@ class CastMediaBuilder(context: Context) {
                     setHlsVideoSegmentFormat(formats.video)
                 }
             }
-            .addMetadata(episode)
+            .addMetadata(episode, artworkUrl(episode.artwork))
             .addTracks(video)
             // No duration: the local player's may belong to another video (another quality or server, or
             // the previous episode), and a longer one made forward seeks near the end overshoot it.
@@ -119,15 +120,23 @@ class CastMediaBuilder(context: Context) {
         return torrentServerUtils.getTorrentPlayLink(currentTorrent, TorrentFileIndex.OriginalOrder(index), quality)
     }
 
-    private fun MediaInfo.Builder.addMetadata(episode: CastEpisodeInfo): MediaInfo.Builder {
+    private fun MediaInfo.Builder.addMetadata(episode: CastEpisodeInfo, artworkUrl: String?): MediaInfo.Builder {
         val metadata = MediaMetadata(MediaMetadata.MEDIA_TYPE_MOVIE).apply {
             putString(MediaMetadata.KEY_TITLE, episode.animeTitle)
             putString(MediaMetadata.KEY_SUBTITLE, episode.episodeName)
-            episode.thumbnailUrl?.takeIf { it.isNotEmpty() }?.let { url ->
-                addImage(WebImage(Uri.parse(url)))
-            }
+            artworkUrl?.let { addImage(WebImage(Uri.parse(it))) }
         }
         return setMetadata(metadata)
+    }
+
+    // Custom covers and those of local anime are files on the phone, out of the device's reach.
+    private suspend fun artworkUrl(artwork: CastArtwork?): String? = when (artwork) {
+        null -> null
+
+        is CastArtwork.Web -> artwork.url
+
+        is CastArtwork.OnDevice -> getLocalServerUrl(artwork.uri, imageMimeType(artwork.uri)) +
+            artwork.version.takeIf { it > 0 }?.let { "?v=$it" }.orEmpty()
     }
 
     private fun MediaInfo.Builder.addTracks(video: Video): MediaInfo.Builder {
@@ -153,14 +162,23 @@ class CastMediaBuilder(context: Context) {
         return setMediaTracks(subtitleTracks + audioTracks)
     }
 
-    private suspend fun getLocalServerUrl(contentUri: String): String {
+    // Custom covers are stored without an extension, so the type has to come from the image itself.
+    private fun imageMimeType(uri: String): String? = runCatching {
+        context.contentResolver.openInputStream(Uri.parse(uri))?.use { stream ->
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeStream(stream, null, bounds)
+            bounds.outMimeType
+        }
+    }.getOrNull()
+
+    private suspend fun getLocalServerUrl(contentUri: String, mimeType: String? = null): String {
+        val token = LocalFileRegistry.shared.register(contentUri, mimeType)
         LocalHttpServerService.start(context)
         // The service starts its server asynchronously; a device asking for the file before it
         // listens fails the load (status 2100), so the URL is only handed out once it answers.
         if (!awaitLocalServer()) logcat(LogPriority.WARN) { "Local server for casting isn't listening yet" }
         val ip = getLocalIpAddress()
-        val encodedUri = URLEncoder.encode(contentUri, "UTF-8")
-        return "http://$ip:$port${LocalHttpServer.FILE_PATH}?uri=$encodedUri"
+        return "http://$ip:$port${LocalHttpServer.FILE_PATH}/$token"
     }
 
     private suspend fun awaitLocalServer(): Boolean {

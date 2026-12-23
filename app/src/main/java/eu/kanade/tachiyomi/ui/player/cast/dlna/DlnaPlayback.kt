@@ -7,6 +7,7 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
+import eu.kanade.tachiyomi.ui.player.cast.CastEpisodeInfo
 import eu.kanade.tachiyomi.ui.player.cast.CastProxyService
 import eu.kanade.tachiyomi.ui.player.cast.EpisodeCastSender
 import kotlinx.coroutines.CancellationException
@@ -30,6 +31,14 @@ import java.io.IOException
 internal data class DlnaMedia(val title: String, val subtitle: String, val imageUrl: String?) {
     /** The name the renderer shows for the video. */
     val displayName: String get() = subtitle.ifEmpty { title }
+
+    companion object {
+        fun of(episode: CastEpisodeInfo) = DlnaMedia(
+            title = episode.animeTitle,
+            subtitle = episode.episodeName,
+            imageUrl = episode.artwork?.localModel,
+        )
+    }
 }
 
 /**
