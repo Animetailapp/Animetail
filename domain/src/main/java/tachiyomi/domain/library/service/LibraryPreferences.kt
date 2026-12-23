@@ -8,6 +8,7 @@ import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.preference.TriState
 import tachiyomi.core.common.preference.getEnum
+import tachiyomi.core.common.preference.getObjectFromString
 import tachiyomi.domain.entries.anime.model.Anime
 import tachiyomi.domain.entries.manga.model.Manga
 import tachiyomi.domain.library.anime.model.AnimeGroupLibraryMode
@@ -17,6 +18,7 @@ import tachiyomi.domain.library.manga.model.MangaGroupLibraryMode
 import tachiyomi.domain.library.manga.model.MangaLibraryGroup
 import tachiyomi.domain.library.manga.model.MangaLibrarySort
 import tachiyomi.domain.library.model.LibraryDisplayMode
+import kotlin.random.Random
 
 @Inject
 @SingleIn(AppScope::class)
@@ -171,6 +173,33 @@ class LibraryPreferences(
 
     val randomAnimeSortSeed = preferenceStore.getInt("library_random_anime_sort_seed", 0)
     val randomMangaSortSeed = preferenceStore.getInt("library_random_manga_sort_seed", 0)
+
+    val randomAnimeCategorySeeds: Preference<Map<Long, Int>> = preferenceStore.getObjectFromString(
+        "library_random_anime_category_seeds",
+        emptyMap(),
+        ::serializeCategorySeeds,
+        ::deserializeCategorySeeds,
+    )
+    val randomMangaCategorySeeds: Preference<Map<Long, Int>> = preferenceStore.getObjectFromString(
+        "library_random_manga_category_seeds",
+        emptyMap(),
+        ::serializeCategorySeeds,
+        ::deserializeCategorySeeds,
+    )
+
+    fun animeRandomSeedFor(categoryId: Long): Int =
+        randomAnimeCategorySeeds.get()[categoryId] ?: randomAnimeSortSeed.get()
+
+    fun mangaRandomSeedFor(categoryId: Long): Int =
+        randomMangaCategorySeeds.get()[categoryId] ?: randomMangaSortSeed.get()
+
+    fun reshuffleAnimeCategory(categoryId: Long) {
+        randomAnimeCategorySeeds.set(randomAnimeCategorySeeds.get() + (categoryId to Random.nextInt()))
+    }
+
+    fun reshuffleMangaCategory(categoryId: Long) {
+        randomMangaCategorySeeds.set(randomMangaCategorySeeds.get() + (categoryId to Random.nextInt()))
+    }
 
     // Mixture Columns
 
@@ -532,4 +561,17 @@ class LibraryPreferences(
             LIBRARY_UPDATE_ANIME_CATEGORIES_EXCLUDE_PREF_KEY,
         )
     }
+}
+
+private fun serializeCategorySeeds(seeds: Map<Long, Int>): String =
+    seeds.entries.joinToString(";") { (id, seed) -> "$id:$seed" }
+
+private fun deserializeCategorySeeds(raw: String): Map<Long, Int> {
+    if (raw.isEmpty()) return emptyMap()
+    return raw.split(";").mapNotNull { pair ->
+        val parts = pair.split(":")
+        val id = parts.getOrNull(0)?.toLongOrNull() ?: return@mapNotNull null
+        val seed = parts.getOrNull(1)?.toIntOrNull() ?: return@mapNotNull null
+        id to seed
+    }.toMap()
 }

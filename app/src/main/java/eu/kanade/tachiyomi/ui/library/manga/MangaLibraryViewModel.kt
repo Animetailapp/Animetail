@@ -164,8 +164,9 @@ class MangaLibraryViewModel(
 //                    libraryPreferences.mangaSortingMode.changes(),
                     combine(
                         libraryPreferences.mangaSortingMode.changes(),
-                        libraryPreferences.randomMangaSortSeed.changes(),   // <-- baru
-                    ) { sort, _ -> sort },
+                        libraryPreferences.randomMangaSortSeed.changes(),
+                        libraryPreferences.randomMangaCategorySeeds.changes(),
+                    ) { sort, _, _ -> sort },
                     ::Pair,
                 ),
                 // SY <--
@@ -415,7 +416,7 @@ class MangaLibraryViewModel(
 
         return mapValues { (key, value) ->
             if (key.sort.type == MangaLibrarySort.Type.Random) {
-                return@mapValues value.shuffled(Random(libraryPreferences.randomMangaSortSeed.get()))
+                return@mapValues value.shuffled(Random(libraryPreferences.mangaRandomSeedFor(key.id)))
             }
 
             // Use groupSort if we're in a grouped mode, otherwise use the category's sort
@@ -786,7 +787,8 @@ class MangaLibraryViewModel(
     }
 
     fun reshuffle() {
-        libraryPreferences.randomMangaSortSeed.set(Random.nextInt())
+        val category = state.value.categories.getOrNull(activeCategoryIndex) ?: return
+        libraryPreferences.reshuffleMangaCategory(category.id)
     }
 
     fun clearSelection() {

@@ -178,8 +178,9 @@ class AnimeLibraryViewModel(
                     state.map { it.groupType }.distinctUntilChanged(),
                     combine(
                         libraryPreferences.animeSortingMode.changes(),
-                        libraryPreferences.randomAnimeSortSeed.changes(),   // <-- baru
-                    ) { sort, _ -> sort },
+                        libraryPreferences.randomAnimeSortSeed.changes(),
+                        libraryPreferences.randomAnimeCategorySeeds.changes(),
+                    ) { sort, _, _ -> sort },
                     ::Pair,
                 ),
                 // SY <--
@@ -444,7 +445,7 @@ class AnimeLibraryViewModel(
 
         return mapValues { (key, value) ->
             if (key.sort.type == AnimeLibrarySort.Type.Random) {
-                return@mapValues value.shuffled(Random(libraryPreferences.randomAnimeSortSeed.get()))
+                return@mapValues value.shuffled(Random(libraryPreferences.animeRandomSeedFor(key.id)))
             }
 
             // Use groupSort if we're in a grouped mode, otherwise use the category's sort
@@ -825,7 +826,8 @@ class AnimeLibraryViewModel(
     }
 
     fun reshuffle() {
-        libraryPreferences.randomAnimeSortSeed.set(Random.nextInt())
+        val category = state.value.categories.getOrNull(activeCategoryIndex) ?: return
+        libraryPreferences.reshuffleAnimeCategory(category.id)
     }
 
     fun clearSelection() {
