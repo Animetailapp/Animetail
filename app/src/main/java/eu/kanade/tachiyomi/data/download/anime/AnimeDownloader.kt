@@ -135,6 +135,8 @@ class AnimeDownloader(
         FFmpegOutputCache(File(context.getExternalFilesDir(null) ?: context.filesDir, "ffmpeg_tmp"))
     }
 
+    private val converter by lazy { DownloadConverter(context, preferences, ffmpegOutputCache) }
+
     /** Counts retries, so the running downloader picks up retried downloads. */
     private val retries = MutableStateFlow(0)
 
@@ -633,6 +635,7 @@ class AnimeDownloader(
 
             val filename = DiskUtil.buildValidFilename("${download.anime.title} - ${download.episode.name}")
             tmpDir.findFile("${filename}_tmp.mkv")?.delete()
+            convertVideo(download, tmpDir)
             val episodeDir = finalizeEpisodeDir(animeDir, tmpDir, episodeDirname)
                 ?: throw IOException("Failed to move ${tmpDir.name} to $episodeDirname")
 
@@ -641,7 +644,8 @@ class AnimeDownloader(
             DiskUtil.createNoMediaFile(episodeDir, context)
 
             episodeDir.listFiles().orEmpty()
-                .firstOrNull { "video" in it.type.orEmpty() }
+                .filter { "video" in it.type.orEmpty() }
+                .minByOrNull { KeptOriginalVideo.isKeptOriginal(it.name) }
                 ?.let { saveSourceSegments(download, it.length()) }
 
             download.status = AnimeDownload.State.DOWNLOADED
@@ -662,6 +666,25 @@ class AnimeDownloader(
             // Failed or interrupted (paused, moved, network lost): the next attempt starts from the
             // queued video again, or picks a video with fresh links
             if (download.status != AnimeDownload.State.DOWNLOADED) download.video = queuedVideo
+        }
+    }
+
+    private suspend fun convertVideo(download: AnimeDownload, tmpDir: UniFile) {
+        val filename = DiskUtil.buildValidFilename(download.episode.name)
+        try {
+            val converted = withIOContext {
+                converter.convert(tmpDir, filename, download.episode.id) { fraction ->
+                    val percent = (fraction * 100).toInt()
+                    // FFmpeg reports twice a second; the notification only needs whole percents
+                    if (download.conversion?.let { (it * 100).toInt() } != percent) {
+                        download.conversion = fraction
+                        notifier.onProgressChange(download)
+                    }
+                }
+            }
+            if (!converted) notifier.onWarning(context.stringResource(TLMR.strings.download_conversion_failed))
+        } finally {
+            download.conversion = null
         }
     }
 
@@ -782,7 +805,7 @@ class AnimeDownloader(
         val filename = DiskUtil.buildValidFilename(download.episode.name)
 
         // Try to find the video file
-        val videoFile = tmpDir.listFiles()?.firstOrNull { it.name!!.startsWith("$filename.mkv") }
+        val videoFile = tmpDir.finishedVideo(filename)
 
         try {
             // If the video is already downloaded, do nothing. Otherwise download from network
@@ -999,7 +1022,7 @@ class AnimeDownloader(
         val probeOutput = try {
             HlsSegmentNames.probe { inputOptions ->
                 val probeCommand = "${SourceProbe.FFPROBE_ARGS} $inputOptions \"${relay.relayUrl(video.videoUrl)}\""
-                runFFprobe(FFmpegKitConfig.parseArguments(probeCommand))
+                runFFprobe(context.cacheDir, FFmpegKitConfig.parseArguments(probeCommand))
             }
         } catch (e: Exception) {
             if (e is CancellationException) throw e
@@ -1191,7 +1214,7 @@ class AnimeDownloader(
             val formatName = HlsSegmentNames.probe { inputOptions ->
                 val command = "-v quiet $inputOptions -show_entries format=format_name " +
                     "-of default=noprint_wrappers=1:nokey=1 \"$url\""
-                runFFprobe(FFmpegKitConfig.parseArguments(command))
+                runFFprobe(context.cacheDir, FFmpegKitConfig.parseArguments(command))
             }
             formatName.trim() == "hls"
         } catch (e: Exception) {
@@ -1201,36 +1224,7 @@ class AnimeDownloader(
     }
 
     private suspend fun getDuration(ffprobeCommand: Array<String>): Float? {
-        return runFFprobe(ffprobeCommand).toFloatOrNull()
-    }
-
-    private suspend fun runFFprobe(ffprobeCommand: Array<String>): String {
-        // ffprobe prints through FFmpeg's log callback, which the player takes over once it has been
-        // opened (mpv uses the same FFmpeg libraries). FFmpegKit then gets no output from it at all,
-        // until the app restarts. The file that -o writes doesn't depend on that callback.
-        val outputFile = File.createTempFile("ffprobe", ".txt", context.cacheDir)
-        try {
-            // A thread can run ffprobe with -o only once (see withSingleUseExecutor).
-            withSingleUseExecutor { executor ->
-                suspendCancellableCoroutine { continuation ->
-                    val session = FFprobeKit.executeWithArgumentsAsync(
-                        arrayOf("-o", outputFile.absolutePath) + ffprobeCommand,
-                        {
-                            if (it.getReturnCode()?.isValueSuccess() == true) {
-                                continuation.resume(it)
-                            } else {
-                                continuation.resumeWithException(Exception(it.getOutput()))
-                            }
-                        },
-                        executor,
-                    )
-                    continuation.invokeOnCancellation { session.cancel() }
-                }
-            }
-            return outputFile.readText()
-        } finally {
-            outputFile.delete()
-        }
+        return runFFprobe(context.cacheDir, ffprobeCommand).toFloatOrNull()
     }
 
     /**
@@ -1572,7 +1566,18 @@ internal fun downloadedMediaMs(videoFrames: Int, frameRate: Double?, ffmpegTimeM
  * has not finished, or one whose last attempt failed, and must not be finalized as the episode.
  */
 internal fun UniFile.hasSingleFinishedVideo(): Boolean {
-    return listFiles().orEmpty().count { it.extension != "tmp" } == 1
+    val finished = listFiles().orEmpty().filter { it.extension != "tmp" }
+    return finished.filterNot { KeptOriginalVideo.isKeptOriginal(it.name) }.ifEmpty { finished }.size == 1
+}
+
+/**
+ * The video of [filename] an earlier attempt finished in this episode directory: as downloaded, or
+ * already converted to MP4 when the attempt stopped before the directory was finalized.
+ */
+internal fun UniFile.finishedVideo(filename: String): UniFile? {
+    return listFiles().orEmpty().firstOrNull {
+        it.name.orEmpty().startsWith("$filename.mkv") || it.name == "$filename.mp4"
+    }
 }
 
 /**

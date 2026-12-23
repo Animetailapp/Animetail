@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastMap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.cash.sqldelight.async.coroutines.awaitAsList
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
@@ -46,6 +47,8 @@ import eu.kanade.presentation.browse.anime.components.AnimeSourceIcon
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.tachiyomi.animesource.model.FetchType
+import eu.kanade.tachiyomi.data.cache.AnimeBackgroundCache
+import eu.kanade.tachiyomi.data.cache.AnimeCoverCache
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -57,6 +60,7 @@ import mihon.core.navigation.LocalNavigator
 import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.core.common.util.lang.launchUI
 import tachiyomi.core.common.util.lang.toLong
+import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.core.common.util.lang.withNonCancellableContext
 import tachiyomi.data.source.anime.mapSourceToDomainSource
 import tachiyomi.domain.source.anime.interactor.GetAnimeSourcesWithNonLibraryAnime
@@ -257,6 +261,8 @@ private fun ClearDatabaseItem(
 @ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())
 class ClearAnimeDatabaseViewModel(
     private val database: AnimeDatabase,
+    private val coverCache: AnimeCoverCache,
+    private val backgroundCache: AnimeBackgroundCache,
     private val getSourcesWithNonLibraryAnime: GetAnimeSourcesWithNonLibraryAnime,
     private val sourceManager: AnimeSourceManager,
 ) : ViewModel() {
@@ -336,6 +342,12 @@ class ClearAnimeDatabaseViewModel(
         database.animesQueries.deleteNonLibraryAnime(animeIds, keepWatchedAnime.toLong())
         database.animesQueries.removeParentIdByIds(orphaned)
         database.animehistoryQueries.removeResettedHistory()
+
+        withIOContext {
+            val remainingAnimeIds: suspend () -> List<Long> = { database.animesQueries.getAllAnimeIds().awaitAsList() }
+            coverCache.deleteOrphanedCustomCovers(remainingAnimeIds)
+            backgroundCache.deleteOrphanedCustomBackgrounds(remainingAnimeIds)
+        }
     }
 
     fun toggleSelection(source: AnimeSource) = state.update { state ->
