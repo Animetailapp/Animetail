@@ -662,4 +662,6 @@
     <string name="cast_device_type_dlna">DLNA</string>
     <string name="cast_device_type_fire_tv">Fire TV · %1$s</string>
     <string name="cast_device_type_samsung">Samsung · %1$s</string>
+    <string name="pref_use_tracker_info">Usar la información del servicio de seguimiento</string>
+    <string name="pref_use_tracker_info_summary">Al empezar a seguir una entrada, muestra el título, autor, artista y descripción del servicio de seguimiento. Lo que falte sale de la extensión. Tus ediciones y las etiquetas no cambian</string>
 </resources>
