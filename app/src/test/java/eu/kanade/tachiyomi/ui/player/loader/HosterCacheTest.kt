@@ -2,8 +2,16 @@ package eu.kanade.tachiyomi.ui.player.loader
 
 import eu.kanade.tachiyomi.animesource.model.Hoster
 import eu.kanade.tachiyomi.animesource.model.Video
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
@@ -173,6 +181,44 @@ class HosterCacheTest {
 
         assertNull(restarted.getVideos(SOURCE, voe))
     }
+
+    @Test
+    fun `a load that ignores its cancellation cannot leave stale links after a reload`() = runTest {
+        val response = CompletableDeferred<Unit>()
+        val load = launchRequest(response)
+
+        val reload = launch { cache.invalidateEpisodeAfter(load, SOURCE, "/ep/1") }
+        runCurrent()
+        response.complete(Unit)
+        reload.join()
+
+        assertNull(cache.getHosters(SOURCE, "/ep/1"))
+        assertNull(cache.getVideos(SOURCE, voe))
+    }
+
+    @Test
+    fun `reloading twice still waits for the first load`() = runTest {
+        val response = CompletableDeferred<Unit>()
+        val load = launchRequest(response)
+
+        val firstReload = launch { cache.invalidateEpisodeAfter(load, SOURCE, "/ep/1") }
+        runCurrent()
+        val secondReload = launch { cache.invalidateEpisodeAfter(firstReload, SOURCE, "/ep/1") }
+        runCurrent()
+        assertTrue(secondReload.isActive)
+        response.complete(Unit)
+        secondReload.join()
+
+        assertNull(cache.getHosters(SOURCE, "/ep/1"))
+    }
+
+    private fun TestScope.launchRequest(response: CompletableDeferred<Unit>) = launch {
+        withContext(NonCancellable) {
+            response.await()
+            cache.putHosters(SOURCE, "/ep/1", listOf(voe))
+            cache.putVideos(SOURCE, voe, videos)
+        }
+    }.also { runCurrent() }
 
     private companion object {
         const val SOURCE = 42L
