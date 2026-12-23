@@ -2315,12 +2315,15 @@ class PlayerViewModel(
      * @param hosterNames every hoster name of the episode, highest priority first.
      */
     fun updateHosterPriority(choice: PriorityChoice) {
-        saveMergedPriority(
-            playerPreferences.hosterPriority(),
-            playerPreferences.disabledHosters(),
-            choice.hosters,
-            choice.disabledHosters,
-        )
+        // Variant orders are saved by the editor; reloading from the cache sorts the videos again with them.
+        if (choice.hosters.isNotEmpty()) {
+            saveMergedPriority(
+                playerPreferences.hosterPriority(),
+                playerPreferences.disabledHosters(),
+                choice.hosters,
+                choice.disabledHosters,
+            )
+        }
         if (choice.options.isNotEmpty()) {
             saveMergedPriority(
                 playerPreferences.videoOptionPriority(),
