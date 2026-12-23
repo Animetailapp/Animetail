@@ -974,6 +974,7 @@ class PlayerActivity : BaseActivity() {
                     mpv.getPropertyDouble("time-pos")?.toFloat() ?: 0f,
                     mpv.getPropertyDouble("duration")?.toFloat() ?: 0f,
                 )
+                updateDiscordRPCAfterSeek()
             }
 
             MPV.mpvEvent.MPV_EVENT_END_FILE -> {
@@ -1805,8 +1806,20 @@ class PlayerActivity : BaseActivity() {
         }
     }
 
+    private var seekActivityJob: Job? = null
+
+    /** Discord counts the time by itself, so it needs the new position. Seeks in a row are sent as one. */
+    private fun updateDiscordRPCAfterSeek() {
+        seekActivityJob?.cancel()
+        seekActivityJob = viewModel.viewModelScope.launchIO {
+            delay(1.seconds)
+            updateDiscordRPC(exitingPlayer = false)
+        }
+    }
+
     private fun updateDiscordRPC(exitingPlayer: Boolean) {
         if (!connectionsPreferences.enableDiscordRPC().get()) return
+        seekActivityJob?.cancel()
         hidePausedActivityJob?.cancel()
         if (!exitingPlayer) hidePausedActivityJob = hideActivityIfStillPaused()
 
