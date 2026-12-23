@@ -668,6 +668,8 @@
     <string name="pref_discord_log_webhook_set">Configurado</string>
     <string name="pref_discord_log_webhook_help">En Discord, abre los ajustes de un canal tuyo, entra en Integraciones &gt; Webhooks &gt; Nuevo webhook y copia su dirección. Todos los que estén en ese canal verán lo que ves y lees</string>
     <string name="pref_discord_log_webhook_invalid">Esa no es la dirección de un webhook de Discord</string>
+    <string name="pref_discord_log_enabled">Enviar al canal</string>
+    <string name="pref_discord_log_enabled_summary">Apágalo para pausar el registro sin quitar el webhook. Lo que veas o leas mientras tanto no se envía</string>
     <string name="pref_discord_log_events">Eventos que se registran</string>
     <string name="pref_discord_log_test">Enviar un mensaje de prueba</string>
     <string name="discord_log_test_sent">Mensaje enviado, revisa tu canal</string>

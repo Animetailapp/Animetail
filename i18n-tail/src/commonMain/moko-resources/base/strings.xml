@@ -937,6 +937,8 @@
     <string name="pref_discord_log_webhook_set">Set up</string>
     <string name="pref_discord_log_webhook_help">In Discord, open the settings of a channel of yours, then Integrations &gt; Webhooks &gt; New webhook, and copy its address. Everyone in that channel will see what you watch and read</string>
     <string name="pref_discord_log_webhook_invalid">That isn\'t the address of a Discord webhook</string>
+    <string name="pref_discord_log_enabled">Send to the channel</string>
+    <string name="pref_discord_log_enabled_summary">Turn it off to pause the log without removing the webhook. What you watch or read meanwhile is never sent</string>
     <string name="pref_discord_log_events">Events to log</string>
     <string name="pref_discord_log_test">Send a test message</string>
     <string name="discord_log_test_sent">Message sent, check your channel</string>

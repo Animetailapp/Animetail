@@ -137,12 +137,16 @@ class DiscordActivityLog(
      * reached.
      */
     suspend fun sendWeeklySummary(): Boolean {
+        if (!preferences.discordLogEnabled().get()) return true
         val now = Instant.now()
         val lastSummary = Instant.ofEpochMilli(preferences.discordLogLastSummary().get())
         val sent = sendSummary(since = maxOf(lastSummary, now.minus(SUMMARY_PERIOD)))
         if (sent) preferences.discordLogLastSummary().set(now.toEpochMilli())
         return sent
     }
+
+    /** What was seen while the log was paused stays out of the next summary. */
+    fun onResumed() = preferences.discordLogLastSummary().set(Instant.now().toEpochMilli())
 
     /** Sends the last seven days without waiting for Sunday. */
     suspend fun sendSummaryNow(): Boolean = sendSummary(since = Instant.now().minus(SUMMARY_PERIOD))
@@ -166,7 +170,8 @@ class DiscordActivityLog(
         context.pluralStringResource(plural, count.toInt(), count)
 
     private fun enqueue(vararg events: DiscordLogEvent, sendEvent: suspend () -> Unit) {
-        if (preferences.discordLogWebhook().get().isBlank() || events.none(::isChosen)) return
+        if (!preferences.discordLogEnabled().get() || preferences.discordLogWebhook().get().isBlank()) return
+        if (events.none(::isChosen)) return
         pendingEvents.trySend(sendEvent)
     }
 

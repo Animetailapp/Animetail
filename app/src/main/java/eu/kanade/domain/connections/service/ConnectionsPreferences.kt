@@ -37,6 +37,8 @@ class ConnectionsPreferences(
     /** Whoever has this address can post in the channel, so it's private like a password. */
     fun discordLogWebhook() = preferenceStore.getString(Preference.privateKey("discord_log_webhook"), "")
 
+    fun discordLogEnabled() = preferenceStore.getBoolean("pref_discord_log_enabled", true)
+
     fun discordLogEvents() = preferenceStore.getStringSet("pref_discord_log_events", DiscordLogEvent.defaults)
 
     fun discordLogWeeklySummary() = preferenceStore.getBoolean("pref_discord_log_weekly_summary", false)
