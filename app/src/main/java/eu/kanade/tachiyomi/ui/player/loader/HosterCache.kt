@@ -53,6 +53,14 @@ class HosterCache(
     private val hosters = BoundedMap<String, Entry<List<Hoster>>>(maxEpisodes)
     private val videos = BoundedMap<String, Entry<List<Video>>>(maxHosters)
 
+    /**
+     * How many times an episode was invalidated. Read it before fetching a list and pass it when storing the
+     * result, so a request that was already running can't bring the dropped links back.
+     */
+    @Volatile
+    var invalidations = 0
+        private set
+
     private var restored = store == null
     private val writeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var writeJob: Job? = null
@@ -96,9 +104,15 @@ class HosterCache(
         catalog.mapValues { (_, servers) -> servers.mapValues { (_, titles) -> titles.toList() } }
     }
 
-    fun putHosters(sourceId: Long, episodeUrl: String, hosterList: List<Hoster>, persist: Boolean = true) {
+    fun putHosters(
+        sourceId: Long,
+        episodeUrl: String,
+        hosterList: List<Hoster>,
+        persist: Boolean = true,
+        fetchedSince: Int = invalidations,
+    ) {
         if (hosterList.isEmpty() || hosterTtl() == Duration.ZERO) return
-        update { hosters[episodeKey(sourceId, episodeUrl)] = Entry(hosterList, clock(), persist) }
+        updateIfValid(fetchedSince) { hosters[episodeKey(sourceId, episodeUrl)] = Entry(hosterList, clock(), persist) }
     }
 
     fun getVideos(sourceId: Long, hoster: Hoster): List<Video>? = synchronized(this) {
@@ -106,9 +120,15 @@ class HosterCache(
         videos.freshValue(hosterKey(sourceId, hoster), videoTtl())
     }
 
-    fun putVideos(sourceId: Long, hoster: Hoster, videoList: List<Video>, persist: Boolean = true) {
+    fun putVideos(
+        sourceId: Long,
+        hoster: Hoster,
+        videoList: List<Video>,
+        persist: Boolean = true,
+        fetchedSince: Int = invalidations,
+    ) {
         if (videoList.isEmpty() || videoTtl() == Duration.ZERO) return
-        update { videos[hosterKey(sourceId, hoster)] = Entry(videoList, clock(), persist) }
+        updateIfValid(fetchedSince) { videos[hosterKey(sourceId, hoster)] = Entry(videoList, clock(), persist) }
     }
 
     /** Drops the video list of a single [hoster], e.g. after one of its links failed to play. */
@@ -119,6 +139,7 @@ class HosterCache(
     /** Drops the hoster list of an episode along with the video lists of every hoster in it. */
     fun invalidateEpisode(sourceId: Long, episodeUrl: String) {
         update {
+            invalidations++
             hosters.remove(episodeKey(sourceId, episodeUrl))?.value?.forEach { hoster ->
                 videos.remove(hosterKey(sourceId, hoster))
             }
@@ -210,6 +231,12 @@ class HosterCache(
             restoreIfNeeded()
             change()
             if (writeNow) writeNow() else scheduleWrite()
+        }
+    }
+
+    private inline fun updateIfValid(fetchedSince: Int, change: () -> Unit) {
+        synchronized(this) {
+            if (fetchedSince == invalidations) update(change = change)
         }
     }
 
