@@ -17,6 +17,7 @@ import logcat.LogPriority
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.logging.HttpLoggingInterceptor
 import tachiyomi.core.common.util.system.logcat
 import java.io.IOException
 import kotlin.time.Duration.Companion.seconds
@@ -53,6 +54,12 @@ class DiscordWebhook(
     private val networkHelper: NetworkHelper,
     private val json: Json,
 ) {
+    /** Anyone with the address can write in the channel, so it's kept out of the HTTP log. */
+    private val client by lazy {
+        networkHelper.client.newBuilder()
+            .apply { networkInterceptors().removeAll { it is HttpLoggingInterceptor } }
+            .build()
+    }
 
     /**
      * Posts [message] and returns whether Discord accepted it, waiting once if it asks to slow down. The address is a
@@ -63,7 +70,7 @@ class DiscordWebhook(
         repeat(2) {
             val request = POST(url.toString(), body = body.toRequestBody(jsonMime))
             val retryAfter = try {
-                networkHelper.client.newCall(request).await().use { response ->
+                client.newCall(request).await().use { response ->
                     if (response.isSuccessful) return true
                     logcat(LogPriority.WARN) { "Discord webhook answered ${response.code}" }
                     if (response.code != HTTP_TOO_MANY_REQUESTS) return false
