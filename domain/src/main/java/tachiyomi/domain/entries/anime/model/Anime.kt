@@ -351,6 +351,13 @@ data class Anime(
         const val ANIME_AIRING_TIME_MASK = 0x0FFFFFFFF000000L
         const val ANIME_INTRO_DISABLE_MASK = 0x100000000000000L
 
+        /**
+         * The viewer flags a backup keeps. Backups store them in a 32-bit field, which cuts the airing time in half
+         * and turns it into a date in 2106 once the sign is extended on restore, so the airing time, a cache the
+         * tracker refills, stays on the device.
+         */
+        const val ANIME_BACKUP_VIEWER_MASK = ANIME_INTRO_MASK or ANIME_AIRING_EPISODE_MASK
+
         /** [audioLanguage] value that follows the global "Default audio language" setting. */
         const val AUDIO_LANGUAGE_DEFAULT = ""
 

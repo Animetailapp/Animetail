@@ -2,6 +2,8 @@ package eu.kanade.presentation.more.settings.screen.player
 
 import android.content.Context
 import android.os.Build
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
@@ -9,14 +11,20 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import eu.kanade.core.preference.asState
+import eu.kanade.core.util.ifAnimeSourcesLoaded
 import eu.kanade.domain.base.BasePreferences
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.screen.SearchableSettings
+import eu.kanade.presentation.player.components.HosterPriorityDialog
+import eu.kanade.presentation.player.components.ServerCatalog
+import eu.kanade.presentation.player.components.loadServerCatalog
 import eu.kanade.tachiyomi.ui.player.AMNIS
 import eu.kanade.tachiyomi.ui.player.JUST_PLAYER
 import eu.kanade.tachiyomi.ui.player.MPV_KT
@@ -177,12 +185,11 @@ data object PlayerSettingsPlayerScreen : SearchableSettings {
         val cacheMinutes = playerPreferences.hosterCacheMinutes()
         val disabledPref = playerPreferences.disabledHosters()
         val disabled by disabledPref.collectAsState()
-        // Hosters are named by each extension, so only the ones saved from the player are known.
         val savedHosters = remember(priority, disabled) {
-            (HosterPriority.parseNames(priority) + HosterPriority.parseNames(disabled)).distinct()
+            (HosterPriority.parseNames(priority) + HosterPriority.parseNames(disabled)).distinctBy { it.lowercase() }
         }
         val disabledHosters = remember(disabled) { HosterPriority.parseNames(disabled).toSet() }
-        var showPriorityDialog by remember { mutableStateOf(false) }
+        var showPriorityDialog by rememberSaveable { mutableStateOf(false) }
         var linkCacheBytes by remember { mutableLongStateOf(0L) }
         val scope = rememberCoroutineScope()
         LaunchedEffect(Unit) {
@@ -190,12 +197,19 @@ data object PlayerSettingsPlayerScreen : SearchableSettings {
         }
 
         if (showPriorityDialog) {
+            val sourcesLoaded = ifAnimeSourcesLoaded()
+            val catalog by produceState<ServerCatalog?>(null, context, sourcesLoaded) {
+                if (sourcesLoaded) value = withIOContext { loadServerCatalog(context) }
+            }
             HosterPriorityDialog(
-                hosterNames = savedHosters,
+                hosterNames = catalog?.let { (savedHosters + it.names).distinctBy(String::lowercase) },
+                sourcesByServer = catalog?.sources.orEmpty(),
+                variantsByServer = catalog?.variants.orEmpty(),
+                scopeLabel = stringResource(AYMR.strings.hoster_priority_global_scope),
                 disabledNames = disabledHosters,
                 onConfirm = { order, disabledNames ->
-                    priorityPref.set(order.joinToString(", "))
-                    disabledPref.set(disabledNames.joinToString(", "))
+                    priorityPref.set(HosterPriority.joinNames(order))
+                    disabledPref.set(HosterPriority.joinNames(disabledNames))
                     showPriorityDialog = false
                 },
                 onDismissRequest = { showPriorityDialog = false },
@@ -240,8 +254,8 @@ data object PlayerSettingsPlayerScreen : SearchableSettings {
                 ),
                 Preference.PreferenceItem.TextPreference(
                     title = stringResource(AYMR.strings.pref_hosters_priority),
-                    subtitle = hosterPrioritySummary(savedHosters, disabledHosters),
-                    enabled = savedHosters.isNotEmpty(),
+                    icon = Icons.Outlined.SwapVert,
+                    subtitle = hosterPrioritySummary(savedHosters, disabled),
                     onClick = { showPriorityDialog = true },
                 ),
                 Preference.PreferenceItem.TextPreference(
@@ -375,11 +389,10 @@ data object PlayerSettingsPlayerScreen : SearchableSettings {
     }
 
     @Composable
-    private fun hosterPrioritySummary(hosters: List<String>, disabled: Set<String>): String {
-        if (hosters.isEmpty()) return stringResource(AYMR.strings.pref_hosters_priority_empty)
-        val enabled = hosters.filterNot { it in disabled }.joinToString(", ")
-        if (disabled.isEmpty()) return enabled
-        return stringResource(AYMR.strings.pref_hosters_priority_summary, enabled, disabled.size)
+    private fun hosterPrioritySummary(hosters: List<String>, disabled: String): String {
+        if (hosters.isEmpty()) return stringResource(AYMR.strings.hoster_priority_default_order)
+        val manualCount = hosters.count(HosterPriority("", disabled)::isDisabled)
+        return stringResource(AYMR.strings.hoster_priority_counts, hosters.size - manualCount, manualCount)
     }
 
     @Composable

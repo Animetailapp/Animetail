@@ -75,7 +75,12 @@ internal fun LazyGridItemScope.AnimeUpdatesUiItem(
     }
     val onClickTitle = { onClickCover(updatesItem) }.takeIf { !selectionMode }
     val progress = update.watchedFraction().takeIf { !group.isGroup }
-    val progressText = progress?.let { stringResource(TLMR.strings.updates_time_left, update.minutesLeft()) }
+    val conversion = updatesItem.downloadProgressProvider().takeIf { it.isConverting && !group.isGroup }
+    val progressText = if (conversion != null) {
+        stringResource(TLMR.strings.download_converting_progress, conversion.percent)
+    } else {
+        progress?.let { stringResource(TLMR.strings.updates_time_left, update.minutesLeft()) }
+    }
     val downloadIndicator: (@Composable () -> Unit)? = if (group.isGroup) {
         null
     } else {
