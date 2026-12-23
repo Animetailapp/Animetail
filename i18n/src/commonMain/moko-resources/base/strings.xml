@@ -912,8 +912,6 @@
     <!-- missing undo feature after Compose rewrite #7454 -->
 
     <!-- Dialog option with checkbox view -->
-    <string name="dialog_with_checkbox_remove_description">This will remove the read date of this chapter. Are you sure?</string>
-    <string name="dialog_with_checkbox_reset">Reset all chapters for this entry</string>
 
     <!-- Image notifier -->
     <string name="picture_saved">Picture saved</string>
@@ -958,7 +956,6 @@
     <string name="pref_filter_upcoming_categories_details">Titles in excluded categories are not shown, even if they are also in any of the included categories.</string>
 
     <!-- History -->
-    <string name="recent_manga_time">Ch. %1$s - %2$s</string>
     <string name="pref_clear_history">Clear history</string>
     <string name="clear_history_completed">History deleted</string>
     <string name="clear_history_confirmation">Are you sure? All history will be lost.</string>
@@ -1145,4 +1142,16 @@
     <string name="migrationListScreen.migrateDialog.cancelLabel">Cancel</string>
     <string name="migrationListScreen.progressDialog.cancelLabel">Cancel</string>
     <string name="migrationListScreen.matchWithoutChapterToast">No updates found, this entry cannot be used for migration</string>
+    <string name="history_continue_reading">Continue reading</string>
+    <string name="history_chapter_number">Ch. %1$s</string>
+    <string name="history_page_number">Page %1$s</string>
+    <string name="history_read">Read</string>
+    <string name="history_removed">Removed from history</string>
+    <string name="history_undo">Undo</string>
+    <string name="history_remove_entry">Remove from history</string>
+    <string name="history_remove_all_of_title">Remove all history of this title</string>
+    <string name="history_open_details">View details</string>
+    <string name="history_show_more">Show %1$d more</string>
+    <string name="history_show_less">Show less</string>
+    <string name="history_last_opened">last opened %1$s</string>
 </resources>

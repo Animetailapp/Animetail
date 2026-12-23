@@ -323,7 +323,6 @@
     <string name="notification_chapters_multiple">Hoofdstukken %1$s</string>
     <string name="notification_chapters_single_and_more">Hoofdstuk %1$s en %2$d meer</string>
     <string name="notification_chapters_single">Hoofdstuk %1$s</string>
-    <string name="recent_manga_time">Hfst. %1$s - %2$s</string>
     <string name="updating_library">Bibliotheek bijwerken</string>
     <string name="add_tracking">Tracking toevoegen</string>
     <string name="manga_info_collapse">Minder</string>

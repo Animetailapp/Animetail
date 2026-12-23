@@ -173,7 +173,6 @@
     <string name="share_screenshot_info">%1$s: %2$s, %3$s</string>
     <string name="episode_progress">התקדמות: %1$s/%2$s</string>
     <string name="episode_progress_no_total">התקדמות: %1$s</string>
-    <string name="recent_anime_time">פרק %1$s - %2$s</string>
     <string name="video_list_empty_error">לא נמצא סרטון</string>
     <string name="notification_new_episodes">נמצאו פרקים חדשים</string>
     <string name="information_no_recent_anime">שום דבר לא נצפה לאחרונה</string>

@@ -342,7 +342,6 @@
     <string name="licenses">Llicències de codi obert</string>
     <string name="website">Lloc web</string>
     <string name="label_downloaded_only">Només els baixats</string>
-    <string name="recent_manga_time">Cap. %1$s - %2$s</string>
     <string name="restoring_backup_error">Ha fallat la restauració de la còpia de seguretat</string>
     <string name="creating_backup_error">Ha fallat la còpia de seguretat</string>
     <string name="restoring_backup_canceled">S’ha cancel·lat la restauració</string>
