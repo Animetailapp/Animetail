@@ -1,5 +1,7 @@
 package eu.kanade.presentation.components
 
+import android.content.res.Configuration
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
@@ -18,10 +20,18 @@ import androidx.compose.material3.Tab
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -45,6 +55,7 @@ fun TabbedScreen(
     onChangeAnimeSearchQuery: (String?) -> Unit = {},
     animeExtensionsTabIndex: Int = -1,
     mangaExtensionsTabIndex: Int = -1,
+    segmentedTabs: Boolean = false,
     // KMK -->
     feedScreenModel: FeedScreenModel,
     // KMK <--
@@ -80,7 +91,7 @@ fun TabbedScreen(
                         AppBarTitle(
                             stringResource(titleRes),
                             modifier = modifier,
-                            null,
+                            tab.subtitle,
                             tab.numberTitle,
                         )
                     },
@@ -94,29 +105,45 @@ fun TabbedScreen(
         },
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
     ) { contentPadding ->
+        // In landscape the bars leave little room for the list, so the segmented tabs make way while scrolling down.
+        val hideTabsOnScroll = segmentedTabs &&
+            LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val tabsOnScroll = remember { TabsScrollVisibility() }
         Column(
-            modifier = Modifier.padding(
-                top = contentPadding.calculateTopPadding(),
-                start = contentPadding.calculateStartPadding(LocalLayoutDirection.current),
-                end = contentPadding.calculateEndPadding(LocalLayoutDirection.current),
-            ),
+            modifier = Modifier
+                .padding(
+                    top = contentPadding.calculateTopPadding(),
+                    start = contentPadding.calculateStartPadding(LocalLayoutDirection.current),
+                    end = contentPadding.calculateEndPadding(LocalLayoutDirection.current),
+                )
+                .then(if (hideTabsOnScroll) Modifier.nestedScroll(tabsOnScroll) else Modifier),
         ) {
-            FlexibleTabRow(
-                scrollable = scrollable,
-                selectedTabIndex = state.currentPage.coerceIn(0, tabs.lastIndex),
-            ) {
-                tabs.forEachIndexed { index, tab ->
-                    Tab(
-                        selected = state.currentPage == index,
-                        onClick = { scope.launch { state.animateScrollToPage(index) } },
-                        text = {
-                            TabText(
-                                text = stringResource(tab.titleRes),
-                                badgeCount = tab.badgeNumber,
-                            )
-                        },
-                        unselectedContentColor = MaterialTheme.colorScheme.onSurface,
+            if (segmentedTabs) {
+                AnimatedVisibility(visible = !hideTabsOnScroll || tabsOnScroll.visible) {
+                    SegmentedTabRow(
+                        tabs = tabs,
+                        selectedIndex = state.currentPage.coerceIn(0, tabs.lastIndex),
+                        onSelect = { index -> scope.launch { state.animateScrollToPage(index) } },
                     )
+                }
+            } else {
+                FlexibleTabRow(
+                    scrollable = scrollable,
+                    selectedTabIndex = state.currentPage.coerceIn(0, tabs.lastIndex),
+                ) {
+                    tabs.forEachIndexed { index, tab ->
+                        Tab(
+                            selected = state.currentPage == index,
+                            onClick = { scope.launch { state.animateScrollToPage(index) } },
+                            text = {
+                                TabText(
+                                    text = stringResource(tab.titleRes),
+                                    badgeCount = tab.badgeNumber,
+                                )
+                            },
+                            unselectedContentColor = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
                 }
             }
 
@@ -143,6 +170,8 @@ data class TabContent(
     val numberTitle: Int = 0,
     val cancelAction: () -> Unit = {},
     val navigateUp: (() -> Unit)? = null,
+    val icon: ImageVector? = null,
+    val subtitle: String? = null,
 )
 
 @Composable
@@ -168,3 +197,19 @@ private fun FlexibleTabRow(
         }
     }
 }
+
+/** Shows the tabs while the content scrolls up and hides them while it scrolls down. */
+private class TabsScrollVisibility : NestedScrollConnection {
+    var visible by mutableStateOf(true)
+        private set
+
+    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+        when {
+            available.y < -SCROLL_SLOP -> visible = false
+            available.y > SCROLL_SLOP -> visible = true
+        }
+        return Offset.Zero
+    }
+}
+
+private const val SCROLL_SLOP = 1f
