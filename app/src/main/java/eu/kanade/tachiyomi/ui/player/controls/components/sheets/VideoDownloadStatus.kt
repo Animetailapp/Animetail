@@ -16,8 +16,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import eu.kanade.tachiyomi.data.download.anime.model.AnimeDownload
+import eu.kanade.tachiyomi.data.download.anime.model.EpisodeDownloadProgress
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
+import tachiyomi.i18n.tail.TLMR
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
 
@@ -30,7 +32,7 @@ import tachiyomi.presentation.core.i18n.stringResource
 data class VideoDownloadState(
     val videoTitle: String?,
     val status: AnimeDownload.State,
-    val progress: Int,
+    val progress: EpisodeDownloadProgress,
 ) {
     val isActive: Boolean
         get() = status == AnimeDownload.State.QUEUE || status == AnimeDownload.State.DOWNLOADING
@@ -73,8 +75,14 @@ private fun DownloadProgress(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = when (download.status) {
-                    AnimeDownload.State.DOWNLOADING -> stringResource(AYMR.strings.player_download_progress)
+                    AnimeDownload.State.DOWNLOADING -> if (download.progress.isConverting) {
+                        stringResource(TLMR.strings.download_state_converting)
+                    } else {
+                        stringResource(AYMR.strings.player_download_progress)
+                    }
+
                     AnimeDownload.State.ERROR -> stringResource(AYMR.strings.player_download_failed)
+
                     else -> stringResource(AYMR.strings.player_download_waiting)
                 },
                 style = MaterialTheme.typography.labelLarge,
@@ -83,7 +91,7 @@ private fun DownloadProgress(
             )
             if (download.status == AnimeDownload.State.DOWNLOADING) {
                 Text(
-                    text = "${download.progress}%",
+                    text = "${download.progress.percent}%",
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary,
                 )
@@ -100,7 +108,7 @@ private fun DownloadProgress(
         }
         when (download.status) {
             AnimeDownload.State.DOWNLOADING -> LinearProgressIndicator(
-                progress = { download.progress / 100f },
+                progress = { download.progress.percent / 100f },
                 modifier = Modifier.fillMaxWidth(),
             )
 

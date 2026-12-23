@@ -697,7 +697,6 @@
     <string name="description_placeholder">אין תיאור</string>
     <string name="manga_display_interval_title">בצע אומדן בכל</string>
     <string name="manga_display_modified_interval_title">קבע לעדכון בכל</string>
-    <string name="recent_manga_time">פרקים %1$s-%2$s</string>
     <string name="label_overview_section">סקירה</string>
     <string name="appwidget_unavailable_locked">יישומון לא זמין כשנעילת האפליקציה מופעלת</string>
     <string name="pref_invalidate_download_cache_summary">הכרח את האפליקציה לבדוק מחדש פרקים שהורדו</string>

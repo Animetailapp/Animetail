@@ -67,6 +67,8 @@ import eu.kanade.tachiyomi.data.cache.AnimeCoverCache
 import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadCache
 import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadManager
 import eu.kanade.tachiyomi.data.download.anime.model.AnimeDownload
+import eu.kanade.tachiyomi.data.download.anime.model.EpisodeDownloadProgress
+import eu.kanade.tachiyomi.data.download.anime.model.episodeProgress
 import eu.kanade.tachiyomi.data.torrent.service.TorrentServerService
 import eu.kanade.tachiyomi.data.track.EnhancedAnimeTracker
 import eu.kanade.tachiyomi.data.track.TrackerManager
@@ -269,7 +271,7 @@ class AnimeViewModel(
 
     // Declared before init: observeDownloads() is called from init and its collectors run on
     // another thread, so they can write to it before the rest of the constructor has run.
-    private val downloadProgress = mutableStateMapOf<Long, Int>()
+    private val downloadProgress = mutableStateMapOf<Long, EpisodeDownloadProgress>()
 
     internal var isFromChangeCategory: Boolean = false
 
@@ -782,8 +784,8 @@ class AnimeViewModel(
 
     // Episodes list - start
 
-    fun getDownloadProgress(episodeId: Long): Int {
-        return downloadProgress[episodeId] ?: 0
+    fun getDownloadProgress(episodeId: Long): EpisodeDownloadProgress {
+        return downloadProgress[episodeId] ?: EpisodeDownloadProgress()
     }
 
     private fun observeDownloads() {
@@ -803,14 +805,14 @@ class AnimeViewModel(
                 .filter { it.anime.id == animeId }
                 .catch { error -> logcat(LogPriority.ERROR, error) }
                 .collect {
-                    downloadProgress[it.episode.id] = it.progress
+                    downloadProgress[it.episode.id] = it.episodeProgress
                 }
         }
     }
 
     private fun updateDownloadState(download: AnimeDownload) {
         if (download.status == AnimeDownload.State.DOWNLOADING) {
-            downloadProgress[download.episode.id] = download.progress
+            downloadProgress[download.episode.id] = download.episodeProgress
         } else {
             downloadProgress.remove(download.episode.id)
         }

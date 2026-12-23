@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.ui.download.anime
 
 import eu.kanade.tachiyomi.data.download.anime.model.AnimeDownload
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.MethodSource
 import java.util.Locale
@@ -109,6 +110,21 @@ class AnimeDownloadProgressTest {
             nowMs = 0,
         )
         assertEquals(case.expected, state, case.description)
+    }
+
+    @Test
+    fun `a downloaded episode being converted shows the conversion`() {
+        val state = AnimeDownloadItemState.of(
+            status = AnimeDownload.State.DOWNLOADING,
+            failure = null,
+            active = true,
+            estimate = null,
+            conversion = 0.4f,
+            downloaderRunning = true,
+            nowMs = 0,
+        )
+        assertEquals(AnimeDownloadItemState.Converting(0.4f), state)
+        assertEquals(1, AnimeDownloadQueueSummary.of(listOf(state), downloaderRunning = true).active)
     }
 
     companion object {

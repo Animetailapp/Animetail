@@ -18,13 +18,15 @@ import java.util.concurrent.atomic.AtomicInteger
 class LocalHttpServer(
     port: String,
     private val contentResolver: ContentResolver,
+    private val registry: LocalFileRegistry = LocalFileRegistry.shared,
 ) : NanoHTTPD(port.toInt()) {
 
     companion object {
         const val FILE_PATH = "/file"
 
         /** Whether [url] asks this server for a file, as cast devices do for downloaded episodes. */
-        fun isFileUrl(url: String): Boolean = runCatching { URI(url).path == FILE_PATH }.getOrDefault(false)
+        fun isFileUrl(url: String): Boolean =
+            runCatching { URI(url).path.startsWith("$FILE_PATH/") }.getOrDefault(false)
     }
 
     private val openStreams = AtomicInteger()
@@ -39,25 +41,27 @@ class LocalHttpServer(
     @SuppressLint("Recycle")
     override fun serve(session: IHTTPSession): Response {
         lastActivityMs = System.currentTimeMillis()
-        val params = session.parameters
-        val uriParam = params["uri"]?.get(0) ?: return newFixedLengthResponse(
-            Response.Status.BAD_REQUEST,
-            "text/plain",
-            "Missing uri parameter",
-        )
+        val file = session.uri.takeIf { it.startsWith("$FILE_PATH/") }
+            ?.removePrefix("$FILE_PATH/")
+            ?.let(registry::find)
+            ?: return newFixedLengthResponse(Response.Status.NOT_FOUND, "text/plain", "File not found")
 
-        val uri = try {
-            Uri.parse(uriParam)
-        } catch (e: Exception) {
-            return newFixedLengthResponse(Response.Status.BAD_REQUEST, "text/plain", "Invalid URI")
-        }
-
-        val mimeType = URLConnection.guessContentTypeFromName(uri.toString()) ?: "application/octet-stream"
+        val uri = Uri.parse(file.uri)
+        val mimeType = file.mimeType
+            ?: URLConnection.guessContentTypeFromName(file.uri)
+            ?: "application/octet-stream"
 
         val fileLength = try {
             contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1L
         } catch (e: Exception) {
             return newFixedLengthResponse(Response.Status.NOT_FOUND, "text/plain", "File not found")
+        }
+
+        // Sending the whole file instead would hand the receiver the start of the video as its end.
+        if (session.headers["range"]?.let { ByteRange.startsPastEnd(it, fileLength) } == true) {
+            val response = newFixedLengthResponse(Response.Status.RANGE_NOT_SATISFIABLE, "text/plain", "")
+            response.addHeader("Content-Range", "bytes */$fileLength")
+            return withCorsHeaders(response)
         }
 
         // An unclamped end would announce more bytes than the file has and leave the receiver waiting.

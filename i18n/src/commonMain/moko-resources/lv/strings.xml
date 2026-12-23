@@ -470,7 +470,6 @@
     <string name="error_category_exists">Kategorija ar šādu nosaukumu jau pastāv!</string>
     <string name="snack_categories_deleted">Kategorija izdzēsta</string>
     <string name="transition_pages_error">Neizdevās ielādēt lapas: %1$s</string>
-    <string name="recent_manga_time">Nodaļa %1$s-%2$s</string>
     <string name="migration_dialog_what_to_include">Atlasīt iekļaujamos datus</string>
     <string name="chapter_downloading_progress">Lejupielādē (%1$d/%2$d)</string>
     <string name="track_status">Statuss</string>

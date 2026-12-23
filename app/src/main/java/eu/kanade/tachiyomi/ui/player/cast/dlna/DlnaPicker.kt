@@ -8,16 +8,21 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.ui.player.CastManager
 import eu.kanade.tachiyomi.ui.player.PlayerViewModel
+import eu.kanade.tachiyomi.ui.player.cast.CastEpisodeInfo
+import eu.kanade.tachiyomi.ui.player.cast.CastEpisodeInfoReader
 import eu.kanade.tachiyomi.ui.player.cast.components.sheet.CastDeviceStatus
 import eu.kanade.tachiyomi.ui.player.cast.components.sheet.castDeviceType
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
@@ -89,6 +94,15 @@ internal fun rememberDlnaPicker(viewModel: PlayerViewModel?, castManager: CastMa
         }
     }
 
+    // Read ahead because picking a receiver can't wait: the anime the player loaded misses later edits.
+    val currentEpisodeInfo by produceState<CastEpisodeInfo?>(null, viewModel) {
+        viewModel ?: return@produceState
+        val reader = CastEpisodeInfoReader(context)
+        combine(viewModel.currentAnime, viewModel.currentEpisode, ::Pair).collectLatest { (anime, episode) ->
+            value = reader.read(anime, episode?.id, episode?.name.orEmpty(), viewModel.currentSource.value)
+        }
+    }
+
     return DlnaPicker(
         state = state,
         devices = devices,
@@ -107,10 +121,11 @@ internal fun rememberDlnaPicker(viewModel: PlayerViewModel?, castManager: CastMa
             }
             val anime = viewModel.currentAnime.value
             val episode = viewModel.currentEpisode.value
+            val episodeInfo = currentEpisodeInfo?.takeIf { it.episodeId == episode?.id }
             playback.send(
                 renderer = renderer,
                 item = DlnaQueueItem(
-                    media = DlnaMedia(
+                    media = episodeInfo?.let(DlnaMedia::of) ?: DlnaMedia(
                         title = anime?.title.orEmpty(),
                         subtitle = episode?.name.orEmpty(),
                         imageUrl = anime?.thumbnailUrl,

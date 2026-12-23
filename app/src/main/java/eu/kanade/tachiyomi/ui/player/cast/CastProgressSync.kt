@@ -55,6 +55,7 @@ object CastProgressSync {
     }
     private var speedCallback: RemoteMediaClient.Callback? = null
     private var serverRetry: GoogleCastServerRetry? = null
+    private var itemLog: RemoteMediaClient.Callback? = null
 
     /** Custom data that identifies [episodeId] of [sourceId] in the media sent to the device. */
     fun episodeData(episodeId: Long?, sourceId: Long?): JSONObject? = episodeId?.let {
@@ -160,6 +161,8 @@ object CastProgressSync {
         followSpeed(context, client)
         serverRetry?.let { trackedClient?.unregisterCallback(it) }
         serverRetry = GoogleCastServerRetry(context, client, scope).also(client::registerCallback)
+        itemLog?.let { trackedClient?.unregisterCallback(it) }
+        itemLog = GoogleCastItemLog(client).also(client::registerCallback)
         trackedClient = client
         progressListener = listener
         statusCallback = callback
@@ -187,6 +190,8 @@ object CastProgressSync {
             speedCallback?.let { trackedClient?.unregisterCallback(it) }
             serverRetry?.let { trackedClient?.unregisterCallback(it) }
             serverRetry = null
+            itemLog?.let { trackedClient?.unregisterCallback(it) }
+            itemLog = null
             trackedSession = null
             trackedClient = null
             progressListener = null

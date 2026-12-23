@@ -1,0 +1,176 @@
+package eu.kanade.presentation.history
+
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.unit.dp
+import eu.kanade.domain.history.HistoryContent
+import eu.kanade.domain.history.HistoryMedia
+import eu.kanade.domain.history.HistoryRow
+import eu.kanade.domain.history.bannerArt
+import eu.kanade.domain.ui.UiPreferences
+import eu.kanade.presentation.components.LocalOverlayTabsHeight
+import eu.kanade.presentation.components.OverlayTabsBottomSpace
+import eu.kanade.presentation.history.components.HistoryRowSheet
+import eu.kanade.presentation.history.components.card.HistoryTitleCard
+import eu.kanade.presentation.history.components.hero.HeroTabsGap
+import eu.kanade.presentation.history.components.hero.HistoryHero
+import eu.kanade.presentation.history.components.hero.ShareHero
+import eu.kanade.presentation.history.components.hero.ShareScrollToTop
+import eu.kanade.presentation.history.components.hero.centeredEntry
+import eu.kanade.presentation.history.components.hero.heroContentFade
+import eu.kanade.presentation.history.components.hero.rememberHeroScrollState
+import eu.kanade.presentation.history.components.timeline.HistoryDayHeader
+import eu.kanade.presentation.history.components.timeline.TimelineInsets
+import eu.kanade.presentation.history.components.timeline.stickBelowTabs
+import eu.kanade.presentation.history.components.timeline.timelineRail
+import eu.kanade.presentation.util.rememberIs24HourSystem
+import mihon.app.di.appGraph
+import tachiyomi.presentation.core.components.FastScrollLazyColumn
+import tachiyomi.presentation.core.util.collectAsState
+
+private val MaxContentWidth = 720.dp
+private val MinWidthForRail = 360.dp
+
+// The card carousel's vertical padding, top and bottom.
+private val HeroCardMargins = 24.dp
+
+@Composable
+fun HistoryList(
+    content: HistoryContent,
+    media: HistoryMedia,
+    showContinue: Boolean,
+    actions: HistoryActions,
+    contentPadding: PaddingValues,
+) {
+    val context = LocalContext.current
+    val locale = LocalLocale.current
+    val layoutDirection = LocalLayoutDirection.current
+    val is24HourSystem = rememberIs24HourSystem()
+    val timeFormat by remember { context.appGraph.uiPreferences.timeFormat }.collectAsState()
+    val timeFormatter = remember(timeFormat, locale, is24HourSystem) {
+        UiPreferences.timeFormat(timeFormat, locale.platformLocale, is24HourSystem)
+    }
+
+    var sheetRow by remember { mutableStateOf<HistoryRow?>(null) }
+    val heroEntries = content.continueEntries.takeIf { showContinue && it.isNotEmpty() }
+    val listState = rememberLazyListState()
+    val heroScroll = rememberHeroScrollState(listState)
+    val heroPager = rememberPagerState(pageCount = { heroEntries?.size ?: 0 })
+    if (heroEntries != null) ShareHero(media, heroScroll) { centeredEntry(heroEntries, heroPager).bannerArt }
+    ShareScrollToTop(media, listState)
+
+    // The top padding is the tabbed chrome drawn over this page, with the hero art behind both; the list starts below.
+    // With a hero the tabs ride its bottom instead: the list starts right under the toolbar and keeps the tabs' height
+    // as top padding, so sticky day headers stop below the pinned tabs.
+    val chromeHeight = contentPadding.calculateTopPadding()
+    val tabsHeight = LocalOverlayTabsHeight.current
+    val tabsHeightPx = with(LocalDensity.current) { tabsHeight.roundToPx() }
+    val gapPx = with(LocalDensity.current) { OverlayTabsBottomSpace.roundToPx() }
+    val listPadding = PaddingValues(
+        start = contentPadding.calculateStartPadding(layoutDirection),
+        end = contentPadding.calculateEndPadding(layoutDirection),
+        top = if (heroEntries != null) tabsHeight else 8.dp,
+        bottom = contentPadding.calculateBottomPadding() + 16.dp,
+    )
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        val insets = TimelineInsets(showRail = maxWidth >= MinWidthForRail)
+        val maxCardHeight = maxHeight - chromeHeight - contentPadding.calculateBottomPadding() -
+            HeroCardMargins - HeroTabsGap
+        val railColor = MaterialTheme.colorScheme.outlineVariant
+        FastScrollLazyColumn(
+            modifier = Modifier
+                .widthIn(max = MaxContentWidth)
+                .padding(top = if (heroEntries != null) chromeHeight - tabsHeight else chromeHeight),
+            state = listState,
+            contentPadding = listPadding,
+        ) {
+            heroEntries?.let { entries ->
+                item(key = "continue", contentType = "continue") {
+                    HistoryHero(
+                        entries = entries,
+                        media = media,
+                        pagerState = heroPager,
+                        onResume = actions.onClickResume,
+                        onLongClick = { sheetRow = HistoryRow(listOf(it)) },
+                        maxCardHeight = maxCardHeight,
+                        tabsSpace = tabsHeight,
+                        modifier = Modifier
+                            // The hero is pulled up by the tabs' height, so it scrolls that much less before the tabs pin.
+                            .onSizeChanged { heroScroll.heroHeight = it.height - tabsHeightPx }
+                            .heroContentFade(heroScroll),
+                    )
+                }
+            }
+
+            content.days.forEachIndexed { index, day ->
+                stickyHeader(key = "day-${day.date}", contentType = "header") {
+                    HistoryDayHeader(
+                        date = day.date,
+                        titleCount = day.rows.size,
+                        insets = insets,
+                        isFirstDay = index == 0,
+                        modifier = Modifier.stickBelowTabs(
+                            listState = listState,
+                            key = "day-${day.date}",
+                            insetPx = if (heroEntries != null) tabsHeightPx else 0,
+                            gapPx = gapPx,
+                            gapColor = MaterialTheme.colorScheme.surface,
+                            isHeaderKey = { (it as? String)?.startsWith("day-") == true },
+                        ),
+                    )
+                }
+                items(
+                    items = day.rows,
+                    key = { "row-${day.date}-${it.latest.titleId}" },
+                    contentType = { "row" },
+                ) { row ->
+                    HistoryTitleCard(
+                        modifier = Modifier
+                            .animateItem()
+                            .timelineRail(insets, railColor)
+                            .padding(insets.horizontal)
+                            .padding(vertical = 6.dp),
+                        row = row,
+                        media = media,
+                        timeFormatter = timeFormatter,
+                        actions = actions,
+                        onLongClickTitle = { sheetRow = row },
+                        onLongClickEntry = { sheetRow = HistoryRow(listOf(it)) },
+                    )
+                }
+            }
+        }
+    }
+
+    sheetRow?.let { row ->
+        HistoryRowSheet(
+            row = row,
+            media = media,
+            timeFormatter = timeFormatter,
+            actions = actions,
+            onDismissRequest = { sheetRow = null },
+        )
+    }
+}

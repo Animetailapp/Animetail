@@ -80,6 +80,7 @@ import eu.kanade.tachiyomi.data.database.models.anime.toDomainEpisode
 import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadCache
 import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadManager
 import eu.kanade.tachiyomi.data.download.anime.model.AnimeDownload
+import eu.kanade.tachiyomi.data.download.anime.model.episodeProgress
 import eu.kanade.tachiyomi.data.saver.Image
 import eu.kanade.tachiyomi.data.saver.ImageSaver
 import eu.kanade.tachiyomi.data.saver.Location
@@ -187,7 +188,6 @@ import tachiyomi.domain.track.anime.interactor.GetAnimeTracks
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.i18n.tail.TLMR
-import tachiyomi.source.local.entries.anime.isLocal
 import tachiyomi.source.local.image.anime.LocalAnimeBackgroundManager
 import tachiyomi.source.local.image.anime.LocalAnimeCoverManager
 import tachiyomi.source.local.image.anime.LocalEpisodeThumbnailManager
@@ -368,8 +368,8 @@ class PlayerViewModel(
     }
         .flatMapLatest { download ->
             if (download == null) return@flatMapLatest flowOf(null)
-            combine(download.statusFlow, download.progressFlow) { status, progress ->
-                VideoDownloadState(download.video?.videoTitle, status, progress)
+            combine(download.statusFlow, download.progressFlow, download.conversionFlow) { status, _, _ ->
+                VideoDownloadState(download.video?.videoTitle, status, download.episodeProgress)
             }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -2315,12 +2315,15 @@ class PlayerViewModel(
      * @param hosterNames every hoster name of the episode, highest priority first.
      */
     fun updateHosterPriority(choice: PriorityChoice) {
-        saveMergedPriority(
-            playerPreferences.hosterPriority(),
-            playerPreferences.disabledHosters(),
-            choice.hosters,
-            choice.disabledHosters,
-        )
+        // Variant orders are saved by the editor; reloading from the cache sorts the videos again with them.
+        if (choice.hosters.isNotEmpty()) {
+            saveMergedPriority(
+                playerPreferences.hosterPriority(),
+                playerPreferences.disabledHosters(),
+                choice.hosters,
+                choice.disabledHosters,
+            )
+        }
         if (choice.options.isNotEmpty()) {
             saveMergedPriority(
                 playerPreferences.videoOptionPriority(),
@@ -2926,11 +2929,7 @@ class PlayerViewModel(
                     )
                 }
 
-                if (anime.isLocal() || anime.favorite) {
-                    SetAsArt.Success
-                } else {
-                    SetAsArt.AddToLibraryFirst
-                }
+                SetAsArt.Success
             } catch (e: Exception) {
                 SetAsArt.Error
             }

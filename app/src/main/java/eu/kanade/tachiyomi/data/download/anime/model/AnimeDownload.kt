@@ -83,6 +83,7 @@ class AnimeDownload(
         }
         failure = null
         progress = 0
+        conversion = null
         status = State.QUEUE
     }
 
@@ -102,6 +103,18 @@ class AnimeDownload(
         get() = progressStateFlow.value
         set(value) {
             progressStateFlow.value = value
+        }
+
+    @Transient
+    private val conversionStateFlow = MutableStateFlow<Float?>(null)
+
+    /** How far converting the downloaded video is, from 0 to 1, or null when not converting. */
+    @Transient
+    val conversionFlow = conversionStateFlow.asStateFlow()
+    var conversion: Float?
+        get() = conversionStateFlow.value
+        set(value) {
+            conversionStateFlow.value = value
         }
 
     @Transient
