@@ -30,6 +30,8 @@ data class PlayerData(
     val thumbnailUrl: String? = null,
     val startTimestamp: Long? = null,
     val endTimestamp: Long? = null,
+    /** Position of the video while it's paused, null while it plays. */
+    val pausedAt: String? = null,
     val trackerLink: TrackerLink? = null,
 )
 
