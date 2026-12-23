@@ -292,7 +292,12 @@ class EpisodeLoader {
                 } else {
                     optionPriority.sort(loaded)
                 }
-                HosterState.Ready(hoster.hosterName, videos, List(videos.size) { Video.State.QUEUE })
+                HosterState.Ready(
+                    name = hoster.hosterName,
+                    videoList = videos,
+                    videoState = List(videos.size) { Video.State.QUEUE },
+                    isDownloadPage = hoster.isDownloadPage,
+                )
             } catch (e: Exception) {
                 if (e is CancellationException) {
                     throw e

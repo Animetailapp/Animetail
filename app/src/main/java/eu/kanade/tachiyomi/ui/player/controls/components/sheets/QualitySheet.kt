@@ -61,6 +61,7 @@ sealed class HosterState(open val name: String) {
         override val name: String,
         val videoList: List<Video>,
         val videoState: List<Video.State>,
+        val isDownloadPage: Boolean = false,
     ) : HosterState(name)
 
     /** Whether tapping the hoster extracts it again; a hoster that returned no videos is worth retrying. */
@@ -68,12 +69,15 @@ sealed class HosterState(open val name: String) {
         get() = this is Idle || this is Error || (this is Ready && videoList.isEmpty())
 }
 
+private val HosterState.isDownloadPage get() = this is HosterState.Ready && isDownloadPage
+
 /**
  * Names the hoster priority is edited with: the hosters, or for an extension without hosters the
  * servers named in its video titles.
  */
 fun List<HosterState>.priorityNames(): List<String> {
-    val placeholder = singleOrNull()?.takeIf { it.name == Hoster.NO_HOSTER_LIST } ?: return map { it.name }
+    val placeholder = singleOrNull()?.takeIf { it.name == Hoster.NO_HOSTER_LIST }
+        ?: return filterNot { it.isDownloadPage }.map { it.name }
     return (placeholder as? HosterState.Ready)?.videoList.orEmpty()
         .map { HosterPriority.serverName(it.videoTitle) }
         .distinctBy { it.lowercase() }
@@ -279,7 +283,7 @@ fun QualitySheetHosterContent(
         state is HosterState.Error
     }
     val emptyHosters = hosterState.withIndex().filter { (_, state) ->
-        state is HosterState.Ready && state.videoList.isEmpty()
+        state is HosterState.Ready && state.videoList.isEmpty() && !state.isDownloadPage
     }
 
     LazyColumn(modifier = modifier.fillMaxWidth()) {

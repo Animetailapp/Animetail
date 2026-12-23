@@ -255,6 +255,7 @@ class EpisodeOptionsDialogScreenModel(
                         hoster.hosterName,
                         videoList,
                         List(videoList.size) { Video.State.LOAD_VIDEO },
+                        isDownloadPage = hoster.isDownloadPage,
                     )
                 }
             }

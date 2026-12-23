@@ -1850,7 +1850,13 @@ class PlayerViewModel(
         val videoList = hoster.videoList
         return when {
             hoster.lazy || videoList == null -> HosterState.Idle(hoster.hosterName)
-            else -> HosterState.Ready(hoster.hosterName, videoList, List(videoList.size) { Video.State.QUEUE })
+
+            else -> HosterState.Ready(
+                name = hoster.hosterName,
+                videoList = videoList,
+                videoState = List(videoList.size) { Video.State.QUEUE },
+                isDownloadPage = hoster.isDownloadPage,
+            )
         }
     }
 
