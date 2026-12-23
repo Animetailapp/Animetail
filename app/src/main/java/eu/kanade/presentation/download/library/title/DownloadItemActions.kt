@@ -1,5 +1,6 @@
 package eu.kanade.presentation.download.library.title
 
+import eu.kanade.tachiyomi.data.download.anime.KeptVideo
 import eu.kanade.tachiyomi.ui.download.library.model.DownloadedItem
 
 /** What the screen of a title can do with its downloaded items. */
@@ -13,4 +14,6 @@ internal class DownloadItemActions(
     val onToggleSelection: (Long) -> Unit,
     val onOpenTitle: () -> Unit,
     val onDelete: (Set<Long>) -> Unit,
+    /** For converted episodes whose original was kept: deletes the other video. */
+    val onKeepVideo: (Set<Long>, KeptVideo) -> Unit,
 )
