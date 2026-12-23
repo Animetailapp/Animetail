@@ -40,6 +40,9 @@ class ConnectionsPreferences(
 
     fun discordShowManga() = preferenceStore.getBoolean("pref_discord_show_manga", true)
 
+    /** Minutes a video can be paused before its activity is hidden, 0 to keep it. */
+    fun discordHidePausedAfter() = preferenceStore.getInt("pref_discord_hide_paused_after", 0)
+
     fun discordHideIncognitoActivity() = preferenceStore.getBoolean("pref_discord_hide_incognito_activity", false)
 
     fun discordTitleInStatus() = preferenceStore.getBoolean("pref_discord_title_in_status", false)

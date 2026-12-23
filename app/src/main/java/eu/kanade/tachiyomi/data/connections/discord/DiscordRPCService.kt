@@ -154,7 +154,7 @@ class DiscordRPCService : Service() {
         private fun isHiddenOn(context: Context, screen: DiscordScreen, incognito: Boolean = false): Boolean {
             val preferences = context.appGraph.connectionsPreferences
             val showsMedia = when (screen) {
-                DiscordScreen.VIDEO -> preferences.discordShowAnime().get()
+                DiscordScreen.VIDEO -> !isHiddenByPause && preferences.discordShowAnime().get()
                 DiscordScreen.MANGA -> preferences.discordShowManga().get()
                 else -> return isIdleHidden(context, screen)
             }
@@ -163,6 +163,15 @@ class DiscordRPCService : Service() {
 
         private fun startForPlayback(context: Context) {
             if (isRunning) handler.removeCallbacksAndMessages(null) else start(context)
+        }
+
+        // Kept so that a reconnection doesn't show the activity again while the video is still paused
+        private var isHiddenByPause = false
+
+        /** Hides the activity of a video paused for a while. The next [setPlayerActivity] shows it again. */
+        internal fun hideWhilePaused(context: Context) {
+            isHiddenByPause = true
+            hidePresence(context)
         }
 
         private fun hidePresence(context: Context) {
@@ -425,6 +434,7 @@ class DiscordRPCService : Service() {
         ) {
             if (!context.appGraph.connectionsPreferences.enableDiscordRPC().get()) return
             if (playerData.animeId == null) return
+            isHiddenByPause = false
 
             try {
                 val categories = getAnimeCategories(context, playerData.animeId)

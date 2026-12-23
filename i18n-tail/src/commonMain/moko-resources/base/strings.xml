@@ -940,6 +940,7 @@
     <string name="pref_discord_show_tracker_button">Show the tracker button</string>
     <string name="pref_discord_show_tracker_button_summary">Links to the page of the entry in your tracker instead of the download button. Entries without tracking keep the download button</string>
     <string name="discord_view_on_tracker">View on %1$s</string>
+    <string name="pref_discord_hide_paused_after">Hide the activity when paused for</string>
     <string name="pref_discord_title_in_status">Show the title in your status</string>
     <string name="pref_discord_title_in_status_summary">Shows the anime or manga title next to your name instead of the app name. Entries hidden by incognito and NSFW extensions keep the app name</string>
 </resources>

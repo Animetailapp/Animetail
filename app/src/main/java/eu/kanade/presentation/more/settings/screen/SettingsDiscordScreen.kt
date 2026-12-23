@@ -24,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.util.fastMap
 import eu.kanade.domain.connections.service.ConnectionsPreferences
@@ -175,6 +176,18 @@ data object SettingsDiscordScreen : SearchableSettings {
                         preference = connectionsPreferences.discordShowManga(),
                         enabled = enableDRPC,
                         title = stringResource(R.string.pref_discord_show_manga),
+                    ),
+                    Preference.PreferenceItem.ListPreference(
+                        preference = connectionsPreferences.discordHidePausedAfter(),
+                        entries = listOf(0, 1, 5, 10, 15, 30).associateWith { minutes ->
+                            if (minutes == 0) {
+                                stringResource(R.string.disabled)
+                            } else {
+                                pluralStringResource(R.plurals.hoster_cache_minutes, minutes, minutes)
+                            }
+                        },
+                        title = stringResource(R.string.pref_discord_hide_paused_after),
+                        enabled = enableDRPC,
                     ),
                     Preference.PreferenceItem.SwitchPreference(
                         preference = connectionsPreferences.discordTitleInStatus(),
