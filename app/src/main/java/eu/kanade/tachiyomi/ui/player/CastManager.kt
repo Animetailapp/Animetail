@@ -27,6 +27,7 @@ import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.ui.player.cast.CastBackend
 import eu.kanade.tachiyomi.ui.player.cast.CastCodecProbe
 import eu.kanade.tachiyomi.ui.player.cast.CastEpisodeInfo
+import eu.kanade.tachiyomi.ui.player.cast.CastEpisodeInfoReader
 import eu.kanade.tachiyomi.ui.player.cast.CastMediaBuilder
 import eu.kanade.tachiyomi.ui.player.cast.CastPlaybackSpeed
 import eu.kanade.tachiyomi.ui.player.cast.CastProgressSync
@@ -133,14 +134,16 @@ class CastManager(
     private val mediaBuilder by lazy {
         viewModel?.let { CastMediaBuilder(context) }
     }
-    private fun castEpisodeInfo(): CastEpisodeInfo {
+    private val episodeInfoReader by lazy { CastEpisodeInfoReader(context) }
+
+    private suspend fun castEpisodeInfo(): CastEpisodeInfo {
         val viewModel = viewModel!!
-        return CastEpisodeInfo(
-            episodeId = viewModel.currentEpisode.value?.id,
+        val episode = viewModel.currentEpisode.value
+        return episodeInfoReader.read(
+            anime = viewModel.currentAnime.value,
+            episodeId = episode?.id,
+            episodeName = episode?.name.orEmpty(),
             source = viewModel.currentSource.value,
-            animeTitle = viewModel.currentAnime.value?.title.orEmpty(),
-            episodeName = viewModel.currentEpisode.value?.name.orEmpty(),
-            thumbnailUrl = viewModel.currentAnime.value?.thumbnailUrl,
         )
     }
 

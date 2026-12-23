@@ -80,6 +80,7 @@ import eu.kanade.tachiyomi.data.database.models.anime.toDomainEpisode
 import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadCache
 import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadManager
 import eu.kanade.tachiyomi.data.download.anime.model.AnimeDownload
+import eu.kanade.tachiyomi.data.download.anime.model.episodeProgress
 import eu.kanade.tachiyomi.data.saver.Image
 import eu.kanade.tachiyomi.data.saver.ImageSaver
 import eu.kanade.tachiyomi.data.saver.Location
@@ -122,6 +123,7 @@ import eu.kanade.tachiyomi.ui.player.utils.PlaybackStallDetector
 import eu.kanade.tachiyomi.ui.player.utils.RememberedTrack
 import eu.kanade.tachiyomi.ui.player.utils.SubtitlesForAudio
 import eu.kanade.tachiyomi.ui.player.utils.TrackSelect
+import eu.kanade.tachiyomi.ui.player.utils.VerticalVideoMemory
 import eu.kanade.tachiyomi.ui.player.utils.applyVideoAspect
 import eu.kanade.tachiyomi.ui.reader.SaveImageNotifier
 import eu.kanade.tachiyomi.util.editBackground
@@ -145,7 +147,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -186,7 +190,6 @@ import tachiyomi.domain.track.anime.interactor.GetAnimeTracks
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.i18n.tail.TLMR
-import tachiyomi.source.local.entries.anime.isLocal
 import tachiyomi.source.local.image.anime.LocalAnimeBackgroundManager
 import tachiyomi.source.local.image.anime.LocalAnimeCoverManager
 import tachiyomi.source.local.image.anime.LocalEpisodeThumbnailManager
@@ -368,8 +371,8 @@ class PlayerViewModel(
     }
         .flatMapLatest { download ->
             if (download == null) return@flatMapLatest flowOf(null)
-            combine(download.statusFlow, download.progressFlow) { status, progress ->
-                VideoDownloadState(download.video?.videoTitle, status, progress)
+            combine(download.statusFlow, download.progressFlow, download.conversionFlow) { status, _, _ ->
+                VideoDownloadState(download.video?.videoTitle, status, download.episodeProgress)
             }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -2083,6 +2086,13 @@ class PlayerViewModel(
         VideoCacheProxy.preferEvictingOtherVideos(context, source.id, episodeUrl, playingKey, otherEpisodeUrls)
     }
 
+    /** Stores whether the video playing now is vertical, so the next start can open in the right orientation. */
+    fun rememberVideoShape(vertical: Boolean) {
+        if (incognitoMode) return
+        val anime = currentAnime.value ?: return
+        viewModelScope.launchIO { VerticalVideoMemory.shared(context).remember(anime.id, anime.source, vertical) }
+    }
+
     /** Called once mpv opened the current video, which is then remembered for the episode. */
     fun onFileLoaded() {
         videoBeforeManualPick = null
@@ -2330,12 +2340,15 @@ class PlayerViewModel(
      * @param hosterNames every hoster name of the episode, highest priority first.
      */
     fun updateHosterPriority(choice: PriorityChoice) {
-        saveMergedPriority(
-            playerPreferences.hosterPriority(),
-            playerPreferences.disabledHosters(),
-            choice.hosters,
-            choice.disabledHosters,
-        )
+        // Variant orders are saved by the editor; reloading from the cache sorts the videos again with them.
+        if (choice.hosters.isNotEmpty()) {
+            saveMergedPriority(
+                playerPreferences.hosterPriority(),
+                playerPreferences.disabledHosters(),
+                choice.hosters,
+                choice.disabledHosters,
+            )
+        }
         if (choice.options.isNotEmpty()) {
             saveMergedPriority(
                 playerPreferences.videoOptionPriority(),
@@ -2556,33 +2569,33 @@ class PlayerViewModel(
                 return@launchIO
             }
             downloadManager.downloadEpisodes(anime, listOf(episode), video = resolvedVideo)
-            switchToDownloadWhenDone(episode.id)
         }
     }
 
-    private var finishedDownloadJob: Job? = null
+    // Watches the queue, as the download may have been started outside the player or before opening it
+    init {
+        viewModelScope.launchIO {
+            currentEpisode.map { it?.id }.distinctUntilChanged().collectLatest { episodeId ->
+                downloadManager.queueState
+                    .mapNotNull { queue -> queue.find { it.episode.id == episodeId } }
+                    .distinctUntilChanged()
+                    .collectLatest { download ->
+                        download.statusFlow.first { it == AnimeDownload.State.DOWNLOADED }
+                        switchToFinishedDownload()
+                    }
+            }
+        }
+    }
 
     /**
-     * Once the download of the current episode finishes, the hoster list is reloaded so the sheet
-     * shows the downloaded file, and playback moves to it if [PlayerPreferences.playFinishedDownload].
+     * Reloads the hoster list so the sheet shows the downloaded file, and moves playback to it if
+     * [PlayerPreferences.playFinishedDownload].
      */
-    private fun switchToDownloadWhenDone(episodeId: Long) {
-        finishedDownloadJob?.cancel()
-        finishedDownloadJob = viewModelScope.launchIO {
-            val download = downloadManager.queueState
-                .mapNotNull { queue -> queue.find { it.episode.id == episodeId } }
-                .first()
-            val finalState = download.statusFlow.first {
-                it == AnimeDownload.State.DOWNLOADED || it == AnimeDownload.State.ERROR ||
-                    it == AnimeDownload.State.NOT_DOWNLOADED
-            }
-            if (finalState != AnimeDownload.State.DOWNLOADED || currentEpisode.value?.id != episodeId) return@launchIO
-
-            if (playerPreferences.playFinishedDownload().get() && currentVideo.value != null) {
-                playDownloadedVideo()
-            } else {
-                reloadHosters(useCache = true)
-            }
+    private suspend fun switchToFinishedDownload() {
+        if (playerPreferences.playFinishedDownload().get() && currentVideo.value != null) {
+            playDownloadedVideo()
+        } else {
+            reloadHosters(useCache = true)
         }
     }
 
@@ -3051,11 +3064,7 @@ class PlayerViewModel(
                     )
                 }
 
-                if (anime.isLocal() || anime.favorite) {
-                    SetAsArt.Success
-                } else {
-                    SetAsArt.AddToLibraryFirst
-                }
+                SetAsArt.Success
             } catch (e: Exception) {
                 SetAsArt.Error
             }

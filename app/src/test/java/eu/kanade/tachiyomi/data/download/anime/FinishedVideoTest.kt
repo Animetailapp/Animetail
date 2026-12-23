@@ -2,6 +2,8 @@ package eu.kanade.tachiyomi.data.download.anime
 
 import com.hippo.unifile.UniFile
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.Arguments
@@ -22,6 +24,16 @@ class FinishedVideoTest {
         assertEquals(finished, UniFile.fromFile(dir)!!.hasSingleFinishedVideo())
     }
 
+    @Test
+    fun `finds the video an earlier attempt downloaded or converted`(@TempDir dir: File) {
+        val episodeDir = UniFile.fromFile(dir)!!
+        File(dir, "Episode 1.original.mkv").writeText("original")
+        assertNull(episodeDir.finishedVideo("Episode 1"))
+
+        File(dir, "Episode 1.mp4").writeText("converted")
+        assertEquals("Episode 1.mp4", episodeDir.finishedVideo("Episode 1")?.name)
+    }
+
     companion object {
         @JvmStatic
         fun cases() = listOf(
@@ -31,6 +43,9 @@ class FinishedVideoTest {
             Arguments.of(listOf("Episode 1.mkv", "Episode 1.tmp"), true),
             Arguments.of(listOf("Episode 1.mp4"), true),
             Arguments.of(listOf("Episode 1.mkv", "Episode 1 (2).mkv"), false),
+            // A converted video next to its kept original is one video.
+            Arguments.of(listOf("Episode 1.mp4", "Episode 1.original.mkv"), true),
+            Arguments.of(listOf("Episode 1.original.mkv"), true),
             // Only the extension marks a partial download.
             Arguments.of(listOf("Episode tmp.mkv"), true),
         )

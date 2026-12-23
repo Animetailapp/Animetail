@@ -104,7 +104,6 @@ import tachiyomi.domain.items.chapter.model.ChapterUpdate
 import tachiyomi.domain.items.chapter.service.getChapterSort
 import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.source.manga.service.MangaSourceManager
-import tachiyomi.source.local.entries.manga.isLocal
 import tachiyomi.source.local.image.manga.LocalMangaCoverManager
 import java.util.Date
 import kotlin.time.Clock
@@ -1268,11 +1267,7 @@ class ReaderViewModel(
         viewModelScope.launchNonCancellable {
             val result = try {
                 manga.editCover(coverManager, stream(), updateManga, coverCache)
-                if (manga.isLocal() || manga.favorite) {
-                    SetAsCoverResult.Success
-                } else {
-                    SetAsCoverResult.AddToLibraryFirst
-                }
+                SetAsCoverResult.Success
             } catch (e: Exception) {
                 SetAsCoverResult.Error
             }
@@ -1282,7 +1277,6 @@ class ReaderViewModel(
 
     enum class SetAsCoverResult {
         Success,
-        AddToLibraryFirst,
         Error,
     }
 

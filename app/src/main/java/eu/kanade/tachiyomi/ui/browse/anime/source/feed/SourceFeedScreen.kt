@@ -110,6 +110,9 @@ fun SourceFeedScreen(sourceId: Long) {
                 onFabClick = screenModel::openFilterSheet,
                 onClickBrowse = { onBrowseClick(navigator, screenModel.source) },
                 onClickLatest = { onLatestClick(navigator, screenModel.source) },
+                onClickSection = {
+                    onBrowseClick(navigator, sourceId, filters = screenModel.serializeFilters(it.filters))
+                },
                 onClickSavedSearch = { onSavedSearchClick(navigator, screenModel.source, it) },
                 // KMK -->
                 // onClickDelete = screenModel::openDeleteFeed,

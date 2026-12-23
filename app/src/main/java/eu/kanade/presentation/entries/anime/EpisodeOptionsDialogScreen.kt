@@ -29,11 +29,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Input
 import androidx.compose.material.icons.automirrored.outlined.NavigateNext
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.Cast
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.SystemUpdateAlt
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -51,6 +54,7 @@ import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -87,10 +91,13 @@ import eu.kanade.tachiyomi.ui.player.cast.isPlayServicesAvailable
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.HosterState
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.QualitySheetHosterContent
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.QualitySheetVideoContent
+import eu.kanade.tachiyomi.ui.player.controls.components.sheets.anyLoading
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.getChangedAt
 import eu.kanade.tachiyomi.ui.player.loader.EpisodeLoader
+import eu.kanade.tachiyomi.ui.player.loader.HosterCache
 import eu.kanade.tachiyomi.ui.player.loader.HosterLoader
 import eu.kanade.tachiyomi.util.system.toast
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.ensureActive
@@ -159,6 +166,7 @@ fun EpisodeOptionsDialogScreen(
             selectedHosterVideoIndex = selectedHosterVideoIndex,
             onShowAllQualities = sm::onShowAllQualities,
             onClickHoster = sm::onClickHoster,
+            onReloadHosters = sm::reloadHostersWithoutCache,
             onClickVideo = sm::onClickVideo,
             getHosterList = sm::getHosterList,
             onDismissRequest = onDismissRequest,
@@ -214,21 +222,46 @@ class EpisodeOptionsDialogScreenModel(
     private val _showAllQualities = MutableStateFlow(false)
     val showAllQualities = _showAllQualities.asStateFlow()
 
+    private var loadJob: Job? = null
+
     init {
-        val hasFoundPreferredVideo = AtomicBoolean(false)
-
         viewModelScope.launchIO {
-            val episode = getEpisode.await(episodeId)!!
-            val anime = getAnime.await(animeId)!!
-            val source = sourceManager.getOrStub(sourceId)
+            _episode.update { _ -> getEpisode.await(episodeId)!! }
+            _anime.update { _ -> getAnime.await(animeId)!! }
+            _source.update { _ -> sourceManager.getOrStub(sourceId) }
+            loadHosters(useCache = true)
+        }
+    }
 
-            _episode.update { _ -> episode }
-            _anime.update { _ -> anime }
-            _source.update { _ -> source }
+    /**
+     * Fetches the hosters again, skipping the cached hoster and video lists, e.g. when the links
+     * of the list have expired. The previous load is stopped first.
+     */
+    fun reloadHostersWithoutCache() {
+        val episode = _episode.value ?: return
+        val source = _source.value ?: return
+        val previousLoad = loadJob
+        _selectedHosterVideoIndex.update { _ -> Pair(-1, -1) }
+        _hosterState.update { values ->
+            values?.getOrNull()?.let { states -> Result.success(states.map { HosterState.Loading(it.name) }) }
+                ?: values
+        }
+        loadHosters(useCache = false) {
+            HosterCache.shared(context).invalidateEpisodeAfter(previousLoad, source.id, episode.url)
+        }
+    }
+
+    private fun loadHosters(useCache: Boolean, beforeLoading: suspend () -> Unit = {}) {
+        loadJob = viewModelScope.launchIO {
+            beforeLoading()
+            val hasFoundPreferredVideo = AtomicBoolean(false)
+            val episode = _episode.value!!
+            val anime = _anime.value!!
+            val source = _source.value!!
 
             val hosterListResult = withIOContext {
                 try {
-                    Result.success(EpisodeLoader.getHosters(context, episode, anime, source))
+                    Result.success(EpisodeLoader.getHosters(context, episode, anime, source, useCache))
                 } catch (e: Exception) {
                     Result.failure(e)
                 }
@@ -263,7 +296,7 @@ class EpisodeOptionsDialogScreenModel(
             try {
                 hosterList.mapIndexed { hosterIdx, hoster ->
                     async {
-                        val hosterState = loadHoster(source, hoster)
+                        val hosterState = loadHoster(source, hoster, useCache = useCache)
 
                         _hosterState.updateAt(hosterIdx, hosterState)
 
@@ -310,10 +343,15 @@ class EpisodeOptionsDialogScreenModel(
 
     // A source's own timeout surfaces as a cancellation; only the sheet closing may stop the others,
     // so anything else, like a hoster that never answers, ends as an error instead of a stuck load.
-    private suspend fun loadHoster(source: AnimeSource, hoster: Hoster, force: Boolean = false): HosterState =
+    private suspend fun loadHoster(
+        source: AnimeSource,
+        hoster: Hoster,
+        force: Boolean = false,
+        useCache: Boolean = true,
+    ): HosterState =
         withTimeoutOrNull(HOSTER_TIMEOUT) {
             try {
-                EpisodeLoader.loadHosterVideos(context, source, hoster, force = force)
+                EpisodeLoader.loadHosterVideos(context, source, hoster, force = force, useCache = useCache)
             } catch (e: CancellationException) {
                 ensureActive()
                 HosterState.Error(hoster.hosterName)
@@ -411,7 +449,8 @@ class EpisodeOptionsDialogScreenModel(
                 _hosterState.updateAt(hosterIndex, HosterState.Loading(hosterName))
 
                 viewModelScope.launchIO {
-                    val newHosterState = loadHoster(_source.value!!, _hosterList.value[hosterIndex], force = true)
+                    val newHosterState =
+                        loadHoster(_source.value!!, _hosterList.value[hosterIndex], force = true, useCache = false)
                     _hosterState.updateAt(hosterIndex, newHosterState)
                 }
             }
@@ -471,6 +510,7 @@ fun EpisodeOptionsDialog(
     selectedHosterVideoIndex: Pair<Int, Int>,
     onShowAllQualities: (Boolean) -> Unit,
     onClickHoster: (Int) -> Unit,
+    onReloadHosters: () -> Unit,
     onClickVideo: (Int, Int) -> Unit,
     getHosterList: () -> List<Hoster>?,
     onDismissRequest: () -> Unit,
@@ -487,19 +527,10 @@ fun EpisodeOptionsDialog(
             .windowInsetsPadding(WindowInsets.systemBars),
         verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
     ) {
-        Text(
-            text = episodeTitle,
-            modifier = Modifier.padding(horizontal = TabbedDialogPaddings.Horizontal),
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-            style = MaterialTheme.typography.titleSmall,
-        )
-
-        Text(
-            text = stringResource(AYMR.strings.choose_video_quality),
-            modifier = Modifier.padding(horizontal = TabbedDialogPaddings.Horizontal),
-            fontStyle = FontStyle.Italic,
-            style = MaterialTheme.typography.bodyMedium,
+        SheetHeader(
+            episodeTitle = episodeTitle,
+            isLoading = resultList?.getOrNull()?.anyLoading() ?: true,
+            onReload = onReloadHosters,
         )
 
         // Closing from composition ran on every recomposition, and each one popped another screen.
@@ -654,7 +685,7 @@ private fun VideoList(
         exit = slideOutHorizontally(targetOffsetX = { it / 2 }),
     ) {
         if (showAllQualities) {
-            Box(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = TabbedDialogPaddings.Horizontal)
@@ -682,6 +713,46 @@ private fun VideoList(
                         displayHosters = Pair(showFailedHosters, showEmptyHosters),
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SheetHeader(
+    episodeTitle: String,
+    isLoading: Boolean,
+    onReload: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.padding(start = TabbedDialogPaddings.Horizontal, end = MaterialTheme.padding.small),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+        ) {
+            Text(
+                text = episodeTitle,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Text(
+                text = stringResource(AYMR.strings.choose_video_quality),
+                fontStyle = FontStyle.Italic,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+        IconButton(onClick = onReload, enabled = !isLoading) {
+            if (isLoading) {
+                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+            } else {
+                Icon(
+                    imageVector = Icons.Default.Refresh,
+                    contentDescription = stringResource(AYMR.strings.player_hoster_reload),
+                )
             }
         }
     }

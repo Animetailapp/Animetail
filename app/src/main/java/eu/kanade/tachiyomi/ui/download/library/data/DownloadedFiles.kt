@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.ui.download.library.data
 import android.net.Uri
 import com.hippo.unifile.UniFile
 import eu.kanade.tachiyomi.data.download.anime.AnimeDownloader
+import eu.kanade.tachiyomi.data.download.anime.KeptOriginalVideo
 import eu.kanade.tachiyomi.data.download.manga.MangaDownloader
 import eu.kanade.tachiyomi.ui.download.library.model.DownloadedFile
 import eu.kanade.tachiyomi.ui.download.library.model.DownloadedFiles
@@ -47,7 +48,9 @@ internal suspend fun readDownloadedFiles(
 
         if (includeDetails) {
             val video = if (anime) {
-                children.firstOrNull { it.isFile && ("video" in it.type.orEmpty() || it.extension in extensions) }
+                children
+                    .filter { it.isFile && ("video" in it.type.orEmpty() || it.extension in extensions) }
+                    .minByOrNull { KeptOriginalVideo.isKeptOriginal(it.name) }
             } else {
                 null
             }
@@ -68,6 +71,9 @@ internal suspend fun readDownloadedFiles(
                 fileName = video?.name ?: name,
                 filePath = video?.displayablePath ?: file.displayablePath,
                 pageCount = pageFiles.size.takeIf { !anime && directoryEntry },
+                keptOriginalBytes = children.takeIf { anime }
+                    ?.firstOrNull { it.isFile && KeptOriginalVideo.isKeptOriginal(it.name) }
+                    ?.length(),
                 firstPageUri = pageFiles.firstOrNull { it.nameWithoutExtension.isCoverPageName() }?.uri
                     ?: pageFiles.firstOrNull { page ->
                         page.extension == "webp" && page.openInputStream().use(::isLandscapeWebp)
