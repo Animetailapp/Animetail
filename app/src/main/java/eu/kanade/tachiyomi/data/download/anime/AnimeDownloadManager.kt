@@ -260,6 +260,7 @@ class AnimeDownloadManager(
             provider.findEpisodeDir(episode.name, episode.scanlator, episode.url, anime.title, source)
         val files = episodeDir?.listFiles().orEmpty()
             .filter { "video" in it.type.orEmpty() }
+            .sortedBy { KeptOriginalVideo.isKeptOriginal(it.name) }
 
         if (files.isEmpty()) {
             throw Exception(context.stringResource(AYMR.strings.video_list_empty_error))
@@ -567,7 +568,7 @@ class AnimeDownloadManager(
         .flatMapLatest { downloads ->
             downloads
                 .map { download ->
-                    download.progressFlow.drop(1).map { download }
+                    merge(download.progressFlow.drop(1), download.conversionFlow.drop(1)).map { download }
                 }
                 .merge()
         }

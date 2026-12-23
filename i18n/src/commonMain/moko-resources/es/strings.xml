@@ -148,7 +148,6 @@
     <string name="decode_image_error">No se pudo cargar la imagen</string>
     <string name="download_queue_error">No se pudieron descargar los capítulos. Puedes volver a intentarlo en la sección de descargas</string>
     <string name="notification_new_chapters">Nuevos capítulos encontrados</string>
-    <string name="notification_first_add_to_library">Primero tienes que añadir el título a tu biblioteca</string>
     <string name="file_select_cover">Elige una imagen de portada</string>
     <string name="file_select_backup">Elige una copia de respaldo</string>
     <string name="update_check_confirm">Descargar</string>

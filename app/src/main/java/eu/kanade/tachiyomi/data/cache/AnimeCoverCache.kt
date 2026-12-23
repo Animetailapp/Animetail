@@ -32,7 +32,7 @@ class AnimeCoverCache(private val context: Context) {
      */
     private val cacheDir = getCacheDir(COVERS_DIR)
 
-    private val customCoverCacheDir = getCacheDir(CUSTOM_COVERS_DIR)
+    private val customCovers = CustomImageFiles(getCacheDir(CUSTOM_COVERS_DIR))
 
     /**
      * Returns the cover from cache.
@@ -53,7 +53,7 @@ class AnimeCoverCache(private val context: Context) {
      * @return cover image.
      */
     fun getCustomCoverFile(animeId: Long?): File {
-        return File(customCoverCacheDir, DiskUtil.hashKeyForDisk(animeId.toString()))
+        return customCovers.file(animeId)
     }
 
     /**
@@ -65,9 +65,7 @@ class AnimeCoverCache(private val context: Context) {
      */
     @Throws(IOException::class)
     fun setCustomCoverToCache(anime: Anime, inputStream: InputStream) {
-        getCustomCoverFile(anime.id).outputStream().use {
-            inputStream.copyTo(it)
-        }
+        customCovers.write(anime.id, inputStream)
     }
 
     /**
@@ -98,9 +96,19 @@ class AnimeCoverCache(private val context: Context) {
      * @return whether the cover was deleted.
      */
     fun deleteCustomCover(animeId: Long?): Boolean {
-        return getCustomCoverFile(animeId).let {
-            it.exists() && it.delete()
-        }
+        return customCovers.delete(animeId)
+    }
+
+    fun hasCustomCover(animeId: Long?): Boolean = customCovers.exists(animeId)
+
+    /**
+     * Deletes the custom covers left behind by anime rows that were removed from the database.
+     *
+     * @param loadExistingIds ids of every anime still in the database.
+     * @return number of deleted files.
+     */
+    suspend fun deleteOrphanedCustomCovers(loadExistingIds: suspend () -> Collection<Long>): Int {
+        return customCovers.deleteOrphans(loadExistingIds)
     }
 
     private fun getCacheDir(dir: String): File {

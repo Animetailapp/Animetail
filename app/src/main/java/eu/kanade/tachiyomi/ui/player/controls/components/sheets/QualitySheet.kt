@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.SwapVert
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -68,6 +69,9 @@ sealed class HosterState(open val name: String) {
     val canReload: Boolean
         get() = this is Idle || this is Error || (this is Ready && videoList.isEmpty())
 }
+
+/** Whether any hoster is still being extracted. */
+fun List<HosterState>.anyLoading(): Boolean = any { it is HosterState.Loading }
 
 private val HosterState.isDownloadPage get() = this is HosterState.Ready && isDownloadPage
 
@@ -145,20 +149,22 @@ fun QualitySheet(
                     style = MaterialTheme.typography.headlineMedium,
                     modifier = Modifier.weight(1f),
                 )
-                if (hosterState.priorityNames().isNotEmpty()) {
-                    IconButton(onClick = onEditPriority, enabled = !isLoadingHosters) {
-                        Icon(
-                            imageVector = Icons.Outlined.SwapVert,
-                            contentDescription = stringResource(AYMR.strings.pref_hosters_priority),
-                        )
-                    }
-                }
                 IconButton(onClick = onReload, enabled = !isLoadingHosters) {
                     Icon(
                         imageVector = Icons.Default.Refresh,
                         contentDescription = stringResource(AYMR.strings.player_hoster_reload),
                     )
                 }
+            }
+
+            if (hosterState.priorityNames().isNotEmpty()) {
+                AssistChip(
+                    onClick = onEditPriority,
+                    enabled = !isLoadingHosters,
+                    label = { Text(stringResource(AYMR.strings.pref_hosters_priority)) },
+                    leadingIcon = { Icon(Icons.Outlined.SwapVert, contentDescription = null) },
+                    modifier = Modifier.padding(horizontal = MaterialTheme.padding.medium),
+                )
             }
 
             if (videoDownload != null) {

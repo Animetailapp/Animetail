@@ -71,6 +71,7 @@ fun EntryToolbar(
     modifier: Modifier = Modifier,
     castConnected: Boolean = false,
     onClickCast: (() -> Unit)? = null,
+    onClickHosterPriority: (() -> Unit)? = null,
 ) {
     val navigator = LocalNavigator.current
     fun onHomeClicked() = navigator.popTo { route ->
@@ -255,6 +256,14 @@ fun EntryToolbar(
                         )
                     }
                     // KMK <--
+                    if (onClickHosterPriority != null) {
+                        add(
+                            AppBar.OverflowAction(
+                                title = stringResource(AYMR.strings.pref_hosters_priority),
+                                onClick = onClickHosterPriority,
+                            ),
+                        )
+                    }
                     if (onClickSettings != null) {
                         add(
                             AppBar.OverflowAction(
