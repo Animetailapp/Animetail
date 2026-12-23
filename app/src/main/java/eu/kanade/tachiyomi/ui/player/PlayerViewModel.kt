@@ -103,6 +103,7 @@ import eu.kanade.tachiyomi.ui.player.loader.PendingHosters
 import eu.kanade.tachiyomi.ui.player.loader.RememberedTracks
 import eu.kanade.tachiyomi.ui.player.loader.RememberedTracksStore
 import eu.kanade.tachiyomi.ui.player.loader.canOpen
+import eu.kanade.tachiyomi.ui.player.loader.replaceHoster
 import eu.kanade.tachiyomi.ui.player.network.NetworkStreamRequest
 import eu.kanade.tachiyomi.ui.player.network.NetworkStreamSource
 import eu.kanade.tachiyomi.ui.player.settings.GesturePreferences
@@ -2282,8 +2283,7 @@ class PlayerViewModel(
             cachedHoster
         }
         // The player can move to another episode while the links are fetched.
-        if (!_hosterList.compareAndSet(hosters, hosters.toMutableList().also { it[hosterIdx] = hoster })) return false
-        val updatedHosters = hosterList.value
+        val updatedHosters = _hosterList.replaceHoster(hosters, hosterIdx, hoster) ?: return false
         val refreshed = EpisodeLoader.loadHosterVideos(context, source, hoster, force = true, useCache = false)
         if (!hosterStateWriter.updateAt(updatedHosters, hosterIdx, refreshed)) return false
 
