@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -39,6 +38,7 @@ import eu.kanade.domain.history.HistoryRow
 import eu.kanade.domain.history.progressState
 import eu.kanade.presentation.history.HistoryActions
 import eu.kanade.presentation.history.HistorySelectionState
+import eu.kanade.presentation.history.components.HistorySelectedMark
 import eu.kanade.presentation.history.components.progressText
 import eu.kanade.presentation.history.components.rememberViewedTime
 import eu.kanade.presentation.history.components.supportingLine
@@ -140,14 +140,7 @@ private fun CompactCover(entry: HistoryEntry, selected: Boolean, modifier: Modif
             contentScale = ContentScale.Crop,
             modifier = Modifier.size(width = CoverWidth, height = 70.dp).background(colors.surfaceContainerHighest),
         )
-        if (selected) {
-            Box(
-                modifier = Modifier.matchParentSize().background(colors.primary.copy(alpha = 0.7f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(imageVector = Icons.Rounded.Check, contentDescription = null, tint = colors.onPrimary)
-            }
-        }
+        if (selected) HistorySelectedMark()
     }
 }
 

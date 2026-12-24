@@ -59,10 +59,12 @@ fun HistoryTitleCard(
         HistoryTitleHeader(
             entry = row.latest,
             summary = summary,
-            onOpenDetails = {
+            selected = selection.isSelected(row.entryIds),
+            onClick = {
                 if (selection.isActive) selection.toggle(row.entryIds) else actions.onClickCover(row.latest)
             },
-            onLongClick = onOpenTitleMenu,
+            onSelect = { selection.toggle(row.entryIds) },
+            onOpenMenu = onOpenTitleMenu,
         )
         Column(
             modifier = Modifier.padding(horizontal = 12.dp),

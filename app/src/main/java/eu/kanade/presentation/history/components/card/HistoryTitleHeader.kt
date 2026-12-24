@@ -16,6 +16,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -23,7 +26,9 @@ import eu.kanade.domain.history.HistoryEntry
 import eu.kanade.domain.history.bannerArt
 import eu.kanade.presentation.history.components.ArtworkPill
 import eu.kanade.presentation.history.components.HistoryPoster
+import eu.kanade.presentation.history.components.HistorySelectedMark
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.tail.TLMR
 import tachiyomi.presentation.core.i18n.stringResource
 
 private val BannerHeight = 112.dp
@@ -35,18 +40,21 @@ private val PosterShape = RoundedCornerShape(14.dp)
 fun HistoryTitleHeader(
     entry: HistoryEntry,
     summary: String,
-    onOpenDetails: () -> Unit,
-    onLongClick: () -> Unit,
+    selected: Boolean,
+    onClick: () -> Unit,
+    onSelect: () -> Unit,
+    onOpenMenu: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Box(
         modifier = modifier
             .fillMaxWidth()
+            .semantics { this.selected = selected }
             .combinedClickable(
                 onClickLabel = stringResource(MR.strings.history_open_details),
-                onLongClickLabel = stringResource(MR.strings.action_menu),
-                onClick = onOpenDetails,
-                onLongClick = onLongClick,
+                onLongClickLabel = stringResource(TLMR.strings.history_select),
+                onClick = onClick,
+                onLongClick = onSelect,
             ),
     ) {
         HistoryTitleBanner(art = entry.bannerArt, modifier = Modifier.fillMaxWidth().height(BannerHeight))
@@ -62,11 +70,23 @@ fun HistoryTitleHeader(
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = PosterTop, bottom = 14.dp),
             verticalAlignment = Alignment.Bottom,
         ) {
-            HistoryPoster(
-                cover = entry.coverData,
-                modifier = Modifier.size(width = 72.dp, height = 104.dp),
-                shape = PosterShape,
-            )
+            Box(
+                modifier = Modifier
+                    .clip(PosterShape)
+                    .combinedClickable(
+                        onClickLabel = stringResource(MR.strings.history_open_details),
+                        onLongClickLabel = stringResource(MR.strings.action_menu),
+                        onClick = onClick,
+                        onLongClick = onOpenMenu,
+                    ),
+            ) {
+                HistoryPoster(
+                    cover = entry.coverData,
+                    modifier = Modifier.size(width = 72.dp, height = 104.dp),
+                    shape = PosterShape,
+                )
+                if (selected) HistorySelectedMark()
+            }
             Column(
                 modifier = Modifier
                     .weight(1f)
