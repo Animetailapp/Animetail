@@ -283,7 +283,6 @@
     <string name="cast_end_session_confirm">End Session</string>
     <string name="cast_end_session_cancel">Cancel</string>
 
-    <string name="cast_available_devices">Available Devices</string>
     <string name="cast_media_info">Media Info</string>
     <string name="cast_previous_video">Previous Video</string>
     <string name="cast_next_video">Next Video</string>

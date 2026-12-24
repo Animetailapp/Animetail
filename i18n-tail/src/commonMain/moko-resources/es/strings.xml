@@ -222,7 +222,6 @@
   <string name="queue">Cola de Reproducción</string>
   <string name="move_to_bottom">Mover hacia abajo</string>
   <string name="action_end_session">Finalizar Sesión Cast</string>
-  <string name="cast_available_devices">Dispositivos Disponibles</string>
   <string name="cast_media_info">Media info</string>
   <string name="cast_previous_video">Video Anterior</string>
   <string name="cast_next_video">Siguiente Video</string>
