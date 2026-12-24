@@ -58,6 +58,7 @@ object DiscordRpcManager {
     private const val AUTH_URL = "https://discord.com/oauth2/authorize"
 
     private val initialized = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val nativeLifecycle = NativeLifecycle()
 
     @Volatile private var authorizedInternal = false
 
@@ -174,7 +175,7 @@ object DiscordRpcManager {
     }
 
     // The native bridge calls onNativeStatusChanged while holding its own lock, so calling these
-    // inside synchronized(this) can deadlock.
+    // inside synchronized(this) can deadlock. nativeLifecycle keeps them from running after nativeDestroy.
     private external fun nativeInit(appId: Long): Boolean
     private external fun nativeSetTokenAndConnect(token: String)
     private external fun nativeConnect()
@@ -210,25 +211,24 @@ object DiscordRpcManager {
         val appContext = context.applicationContext
         connectionsManager = appContext.appGraph.connectionsManager
         DiscordTokenStore.init(appContext)
-        if (!initialized.compareAndSet(false, true)) {
-            Log.i(TAG, "init: already initialized, skipping")
-            return
-        }
+        nativeLifecycle.start(::startNative)
+    }
+
+    private fun startNative(): Boolean {
         Log.i(TAG, "init: loading native library 'animetail_discord'")
         try {
             System.loadLibrary("animetail_discord")
             Log.i(TAG, "init: native library loaded successfully")
         } catch (e: UnsatisfiedLinkError) {
             Log.e(TAG, "init: Failed to load native library", e)
-            initialized.set(false)
-            return
+            return false
         }
         Log.i(TAG, "init: calling nativeInit(appId=$APP_ID)")
         if (!nativeInit(APP_ID)) {
             Log.w(TAG, "init: nativeInit returned false")
-            initialized.set(false)
-            return
+            return false
         }
+        initialized.set(true)
         Log.i(TAG, "init: nativeInit succeeded")
         _connectionStatus.value = Status.Disconnected
 
@@ -276,6 +276,7 @@ object DiscordRpcManager {
             }
         }
         Log.i(TAG, "init: coroutine launched, returning")
+        return true
     }
 
     private fun generateCodeVerifier(): String {
@@ -405,11 +406,11 @@ object DiscordRpcManager {
                             _accessTokenFlow.value = newAccessToken
                         }
                         DiscordTokenStore.store(newAccessToken, newRefreshToken, expiresIn)
-                        nativeSetTokenAndConnect(newAccessToken)
+                        nativeLifecycle.whileStarted { nativeSetTokenAndConnect(newAccessToken) }
                         _connectionStatus.value = Status.Authorizing
                         Handler(Looper.getMainLooper()).post {
                             Log.i(TAG, "exchange: posting nativeConnect to main thread")
-                            nativeConnect()
+                            nativeLifecycle.whileStarted { nativeConnect() }
                             onComplete(true)
                         }
                         return@Thread
@@ -490,15 +491,17 @@ object DiscordRpcManager {
             TAG,
             "setActivity: type=${activity.activityType} name=${activity.name} state=${activity.state} details=${activity.details}",
         )
-        nativeSetActivity(
-            activity.activityType,
-            activity.name, activity.state, activity.details,
-            activity.startTimestamp, activity.endTimestamp ?: 0L,
-            activity.largeImage, activity.largeText,
-            activity.smallImage, activity.smallText,
-            activity.button1Label, activity.button1Url,
-            activity.button2Label, activity.button2Url,
-        )
+        nativeLifecycle.whileStarted {
+            nativeSetActivity(
+                activity.activityType,
+                activity.name, activity.state, activity.details,
+                activity.startTimestamp, activity.endTimestamp ?: 0L,
+                activity.largeImage, activity.largeText,
+                activity.smallImage, activity.smallText,
+                activity.button1Label, activity.button1Url,
+                activity.button2Label, activity.button2Url,
+            )
+        }
     }
 
     fun setOnlineStatus(status: StatusType) {
@@ -509,7 +512,7 @@ object DiscordRpcManager {
             }
         }
         Log.i(TAG, "setOnlineStatus: status=$status")
-        nativeSetOnlineStatus(status.value)
+        nativeLifecycle.whileStarted { nativeSetOnlineStatus(status.value) }
     }
 
     fun clear() {
@@ -520,7 +523,7 @@ object DiscordRpcManager {
             }
         }
         Log.i(TAG, "clear: calling nativeClear")
-        nativeClear()
+        nativeLifecycle.whileStarted { nativeClear() }
     }
 
     /**
@@ -651,7 +654,7 @@ object DiscordRpcManager {
         applyTokenAndConnect(token)
     }
 
-    private fun applyTokenAndConnect(token: String) {
+    private fun applyTokenAndConnect(token: String) = nativeLifecycle.whileStarted {
         synchronized(this) {
             Log.i(TAG, "applyTokenAndConnect: calling nativeSetTokenAndConnect (token length=${token.length})")
             accessToken = token
@@ -663,16 +666,12 @@ object DiscordRpcManager {
         nativeSetTokenAndConnect(token)
         Handler(Looper.getMainLooper()).post {
             Log.i(TAG, "applyTokenAndConnect: executing nativeConnect on main thread")
-            nativeConnect()
+            nativeLifecycle.whileStarted { nativeConnect() }
         }
     }
 
-    fun destroy() {
+    fun destroy() = nativeLifecycle.stop {
         synchronized(this) {
-            if (!initialized.get()) {
-                Log.i(TAG, "destroy: skipping — not initialized")
-                return
-            }
             Log.i(
                 TAG,
                 "destroy: entering (ready=$readyInternal, authorized=$authorizedInternal, initialized=$initialized)",
@@ -698,7 +697,7 @@ object DiscordRpcManager {
             readyInternal = false
             authorizedInternal = false
         }
-        nativeDisconnect()
+        nativeLifecycle.whileStarted { nativeDisconnect() }
         Log.i(TAG, "disconnect: complete")
     }
 
