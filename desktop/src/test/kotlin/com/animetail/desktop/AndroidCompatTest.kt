@@ -477,12 +477,19 @@ class AndroidCompatTest {
     }
 
     @Test
-    fun `NetworkHelper includes UncaughtExceptionInterceptor first and UserAgentInterceptor`(@TempDir tempDir: File) {
+    fun `NetworkHelper matches Android and Keiyoushi default-client interceptor checks`(@TempDir tempDir: File) {
         InjektBootstrap.initForTest(tempDir)
         val helper = Injekt.get<NetworkHelper>()
-        val interceptors = helper.client.interceptors
-        (interceptors.firstOrNull() is UncaughtExceptionInterceptor) shouldBe true
-        interceptors.any { it is UserAgentInterceptor } shouldBe true
+        val interceptorNames = helper.client.interceptors.map { it::class.java.simpleName }
+        val networkInterceptorNames = helper.client.networkInterceptors.map { it::class.java.simpleName }
+
+        interceptorNames.firstOrNull() shouldBe "UncaughtExceptionInterceptor"
+        interceptorNames.contains("UserAgentInterceptor") shouldBe true
+        interceptorNames.contains("CloudflareInterceptor") shouldBe true
+        interceptorNames.contains("IgnoreGzipInterceptor") shouldBe false
+        interceptorNames.contains("BrotliInterceptor") shouldBe false
+        networkInterceptorNames.contains("IgnoreGzipInterceptor") shouldBe false
+        networkInterceptorNames.contains("BrotliInterceptor") shouldBe false
 
         val wrappingClient = OkHttpClient.Builder()
             .addInterceptor(UncaughtExceptionInterceptor())
