@@ -100,8 +100,8 @@ fun HistoryEpisodeRow(
                         },
                     )
                 }
-                .heightIn(min = 64.dp)
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .heightIn(min = 56.dp)
+                .padding(horizontal = 12.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {

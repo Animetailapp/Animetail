@@ -27,7 +27,7 @@ fun HistoryThumbnail(previewUrl: String?, modifier: Modifier = Modifier) {
         contentScale = ContentScale.Crop,
         onError = { failed = true },
         modifier = modifier
-            .width(88.dp)
+            .width(80.dp)
             .aspectRatio(16f / 9f)
             .clip(RoundedCornerShape(10.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHighest),
