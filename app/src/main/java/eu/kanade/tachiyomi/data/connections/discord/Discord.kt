@@ -31,6 +31,8 @@ class Discord(
     override fun logout() {
         super.logout()
         connectionsPreferences.connectionsToken(this).delete()
+        // The session is recovered from the active account when there is no stored token
+        saveAccounts(getAccounts().filterNot { it.isActive })
         DiscordRpcManager.logout()
     }
 
