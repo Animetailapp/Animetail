@@ -4,8 +4,8 @@ import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import eu.kanade.core.util.ifAnimeSourcesLoaded
 import eu.kanade.tachiyomi.animesource.ConfigurableAnimeSource
@@ -37,7 +37,7 @@ fun AnimeSourcePreferencesScreen(sourceId: Long, animeId: Long? = null) {
     }
 
     val scope = rememberCoroutineScope()
-    var showHosterPriority by remember { mutableStateOf(false) }
+    var showHosterPriority by rememberSaveable(sourceId) { mutableStateOf(false) }
     if (showHosterPriority) {
         SourceHosterPriorityDialog(sourceId, onDismissRequest = { showHosterPriority = false })
     }

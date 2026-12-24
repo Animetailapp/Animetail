@@ -9,6 +9,7 @@ import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.data.handlers.anime.AnimeDatabaseHandler
 import tachiyomi.domain.history.anime.model.AnimeHistory
+import tachiyomi.domain.history.anime.model.AnimeHistoryEntry
 import tachiyomi.domain.history.anime.model.AnimeHistoryUpdate
 import tachiyomi.domain.history.anime.model.AnimeHistoryWithRelations
 import tachiyomi.domain.history.anime.repository.AnimeHistoryRepository
@@ -24,6 +25,12 @@ class AnimeHistoryRepositoryImpl(
     override fun getAnimeHistory(query: String): Flow<List<AnimeHistoryWithRelations>> {
         return handler.subscribeToList {
             animehistoryViewQueries.animehistory(query, AnimeHistoryMapper::mapAnimeHistoryWithRelations)
+        }
+    }
+
+    override fun getAnimeHistoryEntries(query: String): Flow<List<AnimeHistoryEntry>> {
+        return handler.subscribeToList {
+            animehistoryViewQueries.getAnimeHistoryEntries(query, AnimeHistoryMapper::mapAnimeHistoryEntry)
         }
     }
 
@@ -57,17 +64,11 @@ class AnimeHistoryRepositoryImpl(
         }.toMap()
     }
 
-    override suspend fun resetAnimeHistory(historyId: Long) {
+    override suspend fun resetAnimeHistory(historyIds: Collection<Long>) {
         try {
-            handler.await { animehistoryQueries.resetAnimeHistoryById(historyId) }
-        } catch (e: Exception) {
-            logcat(LogPriority.ERROR, throwable = e)
-        }
-    }
-
-    override suspend fun resetHistoryByAnimeId(animeId: Long) {
-        try {
-            handler.await { animehistoryQueries.resetHistoryByAnimeId(animeId) }
+            handler.await(inTransaction = true) {
+                historyIds.forEach { animehistoryQueries.resetAnimeHistoryById(it) }
+            }
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, throwable = e)
         }

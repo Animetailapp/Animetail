@@ -38,6 +38,8 @@ interface MangaRepository {
 
     suspend fun deleteNonLibraryManga(sourceIds: List<Long>, keepReadManga: Boolean)
 
+    suspend fun getAllMangaIds(): List<Long>
+
     suspend fun setMangaCategories(mangaId: Long, categoryIds: List<Long>)
 
     suspend fun insertManga(manga: Manga): Long?

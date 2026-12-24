@@ -345,7 +345,6 @@
     <string name="manga_info_collapse">Moins</string>
     <string name="manga_info_expand">Plus</string>
     <string name="website">Site web</string>
-    <string name="recent_manga_time">Ch. %1$s – %2$s</string>
     <string name="licenses">Licences à code source ouvert</string>
     <string name="last_used_source">Dernière utilisée</string>
     <string name="check_for_updates">Rechercher des mises à jour</string>

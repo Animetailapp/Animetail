@@ -19,6 +19,7 @@ import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.components.AppBarTitle
 import eu.kanade.presentation.components.SearchToolbar
+import eu.kanade.tachiyomi.animesource.model.AnimeFilterList
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import tachiyomi.domain.entries.anime.model.Anime
@@ -60,6 +61,19 @@ sealed class SourceFeedUI {
             return copy(results = results)
         }
     }
+    data class SourceSection(
+        val index: Int,
+        override val title: String,
+        val filters: AnimeFilterList,
+        override val results: List<Anime>?,
+    ) : SourceFeedUI() {
+        // Below the ids of Latest and Browse, as the positive ones belong to the saved searches.
+        override val id: Long = -3L - index
+
+        override fun withResults(results: List<Anime>?): SourceFeedUI {
+            return copy(results = results)
+        }
+    }
     data class SourceSavedSearch(
         val feed: FeedSavedSearch,
         val savedSearch: SavedSearch,
@@ -86,6 +100,7 @@ fun SourceFeedScreen(
     onFabClick: () -> Unit,
     onClickBrowse: () -> Unit,
     onClickLatest: () -> Unit,
+    onClickSection: (SourceFeedUI.SourceSection) -> Unit,
     onClickSavedSearch: (SavedSearch) -> Unit,
     // KMK -->
     // onClickDelete: (FeedSavedSearch) -> Unit,
@@ -140,6 +155,7 @@ fun SourceFeedScreen(
                         getMangaState = getMangaState,
                         onClickBrowse = onClickBrowse,
                         onClickLatest = onClickLatest,
+                        onClickSection = onClickSection,
                         onClickSavedSearch = onClickSavedSearch,
                         // KMK -->
                         // onClickDelete = onClickDelete,
@@ -160,6 +176,7 @@ fun SourceFeedList(
     getMangaState: @Composable ((Anime) -> State<Anime>),
     onClickBrowse: () -> Unit,
     onClickLatest: () -> Unit,
+    onClickSection: (SourceFeedUI.SourceSection) -> Unit,
     onClickSavedSearch: (SavedSearch) -> Unit,
     // KMK -->
     // onClickDelete: (FeedSavedSearch) -> Unit,
@@ -178,18 +195,21 @@ fun SourceFeedList(
             // KMK <--
             GlobalSearchResultItem(
                 modifier = Modifier.animateItem(),
-                title =
-                if (item !is SourceFeedUI.SourceSavedSearch) {
-                    stringResource(item.title as StringResource)
-                } else {
-                    // KMK <--
-                    item.title
+                title = when (item) {
+                    is SourceFeedUI.Latest -> stringResource(item.title)
+                    is SourceFeedUI.Browse -> stringResource(item.title)
+                    is SourceFeedUI.SourceSection -> item.title
+                    is SourceFeedUI.SourceSavedSearch -> item.title
                 },
                 subtitle = null,
                 onClick = when (item) {
                     is SourceFeedUI.Browse -> onClickBrowse
 
                     is SourceFeedUI.Latest -> onClickLatest
+
+                    is SourceFeedUI.SourceSection -> {
+                        { onClickSection(item) }
+                    }
 
                     is SourceFeedUI.SourceSavedSearch -> {
                         { onClickSavedSearch(item.savedSearch) }

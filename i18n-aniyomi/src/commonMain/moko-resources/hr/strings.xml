@@ -356,7 +356,6 @@
     <string name="share_screenshot_info">%1$s: %2$s, %3$s</string>
     <string name="episode_progress">Napredak: %1$s/%2$s</string>
     <string name="episode_progress_no_total">Napredak: %1$s</string>
-    <string name="recent_anime_time">Epizoda %1$s – %2$s</string>
     <string name="video_list_empty_error">Nije pronađen nijedan video</string>
     <string name="notification_new_episodes">Pronađene su nove epizode</string>
     <string name="information_no_recent_anime">Ništa nije nedavno gledano</string>
