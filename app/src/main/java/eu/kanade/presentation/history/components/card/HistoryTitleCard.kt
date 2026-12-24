@@ -30,7 +30,7 @@ import eu.kanade.presentation.history.components.HistorySwipeToRemove
 import eu.kanade.presentation.history.components.rememberViewedTime
 import java.time.format.DateTimeFormatter
 
-private val CardShape = RoundedCornerShape(24.dp)
+private val CardShape = RoundedCornerShape(20.dp)
 
 /** Everything opened from one title on one day: artwork, cover and summary on top, the episodes as a segmented list. */
 @Composable
@@ -54,7 +54,7 @@ fun HistoryTitleCard(
             .clip(CardShape)
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .animateContentSize()
-            .padding(bottom = if (episodes.isToggleable) 4.dp else 12.dp),
+            .padding(bottom = if (episodes.isToggleable) 2.dp else 10.dp),
     ) {
         HistoryTitleHeader(
             entry = row.latest,
@@ -67,8 +67,8 @@ fun HistoryTitleCard(
             onOpenMenu = onOpenTitleMenu,
         )
         Column(
-            modifier = Modifier.padding(horizontal = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.padding(horizontal = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             episodes.shown.forEachIndexed { index, entry ->
                 val shape = segmentShape(segmentPosition(index, episodes.shown.size))

@@ -100,10 +100,10 @@ fun HistoryEpisodeRow(
                         },
                     )
                 }
-                .heightIn(min = 56.dp)
-                .padding(horizontal = 12.dp, vertical = 6.dp),
+                .heightIn(min = 48.dp)
+                .padding(horizontal = 10.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             HistoryThumbnail(entry.previewUrl)
             Column(modifier = Modifier.weight(1f)) {
@@ -111,7 +111,7 @@ fun HistoryEpisodeRow(
                     text = title,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
@@ -125,7 +125,7 @@ fun HistoryEpisodeRow(
                 state.progressFraction()?.let {
                     HistoryProgressBar(
                         fraction = it,
-                        modifier = Modifier.padding(top = 6.dp),
+                        modifier = Modifier.padding(top = 4.dp),
                         trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                     )
                 }

@@ -31,9 +31,9 @@ import tachiyomi.i18n.MR
 import tachiyomi.i18n.tail.TLMR
 import tachiyomi.presentation.core.i18n.stringResource
 
-private val BannerHeight = 112.dp
-private val PosterTop = 64.dp
-private val PosterShape = RoundedCornerShape(14.dp)
+private val BannerHeight = 88.dp
+private val PosterTop = 44.dp
+private val PosterShape = RoundedCornerShape(12.dp)
 
 /** Banner with the cover overlapping its bottom edge, the title beside it and a one-line summary under it. */
 @Composable
@@ -61,13 +61,13 @@ fun HistoryTitleHeader(
         if (entry.sourceName.isNotEmpty()) {
             ArtworkPill(
                 text = entry.sourceName,
-                modifier = Modifier.align(Alignment.TopEnd).padding(12.dp).widthIn(max = 180.dp),
+                modifier = Modifier.align(Alignment.TopEnd).padding(10.dp).widthIn(max = 180.dp),
             )
         }
         // The text is anchored to the poster's bottom, so the library chip pushes the title up into the
         // banner instead of pushing the episodes down.
         Row(
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = PosterTop, bottom = 14.dp),
+            modifier = Modifier.padding(start = 12.dp, end = 16.dp, top = PosterTop, bottom = 10.dp),
             verticalAlignment = Alignment.Bottom,
         ) {
             Box(
@@ -82,7 +82,7 @@ fun HistoryTitleHeader(
             ) {
                 HistoryPoster(
                     cover = entry.coverData,
-                    modifier = Modifier.size(width = 72.dp, height = 104.dp),
+                    modifier = Modifier.size(width = 61.dp, height = 88.dp),
                     shape = PosterShape,
                 )
                 if (selected) HistorySelectedMark()
@@ -90,7 +90,7 @@ fun HistoryTitleHeader(
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(start = 14.dp),
+                    .padding(start = 12.dp),
             ) {
                 Text(
                     text = entry.title,
@@ -107,7 +107,7 @@ fun HistoryTitleHeader(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 if (entry.isInLibrary) {
-                    LibraryChip(modifier = Modifier.padding(top = 6.dp))
+                    LibraryChip(modifier = Modifier.padding(top = 4.dp))
                 }
             }
         }
