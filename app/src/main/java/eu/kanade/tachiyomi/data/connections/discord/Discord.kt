@@ -12,8 +12,6 @@ import eu.kanade.tachiyomi.data.connections.ConnectionsService
 import eu.kanade.tachiyomi.network.NetworkHelper
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import logcat.LogPriority
-import tachiyomi.core.common.util.system.logcat
 
 class Discord(
     id: Long,
@@ -55,7 +53,6 @@ class Discord(
 
     fun addAccount(account: DiscordAccount) {
         val accounts = getAccounts().toMutableList()
-        logcat(LogPriority.DEBUG) { "Debug: Adding account: $account" }
 
         if (account.isActive) {
             accounts.replaceAll { it.copy(isActive = false) }
@@ -78,7 +75,6 @@ class Discord(
             accounts.add(account)
         }
 
-        logcat(LogPriority.DEBUG) { "Debug: Updated accounts: $accounts" } // Debug log
         saveAccounts(accounts)
     }
 
