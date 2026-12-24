@@ -635,8 +635,9 @@ object DiscordRpcManager {
 
     /** Shows the activity with the account that is signed in to the Discord app. */
     fun useDiscordApp() {
+        // Outside the lock: the native bridge may be waiting for it in onNativeStatusChanged
+        if (!initialized.get() || !nativeUseDiscordApp()) return
         synchronized(this) {
-            if (!initialized.get() || !nativeUseDiscordApp()) return
             authorizedInternal = false
             readyInternal = true
             _connectionStatus.value = Status.Connected
