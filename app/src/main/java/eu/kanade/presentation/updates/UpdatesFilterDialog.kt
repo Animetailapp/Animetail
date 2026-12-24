@@ -30,6 +30,7 @@ import tachiyomi.core.common.preference.TriState
 import tachiyomi.core.common.preference.getAndSet
 import tachiyomi.domain.updates.service.UpdatesPreferences
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.tail.TLMR
 import tachiyomi.presentation.core.components.SettingsItemsPaddings
 import tachiyomi.presentation.core.components.TriStateItem
 import tachiyomi.presentation.core.components.material.padding
@@ -45,7 +46,7 @@ fun UpdatesFilterDialog(
     TabbedDialog(
         onDismissRequest = onDismissRequest,
         tabTitles = listOf(
-            stringResource(MR.strings.action_filter),
+            stringResource(TLMR.strings.updates_more_filters),
             stringResource(MR.strings.categories),
         ),
     ) { page ->
@@ -66,27 +67,6 @@ fun UpdatesFilterDialog(
 private fun ColumnScope.FilterSheet(
     viewModel: UpdatesSettingsViewModel,
 ) {
-    val filterDownloaded by viewModel.updatesPreferences.filterDownloaded.collectAsState()
-    TriStateItem(
-        label = stringResource(MR.strings.label_downloaded),
-        state = filterDownloaded,
-        onClick = { viewModel.toggleFilter { it.filterDownloaded } },
-    )
-
-    val filterUnread by viewModel.updatesPreferences.filterUnread.collectAsState()
-    TriStateItem(
-        label = stringResource(MR.strings.action_filter_unread),
-        state = filterUnread,
-        onClick = { viewModel.toggleFilter { it.filterUnread } },
-    )
-
-    val filterStarted by viewModel.updatesPreferences.filterStarted.collectAsState()
-    TriStateItem(
-        label = stringResource(MR.strings.label_started),
-        state = filterStarted,
-        onClick = { viewModel.toggleFilter { it.filterStarted } },
-    )
-
     val filterBookmarked by viewModel.updatesPreferences.filterBookmarked.collectAsState()
     TriStateItem(
         label = stringResource(MR.strings.action_filter_bookmarked),

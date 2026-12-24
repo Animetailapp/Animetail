@@ -33,6 +33,7 @@ fun UpdatesTab() {
             animeUpdatesTab(context, fromMore),
             mangaUpdatesTab(context, fromMore),
         ),
+        segmentedTabs = true,
         feedScreenModel = feedScreenModel,
     )
 
