@@ -651,6 +651,8 @@
     <string name="pref_treat_early_end_as_error">Treat an early end as an error</string>
     <string name="pref_treat_early_end_as_error_summary">A video that stops long before its end, or jumps to it by itself, isn\'t marked as watched and doesn\'t start the next episode</string>
     <string name="player_video_ended_early">The video ended before its end</string>
+    <string name="player_link_works">%s: the new link works</string>
+    <string name="player_link_still_fails">%s: the link still fails</string>
     <string name="pref_category_download_conversion">Conversion</string>
     <string name="pref_convert_downloads">Convert downloaded episodes</string>
     <string name="pref_convert_downloads_summary">Converts each episode once downloaded, for players or devices that can\'t play the format the server sends</string>

@@ -423,6 +423,8 @@
   <string name="pref_treat_early_end_as_error">Tratar un final anticipado como error</string>
   <string name="pref_treat_early_end_as_error_summary">Un video que se corta mucho antes del final, o salta solo hasta él, no se marca como visto ni empieza el siguiente episodio</string>
   <string name="player_video_ended_early">El video terminó antes de tiempo</string>
+  <string name="player_link_works">%s: el enlace nuevo funciona</string>
+  <string name="player_link_still_fails">%s: el enlace sigue fallando</string>
   <string name="pref_category_download_conversion">Conversión</string>
   <string name="pref_convert_downloads">Convertir los episodios descargados</string>
   <string name="pref_convert_downloads_summary">Convierte cada episodio al terminar de descargarlo, para reproductores o dispositivos que no reproducen el formato que envía el servidor</string>

@@ -116,8 +116,10 @@ fun QualitySheet(
     expandedState: List<Boolean>,
     selectedVideoIndex: Pair<Int, Int>,
     onClickHoster: (Int) -> Unit,
+    onReloadHoster: (Int) -> Unit,
     onClickVideo: (Int, Int) -> Unit,
     onDownloadVideo: (Int, Int) -> Unit,
+    onCheckVideo: (Int, Int) -> Unit,
     videoDownload: VideoDownloadState?,
     onCancelDownload: () -> Unit,
     onReload: () -> Unit,
@@ -248,6 +250,7 @@ fun QualitySheet(
                         selectedVideoIndex = selectedVideoIndex.second,
                         onClickVideo = onClickVideo,
                         onDownloadVideo = onDownloadVideo,
+                        onCheckVideo = onCheckVideo,
                         downloadEnabled = canDownload,
                         modifier = modifier.padding(paddingValues = qualitySheetPadding),
                     )
@@ -257,8 +260,10 @@ fun QualitySheet(
                         expandedState = expandedState,
                         selectedVideoIndex = selectedVideoIndex,
                         onClickHoster = onClickHoster,
+                        onReloadHoster = onReloadHoster,
                         onClickVideo = onClickVideo,
                         onDownloadVideo = onDownloadVideo,
+                        onCheckVideo = onCheckVideo,
                         downloadEnabled = canDownload,
                         displayHosters = displayHosters,
                         modifier = modifier.padding(paddingValues = qualitySheetPadding),
@@ -277,6 +282,7 @@ fun QualitySheetVideoContent(
     onClickVideo: (Int, Int) -> Unit,
     modifier: Modifier = Modifier,
     onDownloadVideo: ((Int, Int) -> Unit)? = null,
+    onCheckVideo: ((Int, Int) -> Unit)? = null,
     downloadEnabled: Boolean = true,
 ) {
     LazyColumn(modifier = modifier.fillMaxWidth()) {
@@ -288,6 +294,7 @@ fun QualitySheetVideoContent(
                     selected = selectedVideoIndex == videoIdx,
                     onClick = { onClickVideo(0, videoIdx) },
                     onDownload = onDownloadVideo?.let { { it(0, videoIdx) } },
+                    onCheck = onCheckVideo?.let { { it(0, videoIdx) } },
                     downloadEnabled = downloadEnabled,
                 )
                 if (videoIdx < videoList.lastIndex) {
@@ -304,10 +311,12 @@ fun QualitySheetHosterContent(
     expandedState: List<Boolean>,
     selectedVideoIndex: Pair<Int, Int>,
     onClickHoster: (Int) -> Unit,
+    onReloadHoster: (Int) -> Unit,
     onClickVideo: (Int, Int) -> Unit,
     displayHosters: Pair<Boolean, Boolean>,
     modifier: Modifier = Modifier,
     onDownloadVideo: ((Int, Int) -> Unit)? = null,
+    onCheckVideo: ((Int, Int) -> Unit)? = null,
     downloadEnabled: Boolean = true,
 ) {
     val validHosters = hosterState.withIndex().filter { (_, state) ->
@@ -328,8 +337,10 @@ fun QualitySheetHosterContent(
             expandedState = expandedState,
             selectedVideoIndex = selectedVideoIndex,
             onClickHoster = onClickHoster,
+            onReloadHoster = onReloadHoster,
             onClickVideo = onClickVideo,
             onDownloadVideo = onDownloadVideo,
+            onCheckVideo = onCheckVideo,
             downloadEnabled = downloadEnabled,
         )
 
@@ -339,8 +350,10 @@ fun QualitySheetHosterContent(
                 expandedState = expandedState,
                 selectedVideoIndex = selectedVideoIndex,
                 onClickHoster = onClickHoster,
+                onReloadHoster = onReloadHoster,
                 onClickVideo = onClickVideo,
                 onDownloadVideo = onDownloadVideo,
+                onCheckVideo = onCheckVideo,
                 downloadEnabled = downloadEnabled,
             )
         }
@@ -351,8 +364,10 @@ fun QualitySheetHosterContent(
                 expandedState = expandedState,
                 selectedVideoIndex = selectedVideoIndex,
                 onClickHoster = onClickHoster,
+                onReloadHoster = onReloadHoster,
                 onClickVideo = onClickVideo,
                 onDownloadVideo = onDownloadVideo,
+                onCheckVideo = onCheckVideo,
                 downloadEnabled = downloadEnabled,
             )
         }
@@ -364,8 +379,10 @@ internal fun LazyListScope.hosterContent(
     expandedState: List<Boolean>,
     selectedVideoIndex: Pair<Int, Int>,
     onClickHoster: (Int) -> Unit,
+    onReloadHoster: (Int) -> Unit,
     onClickVideo: (Int, Int) -> Unit,
     onDownloadVideo: ((Int, Int) -> Unit)? = null,
+    onCheckVideo: ((Int, Int) -> Unit)? = null,
     downloadEnabled: Boolean = true,
 ) {
     hosters.forEach { (hosterIdx, hoster) ->
@@ -380,6 +397,7 @@ internal fun LazyListScope.hosterContent(
                     selected = selectedVideoIndex == Pair(hosterIdx, 0),
                     onClick = { onClickVideo(hosterIdx, 0) },
                     onDownload = onDownloadVideo?.let { { it(hosterIdx, 0) } },
+                    onCheck = onCheckVideo?.let { { it(hosterIdx, 0) } },
                     downloadEnabled = downloadEnabled,
                     hosterName = hoster.name,
                 )
@@ -391,6 +409,7 @@ internal fun LazyListScope.hosterContent(
                 selected = selectedVideoIndex.first == hosterIdx,
                 isExpanded = isExpanded,
                 onClick = { onClickHoster(hosterIdx) },
+                onReload = { onReloadHoster(hosterIdx) },
             )
 
             AnimatedVisibility(
@@ -411,6 +430,7 @@ internal fun LazyListScope.hosterContent(
                                 selected = selectedVideoIndex == Pair(hosterIdx, videoIdx),
                                 onClick = { onClickVideo(hosterIdx, videoIdx) },
                                 onDownload = onDownloadVideo?.let { { it(hosterIdx, videoIdx) } },
+                                onCheck = onCheckVideo?.let { { it(hosterIdx, videoIdx) } },
                                 downloadEnabled = downloadEnabled,
                             )
                         }
@@ -427,6 +447,7 @@ fun HosterTrack(
     selected: Boolean,
     isExpanded: Boolean,
     onClick: () -> Unit,
+    onReload: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val haptics = currentAppleHaptics()
@@ -502,19 +523,17 @@ fun HosterTrack(
             }
         }
 
-        Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-            val icon = when {
-                hoster.canReload -> Icons.Default.Refresh
-
-                hoster is HosterState.Ready -> {
-                    if (isExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown
-                }
-
-                else -> null
-            }
-            if (icon != null) {
+        if (hoster.canReload) {
+            IconButton(onClick = onReload) {
                 Icon(
-                    imageVector = icon,
+                    imageVector = Icons.Default.Refresh,
+                    contentDescription = stringResource(AYMR.strings.player_hoster_reload),
+                )
+            }
+        } else if (hoster is HosterState.Ready) {
+            Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = if (isExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -535,6 +554,7 @@ fun VideoTrack(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     onDownload: (() -> Unit)? = null,
+    onCheck: (() -> Unit)? = null,
     downloadEnabled: Boolean = true,
     hosterName: String? = null,
 ) {
@@ -594,6 +614,15 @@ fun VideoTrack(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+
+        if (failed && onCheck != null) {
+            IconButton(onClick = onCheck) {
+                Icon(
+                    imageVector = Icons.Default.Refresh,
+                    contentDescription = stringResource(AYMR.strings.player_hoster_reload),
                 )
             }
         }
