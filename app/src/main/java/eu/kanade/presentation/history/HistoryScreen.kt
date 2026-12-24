@@ -28,7 +28,12 @@ fun HistoryScreen(
     // The tabbed parent already sits below the status bar and toolbar; the default insets added a blank band on top.
     // It also paints the hero art behind the pages, which an opaque container would hide.
     Scaffold(
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+        snackbarHost = {
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.padding(bottom = contentPadding.calculateBottomPadding()),
+            )
+        },
         containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets(0),
     ) { _ ->
