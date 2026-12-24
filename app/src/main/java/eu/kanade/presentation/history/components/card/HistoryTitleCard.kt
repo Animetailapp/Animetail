@@ -25,6 +25,7 @@ import eu.kanade.domain.history.segmentPosition
 import eu.kanade.domain.history.summary
 import eu.kanade.domain.history.visibleEpisodes
 import eu.kanade.presentation.history.HistoryActions
+import eu.kanade.presentation.history.HistorySelectionState
 import eu.kanade.presentation.history.components.HistorySwipeToRemove
 import eu.kanade.presentation.history.components.rememberViewedTime
 import java.time.format.DateTimeFormatter
@@ -38,8 +39,9 @@ fun HistoryTitleCard(
     media: HistoryMedia,
     timeFormatter: DateTimeFormatter,
     actions: HistoryActions,
-    onLongClickTitle: () -> Unit,
-    onLongClickEntry: (HistoryEntry) -> Unit,
+    selection: HistorySelectionState,
+    onOpenTitleMenu: () -> Unit,
+    onOpenEntryMenu: (HistoryEntry) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
@@ -57,8 +59,10 @@ fun HistoryTitleCard(
         HistoryTitleHeader(
             entry = row.latest,
             summary = summary,
-            onOpenDetails = { actions.onClickCover(row.latest) },
-            onLongClick = onLongClickTitle,
+            onOpenDetails = {
+                if (selection.isActive) selection.toggle(row.entryIds) else actions.onClickCover(row.latest)
+            },
+            onLongClick = onOpenTitleMenu,
         )
         Column(
             modifier = Modifier.padding(horizontal = 12.dp),
@@ -70,6 +74,7 @@ fun HistoryTitleCard(
                 key(entry.historyId) {
                     HistorySwipeToRemove(
                         onRemove = { actions.onRemove(listOf(entry.historyId)) },
+                        enabled = !selection.isActive,
                         shape = shape,
                     ) {
                         HistoryEpisodeRow(
@@ -79,7 +84,8 @@ fun HistoryTitleCard(
                             shape = shape,
                             isLatest = index == 0,
                             actions = actions,
-                            onLongClick = { onLongClickEntry(entry) },
+                            selection = selection,
+                            onOpenMenu = { onOpenEntryMenu(entry) },
                         )
                     }
                 }

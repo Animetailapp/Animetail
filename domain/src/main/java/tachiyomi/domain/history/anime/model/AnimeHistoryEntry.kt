@@ -9,6 +9,7 @@ import java.util.Date
  * Unlike [AnimeHistoryWithRelations], every episode of an anime is listed, not only the latest one.
  *
  * @property backgroundUrl the anime's hero artwork, when its source provides one.
+ * @property previewUrl the episode's thumbnail, unless the anime hides them.
  */
 data class AnimeHistoryEntry(
     val id: Long,
@@ -24,4 +25,5 @@ data class AnimeHistoryEntry(
     val coverData: AnimeCover,
     val backgroundUrl: String?,
     val backgroundLastModified: Long,
+    val previewUrl: String?,
 )

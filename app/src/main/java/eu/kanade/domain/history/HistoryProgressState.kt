@@ -32,3 +32,10 @@ fun HistoryEntry.progressState(media: HistoryMedia): HistoryProgressState {
         HistoryMedia.Manga -> HistoryProgressState.Page(progress.position + 1, progress.fraction)
     }
 }
+
+/** How much of the item is done, or null when there is no bar to draw. */
+fun HistoryProgressState.progressFraction(): Float? = when (this) {
+    is HistoryProgressState.TimeLeft -> fraction
+    is HistoryProgressState.Page -> fraction
+    else -> null
+}

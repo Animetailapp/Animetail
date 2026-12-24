@@ -19,27 +19,31 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.kanade.domain.history.HistoryEntry
 import eu.kanade.domain.history.HistoryMedia
 import eu.kanade.domain.history.HistoryProgressState
-import eu.kanade.domain.history.distinctItemName
+import eu.kanade.domain.history.progressFraction
 import eu.kanade.domain.history.progressState
 import eu.kanade.presentation.history.HistoryActions
+import eu.kanade.presentation.history.HistorySelectionState
 import eu.kanade.presentation.history.components.HistoryProgressBar
+import eu.kanade.presentation.history.components.HistoryThumbnail
+import eu.kanade.presentation.history.components.historyRowColor
 import eu.kanade.presentation.history.components.progressText
 import eu.kanade.presentation.history.components.supportingLine
 import eu.kanade.presentation.history.finishedLabel
-import eu.kanade.presentation.history.itemLabel
-import eu.kanade.presentation.util.formatEpisodeNumber
+import eu.kanade.presentation.history.itemTitle
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.tail.TLMR
 import tachiyomi.presentation.core.i18n.stringResource
 
 /**
- * One opened episode as a tile of the card's segmented list: its number, when it was opened and how far it got.
- * Tapping anywhere resumes it; [isLatest] marks the newest row, which also carries the play button.
+ * One opened episode as a tile of the card's segmented list: its image when it has one, its number and name, when it was
+ * opened and how far it got. Tapping anywhere resumes it; [isLatest] marks the newest row, which also carries the play button.
  */
 @Composable
 fun HistoryEpisodeRow(
@@ -49,30 +53,36 @@ fun HistoryEpisodeRow(
     shape: Shape,
     isLatest: Boolean,
     actions: HistoryActions,
-    onLongClick: () -> Unit,
+    selection: HistorySelectionState,
+    onOpenMenu: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state = entry.progressState(media)
-    val label = media.itemLabel(entry)
-    val name = entry.distinctItemName().takeIf { entry.hasNumber }
+    val title = media.itemTitle(entry)
     val status = if (state == HistoryProgressState.Finished) media.finishedLabel() else media.progressText(entry)
-    val description = listOfNotNull(label, name, viewedTime, status).joinToString(", ")
+    val description = listOfNotNull(title, viewedTime, status).joinToString(", ")
     val resumeLabel = stringResource(MR.strings.action_resume)
     val removeLabel = stringResource(MR.strings.history_remove_entry)
     val menuLabel = stringResource(MR.strings.action_menu)
+    val selectLabel = stringResource(TLMR.strings.history_select)
+    val selected = selection.isSelected(listOf(entry.historyId))
+    val onSelect = { selection.toggle(listOf(entry.historyId)) }
+    val onClick = { if (selection.isActive) onSelect() else actions.onClickResume(entry) }
 
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = MaterialTheme.colorScheme.historyRowColor(MaterialTheme.colorScheme.surfaceContainerHigh, selected),
+        contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
         Row(
             modifier = Modifier
-                .combinedClickable(onClick = { actions.onClickResume(entry) }, onLongClick = onLongClick)
+                .combinedClickable(onClick = onClick, onLongClick = onSelect)
                 .clearAndSetSemantics {
                     contentDescription = description
-                    onClick(resumeLabel) {
-                        actions.onClickResume(entry)
+                    if (selection.isActive) this.selected = selected
+                    onClick(if (selection.isActive) selectLabel else resumeLabel) {
+                        onClick()
                         true
                     }
                     customActions = listOf(
@@ -80,8 +90,12 @@ fun HistoryEpisodeRow(
                             actions.onRemove(listOf(entry.historyId))
                             true
                         },
+                        CustomAccessibilityAction(selectLabel) {
+                            onSelect()
+                            true
+                        },
                         CustomAccessibilityAction(menuLabel) {
-                            onLongClick()
+                            onOpenMenu()
                             true
                         },
                     )
@@ -91,13 +105,10 @@ fun HistoryEpisodeRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            HistoryNumberBadge(
-                number = entry.takeIf { it.hasNumber }?.let { formatEpisodeNumber(it.number) },
-                media = media,
-            )
+            HistoryThumbnail(entry.previewUrl)
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = name ?: label,
+                    text = title,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.bodyLarge,
@@ -105,7 +116,7 @@ fun HistoryEpisodeRow(
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
-                    text = supportingLine(label.takeIf { name != null }, viewedTime, status),
+                    text = supportingLine(viewedTime, status),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.bodySmall,
@@ -119,13 +130,7 @@ fun HistoryEpisodeRow(
                     )
                 }
             }
-            HistoryEpisodeTrailing(state = state, isLatest = isLatest, onResume = { actions.onClickResume(entry) })
+            HistoryEpisodeTrailing(state = state, isLatest = isLatest, onResume = onClick)
         }
     }
-}
-
-private fun HistoryProgressState.progressFraction(): Float? = when (this) {
-    is HistoryProgressState.TimeLeft -> fraction
-    is HistoryProgressState.Page -> fraction
-    else -> null
 }

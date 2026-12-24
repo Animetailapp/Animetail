@@ -700,4 +700,9 @@
   <string name="download_converting_progress">Convirtiendo (%d%%)</string>
   <string name="download_state_converting">Convirtiendo al formato elegido en los ajustes…</string>
   <string name="download_conversion_failed">No se pudo convertir una descarga; se conservó el video original</string>
+  <string name="history_layout_compact">Vista compacta</string>
+  <string name="history_layout_detailed">Vista detallada</string>
+  <string name="history_selected_count">%1$d seleccionados</string>
+  <string name="history_select">Seleccionar</string>
+  <string name="history_play_selected">Reproducir</string>
 </resources>
