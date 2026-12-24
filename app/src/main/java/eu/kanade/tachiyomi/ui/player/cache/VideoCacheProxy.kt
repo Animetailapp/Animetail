@@ -2,9 +2,11 @@ package eu.kanade.tachiyomi.ui.player.cache
 
 import android.content.Context
 import eu.kanade.tachiyomi.network.interceptor.UserAgentInterceptor
+import eu.kanade.tachiyomi.ui.player.VideoDiskCache
 import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
 import fi.iki.elonen.NanoHTTPD
 import logcat.LogPriority
+import mihon.app.di.AppGraph
 import mihon.app.di.appGraph
 import okhttp3.ConnectionPool
 import okhttp3.Dispatcher
@@ -200,10 +202,12 @@ class VideoCacheProxy(
         private fun serveResource(url: HttpUrl, requestHeaders: Map<String, String>, cacheKey: String?): Response {
             val forwardedHeaders = withRequiredHeaders(url, forwardedHeaders(requestHeaders))
             val rangeHeader = requestHeaders["range"]
-            // Off or in incognito mode: nothing is written to disk, playlists are still rewritten so
-            // their segments get the required headers too.
-            if (!cachingEnabled()) return passThrough(url, forwardedHeaders, rangeHeader)
-            val range = rangeHeader?.let { ByteRange.parse(it) ?: return passThrough(url, forwardedHeaders, it) }
+            // Off, in incognito mode or with mpv's own disk cache: nothing is written to disk, playlists are
+            // still rewritten so their segments get the required headers too.
+            if (!cachingEnabled()) return passThrough(url, forwardedHeaders, rangeHeader, cacheKey)
+            val range = rangeHeader?.let {
+                ByteRange.parse(it) ?: return passThrough(url, forwardedHeaders, it, cacheKey)
+            }
             val start = range?.start ?: 0L
             val onEndReached = { if (prefetchEnabled()) prefetcher.onSegmentPlayed(url, forwardedHeaders) }
             val resource = store.resource(cacheKey ?: url.storageKey())
@@ -324,7 +328,7 @@ class VideoCacheProxy(
             if (length == null) {
                 // Without a known length or range support the bytes can't be split into blocks.
                 upstream.close()
-                return passThrough(url, forwardedHeaders, range?.header)
+                return passThrough(url, forwardedHeaders, range?.header, cacheKey = null)
             }
             if (start >= length) {
                 upstream.close()
@@ -396,7 +400,14 @@ class VideoCacheProxy(
         }
 
         // Forwards the request exactly as mpv sent it and returns the host's answer unchanged.
-        private fun passThrough(url: HttpUrl, forwardedHeaders: Headers, rangeHeader: String?): Response {
+        private fun passThrough(
+            url: HttpUrl,
+            forwardedHeaders: Headers,
+            rangeHeader: String?,
+            cacheKey: String?,
+        ): Response {
+            val resource = store.resource(cacheKey ?: url.storageKey())
+            val videoRequest = VideoRequest(url, forwardedHeaders, resource, cacheKey).apply { replaceOlder() }
             val request = Request.Builder().url(url).headers(forwardedHeaders)
                 .apply { rangeHeader?.let { header("Range", it) } }
                 .build()
@@ -410,7 +421,7 @@ class VideoCacheProxy(
                 }
                 val body = upstream.body
                 val contentType = upstreamType ?: DEFAULT_MIME_TYPE
-                val stream = tracked(body.byteStream())
+                val stream = tracked(videoRequest.continueToEnd(upstream))
                 val response = if (body.contentLength() >= 0) {
                     newFixedLengthResponse(status(upstream.code), contentType, stream, body.contentLength())
                 } else {
@@ -656,6 +667,22 @@ class VideoCacheProxy(
         fun continueFrom(body: UpstreamBody, length: Long): UpstreamBody {
             if (!canUseParts) return body
             return UpstreamBody(startInParallel(body.stream, body.offset, length), body.offset)
+        }
+
+        /** The body of [response], over several connections if it reaches the end of the video and its host is slow. */
+        fun continueToEnd(response: okhttp3.Response): InputStream {
+            val body = response.body
+            val contentRange = response.header("Content-Range")
+            val total = when (response.code) {
+                OK -> body.contentLength()
+                PARTIAL_CONTENT -> ByteRange.totalLength(contentRange)
+                else -> null
+            }
+            if (total == null || body.contentLength() !in 1..total) return body.byteStream()
+            val start = total - body.contentLength()
+            val reachesEnd = response.code == OK || contentRange?.trim() == "bytes $start-${total - 1}/$total"
+            if (!reachesEnd) return body.byteStream()
+            return continueFrom(UpstreamBody(body.byteStream(), start), total).stream
         }
 
         private fun startInParallel(source: InputStream?, offset: Long, length: Long): ParallelPartStream {
@@ -956,8 +983,10 @@ class VideoCacheProxy(
         }
 
         /** Proxy used by the player; null when the video cache is turned off. */
-        fun shared(context: Context): VideoCacheProxy? =
-            instance(context).takeIf { context.applicationContext.appGraph.playerPreferences.videoCacheEnabled() }
+        fun shared(context: Context): VideoCacheProxy? {
+            val preferences = context.applicationContext.appGraph.playerPreferences
+            return instance(context).takeIf { preferences.videoCacheEnabled() || preferences.usesMpvDiskCache() }
+        }
 
         /**
          * Proxy that adds the headers a host requires, for players that can't send them. It works
@@ -1021,7 +1050,8 @@ class VideoCacheProxy(
                 client = castClient,
                 store = shared.store,
                 prefetchEnabled = shared.prefetchEnabled,
-                cachingEnabled = shared.cachingEnabled,
+                // A receiver doesn't have mpv's disk cache, so it keeps using this one
+                cachingEnabled = { context.applicationContext.appGraph.keepsVideos() },
                 retryFailedParts = { true },
                 host = lanAddress,
                 socketReadTimeoutMillis = CAST_SOCKET_READ_TIMEOUT_MILLIS,
@@ -1068,12 +1098,17 @@ class VideoCacheProxy(
                 client = client,
                 store = sharedStore(context),
                 prefetchEnabled = { preferences.prefetchVideoSegments().get() },
-                cachingEnabled = { preferences.videoCacheEnabled() && !graph.basePreferences.incognitoMode.get() },
+                cachingEnabled = { graph.keepsVideos() && !preferences.usesMpvDiskCache() },
                 retryFailedParts = { preferences.retryFailedVideoParts().get() },
             )
         }
 
+        private fun AppGraph.keepsVideos() =
+            playerPreferences.videoCacheEnabled() && !basePreferences.incognitoMode.get()
+
         private fun PlayerPreferences.videoCacheEnabled() = videoCacheMaxMegabytes().get() > 0
+
+        private fun PlayerPreferences.usesMpvDiskCache() = videoDiskCache().get() == VideoDiskCache.Mpv
 
         private const val BYTES_PER_MEGABYTE = 1024L * 1024
         private const val PART_THREAD_IDLE_SECONDS = 30L

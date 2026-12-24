@@ -37,6 +37,7 @@ import eu.kanade.tachiyomi.ui.player.MX_PLAYER_PRO
 import eu.kanade.tachiyomi.ui.player.NEXT_PLAYER
 import eu.kanade.tachiyomi.ui.player.PlayerOrientation
 import eu.kanade.tachiyomi.ui.player.VLC_PLAYER
+import eu.kanade.tachiyomi.ui.player.VideoDiskCache
 import eu.kanade.tachiyomi.ui.player.WEB_VIDEO_CASTER
 import eu.kanade.tachiyomi.ui.player.X_PLAYER
 import eu.kanade.tachiyomi.ui.player.cache.VideoCacheProxy
@@ -307,7 +308,9 @@ data object PlayerSettingsPlayerScreen : SearchableSettings {
         val context = LocalContext.current
         val scope = rememberCoroutineScope()
         val maxMegabytes = playerPreferences.videoCacheMaxMegabytes()
-        val videoCacheEnabled = maxMegabytes.collectAsState().value > 0
+        val diskCache = playerPreferences.videoDiskCache()
+        val usesMpvDiskCache = diskCache.collectAsState().value == VideoDiskCache.Mpv
+        val videoCacheEnabled = maxMegabytes.collectAsState().value > 0 || usesMpvDiskCache
         var usedBytes by remember { mutableLongStateOf(0L) }
         LaunchedEffect(Unit) {
             usedBytes = withIOContext { VideoCacheProxy.sharedStore(context).sizeBytes() }
@@ -351,6 +354,14 @@ data object PlayerSettingsPlayerScreen : SearchableSettings {
                     subtitle = stringResource(TLMR.strings.pref_retry_failed_video_parts_summary),
                 ),
                 Preference.PreferenceItem.ListPreference(
+                    preference = diskCache,
+                    entries = VideoDiskCache.entries
+                        .associateWith { stringResource(it.stringRes) }
+                        .toImmutableMap(),
+                    title = stringResource(TLMR.strings.pref_video_disk_cache),
+                    subtitle = stringResource(TLMR.strings.pref_video_disk_cache_summary),
+                ),
+                Preference.PreferenceItem.ListPreference(
                     preference = maxMegabytes,
                     entries = VIDEO_CACHE_SIZES_MB
                         .associateWith { megabytes ->
@@ -363,6 +374,7 @@ data object PlayerSettingsPlayerScreen : SearchableSettings {
                         .toImmutableMap(),
                     title = stringResource(TLMR.strings.pref_video_cache_size),
                     subtitle = stringResource(TLMR.strings.pref_video_cache_size_summary),
+                    enabled = !usesMpvDiskCache,
                 ),
                 Preference.PreferenceItem.SwitchPreference(
                     preference = playerPreferences.prefetchVideoSegments(),

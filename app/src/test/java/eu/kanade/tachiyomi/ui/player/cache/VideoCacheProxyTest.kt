@@ -231,6 +231,35 @@ class VideoCacheProxyTest {
         proxy.stop()
     }
 
+    @Test
+    fun `a slow host is read over several connections without storing the video`() {
+        val content = Random(1).nextBytes(8 * MEGABYTE)
+        val requested = ConcurrentLinkedQueue<ByteRange>()
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val range = ByteRange.parse(chain.request().header("Range")!!)!!
+            requested += range
+            val end = range.endFor(content.size.toLong())
+            val body = content.copyOfRange(range.start.toInt(), end.toInt() + 1)
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).message("").code(206)
+                .header("Content-Range", "bytes ${range.start}-$end/${content.size}")
+                .body(SlowSource(body).buffer().asResponseBody(VIDEO, body.size.toLong()))
+                .build()
+        }.build()
+        val store = VideoCacheStore(dir, { Long.MAX_VALUE }, blockSize = MEGABYTE)
+        val proxy = VideoCacheProxy(client, store, cachingEnabled = { false })
+        val start = 5 * MEGABYTE
+
+        val played = OkHttpClient().newCall(
+            Request.Builder().url(proxy.proxyUrl("https://cdn.example/video.mp4", CACHE_KEY)!!)
+                .header("Range", "bytes=$start-").build(),
+        ).execute().use { it.body.bytes() }
+
+        assertArrayEquals(content.copyOfRange(start, content.size), played)
+        assertTrue(requested.count { it.end != null } > 4)
+        assertEquals(0L, store.sizeBytes())
+        proxy.stop()
+    }
+
     /** Hands out 16 KiB every 80 ms, around 200 KB/s. */
     private class SlowSource(content: ByteArray) : ForwardingSource(Buffer().write(content)) {
         override fun read(sink: Buffer, byteCount: Long): Long {

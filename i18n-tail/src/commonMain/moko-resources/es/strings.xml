@@ -373,6 +373,10 @@
   <string name="pref_remember_track_choices">Recordar subtítulos y audio</string>
   <string name="pref_remember_track_choices_summary">Los demás episodios y animes de la misma extensión empiezan con los subtítulos y el audio que elegiste la última vez, si los tienen. Si no, se eligen subtítulos completos antes que los de solo carteles y canciones</string>
   <string name="pref_video_cache">Carga y caché de video</string>
+  <string name="pref_video_disk_cache">Caché en disco</string>
+  <string name="pref_video_disk_cache_summary">Animetail guarda lo que viste para la próxima vez. mpv usa un archivo temporal: carga hasta 10 minutos por adelantado, ocupa hasta el tamaño del video y se borra al cerrarlo. Se aplica la próxima vez que abras el reproductor. Actual: %s</string>
+  <string name="video_disk_cache_animetail">Animetail</string>
+  <string name="video_disk_cache_mpv">mpv (temporal)</string>
   <string name="pref_video_cache_size">Tamaño de la caché de video</string>
   <string name="pref_video_cache_size_summary">Guarda en el dispositivo lo que viste para que la próxima vez empiece al instante. Si falla, el video se reproduce sin ella. Actual: %s</string>
   <string name="pref_video_cache_off">Desactivada</string>
