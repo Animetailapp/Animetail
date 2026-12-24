@@ -30,6 +30,40 @@ class GoogleCastFailureTrackerTest {
     }
 
     @Test
+    fun `an error that arrives long after the receiver moved on is still about the video it left`() {
+        play(1, positionMs = 1_200_000, nowMs = 0)
+        load(2, nowMs = 100_000)
+        play(2, positionMs = 0, nowMs = 103_000)
+
+        tracker.onError(nowMs = 120_000) shouldBe GoogleCastFailureTracker.Failure(1, 1_300_000)
+    }
+
+    @Test
+    fun `a late error is about the video it left while the next one loads`() {
+        play(1, positionMs = 1_200_000, nowMs = 0)
+        load(2, nowMs = 100_000)
+
+        tracker.onError(nowMs = 112_000) shouldBe GoogleCastFailureTracker.Failure(1, 1_300_000)
+    }
+
+    @Test
+    fun `an error after the next video stopped is about that one`() {
+        play(1, positionMs = 1_200_000, nowMs = 0)
+        play(2, positionMs = 0, nowMs = 100_000)
+        tracker.onStatus(2, playing = false, 20_000, DURATION_MS, rate = 1.0, nowMs = 120_000)
+
+        tracker.onError(nowMs = 121_000) shouldBe GoogleCastFailureTracker.Failure(2, 20_000)
+    }
+
+    @Test
+    fun `an error once the next video has played for a while is about that one`() {
+        play(1, positionMs = 1_200_000, nowMs = 0)
+        play(2, positionMs = 0, nowMs = 100_000)
+
+        tracker.onError(nowMs = 400_000) shouldBe GoogleCastFailureTracker.Failure(2, 300_000)
+    }
+
+    @Test
     fun `a video that fails midway is found before the receiver moves on`() {
         play(1, positionMs = 600_000, nowMs = 0, rate = 2.0)
 

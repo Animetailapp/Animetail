@@ -15,6 +15,7 @@ internal class GoogleCastFailureTracker {
         var durationMs = 0L
         var rate = 1.0
         var updatedAtMs = 0L
+        var firstPlayedAtMs: Long? = null
 
         // The receiver only reports changes, so the position while it plays is worked out from the last one.
         fun positionAt(nowMs: Long): Long {
@@ -41,7 +42,10 @@ internal class GoogleCastFailureTracker {
         }
         current?.apply {
             this.playing = playing
-            if (playing) played = true
+            if (playing) {
+                played = true
+                if (firstPlayedAtMs == null) firstPlayedAtMs = nowMs
+            }
             this.positionMs = positionMs
             this.durationMs = durationMs
             this.rate = rate
@@ -59,7 +63,7 @@ internal class GoogleCastFailureTracker {
         val left = previous
         previous = null
         if (left != null && !left.played) return Failure(left.id, positionMs = null)
-        if (left != null && nowMs - changedAtMs <= ERROR_DELAY_MS && !left.finishedAt(nowMs)) {
+        if (left != null && !left.finishedAt(nowMs) && canBeAboutPrevious(nowMs)) {
             return Failure(left.id, left.positionMs)
         }
         val failed = current ?: return null
@@ -79,6 +83,17 @@ internal class GoogleCastFailureTracker {
         return true
     }
 
+    /**
+     * An error may take long to arrive. A video left halfway without the user asking for it is the likely one, unless
+     * the current video stopped after it had started, or has played long enough to have left that failure behind.
+     */
+    private fun canBeAboutPrevious(nowMs: Long): Boolean {
+        if (nowMs - changedAtMs <= ERROR_DELAY_MS) return true
+        val playing = current ?: return true
+        val firstPlayedAtMs = playing.firstPlayedAtMs ?: return true
+        return playing.playing && nowMs - firstPlayedAtMs < SETTLED_MS
+    }
+
     private fun Item.finishedAt(nowMs: Long): Boolean =
         durationMs > 0 && positionAt(nowMs) >= durationMs - END_MARGIN_MS
 
@@ -86,6 +101,7 @@ internal class GoogleCastFailureTracker {
         const val ERROR_DELAY_MS = 5_000L
         const val JUMP_WINDOW_MS = 5_000L
         const val END_MARGIN_MS = 10_000L
+        const val SETTLED_MS = 60_000L
         const val MIN_PROGRESS_MS = 60_000L
     }
 }
