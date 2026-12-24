@@ -408,7 +408,8 @@ class VideoCacheProxy(
             cacheKey: String?,
         ): Response {
             val resource = store.resource(cacheKey ?: url.storageKey())
-            val videoRequest = VideoRequest(url, forwardedHeaders, resource, cacheKey).apply { replaceOlder() }
+            val start = rangeHeader?.let(ByteRange::parse)?.start ?: 0L
+            val videoRequest = VideoRequest(url, forwardedHeaders, resource, cacheKey).apply { replaceOlder(start) }
             val request = Request.Builder().url(url).headers(forwardedHeaders)
                 .apply { rangeHeader?.let { header("Range", it) } }
                 .build()
