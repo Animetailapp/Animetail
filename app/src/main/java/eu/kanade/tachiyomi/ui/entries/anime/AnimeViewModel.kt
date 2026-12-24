@@ -1974,9 +1974,13 @@ class AnimeViewModel(
         updateSuccessState { it.copy(dialog = null) }
     }
 
-    fun showRemoveFromLibraryDialog() {
-        if (successState?.anime?.favorite == true) {
+    /** Removes the anime from the library, asking first unless the user turned the confirmation off. */
+    fun requestRemoval() {
+        if (successState?.anime?.favorite != true) return
+        if (libraryPreferences.confirmLibraryRemoval.get()) {
             updateSuccessState { it.copy(dialog = Dialog.RemoveFromLibrary) }
+        } else {
+            toggleFavorite()
         }
     }
 

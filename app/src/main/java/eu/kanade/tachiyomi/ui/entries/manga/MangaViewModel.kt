@@ -1411,9 +1411,13 @@ class MangaViewModel(
         updateSuccessState { it.copy(dialog = null) }
     }
 
-    fun showRemoveFromLibraryDialog() {
-        if (successState?.manga?.favorite == true) {
+    /** Removes the manga from the library, asking first unless the user turned the confirmation off. */
+    fun requestRemoval() {
+        if (successState?.manga?.favorite != true) return
+        if (libraryPreferences.confirmLibraryRemoval.get()) {
             updateSuccessState { it.copy(dialog = Dialog.RemoveFromLibrary) }
+        } else {
+            toggleFavorite()
         }
     }
 
