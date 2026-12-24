@@ -1263,7 +1263,7 @@ class AnimeDownloader(
             TIMESTAMP_JUMP_OPTIONS,
             videoInput, subtitleInputs, audioInputs,
             "-map $videoSource:v", audioMaps, "-map $videoSource:a?", subtitleMaps, "-map 0:s? -map 0:t?",
-            "-f matroska -c:a copy -c:v copy -c:s copy",
+            "-f matroska -c:a copy -c:v copy -c:s copy", INTERLEAVE_OPTIONS,
             subtitleMetadata, audioMetadata, sourceVideoOptions,
             "\"$ffmpegFilename\" -y",
         )
@@ -1701,3 +1701,8 @@ private val LINK_TIMEOUT = 2.minutes
 // fMP4 segments carry a whole segment of video before its audio, so segments longer than that
 // (zilla-networks has 19 s ones) looked like jumps and left the audio seconds out of sync.
 private const val TIMESTAMP_JUMP_OPTIONS = "-dts_delta_threshold 60"
+
+// The muxer waits up to 10 s of video for the other streams. With those same segments it started
+// writing before it had seen the audio, whose first packets are before 0, and gave them times that go
+// back. Chromecasts never start such a file. The value is in microseconds.
+private const val INTERLEAVE_OPTIONS = "-max_interleave_delta 60000000"
