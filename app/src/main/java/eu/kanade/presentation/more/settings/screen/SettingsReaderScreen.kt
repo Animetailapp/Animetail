@@ -243,15 +243,6 @@ data object SettingsReaderScreen : SearchableSettings {
                         true
                     },
                 ),
-                Preference.PreferenceItem.SliderPreference(
-                    value = preloadSize,
-                    title = stringResource(TLMR.strings.pref_page_preload_amount),
-                    valueRange = ReaderPreferences.PRELOAD_SIZE_MIN..ReaderPreferences.PRELOAD_SIZE_MAX,
-                    onValueChanged = {
-                        preloadSizePref.set(it)
-                        true
-                    },
-                ),
             ),
         )
     }

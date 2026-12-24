@@ -64,6 +64,7 @@ import eu.kanade.tachiyomi.data.track.EnhancedMangaTracker
 import eu.kanade.tachiyomi.data.track.MangaTracker
 import eu.kanade.tachiyomi.data.track.Tracker
 import eu.kanade.tachiyomi.data.track.TrackerManager
+import eu.kanade.tachiyomi.data.track.canTrack
 import eu.kanade.tachiyomi.data.track.model.MangaTrackSearch
 import eu.kanade.tachiyomi.util.lang.convertEpochMillisZone
 import eu.kanade.tachiyomi.util.system.copyToClipboard
@@ -259,7 +260,10 @@ class MangaTrackInfoDialogHomeViewModel(
 
         viewModelScope.launch {
             getTracks.subscribe(mangaId)
-                .catch { logcat(LogPriority.ERROR, it) }
+                .catch {
+                    logcat(LogPriority.ERROR, it)
+                    emit(emptyList())
+                }
                 .distinctUntilChanged()
                 .map { it.mapToTrackItem() }
                 .collectLatest { trackItems -> state.update { it.copy(trackItems = trackItems) } }
@@ -307,18 +311,16 @@ class MangaTrackInfoDialogHomeViewModel(
     }
 
     private suspend fun List<MangaTrack>.mapToTrackItem(): List<MangaTrackItem> {
-        val loggedInTrackers = trackerManager.loggedInTrackers().filter {
-            it is MangaTracker
-        }
         val source = sourceManager.getOrStub(sourceId)
-        return loggedInTrackers
+        return trackerManager.loggedInTrackers()
+            .filter { it.canTrack(source) }
             .map { service -> MangaTrackItem(find { it.trackerId == service.id }, service) }
-            .filter { (it.tracker as? EnhancedMangaTracker)?.accept(source) ?: true }
     }
 
     @Immutable
     data class State(
-        val trackItems: List<MangaTrackItem> = emptyList(),
+        /** Null until they are loaded. */
+        val trackItems: List<MangaTrackItem>? = null,
     )
 }
 

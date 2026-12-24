@@ -12,6 +12,7 @@ import eu.kanade.tachiyomi.ui.player.settings.DefaultAudioLanguage
 import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.serialization.Serializable
 import mihon.app.di.appGraph
+import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.i18n.tail.TLMR
 import tachiyomi.presentation.core.i18n.stringResource
@@ -106,7 +107,7 @@ data object PlayerSettingsAudioScreen : SearchableSettings {
                 value = boostCap,
                 valueRange = 0..200,
                 title = stringResource(AYMR.strings.pref_player_audio_boost_cap),
-                subtitle = boostCap.toString(),
+                subtitle = if (boostCap == 0) stringResource(MR.strings.disabled) else boostCap.toString(),
                 onValueChanged = {
                     boostCapPref.set(it)
                     true
