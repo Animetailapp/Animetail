@@ -336,7 +336,6 @@
     <string name="vertical_plus_viewer">Verticale lungo con interruzioni</string>
     <string name="action_unpin">Sblocca</string>
     <string name="action_select_inverse">Inverti selezione</string>
-    <string name="recent_manga_time">Cap. %1$s - %2$s</string>
     <string name="manga_info_collapse">Meno</string>
     <string name="manga_info_expand">Altro</string>
     <string name="licenses">Licenze open source</string>

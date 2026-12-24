@@ -115,4 +115,9 @@
         <item quantity="many">No se han podido actualizar %1$d elementos</item>
         <item quantity="other">No se han podido actualizar %1$d elementos</item>
     </plurals>
+    <plurals name="history_day_titles">
+        <item quantity="one">%1$d título</item>
+        <item quantity="many">%1$d títulos</item>
+        <item quantity="other">%1$d títulos</item>
+    </plurals>
 </resources>

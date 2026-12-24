@@ -1,7 +1,9 @@
 package eu.kanade.tachiyomi.ui.player.cache
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class ByteRangeTest {
@@ -53,5 +55,14 @@ class ByteRangeTest {
     fun `a range starting past the file is not served as partial`() {
         assertNull(ByteRange.resolve("bytes=1000-", 1000))
         assertNull(ByteRange.resolve("bytes=-0", 1000))
+    }
+
+    @Test
+    fun `a range that starts after the last byte can't be served`() {
+        assertTrue(ByteRange.startsPastEnd("bytes=1000-", 1000))
+        assertTrue(ByteRange.startsPastEnd("bytes=5000-6000", 1000))
+        assertFalse(ByteRange.startsPastEnd("bytes=999-", 1000))
+        assertFalse(ByteRange.startsPastEnd("bytes=-5000", 1000))
+        assertFalse(ByteRange.startsPastEnd("bytes=1000-", -1))
     }
 }

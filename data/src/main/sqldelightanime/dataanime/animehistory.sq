@@ -58,19 +58,6 @@ UPDATE animehistory
 SET last_seen = 0
 WHERE _id = :historyId;
 
-resetHistoryByAnimeId:
-UPDATE animehistory
-SET last_seen = 0
-WHERE _id IN (
-    SELECT H._id
-    FROM animes M
-    INNER JOIN episodes EP
-    ON M._id = EP.anime_id
-    INNER JOIN animehistory H
-    ON EP._id = H.episode_id
-    WHERE M._id = :animeId
-);
-
 removeAllHistory:
 DELETE FROM animehistory;
 

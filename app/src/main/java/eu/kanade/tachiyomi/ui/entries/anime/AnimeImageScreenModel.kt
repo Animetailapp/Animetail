@@ -20,6 +20,7 @@ import dev.zacsweers.metrox.viewmodel.ManualViewModelAssistedFactoryKey
 import eu.kanade.domain.entries.anime.interactor.UpdateAnime
 import eu.kanade.tachiyomi.data.cache.AnimeBackgroundCache
 import eu.kanade.tachiyomi.data.cache.AnimeCoverCache
+import eu.kanade.tachiyomi.data.coil.useBackground
 import eu.kanade.tachiyomi.data.saver.Image
 import eu.kanade.tachiyomi.data.saver.ImageSaver
 import eu.kanade.tachiyomi.data.saver.Location
@@ -138,6 +139,7 @@ class AnimeImageScreenModel(
         val anime = state.value ?: return null
         val req = ImageRequest.Builder(context)
             .data(anime)
+            .useBackground(!isCover)
             .size(Size.ORIGINAL)
             .build()
 

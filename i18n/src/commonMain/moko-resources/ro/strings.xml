@@ -337,7 +337,6 @@
     <string name="in_library">În bibliotecă</string>
     <string name="add_to_library">Adaugă în bibliotecă</string>
     <string name="information_webview_required">WebView este necesar pentru Animetail</string>
-    <string name="recent_manga_time">Ch. %1$s - %2$s</string>
     <string name="manga_info_collapse">Mai puțin</string>
     <string name="manga_info_expand">Mai mult</string>
     <string name="licenses">Licențele open source</string>

@@ -29,6 +29,8 @@ class SourceServerNames(private val file: File) {
 
     fun names(sourceId: Long): List<String> = synchronized(this) { loaded()[sourceId].orEmpty() }
 
+    fun snapshot(): Map<Long, List<String>> = synchronized(this) { loaded().toMap() }
+
     fun clearSource(sourceId: Long) = synchronized(this) {
         val names = loaded()
         if (names.remove(sourceId) != null) write(names)
