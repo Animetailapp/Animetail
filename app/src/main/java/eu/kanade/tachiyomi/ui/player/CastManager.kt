@@ -38,6 +38,7 @@ import eu.kanade.tachiyomi.ui.player.cast.GoogleCastQueueHistory
 import eu.kanade.tachiyomi.ui.player.cast.GoogleCastQueueTracker
 import eu.kanade.tachiyomi.ui.player.cast.GoogleCastStoppedQueue
 import eu.kanade.tachiyomi.ui.player.cast.RemotePlayerStatus
+import eu.kanade.tachiyomi.ui.player.cast.clearGoogleCastQueue
 import eu.kanade.tachiyomi.ui.player.cast.components.BorderStyle
 import eu.kanade.tachiyomi.ui.player.cast.components.SubtitleSettings
 import eu.kanade.tachiyomi.ui.player.cast.direct.CastV2Protocol
@@ -161,6 +162,7 @@ class CastManager(
     private var sessionListener: CastSessionListener? = null
     private var observedMediaClient: RemoteMediaClient? = null
     private var castProgressJob: Job? = null
+    private var directSessionJob: Job? = null
 
     private val lastSeenQueue = GoogleCastLastSeenQueue { _queueItems.value }
     private var discoveryRetryJob: Job? = null
@@ -322,8 +324,15 @@ class CastManager(
         }
     }
 
+    /** [cleanup] for a manager replaced while its screen stays open, handing playback back to the phone. */
+    fun release() {
+        if (_castState.value != CastState.DISCONNECTED) onSessionEnded()
+        cleanup()
+    }
+
     fun cleanup() {
         directController?.stopDiscovery()
+        directSessionJob?.cancel()
         discoveryRetryJob?.cancel()
         castProgressJob?.cancel()
         qualitySelectionJob?.cancel()
@@ -732,9 +741,7 @@ class CastManager(
 
     fun reset() {
         mediaQueue.clear()
-        GoogleCastQueueHistory.clear()
-        GoogleCastStoppedQueue.clear()
-        GoogleCastQueueTracker.clear()
+        clearGoogleCastQueue()
         lastSeenQueue.clear()
         _queueItems.value = emptyList()
         _isLoading.value = false
@@ -1270,7 +1277,7 @@ class CastManager(
 
     private fun observeDirectSession() {
         val controller = directController ?: return
-        combine(controller.devices, controller.device, controller.state) { devices, current, state ->
+        val devicesFlow = combine(controller.devices, controller.device, controller.state) { devices, current, state ->
             val connectedId = current?.id?.takeIf { state?.phase == DirectCastState.Phase.CONNECTED }
             val all = if (current != null && devices.none { it.id == current.id }) devices + current else devices
             all.map { device ->
@@ -1282,16 +1289,21 @@ class CastManager(
                     model = device.model,
                 )
             }
-        }.onEach { _availableDevices.value = it }.launchIn(activity.lifecycleScope)
+        }.onEach { _availableDevices.value = it }
 
-        controller.state.onEach { state ->
+        val stateFlow = controller.state.onEach { state ->
             val connected = state?.phase == DirectCastState.Phase.CONNECTED
             when {
                 connected && _castState.value != CastState.CONNECTED -> onDirectConnected()
                 !connected && _castState.value == CastState.CONNECTED -> onSessionEnded()
             }
             if (state != null) onDirectStatus(state)
-        }.launchIn(activity.lifecycleScope)
+        }
+
+        directSessionJob = activity.lifecycleScope.launch {
+            devicesFlow.launchIn(this)
+            stateFlow.launchIn(this)
+        }
     }
 
     private fun onDirectConnected() {

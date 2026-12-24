@@ -510,7 +510,8 @@
   <string name="cast_now_casting">Transmitiendo ahora</string>
   <string name="cast_send_current_video">Enviar este video</string>
   <string name="pref_cast_backend">Método de transmisión</string>
-  <string name="pref_cast_backend_summary">La transmisión directa se comunica con los Chromecast sin Google Play Services, para dispositivos donde Google Cast no funciona</string>
+  <string name="pref_cast_backend_summary">Cómo se conecta la app con un Chromecast. Usa Directa en dispositivos donde Google Cast no funcione.</string>
+  <string name="pref_cast_backend_switch_notice">Al cambiarlo se desconecta el dispositivo actual y se borra todo lo que se le haya enviado, incluida la cola.</string>
   <string name="cast_backend_auto">Automático</string>
   <string name="cast_backend_google">Google Cast (Play Services)</string>
   <string name="cast_backend_direct">Directa (sin Play Services)</string>
