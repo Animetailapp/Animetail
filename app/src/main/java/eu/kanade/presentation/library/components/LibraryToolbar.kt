@@ -105,6 +105,7 @@ fun LibraryToolbar(
     onClickGlobalUpdate: () -> Unit,
     onClickOpenRandomEntry: () -> Unit,
     onClickSyncNow: () -> Unit,
+    onClickReindexDownloads: () -> Unit,
     searchQuery: String?,
     onSearchQueryChange: (String?) -> Unit,
     scrollBehavior: TopAppBarScrollBehavior?,
@@ -128,6 +129,7 @@ fun LibraryToolbar(
         onClickGlobalUpdate = onClickGlobalUpdate,
         onClickOpenRandomEntry = onClickOpenRandomEntry,
         onClickSyncNow = onClickSyncNow,
+        onClickReindexDownloads = onClickReindexDownloads,
         scrollBehavior = scrollBehavior,
         navigateUp = navigateUp,
         onSecretUnlock = onSecretUnlock,
@@ -145,6 +147,7 @@ private fun LibraryRegularToolbar(
     onClickGlobalUpdate: () -> Unit,
     onClickOpenRandomEntry: () -> Unit,
     onClickSyncNow: () -> Unit,
+    onClickReindexDownloads: () -> Unit,
     scrollBehavior: TopAppBarScrollBehavior?,
     navigateUp: (() -> Unit)?,
     onSecretUnlock: (() -> Unit)?,
@@ -271,6 +274,10 @@ private fun LibraryRegularToolbar(
                         AppBar.OverflowAction(
                             title = stringResource(TLMR.strings.sync_library),
                             onClick = onClickSyncNow,
+                        ),
+                        AppBar.OverflowAction(
+                            title = stringResource(MR.strings.pref_invalidate_download_cache),
+                            onClick = onClickReindexDownloads,
                         ),
                     ),
                 )
