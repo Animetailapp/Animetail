@@ -2,8 +2,23 @@ package com.animetail.desktop.extensions
 
 import com.animetail.desktop.data.MediaType
 import com.animetail.desktop.i18n.LocaleManager
+import com.googlecode.d2j.DexConstants
+import com.googlecode.d2j.Method
 import com.googlecode.d2j.dex.Dex2jar
+import com.googlecode.d2j.node.DexClassNode
+import com.googlecode.d2j.node.DexCodeNode
+import com.googlecode.d2j.node.DexFileNode
+import com.googlecode.d2j.node.DexMethodNode
+import com.googlecode.d2j.node.insn.ConstStmtNode
+import com.googlecode.d2j.node.insn.FieldStmtNode
+import com.googlecode.d2j.node.insn.MethodStmtNode
+import com.googlecode.d2j.node.insn.Stmt1RNode
+import com.googlecode.d2j.node.insn.Stmt2RNode
+import com.googlecode.d2j.node.insn.TypeStmtNode
+import com.googlecode.d2j.reader.BaseDexFileReader
 import com.googlecode.d2j.reader.MultiDexFileReader
+import com.googlecode.d2j.reader.Op
+import com.googlecode.d2j.visitors.DexFileVisitor
 import eu.kanade.tachiyomi.animesource.AnimeSource
 import eu.kanade.tachiyomi.animesource.AnimeSourceFactory
 import eu.kanade.tachiyomi.source.Source
@@ -142,7 +157,7 @@ class ApkExtensionLoader(private val dexCacheDir: File) {
 
     private fun convertApkToJarCached(apkFile: File, pkgName: String, versionCode: Long): File {
         val hash = sha256Short(apkFile)
-        val outJar = File(dexCacheDir, "${pkgName}_${versionCode}_v4_$hash.jar")
+        val outJar = File(dexCacheDir, "${pkgName}_${versionCode}_v5_$hash.jar")
         if (outJar.exists() && outJar.length() > 0) {
             return outJar
         }
@@ -150,7 +165,7 @@ class ApkExtensionLoader(private val dexCacheDir: File) {
         val mergedTmpJar = File(dexCacheDir, "${outJar.name}.merged.tmp")
         try {
             val bytes = apkFile.readBytes()
-            val reader = MultiDexFileReader.open(bytes)
+            val reader = R8ConstructorRepairReader(MultiDexFileReader.open(bytes))
             val withFrames = runCatching {
                 Dex2jar.from(reader)
                     .computeFrames(true)
@@ -160,7 +175,7 @@ class ApkExtensionLoader(private val dexCacheDir: File) {
             }
             if (withFrames.isFailure) {
                 dexTmpJar.delete()
-                val fallbackReader = MultiDexFileReader.open(bytes)
+                val fallbackReader = R8ConstructorRepairReader(MultiDexFileReader.open(bytes))
                 Dex2jar.from(fallbackReader)
                     .computeFrames(false)
                     .dontSanitizeNames(true)
@@ -316,5 +331,156 @@ internal class ExtensionClassLoader(
             return super.getResource(name.removePrefix("/"))
         }
         return null
+    }
+}
+
+internal class R8ConstructorRepairReader(
+    private val delegate: BaseDexFileReader,
+) : BaseDexFileReader {
+    override fun getDexVersion(): Int = delegate.dexVersion
+
+    override fun getClassNames(): List<String> = delegate.classNames
+
+    override fun accept(dfv: DexFileVisitor) {
+        val node = DexFileNode()
+        delegate.accept(node)
+        repairR8ElidedConstructors(node)
+        node.accept(dfv)
+    }
+
+    override fun accept(dfv: DexFileVisitor, config: Int) {
+        val node = DexFileNode()
+        delegate.accept(node, config)
+        repairR8ElidedConstructors(node)
+        node.accept(dfv)
+    }
+
+    override fun accept(dfv: DexFileVisitor, dexIndex: Int, config: Int) {
+        val node = DexFileNode()
+        delegate.accept(node, dexIndex, config)
+        repairR8ElidedConstructors(node)
+        node.accept(dfv)
+    }
+}
+
+internal fun repairR8ElidedConstructors(fileNode: DexFileNode) {
+    val classes = fileNode.clzs ?: return
+    val classByName = HashMap<String, DexClassNode>(classes.size * 2)
+    val existingInits = HashMap<String, MutableSet<String>>(classes.size * 2)
+
+    for (clz in classes) {
+        classByName[clz.className] = clz
+        val inits = HashSet<String>()
+        clz.methods?.forEach { m ->
+            if (m.method.name == "<init>") {
+                inits.add(m.method.desc)
+            }
+        }
+        existingInits[clz.className] = inits
+    }
+
+    fun ensureConstructorChain(clzName: String, targetSuperInit: Method) {
+        val clz = classByName[clzName] ?: return
+        val inits = existingInits.getOrPut(clzName) { HashSet() }
+        if (!inits.add(targetSuperInit.desc)) return
+
+        val directSuper = clz.superClass ?: "Ljava/lang/Object;"
+        val delegateTarget = if (directSuper != targetSuperInit.owner && classByName.containsKey(directSuper)) {
+            ensureConstructorChain(directSuper, targetSuperInit)
+            Method(directSuper, "<init>", targetSuperInit.proto)
+        } else {
+            targetSuperInit
+        }
+
+        val synthMethod = DexMethodNode(
+            DexConstants.ACC_PUBLIC or DexConstants.ACC_CONSTRUCTOR,
+            Method(clzName, "<init>", targetSuperInit.proto),
+        )
+        val synthCode = DexCodeNode()
+        val invokeRegs = ArrayList<Int>(1 + targetSuperInit.parameterTypes.size)
+        invokeRegs.add(0)
+        var nextReg = 1
+        for (paramType in targetSuperInit.parameterTypes) {
+            invokeRegs.add(nextReg)
+            nextReg += if (paramType == "J" || paramType == "D") 2 else 1
+        }
+        synthCode.visitRegister(nextReg)
+        val invokeOp = if (invokeRegs.size <= 5) Op.INVOKE_DIRECT else Op.INVOKE_DIRECT_RANGE
+        synthCode.visitMethodStmt(invokeOp, invokeRegs.toIntArray(), delegateTarget)
+        synthCode.visitStmt0R(Op.RETURN_VOID)
+        synthMethod.codeNode = synthCode
+
+        if (clz.methods == null) {
+            clz.methods = mutableListOf(synthMethod)
+        } else {
+            clz.methods.add(synthMethod)
+        }
+    }
+
+    for (clz in classes.toList()) {
+        val methods = clz.methods?.toList() ?: continue
+        for (methodNode in methods) {
+            val stmts = methodNode.codeNode?.stmts ?: continue
+            val uninitRegType = HashMap<Int, String>()
+            for (i in stmts.indices) {
+                val stmt = stmts[i]
+                when (stmt) {
+                    is TypeStmtNode -> when (stmt.op) {
+                        Op.NEW_INSTANCE -> uninitRegType[stmt.a] = stmt.type
+                        Op.NEW_ARRAY -> uninitRegType.remove(stmt.a)
+                        else -> Unit
+                    }
+
+                    is Stmt2RNode -> when (stmt.op) {
+                        Op.MOVE_OBJECT, Op.MOVE_OBJECT_FROM16, Op.MOVE_OBJECT_16 -> {
+                            val srcType = uninitRegType[stmt.b]
+                            if (srcType != null) {
+                                uninitRegType[stmt.a] = srcType
+                            } else {
+                                uninitRegType.remove(stmt.a)
+                            }
+                        }
+
+                        else -> uninitRegType.remove(stmt.a)
+                    }
+
+                    is ConstStmtNode -> uninitRegType.remove(stmt.a)
+
+                    is Stmt1RNode -> when (stmt.op) {
+                        Op.MOVE_RESULT, Op.MOVE_RESULT_WIDE, Op.MOVE_RESULT_OBJECT, Op.MOVE_EXCEPTION -> {
+                            uninitRegType.remove(stmt.a)
+                        }
+
+                        else -> Unit
+                    }
+
+                    is FieldStmtNode -> {
+                        if (stmt.op.name.startsWith("IGET") || stmt.op.name.startsWith("SGET")) {
+                            uninitRegType.remove(stmt.a)
+                        }
+                    }
+
+                    is MethodStmtNode -> {
+                        if ((stmt.op == Op.INVOKE_DIRECT || stmt.op == Op.INVOKE_DIRECT_RANGE) &&
+                            stmt.method.name == "<init>" &&
+                            stmt.args.isNotEmpty()
+                        ) {
+                            val allocatedType = uninitRegType.remove(stmt.args[0])
+                            if (allocatedType != null &&
+                                allocatedType != stmt.method.owner &&
+                                classByName.containsKey(allocatedType)
+                            ) {
+                                ensureConstructorChain(allocatedType, stmt.method)
+                                stmts[i] = MethodStmtNode(
+                                    stmt.op,
+                                    stmt.args,
+                                    Method(allocatedType, "<init>", stmt.method.proto),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }

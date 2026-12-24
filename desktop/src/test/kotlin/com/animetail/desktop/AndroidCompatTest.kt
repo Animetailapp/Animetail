@@ -16,8 +16,18 @@ import com.animetail.desktop.extensions.ProtoMangaExtensionList
 import com.animetail.desktop.extensions.ProtoMangaStoreIndex
 import com.animetail.desktop.extensions.ProtoStoreContact
 import com.animetail.desktop.extensions.ProtoStoreSource
+import com.animetail.desktop.extensions.R8ConstructorRepairReader
 import com.animetail.desktop.extensions.RemoteExtensionEntry
 import com.animetail.desktop.extensions.mergeApkResourcesIntoJar
+import com.googlecode.d2j.DexConstants
+import com.googlecode.d2j.Field
+import com.googlecode.d2j.Method
+import com.googlecode.d2j.dex.Dex2jar
+import com.googlecode.d2j.node.DexFileNode
+import com.googlecode.d2j.reader.BaseDexFileReader
+import com.googlecode.d2j.reader.Op
+import com.googlecode.d2j.visitors.DexFileVisitor
+import okhttp3.CompressionInterceptor
 import kotlinx.serialization.encodeToByteArray
 import kotlinx.serialization.protobuf.ProtoBuf
 import okhttp3.OkHttpClient
@@ -499,5 +509,88 @@ class AndroidCompatTest {
             wrappingClient.newCall(Request.Builder().url("https://example.com").build()).execute()
         }
         ex.cause?.message shouldBe "boom"
+    }
+
+    @Test
+    fun `R8ConstructorRepairReader restores elided constructors so dex2jar avoids ArrayStoreException`(
+        @TempDir tempDir: File,
+    ) {
+        val dexNode = DexFileNode().apply {
+            dexVersion = DexConstants.DEX_035
+            val clz = visit(
+                DexConstants.ACC_PUBLIC or DexConstants.ACC_FINAL,
+                "LR8TestAlgo;",
+                "Ljava/lang/Object;",
+                arrayOf("Lokhttp3/CompressionInterceptor\$DecompressionAlgorithm;"),
+            )
+            val field = Field("LR8TestAlgo;", "a", "LR8TestAlgo;")
+            clz.visitField(DexConstants.ACC_PUBLIC or DexConstants.ACC_STATIC or DexConstants.ACC_FINAL, field, null)
+
+            // R8-elided <init>: <clinit> allocates LR8TestAlgo; but invokes Ljava/lang/Object;.<init>()V directly
+            val clinit = clz.visitMethod(
+                DexConstants.ACC_STATIC or DexConstants.ACC_CONSTRUCTOR,
+                Method("LR8TestAlgo;", "<clinit>", emptyArray(), "V"),
+            )
+            clinit.visitCode().apply {
+                visitRegister(1)
+                visitTypeStmt(Op.NEW_INSTANCE, 0, -1, "LR8TestAlgo;")
+                visitMethodStmt(
+                    Op.INVOKE_DIRECT,
+                    intArrayOf(0),
+                    Method("Ljava/lang/Object;", "<init>", emptyArray(), "V"),
+                )
+                visitFieldStmt(Op.SPUT_OBJECT, 0, -1, field)
+                visitStmt0R(Op.RETURN_VOID)
+                visitEnd()
+            }
+
+            val getEncoding = clz.visitMethod(
+                DexConstants.ACC_PUBLIC,
+                Method("LR8TestAlgo;", "getEncoding", emptyArray(), "Ljava/lang/String;"),
+            )
+            getEncoding.visitCode().apply {
+                visitRegister(2)
+                visitConstStmt(Op.CONST_STRING, 0, "deflate")
+                visitStmt1R(Op.RETURN_OBJECT, 0)
+                visitEnd()
+            }
+
+            val decompress = clz.visitMethod(
+                DexConstants.ACC_PUBLIC,
+                Method("LR8TestAlgo;", "decompress", arrayOf("Lokio/BufferedSource;"), "Lokio/Source;"),
+            )
+            decompress.visitCode().apply {
+                visitRegister(2)
+                visitStmt1R(Op.RETURN_OBJECT, 1)
+                visitEnd()
+            }
+        }
+
+        val fakeReader = object : BaseDexFileReader {
+            override fun getDexVersion(): Int = DexConstants.DEX_035
+            override fun getClassNames(): List<String> = listOf("LR8TestAlgo;")
+            override fun accept(dfv: DexFileVisitor) = dexNode.accept(dfv)
+            override fun accept(dfv: DexFileVisitor, config: Int) = dexNode.accept(dfv)
+            override fun accept(dfv: DexFileVisitor, dexIndex: Int, config: Int) = dexNode.accept(dfv)
+        }
+
+        val outJar = File(tempDir, "r8_repaired.jar")
+        Dex2jar.from(R8ConstructorRepairReader(fakeReader))
+            .computeFrames(true)
+            .dontSanitizeNames(true)
+            .skipDebug(true)
+            .to(outJar.toPath())
+
+        ExtensionClassLoader(arrayOf(outJar.toURI().toURL()), this::class.java.classLoader).use { cl ->
+            val cls = cl.loadClass("R8TestAlgo")
+            val instance = cls.getField("a").get(null)
+            instance shouldNotBe null
+            instance.javaClass.name shouldBe "R8TestAlgo"
+            (instance is CompressionInterceptor.DecompressionAlgorithm) shouldBe true
+
+            val arr = arrayOfNulls<CompressionInterceptor.DecompressionAlgorithm>(1)
+            arr[0] = instance as CompressionInterceptor.DecompressionAlgorithm
+            arr[0]?.encoding shouldBe "deflate"
+        }
     }
 }
