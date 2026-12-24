@@ -342,7 +342,6 @@
     <string name="add_to_library">Добавить</string>
     <string name="licenses">Лицензии open-source</string>
     <string name="website">Сайт</string>
-    <string name="recent_manga_time">Гл. %1$s - %2$s</string>
     <string name="local_source_help_guide">Руководство по источнику на устройстве</string>
     <string name="last_used_source">Последний использованный источник</string>
     <string name="downloaded_only_summary">Включает фильтр «Загружено» для всей библиотеки</string>

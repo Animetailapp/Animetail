@@ -12,6 +12,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import eu.kanade.tachiyomi.ui.player.cast.direct.DirectCastController
+import eu.kanade.tachiyomi.ui.player.cast.relativeSeekTarget
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -50,8 +51,12 @@ class DirectCastControls internal constructor(
     fun seekTo(positionSeconds: Double) = command { controller.session.value?.seek(positionSeconds) }
 
     fun seekBy(offsetSeconds: Int) {
-        val target = (uiState.positionSeconds + offsetSeconds).coerceIn(0.0, uiState.durationSeconds.coerceAtLeast(0.0))
-        seekTo(target)
+        val targetMs = relativeSeekTarget(
+            positionMs = (uiState.positionSeconds * 1000).toLong(),
+            offsetMs = offsetSeconds * 1000L,
+            durationMs = (uiState.durationSeconds * 1000).toLong(),
+        )
+        seekTo(targetMs / 1000.0)
     }
 
     fun skipToNext() = command { controller.skipToNext() }

@@ -20,7 +20,7 @@ class AnimeKeyer(
 
             options.useBackground -> "anime;${data.backgroundUrl};${data.backgroundLastModified}"
 
-            data.favorite && data.hasCustomCover(coverCache) -> "anime;${data.id};${data.coverLastModified}"
+            data.hasCustomCover(coverCache) -> "anime;${data.id};${data.coverLastModified}"
 
             else -> "anime;${data.thumbnailUrl};${data.coverLastModified}"
         }
@@ -31,7 +31,7 @@ class AnimeCoverKeyer(
     private val coverCache: AnimeCoverCache,
 ) : Keyer<AnimeCover> {
     override fun key(data: AnimeCover, options: Options): String {
-        return if (data.isAnimeFavorite && coverCache.getCustomCoverFile(data.animeId).exists()) {
+        return if (coverCache.hasCustomCover(data.animeId)) {
             "anime;${data.animeId};${data.lastModified}"
         } else {
             "anime;${data.url};${data.lastModified}"

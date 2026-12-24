@@ -29,7 +29,6 @@ import tachiyomi.i18n.tail.TLMR
  */
 enum class SetAsArt {
     Success,
-    AddToLibraryFirst,
     Error,
 }
 

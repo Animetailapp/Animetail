@@ -18,6 +18,7 @@ import mihon.data.extension.model.NetworkLegacyExtensionRepo
 import mihon.domain.extension.model.ExtensionStore
 import okio.buffer
 import okio.gzip
+import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.core.common.util.system.logcat
 import kotlin.coroutines.cancellation.CancellationException
 import mihon.domain.extension.model.ContentWarning as DomainContentWarning
@@ -30,7 +31,8 @@ class MangaExtensionStoreService(
     private val protoBuf: ProtoBuf,
 ) {
     suspend fun fetch(indexUrl: String): Result<ExtensionStore> {
-        return fetch(indexUrl, forceV2 = false)
+        // A store can list hundreds of extensions, too much to decode on the caller's thread.
+        return withIOContext { fetch(indexUrl, forceV2 = false) }
     }
 
     private suspend fun fetch(indexUrl: String, forceV2: Boolean): Result<ExtensionStore> {
