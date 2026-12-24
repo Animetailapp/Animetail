@@ -6,6 +6,7 @@ import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
 import fi.iki.elonen.NanoHTTPD
 import logcat.LogPriority
 import mihon.app.di.appGraph
+import okhttp3.ConnectionPool
 import okhttp3.Dispatcher
 import okhttp3.Headers
 import okhttp3.HttpUrl
@@ -24,6 +25,9 @@ import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -76,6 +80,21 @@ class VideoCacheProxy(
     // Its own dispatcher, so the downloads ahead can be cancelled: interrupting a thread doesn't
     // stop a blocking read of a running call.
     private val prefetchClient = client.newBuilder().dispatcher(Dispatcher()).build()
+
+    // HTTP/2 would send every part over one connection, and slow hosts limit each connection.
+    private val partClient = client.newBuilder()
+        .protocols(listOf(Protocol.HTTP_1_1))
+        .connectionPool(ConnectionPool(ParallelStartStream.CONNECTIONS, PART_THREAD_IDLE_SECONDS, TimeUnit.SECONDS))
+        .build()
+    private val slowHosts = ConcurrentHashMap.newKeySet<String>()
+    private val partExecutor = ThreadPoolExecutor(
+        ParallelStartStream.CONNECTIONS,
+        ParallelStartStream.CONNECTIONS,
+        PART_THREAD_IDLE_SECONDS,
+        TimeUnit.SECONDS,
+        LinkedBlockingQueue(),
+    ) { task -> Thread(task, "VideoCacheParts").apply { isDaemon = true } }.apply { allowCoreThreadTimeOut(true) }
+
     private val prefetcher = SegmentPrefetcher(
         download = { url, headers -> downloadToCache(url, headers, httpClient = prefetchClient) },
         isCached = { store.resource(it.storageKey()).isComplete() },
@@ -203,7 +222,7 @@ class VideoCacheProxy(
                     start = start,
                     endInclusive = range.endFor(cachedInfo.length),
                     openUpstream = { offset ->
-                        openUpstream(url, forwardedHeaders, offset, cachedInfo.length, resource)
+                        openFastStart(url, forwardedHeaders, offset, cachedInfo.length, resource, cacheKey)
                     },
                     onEndReached = onEndReached,
                     retryDelaysMillis = retryDelays(),
@@ -212,6 +231,24 @@ class VideoCacheProxy(
             }
 
             val blockStart = firstBlock * store.blockSize
+            if (cachedInfo != null && start < cachedInfo.length) {
+                openInParts(url, forwardedHeaders, blockStart, cachedInfo.length, resource, cacheKey)?.let { body ->
+                    val stream = CachedRangeStream(
+                        resource = resource,
+                        length = cachedInfo.length,
+                        start = start,
+                        endInclusive = range.endFor(cachedInfo.length),
+                        openUpstream = { offset ->
+                            openFastStart(url, forwardedHeaders, offset, cachedInfo.length, resource, cacheKey)
+                        },
+                        upstream = body,
+                        onEndReached = onEndReached,
+                        retryDelaysMillis = retryDelays(),
+                    )
+                    return rangeResponse(stream, cachedInfo, start, range)
+                }
+            }
+
             val upstream = try {
                 executeWithRetry(
                     upstreamRequest(url, forwardedHeaders, blockStart),
@@ -223,7 +260,9 @@ class VideoCacheProxy(
                 return playlistResponse(playlist, owner, url)
             }
             return try {
-                serveUpstream(url, upstream, resource, owner, blockStart, start, range, forwardedHeaders, onEndReached)
+                serveUpstream(
+                    url, upstream, resource, owner, cacheKey, blockStart, start, range, forwardedHeaders, onEndReached,
+                )
             } catch (e: Exception) {
                 upstream.close()
                 throw e
@@ -235,6 +274,7 @@ class VideoCacheProxy(
             upstream: okhttp3.Response,
             resource: VideoCacheStore.Resource,
             owner: String?,
+            cacheKey: String?,
             blockStart: Long,
             start: Long,
             range: ByteRange?,
@@ -289,8 +329,11 @@ class VideoCacheProxy(
                 length = length,
                 start = start,
                 endInclusive = range.endFor(length),
-                openUpstream = { offset -> openUpstream(url, forwardedHeaders, offset, length, resource) },
-                upstream = UpstreamBody(upstream.body.byteStream(), blockStart),
+                openUpstream = { offset ->
+                    openFastStart(url, forwardedHeaders, offset, length, resource, cacheKey)
+                },
+                upstream = UpstreamBody(upstream.body.byteStream(), blockStart)
+                    .withParallelStart(url, forwardedHeaders, length, resource, cacheKey),
                 onEndReached = onEndReached,
                 retryDelaysMillis = retryDelays(),
             )
@@ -552,6 +595,92 @@ class VideoCacheProxy(
     private fun recentPlaylist(resource: VideoCacheStore.Resource, url: HttpUrl): CachedPlaylist? {
         val sinceRefusal = System.currentTimeMillis() - lastRefusalMs
         return resource.readRecentPlaylist(url.toString(), minOf(RECENT_PLAYLIST_MILLIS, sinceRefusal))
+    }
+
+    private fun openFastStart(
+        url: HttpUrl,
+        headers: Headers,
+        offset: Long,
+        length: Long,
+        resource: VideoCacheStore.Resource,
+        cacheKey: String?,
+    ): UpstreamBody = openInParts(url, headers, offset, length, resource, cacheKey)
+        ?: openUpstream(url, headers, offset, length, resource)
+            .withParallelStart(url, headers, length, resource, cacheKey)
+
+    /**
+     * Opens a video of a host already known to be slow directly over several connections.
+     *
+     * @return null for the other hosts, and when the first part is refused: a normal request then gets the reason.
+     */
+    private fun openInParts(
+        url: HttpUrl,
+        headers: Headers,
+        offset: Long,
+        length: Long,
+        resource: VideoCacheStore.Resource,
+        cacheKey: String?,
+    ): UpstreamBody? {
+        if (url.host !in slowHosts || !canUseParts(url, cacheKey)) return null
+        val parts = parallelStart(null, offset, url, headers, length, resource)
+        return try {
+            parts.awaitFirstPart()
+            UpstreamBody(parts, offset)
+        } catch (e: IOException) {
+            logcat(LogPriority.DEBUG, e) { "Going on with a single connection" }
+            parts.close()
+            null
+        }
+    }
+
+    /**
+     * Only for a video that is a single file, the one requested with its [cacheKey]: HLS segments are small and
+     * already downloaded in parallel. An extension's own server does the slow work itself, so it is left alone.
+     */
+    private fun canUseParts(url: HttpUrl, cacheKey: String?): Boolean =
+        cacheKey != null && prefetchEnabled() && !url.toString().isLoopbackUrl()
+
+    private fun UpstreamBody.withParallelStart(
+        url: HttpUrl,
+        headers: Headers,
+        length: Long,
+        resource: VideoCacheStore.Resource,
+        cacheKey: String?,
+    ): UpstreamBody {
+        if (!canUseParts(url, cacheKey)) return this
+        return UpstreamBody(parallelStart(stream, offset, url, headers, length, resource), offset)
+    }
+
+    private fun parallelStart(
+        source: InputStream?,
+        offset: Long,
+        url: HttpUrl,
+        headers: Headers,
+        length: Long,
+        resource: VideoCacheStore.Resource,
+    ) = ParallelStartStream(
+        source = source,
+        offset = offset,
+        length = length,
+        executor = partExecutor,
+        requestPart = { start, end -> partRequest(url, headers, start, end, length) },
+        reopen = { position -> openUpstream(url, headers, position, length, resource).stream },
+        isKnownSlow = url.host in slowHosts,
+        onSlowHost = { slowHosts += url.host },
+    )
+
+    private fun partRequest(url: HttpUrl, headers: Headers, start: Long, end: Long, length: Long): PartRequest {
+        val call = partClient.newCall(upstreamRequest(url, headers, start, end))
+        return object : PartRequest {
+            override fun readBytes(): ByteArray = call.execute().use { response ->
+                val isRequestedPart = response.code == PARTIAL_CONTENT &&
+                    response.header("Content-Range")?.trim() == "bytes $start-$end/$length"
+                if (!isRequestedPart) throw IOException("Unexpected answer for a part at $start: ${response.code}")
+                response.body.source().readByteArray(end - start + 1)
+            }
+
+            override fun cancel() = call.cancel()
+        }
     }
 
     private fun openUpstream(
@@ -937,6 +1066,7 @@ class VideoCacheProxy(
         private fun PlayerPreferences.videoCacheEnabled() = videoCacheMaxMegabytes().get() > 0
 
         private const val BYTES_PER_MEGABYTE = 1024L * 1024
+        private const val PART_THREAD_IDLE_SECONDS = 30L
         private const val RECENT_PLAYLIST_MILLIS = 30 * 60 * 1000L
 
         // Far more than a segment takes; an endless stream must not fill the cache.

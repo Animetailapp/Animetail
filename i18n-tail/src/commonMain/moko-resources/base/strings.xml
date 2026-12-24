@@ -521,7 +521,7 @@
     <string name="pref_player_buffer_summary">How much video the player keeps in memory ahead of and behind the current position. More helps on unstable connections but uses more RAM. Applies the next time the player opens. Current: %s</string>
     <string name="pref_player_buffer_auto">Automatic</string>
     <string name="pref_prefetch_video_segments">Download ahead</string>
-    <string name="pref_prefetch_video_segments_summary">While watching HLS videos, downloads the next 40 seconds or so in parallel to avoid pauses on slow servers. Uses more data if you stop watching early</string>
+    <string name="pref_prefetch_video_segments_summary">While watching HLS videos, downloads the next 40 seconds or so in parallel to avoid pauses on slow servers. On slow servers, also loads the start of other videos over several connections. Uses more data if you stop watching early</string>
     <string name="pref_fast_video_start">Fast video start</string>
     <string name="pref_fast_video_start_summary">Analyzes less of the video before playing it so it starts sooner, and loads the subtitles it doesn\'t start with while it plays. If a video plays without audio, without picture or with the wrong size, turn this option off. Applies the next time the player opens</string>
     <string name="pref_retry_failed_video_parts">Retry parts of the video that fail</string>
