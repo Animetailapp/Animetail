@@ -9,15 +9,18 @@ import org.junit.jupiter.api.Test
 import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
+import java.io.SequenceInputStream
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.random.Random
 
-class ParallelStartStreamTest {
+class ParallelPartStreamTest {
 
     private val content = Random(1).nextBytes(6 * 1024 * 1024)
-    private val executor = Executors.newFixedThreadPool(ParallelStartStream.CONNECTIONS)
+    private val executor = Executors.newFixedThreadPool(ParallelPartStream.CONNECTIONS)
     private val partStarts = ConcurrentLinkedQueue<Long>()
     private val cancelled = AtomicInteger()
     private val reopenedAt = mutableListOf<Long>()
@@ -41,7 +44,7 @@ class ParallelStartStreamTest {
         nanosPerRead: Long,
         partFails: (Long) -> Boolean = { false },
         source: InputStream? = connection(offset, nanosPerRead),
-    ) = ParallelStartStream(
+    ) = ParallelPartStream(
         source = source,
         offset = offset,
         length = content.size.toLong(),
@@ -49,9 +52,9 @@ class ParallelStartStreamTest {
         requestPart = { start, end ->
             partStarts += start
             object : PartRequest {
-                override fun readBytes(): ByteArray {
+                override fun open(): InputStream {
                     if (partFails(start)) throw IOException("Refused")
-                    return content.copyOfRange(start.toInt(), end.toInt() + 1)
+                    return content.inputStream(start.toInt(), (end - start + 1).toInt())
                 }
 
                 override fun cancel() {
@@ -69,12 +72,47 @@ class ParallelStartStreamTest {
     private fun contentFrom(offset: Long) = content.copyOfRange(offset.toInt(), content.size)
 
     @Test
-    fun `a slow host is read over several connections and then over one`() {
+    fun `a slow host is read over several connections to the end`() {
         val read = stream(offset = 1000, nanosPerRead = SLOW).use { it.readBytes() }
 
         assertArrayEquals(contentFrom(1000), read)
-        assertEquals(32, partStarts.size)
-        assertEquals(1, reopenedAt.size)
+        assertTrue(partStarts.max() > 5 * 1024 * 1024)
+        assertTrue(reopenedAt.isEmpty())
+    }
+
+    @Test
+    fun `a host that gets slow after a fast start is read over several connections`() {
+        val slowsDown = object : InputStream() {
+            private val fast = connection(offset = 0, nanosPerRead = 0)
+            private var served = 0
+
+            override fun read(): Int = fast.read()
+
+            override fun read(buffer: ByteArray, off: Int, len: Int): Int {
+                now += if (served < 2 * 1024 * 1024) FAST else SLOW
+                return fast.read(buffer, off, len).also { served += it }
+            }
+        }
+
+        val read = stream(offset = 0, nanosPerRead = FAST, source = slowsDown).use { it.readBytes() }
+
+        assertArrayEquals(content, read)
+        assertTrue(partStarts.min() >= 2 * 1024 * 1024)
+        assertTrue(reopenedAt.isEmpty())
+    }
+
+    @Test
+    fun `a part that fails once is asked for again`() {
+        val failed = ConcurrentHashMap.newKeySet<Long>()
+        val read = stream(
+            offset = 0,
+            nanosPerRead = SLOW,
+            partFails = failed::add,
+        ).use { it.readBytes() }
+
+        assertArrayEquals(content, read)
+        assertTrue(failed.isNotEmpty())
+        assertTrue(reopenedAt.isEmpty())
     }
 
     @Test
@@ -82,7 +120,7 @@ class ParallelStartStreamTest {
         val read = stream(offset = 0, nanosPerRead = 20_000_000L).use { it.readBytes() }
 
         assertArrayEquals(content, read)
-        assertEquals(32, partStarts.size)
+        assertTrue(partStarts.isNotEmpty())
     }
 
     @Test
@@ -95,11 +133,12 @@ class ParallelStartStreamTest {
     }
 
     @Test
-    fun `a refused part goes on with a single connection from there`() {
+    fun `parts that are always refused end up in a single connection from there`() {
         val read = stream(offset = 0, nanosPerRead = SLOW, partFails = { it > 1024 * 1024 }).use { it.readBytes() }
 
         assertArrayEquals(content, read)
         assertEquals(partStarts.filter { it > 1024 * 1024 }.min(), reopenedAt.single())
+        assertTrue(partStarts.size < 100)
     }
 
     @Test
@@ -115,7 +154,8 @@ class ParallelStartStreamTest {
     fun `closing cancels the parts that weren't read`() {
         stream(offset = 0, nanosPerRead = SLOW).use { it.readNBytes(100 * 1024) }
 
-        assertEquals(32, cancelled.get())
+        assertTrue(partStarts.isNotEmpty())
+        assertTrue(cancelled.get() >= partStarts.size)
     }
 
     @Test
@@ -145,8 +185,52 @@ class ParallelStartStreamTest {
         val read = firstBytes + start.use { it.readBytes() }
 
         assertArrayEquals(content, read)
-        assertTrue(cancelled.get() >= 32)
         assertEquals(1, reopenedAt.size)
+    }
+
+    @Test
+    fun `what arrives of a part is handed out before it is complete`() {
+        val gate = CountDownLatch(1)
+        val part = ResourcePart(start = 0, size = 2000) { _, _ ->
+            object : PartRequest {
+                override fun open(): InputStream = SequenceInputStream(
+                    content.inputStream(0, 1000),
+                    object : InputStream() {
+                        private val rest by lazy { gate.await().let { content.inputStream(1000, 1000) } }
+                        override fun read(): Int = rest.read()
+                    },
+                )
+
+                override fun cancel() = Unit
+            }
+        }
+        executor.execute(part)
+        val buffer = ByteArray(2000)
+
+        assertEquals(1000, part.read(0, buffer, 0, 2000))
+        gate.countDown()
+        var read = 1000
+        while (read < 2000) read += part.read(read, buffer, read, 2000 - read)
+
+        assertArrayEquals(content.copyOf(2000), buffer)
+    }
+
+    @Test
+    fun `an attempt goes on after the bytes the failed one brought`() {
+        val requested = ConcurrentLinkedQueue<Long>()
+        val part = ResourcePart(start = 0, size = 2000) { start, _ ->
+            requested += start
+            object : PartRequest {
+                override fun open(): InputStream = content.inputStream(start.toInt(), 1000)
+                override fun cancel() = Unit
+            }
+        }
+        part.run()
+        val buffer = ByteArray(2000)
+
+        assertEquals(2000, part.read(0, buffer, 0, 2000))
+        assertArrayEquals(content.copyOf(2000), buffer)
+        assertEquals(listOf(0L, 1000L), requested.toList())
     }
 
     private companion object {

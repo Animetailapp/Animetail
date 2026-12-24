@@ -84,13 +84,13 @@ class VideoCacheProxy(
     // HTTP/2 would send every part over one connection, and slow hosts limit each connection.
     private val partClient = client.newBuilder()
         .protocols(listOf(Protocol.HTTP_1_1))
-        .connectionPool(ConnectionPool(ParallelStartStream.CONNECTIONS, PART_THREAD_IDLE_SECONDS, TimeUnit.SECONDS))
+        .connectionPool(ConnectionPool(ParallelPartStream.CONNECTIONS, PART_THREAD_IDLE_SECONDS, TimeUnit.SECONDS))
         .build()
     private val slowHosts = ConcurrentHashMap.newKeySet<String>()
     private val latestRequests = ConcurrentHashMap<HttpUrl, VideoRequest>()
     private val partExecutor = ThreadPoolExecutor(
-        ParallelStartStream.CONNECTIONS,
-        ParallelStartStream.CONNECTIONS,
+        ParallelPartStream.CONNECTIONS,
+        ParallelPartStream.CONNECTIONS,
         PART_THREAD_IDLE_SECONDS,
         TimeUnit.SECONDS,
         LinkedBlockingQueue(),
@@ -614,7 +614,7 @@ class VideoCacheProxy(
         private val cacheKey: String?,
     ) {
         @Volatile
-        private var parallelStart: ParallelStartStream? = null
+        private var parallelParts: ParallelPartStream? = null
 
         /**
          * Only for a video that is a single file, the one requested with its [cacheKey]: HLS segments are small and
@@ -628,7 +628,7 @@ class VideoCacheProxy(
         private val isLatest: Boolean get() = latestRequests[url] === this
 
         fun replaceOlder() {
-            if (cacheKey != null) latestRequests.put(url, this)?.parallelStart?.yieldConnections()
+            if (cacheKey != null) latestRequests.put(url, this)?.parallelParts?.yieldConnections()
         }
 
         fun open(offset: Long, length: Long): UpstreamBody =
@@ -658,8 +658,8 @@ class VideoCacheProxy(
             return UpstreamBody(startInParallel(body.stream, body.offset, length), body.offset)
         }
 
-        private fun startInParallel(source: InputStream?, offset: Long, length: Long): ParallelStartStream {
-            val stream = ParallelStartStream(
+        private fun startInParallel(source: InputStream?, offset: Long, length: Long): ParallelPartStream {
+            val stream = ParallelPartStream(
                 source = source,
                 offset = offset,
                 length = length,
@@ -669,7 +669,7 @@ class VideoCacheProxy(
                 isKnownSlow = url.host in slowHosts,
                 onSlowHost = { slowHosts += url.host },
             )
-            parallelStart = stream
+            parallelParts = stream
             if (!isLatest) stream.yieldConnections()
             return stream
         }
@@ -678,11 +678,15 @@ class VideoCacheProxy(
     private fun partRequest(url: HttpUrl, headers: Headers, start: Long, end: Long, length: Long): PartRequest {
         val call = partClient.newCall(upstreamRequest(url, headers, start, end))
         return object : PartRequest {
-            override fun readBytes(): ByteArray = call.execute().use { response ->
+            override fun open(): InputStream {
+                val response = call.execute()
                 val isRequestedPart = response.code == PARTIAL_CONTENT &&
                     response.header("Content-Range")?.trim() == "bytes $start-$end/$length"
-                if (!isRequestedPart) throw IOException("Unexpected answer for a part at $start: ${response.code}")
-                response.body.source().readByteArray(end - start + 1)
+                if (!isRequestedPart) {
+                    response.close()
+                    throw IOException("Unexpected answer for a part at $start: ${response.code}")
+                }
+                return response.body.byteStream()
             }
 
             override fun cancel() = call.cancel()
