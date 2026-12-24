@@ -78,6 +78,14 @@ class ParallelStartStreamTest {
     }
 
     @Test
+    fun `a host that starts at 400 KB per second is read over several connections`() {
+        val read = stream(offset = 0, nanosPerRead = 20_000_000L).use { it.readBytes() }
+
+        assertArrayEquals(content, read)
+        assertEquals(32, partStarts.size)
+    }
+
+    @Test
     fun `a fast host keeps its only connection`() {
         val read = stream(offset = 0, nanosPerRead = FAST).use { it.readBytes() }
 

@@ -179,7 +179,7 @@ class ParallelStartStream(
         private const val MAX_PARTS = 32
         private const val MEASURED_BYTES = 64 * 1024L
 
-        // Under some 250 KB/s
-        private const val SLOW_NANOS = 250_000_000L
+        // Under some 500 KB/s. Mp4Upload gives between 220 and 490 KB/s at the start of each connection
+        private const val SLOW_NANOS = 125_000_000L
     }
 }
