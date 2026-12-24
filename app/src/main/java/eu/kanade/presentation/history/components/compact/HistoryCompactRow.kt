@@ -2,23 +2,22 @@ package eu.kanade.presentation.history.components.compact
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -26,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -101,18 +101,22 @@ internal fun HistoryCompactRow(
                 fontWeight = FontWeight.SemiBold,
             )
             // A movie without a number is named after its title, which is already above
-            media.itemTitle(entry).takeIf { it != entry.title }?.let {
-                Text(
-                    text = it,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.bodySmall,
-                )
+            val itemTitle = media.itemTitle(entry).takeIf { it != entry.title }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                itemTitle?.let {
+                    Text(
+                        text = it,
+                        modifier = Modifier.weight(1f, fill = false),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                if (row.entries.size > 1) {
+                    OlderEpisodesButton(row.entries.size - 1, expanded, onToggleExpanded)
+                }
             }
             CompactStatus(entry = entry, media = media, timeFormatter = timeFormatter)
-        }
-        if (row.entries.size > 1) {
-            OlderEpisodesButton(count = row.entries.size - 1, expanded = expanded, onClick = onToggleExpanded)
         }
         if (!selection.isActive) {
             if (entry.isInLibrary) {
@@ -164,16 +168,24 @@ private fun OlderEpisodesButton(count: Int, expanded: Boolean, onClick: () -> Un
     } else {
         stringResource(MR.strings.history_show_more, count)
     }
-    TextButton(
-        onClick = onClick,
-        modifier = Modifier.widthIn(min = 40.dp).semantics { contentDescription = label },
-        contentPadding = PaddingValues(horizontal = 4.dp),
+    Row(
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            .clickable(onClickLabel = label, role = Role.Button, onClick = onClick)
+            .padding(start = 10.dp, top = 2.dp, end = 6.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text("+$count")
+        Text(
+            text = "+$count",
+            color = MaterialTheme.colorScheme.primary,
+            style = MaterialTheme.typography.labelMedium,
+        )
         Icon(
             imageVector = Icons.Rounded.ExpandMore,
             contentDescription = null,
-            modifier = Modifier.size(18.dp).rotate(chevronRotation),
+            modifier = Modifier.size(16.dp).rotate(chevronRotation),
+            tint = MaterialTheme.colorScheme.primary,
         )
     }
 }
