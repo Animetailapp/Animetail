@@ -43,7 +43,7 @@ import eu.kanade.presentation.history.components.progressText
 import eu.kanade.presentation.history.components.rememberViewedTime
 import eu.kanade.presentation.history.components.supportingLine
 import eu.kanade.presentation.history.finishedLabel
-import eu.kanade.presentation.history.itemLabel
+import eu.kanade.presentation.history.itemTitle
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.tail.TLMR
 import tachiyomi.presentation.core.i18n.stringResource
@@ -95,13 +95,16 @@ internal fun HistoryCompactRow(
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
             )
-            CompactStatus(
-                entry = entry,
-                media = media,
-                // Next to the button there is only room for one of the two, and the time is in the unfolded list
-                viewedTime = rememberViewedTime(entry, timeFormatter).takeIf { row.entries.size == 1 },
-                itemLabel = media.itemLabel(entry),
-            )
+            // A movie without a number is named after its title, which is already above
+            media.itemTitle(entry).takeIf { it != entry.title }?.let {
+                Text(
+                    text = it,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            CompactStatus(entry = entry, media = media, timeFormatter = timeFormatter)
         }
         if (row.entries.size > 1) {
             OlderEpisodesButton(count = row.entries.size - 1, expanded = expanded, onClick = onToggleExpanded)
@@ -114,13 +117,12 @@ internal fun HistoryCompactRow(
 internal fun CompactStatus(
     entry: HistoryEntry,
     media: HistoryMedia,
-    viewedTime: String?,
-    itemLabel: String? = null,
+    timeFormatter: DateTimeFormatter,
 ) {
     val state = entry.progressState(media)
     val status = if (state == HistoryProgressState.Finished) media.finishedLabel() else media.progressText(entry)
     Text(
-        text = supportingLine(itemLabel, viewedTime, status),
+        text = supportingLine(rememberViewedTime(entry, timeFormatter), status),
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         style = MaterialTheme.typography.bodySmall,

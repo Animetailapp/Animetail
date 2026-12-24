@@ -21,7 +21,6 @@ import eu.kanade.domain.history.progressState
 import eu.kanade.presentation.history.HistoryActions
 import eu.kanade.presentation.history.HistorySelectionState
 import eu.kanade.presentation.history.components.HistoryThumbnail
-import eu.kanade.presentation.history.components.rememberViewedTime
 import eu.kanade.presentation.history.itemTitle
 import java.time.format.DateTimeFormatter
 
@@ -53,7 +52,7 @@ internal fun HistoryCompactEpisode(
                 overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.bodyMedium,
             )
-            CompactStatus(entry = entry, media = media, viewedTime = rememberViewedTime(entry, timeFormatter))
+            CompactStatus(entry = entry, media = media, timeFormatter = timeFormatter)
         }
         HistoryThumbnail(entry.previewUrl, modifier = Modifier.width(64.dp))
     }
