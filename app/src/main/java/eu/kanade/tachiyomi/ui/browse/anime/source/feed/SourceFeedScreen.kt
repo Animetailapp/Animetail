@@ -24,8 +24,8 @@ import eu.kanade.presentation.browse.components.FeedSortAlphabeticallyDialog
 import eu.kanade.presentation.browse.components.SourceFeedAddDialog
 import eu.kanade.presentation.browse.components.SourceFeedDeleteDialog
 import eu.kanade.tachiyomi.animesource.AnimeSource
+import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.source.anime.isLocalOrStub
-import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.ui.browse.anime.source.browse.SourceFilterAnimeDialog
 import eu.kanade.tachiyomi.util.system.toast
 import mihon.app.di.appGraph
@@ -105,7 +105,10 @@ fun SourceFeedScreen(sourceId: Long) {
             SourceFeedScreen(
                 name = screenModel.source.name,
                 isLoading = state.isLoading,
+                isRefreshing = state.isRefreshing,
+                onRefresh = screenModel::refresh,
                 items = state.items,
+                errors = state.errors,
                 hasFilters = state.filters.isNotEmpty(),
                 onFabClick = screenModel::openFilterSheet,
                 onClickBrowse = { onBrowseClick(navigator, screenModel.source) },
@@ -133,7 +136,7 @@ fun SourceFeedScreen(sourceId: Long) {
                 // KMK -->
                 navigateUp = { navigator.pop() },
                 onWebViewClick = {
-                    val source = screenModel.source as HttpSource
+                    val source = screenModel.source as AnimeHttpSource
                     navigator.push(
                         WebViewRoute(
                             url = source.baseUrl,
@@ -141,7 +144,7 @@ fun SourceFeedScreen(sourceId: Long) {
                             sourceId = source.id,
                         ),
                     )
-                }.takeIf { screenModel.source is HttpSource },
+                }.takeIf { screenModel.source is AnimeHttpSource },
                 onSourceSettingClick = {
                     val dummy = ModelSource(
                         sourceId,
@@ -154,10 +157,7 @@ fun SourceFeedScreen(sourceId: Long) {
                         navigator.push(AnimeExtensionDetailsRoute(it.pkgName))
                     }
                 }.takeIf {
-                    !screenModel.source.isLocalOrStub() &&
-                        screenModel.state.value.items
-                            .filterIsInstance<SourceFeedUI.SourceSavedSearch>()
-                            .isNotEmpty()
+                    !screenModel.source.isLocalOrStub()
                 },
                 onSortFeedClick = { showingFeedOrderScreen.value = true }
                     .takeIf {

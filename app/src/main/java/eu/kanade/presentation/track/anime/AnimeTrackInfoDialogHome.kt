@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -50,12 +51,13 @@ import eu.kanade.tachiyomi.ui.entries.anime.track.AnimeTrackItem
 import eu.kanade.tachiyomi.util.lang.toJavaLocalDate
 import eu.kanade.tachiyomi.util.system.copyToClipboard
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.tail.TLMR
 import tachiyomi.presentation.core.i18n.stringResource
 import java.time.format.DateTimeFormatter
 
 @Composable
 fun AnimeTrackInfoDialogHome(
-    trackItems: List<AnimeTrackItem>,
+    trackItems: List<AnimeTrackItem>?,
     dateFormat: DateTimeFormatter,
     // AM -->
     isSeason: Boolean = false,
@@ -80,7 +82,11 @@ fun AnimeTrackInfoDialogHome(
             .windowInsetsPadding(WindowInsets.systemBars),
         verticalArrangement = Arrangement.spacedBy(24.dp),
     ) {
-        trackItems.forEach { item ->
+        when {
+            trackItems == null -> CircularProgressIndicator(modifier = Modifier.align(Alignment.CenterHorizontally))
+            trackItems.isEmpty() -> Text(text = stringResource(TLMR.strings.track_no_services_available))
+        }
+        trackItems?.forEach { item ->
             if (item.track != null) {
                 val supportsScoring = item.tracker.animeService.getScoreList().isNotEmpty()
                 val supportsReadingDates = item.tracker.supportsReadingDates
