@@ -815,6 +815,7 @@
     <string name="library_update_nothing_due">Nothing due today: no entry expects something new.</string>
     <string name="library_menu_check_every_entry_summary">Updates the library without skipping entries not expected to release today</string>
     <string name="library_menu_sync_summary">Sends and receives your library and progress through your sync service</string>
+    <string name="library_menu_reindex_downloads_summary">Checks again which episodes or chapters are on the device</string>
     <string name="library_menu_random_summary">Opens a random entry from this tab</string>
     <string name="pref_notify_skipped_updates">Notify skipped entries</string>
     <string name="pref_notify_skipped_updates_summary">After an update you start yourself, show how many entries it skipped and why</string>
