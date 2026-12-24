@@ -4,6 +4,7 @@ import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
 import java.io.IOException
 import java.io.InputStream
+import java.util.TreeMap
 import java.util.concurrent.ConcurrentLinkedDeque
 import java.util.concurrent.Executor
 
@@ -12,22 +13,27 @@ import java.util.concurrent.Executor
  * limit each connection to about the video's bitrate or less, often only after a fast start, so the speed is
  * measured all along.
  *
+ * The bytes are read in order, so a part that is late gets more connections: otherwise the slowest one would hold back
+ * what the others already brought.
+ *
  * Parts that can't be downloaded halve the number of connections, down to a single one.
  *
  * @param source the resource opened at [offset]. Null when the host is known to be slow, to start with the parts.
  * @param length size of the whole resource.
  * @param requestPart asks for the bytes `[start, endInclusive]`.
  * @param reopen opens the resource at the given position.
+ * @param inherited parts of an older request for the same resource, see [handOver].
  * @param isKnownSlow skips measuring the host.
  * @param onSlowHost called when the host was measured and is slow.
  */
-class ParallelPartStream(
+internal class ParallelPartStream(
     private var source: InputStream?,
     offset: Long,
     private val length: Long,
     private val executor: Executor,
     private val requestPart: (start: Long, endInclusive: Long) -> PartRequest,
     private val reopen: (position: Long) -> InputStream,
+    inherited: List<ResourcePart> = emptyList(),
     isKnownSlow: Boolean = source == null,
     private val onSlowHost: () -> Unit = {},
     private val nanoTime: () -> Long = System::nanoTime,
@@ -41,6 +47,10 @@ class ParallelPartStream(
     private var windowBytes = FIRST_WINDOW_BYTES
 
     private val parts = ConcurrentLinkedDeque<ResourcePart>()
+    private val inheritedParts = TreeMap(inherited.associateBy(ResourcePart::start))
+
+    // The last ones that were read, as a newer request starts a bit before the end of this one.
+    private val readParts = ConcurrentLinkedDeque<ResourcePart>()
     private var connections = CONNECTIONS
     private var requestedParts = 0
     private var nextPartStart = 0L
@@ -61,17 +71,35 @@ class ParallelPartStream(
      * @throws IOException when they can't be downloaded.
      */
     fun awaitFirstPart() {
-        parts.peekFirst()?.awaitBytes()
+        parts.peekFirst()?.let { awaitBytes(it) }
+    }
+
+    /** Waits for bytes of [part], the next one to be read, and adds connections to the parts that are late. */
+    private fun awaitBytes(part: ResourcePart, from: Int = 0) {
+        while (part.awaitBytes(from, HELP_INTERVAL_MILLIS) == 0) {
+            if (hasYielded) throw IOException("The connections were given up")
+            part.helpIfLate(executor, NEXT_PART_PATIENCE_MILLIS)
+            parts.forEach { it.helpIfLate(executor, PART_PATIENCE_MILLIS) }
+            requestParts()
+        }
     }
 
     /**
      * Gives its connections up to a newer request for the same video; if this one is still read, it goes on with a
      * single connection. The player only closes the old request once the new one answers, which would otherwise wait
      * for all the parts of the old one. Can be called from any thread.
+     *
+     * @param position where the newer request starts.
+     * @return the parts it can go on with. The others are cancelled.
      */
-    fun yieldConnections() {
+    fun handOver(position: Long): List<ResourcePart> {
         hasYielded = true
-        parts.forEach(ResourcePart::cancel)
+        val given = generateSequence(readParts::pollFirst) + generateSequence(parts::pollFirst)
+        val (useful, useless) = given.toList().partition {
+            !it.hasFailed && it.end > position && it.start - position < MAX_INHERITED_DISTANCE
+        }
+        useless.forEach(ResourcePart::cancel)
+        return useful
     }
 
     override fun read(): Int {
@@ -135,24 +163,41 @@ class ParallelPartStream(
     private fun readPart(buffer: ByteArray, offset: Int, count: Int): Int {
         requestParts()
         val part = parts.peekFirst() ?: throw IOException("The connections were given up")
-        val read = part.read((position - part.start).toInt(), buffer, offset, count)
+        val from = (position - part.start).toInt()
+        awaitBytes(part, from)
+        val read = part.read(from, buffer, offset, count)
         position += read
-        if (position == part.start + part.size) parts.removeFirst()
+        if (position == part.end && parts.remove(part)) {
+            readParts += part
+            while (readParts.peekFirst()?.let { position - it.end >= MAX_READ_BYTES } == true) readParts.pollFirst()
+        }
         return read
     }
 
     // More parts than connections, so none is idle while the first part, the one being played, isn't complete.
     private fun requestParts() {
-        while (!hasYielded && parts.size < connections * 3 / 2 && nextPartStart < length) {
-            // Small parts at first: together they bring the start of the video sooner.
-            val partBytes = if (requestedParts++ < FIRST_PARTS) FIRST_PART_BYTES else PART_BYTES
-            val part = ResourcePart(nextPartStart, minOf(partBytes, length - nextPartStart).toInt(), requestPart)
-            nextPartStart += part.size
+        while (!hasYielded && nextPartStart < length && parts.size < connections * 3 / 2 &&
+            parts.count { !it.isComplete } < connections
+        ) {
+            val part = inheritedPart() ?: newPart().also { it.downloadOn(executor) }
+            nextPartStart = part.end
             parts += part
-            executor.execute(part)
         }
         // A newer request may have arrived meanwhile, and only cancelled the parts there were by then
         if (hasYielded) parts.forEach(ResourcePart::cancel)
+    }
+
+    private fun inheritedPart(): ResourcePart? {
+        val part = inheritedParts.floorEntry(nextPartStart)?.value?.takeIf { it.end > nextPartStart } ?: return null
+        inheritedParts.remove(part.start)
+        return part
+    }
+
+    private fun newPart(): ResourcePart {
+        // Small parts at first: together they bring the start of the video sooner.
+        val partBytes = if (requestedParts++ < FIRST_PARTS) FIRST_PART_BYTES else PART_BYTES
+        val end = minOf(nextPartStart + partBytes, length, inheritedParts.higherKey(nextPartStart) ?: length)
+        return ResourcePart(nextPartStart, (end - nextPartStart).toInt(), requestPart)
     }
 
     private fun useFewerConnections() {
@@ -169,6 +214,8 @@ class ParallelPartStream(
     private fun cancelParts() {
         parts.forEach(ResourcePart::cancel)
         parts.clear()
+        inheritedParts.values.forEach(ResourcePart::cancel)
+        inheritedParts.clear()
     }
 
     private fun closeSource() {
@@ -179,6 +226,9 @@ class ParallelPartStream(
     companion object {
         /** Connections that download parts at the same time. */
         const val CONNECTIONS = 16
+
+        /** Connections kept for the parts that are late. */
+        const val SPARE_CONNECTIONS = 8
         private const val MIN_CONNECTIONS = 4
 
         private const val FIRST_PARTS = 32
@@ -186,6 +236,15 @@ class ParallelPartStream(
 
         // Large enough to make up for hosts that take several seconds to answer each request
         private const val PART_BYTES = 1024 * 1024L
+
+        private const val HELP_INTERVAL_MILLIS = 500L
+        private const val NEXT_PART_PATIENCE_MILLIS = 2_000L
+        private const val PART_PATIENCE_MILLIS = 5_000L
+
+        private const val MAX_INHERITED_DISTANCE = 32 * 1024 * 1024L
+
+        // The size of the blocks in the cache: requests are read from the start of one
+        private const val MAX_READ_BYTES = 1024 * 1024L
 
         private const val FIRST_WINDOW_BYTES = 64 * 1024L
         private const val WINDOW_BYTES = 512 * 1024L

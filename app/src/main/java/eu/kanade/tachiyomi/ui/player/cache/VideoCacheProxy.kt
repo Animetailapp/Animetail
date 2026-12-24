@@ -84,13 +84,13 @@ class VideoCacheProxy(
     // HTTP/2 would send every part over one connection, and slow hosts limit each connection.
     private val partClient = client.newBuilder()
         .protocols(listOf(Protocol.HTTP_1_1))
-        .connectionPool(ConnectionPool(ParallelPartStream.CONNECTIONS, PART_THREAD_IDLE_SECONDS, TimeUnit.SECONDS))
+        .connectionPool(ConnectionPool(PART_THREADS, PART_THREAD_IDLE_SECONDS, TimeUnit.SECONDS))
         .build()
     private val slowHosts = ConcurrentHashMap.newKeySet<String>()
     private val latestRequests = ConcurrentHashMap<HttpUrl, VideoRequest>()
     private val partExecutor = ThreadPoolExecutor(
-        ParallelPartStream.CONNECTIONS,
-        ParallelPartStream.CONNECTIONS,
+        PART_THREADS,
+        PART_THREADS,
         PART_THREAD_IDLE_SECONDS,
         TimeUnit.SECONDS,
         LinkedBlockingQueue(),
@@ -211,7 +211,7 @@ class VideoCacheProxy(
             val owner = cacheKey ?: ownerOf(url)
             prefetcher.onSegmentRequested(url, hasStoredStart = { resource.hasStoredStart() })
             owner?.let(resource::setOwner)
-            val videoRequest = VideoRequest(url, forwardedHeaders, resource, cacheKey).apply { replaceOlder() }
+            val videoRequest = VideoRequest(url, forwardedHeaders, resource, cacheKey).apply { replaceOlder(start) }
 
             if (start == 0L) recentPlaylist(resource, url)?.let { return playlistResponse(it, owner, url) }
 
@@ -220,6 +220,7 @@ class VideoCacheProxy(
             val firstBlockCached = cachedInfo != null &&
                 (resource.hasBlock(firstBlock, cachedInfo.length) || resource.hasPartialBlock(firstBlock))
             if (cachedInfo != null && start < cachedInfo.length && firstBlockCached) {
+                videoRequest.dropInherited()
                 val stream = CachedRangeStream(
                     resource = resource,
                     length = cachedInfo.length,
@@ -616,6 +617,8 @@ class VideoCacheProxy(
         @Volatile
         private var parallelParts: ParallelPartStream? = null
 
+        private var inherited = emptyList<ResourcePart>()
+
         /**
          * Only for a video that is a single file, the one requested with its [cacheKey]: HLS segments are small and
          * already downloaded in parallel. An extension's own server does the slow work itself, so it is left alone.
@@ -627,8 +630,18 @@ class VideoCacheProxy(
 
         private val isLatest: Boolean get() = latestRequests[url] === this
 
-        fun replaceOlder() {
-            if (cacheKey != null) latestRequests.put(url, this)?.parallelParts?.yieldConnections()
+        /**
+         * Takes over what the previous request was downloading. mpv repeats its request when it had to wait too long,
+         * and would otherwise lose the parts after the one it waited for.
+         */
+        fun replaceOlder(start: Long) {
+            if (cacheKey == null) return
+            inherited = latestRequests.put(url, this)?.parallelParts?.handOver(start).orEmpty()
+        }
+
+        fun dropInherited() {
+            inherited.forEach(ResourcePart::cancel)
+            inherited = emptyList()
         }
 
         fun open(offset: Long, length: Long): UpstreamBody =
@@ -666,11 +679,13 @@ class VideoCacheProxy(
                 executor = partExecutor,
                 requestPart = { start, end -> partRequest(url, headers, start, end, length) },
                 reopen = { position -> openUpstream(url, headers, position, length, resource).stream },
+                inherited = inherited,
                 isKnownSlow = url.host in slowHosts,
                 onSlowHost = { slowHosts += url.host },
             )
+            inherited = emptyList()
             parallelParts = stream
-            if (!isLatest) stream.yieldConnections()
+            if (!isLatest) stream.handOver(Long.MAX_VALUE)
             return stream
         }
     }
@@ -1076,6 +1091,7 @@ class VideoCacheProxy(
         private fun PlayerPreferences.videoCacheEnabled() = videoCacheMaxMegabytes().get() > 0
 
         private const val BYTES_PER_MEGABYTE = 1024L * 1024
+        private const val PART_THREADS = ParallelPartStream.CONNECTIONS + ParallelPartStream.SPARE_CONNECTIONS
         private const val PART_THREAD_IDLE_SECONDS = 30L
         private const val RECENT_PLAYLIST_MILLIS = 30 * 60 * 1000L
 
