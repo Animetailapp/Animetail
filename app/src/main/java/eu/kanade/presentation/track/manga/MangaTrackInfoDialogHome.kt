@@ -27,6 +27,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -61,6 +62,7 @@ import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.MoreVert
 import mihon.icons.materialsymbols.rounded.VisibilityOff
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.tail.TLMR
 import tachiyomi.presentation.core.apple.AppleGroupedCard
 import tachiyomi.presentation.core.apple.AppleInsetDivider
 import tachiyomi.presentation.core.apple.ApplePillButton
@@ -77,7 +79,7 @@ import java.time.format.DateTimeFormatter
 
 @Composable
 fun MangaTrackInfoDialogHome(
-    trackItems: List<MangaTrackItem>,
+    trackItems: List<MangaTrackItem>?,
     dateFormat: DateTimeFormatter,
     onStatusClick: (MangaTrackItem) -> Unit,
     onChapterClick: (MangaTrackItem) -> Unit,
@@ -103,7 +105,11 @@ fun MangaTrackInfoDialogHome(
             .windowInsetsPadding(WindowInsets.systemBars),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        trackItems.forEach { item ->
+        when {
+            trackItems == null -> CircularProgressIndicator(modifier = Modifier.align(Alignment.CenterHorizontally))
+            trackItems.isEmpty() -> Text(text = stringResource(TLMR.strings.track_no_services_available))
+        }
+        trackItems?.forEach { item ->
             if (item.track != null) {
                 val supportsScoring = item.tracker.mangaService.getScoreList().isNotEmpty()
                 val supportsReadingDates = item.tracker.supportsReadingDates
