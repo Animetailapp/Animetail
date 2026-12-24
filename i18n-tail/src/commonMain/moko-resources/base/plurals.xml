@@ -45,4 +45,8 @@
         <item quantity="one">%1$d device available</item>
         <item quantity="other">%1$d devices available</item>
     </plurals>
+    <plurals name="history_selected_count">
+        <item quantity="one">%1$d selected</item>
+        <item quantity="other">%1$d selected</item>
+    </plurals>
 </resources>

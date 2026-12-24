@@ -971,7 +971,6 @@
     <string name="download_conversion_failed">A download couldn\'t be converted, so the original video was kept</string>
     <string name="history_layout_compact">Compact view</string>
     <string name="history_layout_detailed">Detailed view</string>
-    <string name="history_selected_count">%1$d selected</string>
     <string name="history_select">Select</string>
     <string name="history_play_selected">Play</string>
 </resources>

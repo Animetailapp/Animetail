@@ -39,6 +39,7 @@ import eu.kanade.presentation.history.HistorySelectionState
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.i18n.tail.TLMR
+import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 
 private val BarShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
@@ -71,12 +72,13 @@ fun HistorySelectionBar(
 
 @Composable
 private fun SelectionCount(selection: HistorySelectionState) {
+    val count = selection.entries.size
     Row(verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = selection::clear) {
             Icon(Icons.Outlined.Close, stringResource(MR.strings.action_cancel))
         }
         Text(
-            text = stringResource(TLMR.strings.history_selected_count, selection.entries.size),
+            text = pluralStringResource(TLMR.plurals.history_selected_count, count, count),
             modifier = Modifier.weight(1f),
             style = MaterialTheme.typography.titleMedium,
         )
