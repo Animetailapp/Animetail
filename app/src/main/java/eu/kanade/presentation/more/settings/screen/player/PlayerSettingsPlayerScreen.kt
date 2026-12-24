@@ -350,6 +350,11 @@ data object PlayerSettingsPlayerScreen : SearchableSettings {
                     title = stringResource(TLMR.strings.pref_retry_failed_video_parts),
                     subtitle = stringResource(TLMR.strings.pref_retry_failed_video_parts_summary),
                 ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = playerPreferences.reloadLinksWhenNoneWork(),
+                    title = stringResource(TLMR.strings.pref_reload_links_when_none_work),
+                    subtitle = stringResource(TLMR.strings.pref_reload_links_when_none_work_summary),
+                ),
                 Preference.PreferenceItem.ListPreference(
                     preference = maxMegabytes,
                     entries = VIDEO_CACHE_SIZES_MB

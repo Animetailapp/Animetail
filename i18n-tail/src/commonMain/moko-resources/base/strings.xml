@@ -525,6 +525,9 @@
     <string name="pref_fast_video_start">Fast video start</string>
     <string name="pref_fast_video_start_summary">Analyzes less of the video before playing it so it starts sooner. If a video plays without audio, without picture or with the wrong size, turn this option off. Applies the next time the player opens</string>
     <string name="pref_retry_failed_video_parts">Retry parts of the video that fail</string>
+    <string name="no_working_video">None of the source\'s servers gave a working link for this video. Try again later or use another source.</string>
+    <string name="pref_reload_links_when_none_work">Ask the source again when no link works</string>
+    <string name="pref_reload_links_when_none_work_summary">When an episode comes back without servers, which busy sites sometimes do, or none of its videos can be played or downloaded, asks the source again, skipping the link cache, before giving up. Also applies to downloads, casting and the next-episode preload</string>
     <string name="pref_retry_failed_video_parts_summary">When the connection or the server fails, waits and downloads that part again instead of skipping it, so playback doesn\'t jump ahead or show a broken picture. Applies the next time the player opens</string>
     <string name="opening_external_player">Opening in external player…</string>
     <!-- Opening and ending skip -->
@@ -618,6 +621,8 @@
     <string name="player_video_option_priority">Audio and quality</string>
     <string name="pref_parallel_downloads_any_source">Download in parallel from any source</string>
     <string name="pref_download_retry_fresh_link">Retry failed downloads with a fresh link</string>
+    <string name="pref_download_try_other_servers">Try other servers when the chosen video fails</string>
+    <string name="pref_download_try_other_servers_summary">A download queued with a video picked by you, from the player or from the download queue, moves on to the other servers, in your server priority order, if that video can\'t be downloaded</string>
     <string name="pref_download_retry_fresh_link_summary">When a server\'s link fails, for example because it expired, it gets a new one from the same server once before trying another server</string>
     <string name="pref_download_read_ahead">Download ahead over several connections</string>
     <string name="pref_download_read_ahead_summary">Fetches the next parts of an episode at the same time, which speeds up servers that are slow per connection, such as MP4Upload. Turn it off if a server refuses several connections</string>

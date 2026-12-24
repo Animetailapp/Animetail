@@ -393,12 +393,17 @@
   <string name="pref_fast_video_start">Inicio rápido de video</string>
   <string name="pref_fast_video_start_summary">Analiza menos el video antes de reproducirlo para que empiece antes. Si un video sale sin audio, sin imagen o con el tamaño incorrecto, desactiva esta opción. Se aplica la próxima vez que abras el reproductor</string>
   <string name="pref_retry_failed_video_parts">Reintentar partes del video que fallan</string>
+  <string name="no_working_video">Ningún servidor de la fuente dio un enlace que funcione para este video. Prueba más tarde o usa otra fuente.</string>
+  <string name="pref_reload_links_when_none_work">Volver a pedir los enlaces si ninguno funciona</string>
+  <string name="pref_reload_links_when_none_work_summary">Si un episodio llega sin servidores, algo que pasa a veces cuando el sitio está saturado, o ninguno de sus videos se puede reproducir o descargar, se vuelven a pedir a la fuente, sin la caché de enlaces, antes de rendirse. También se aplica a descargas, transmisión y precarga del siguiente episodio</string>
   <string name="pref_retry_failed_video_parts_summary">Si la conexión o el servidor fallan, espera y vuelve a descargar esa parte en vez de saltarla, para que el video no avance de golpe ni se vea deformado. Se aplica la próxima vez que abras el reproductor</string>
   <string name="pref_auto_portrait_vertical_videos">Girar a vertical con videos verticales</string>
   <string name="pref_auto_portrait_vertical_videos_summary">Gira a vertical cuando el video es más alto que ancho, como los dramas cortos</string>
   <string name="player_video_option_priority">Audio y calidad</string>
   <string name="pref_parallel_downloads_any_source">Descargar en paralelo de cualquier fuente</string>
   <string name="pref_download_retry_fresh_link">Reintentar descargas con un enlace nuevo</string>
+  <string name="pref_download_try_other_servers">Probar otros servidores si el video elegido falla</string>
+  <string name="pref_download_try_other_servers_summary">Una descarga con un video elegido por ti, desde el reproductor o desde la cola de descargas, pasa a los demás servidores, en tu orden de prioridad, si ese video no se puede descargar</string>
   <string name="pref_download_retry_fresh_link_summary">Si el enlace de un servidor falla, por ejemplo porque venció, se pide uno nuevo al mismo servidor una vez antes de probar otro servidor</string>
   <string name="pref_download_read_ahead">Descargar por adelantado con varias conexiones</string>
   <string name="pref_download_read_ahead_summary">Baja las siguientes partes del episodio a la vez, lo que acelera los servidores que son lentos por conexión, como MP4Upload. Desactívalo si un servidor rechaza varias conexiones</string>
