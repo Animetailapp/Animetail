@@ -51,12 +51,33 @@ class DownloadConversionPlanTest {
 
     @Test
     fun `re-encodes to H264 with the hardware encoder at an equivalent bitrate`() {
-        val arguments = plan(DownloadContainer.MKV, DownloadVideoCodec.H264)
-            .outputArguments(anime1080p)!!
-            .joinToString(" ")
+        val plan = plan(DownloadContainer.MP4, DownloadVideoCodec.H264)
+        val arguments = plan.outputArguments(anime1080p)!!.joinToString(" ")
 
         assertTrue("-map 0:V -c:v h264_mediacodec -b:v 5000000 -pix_fmt yuv420p" in arguments, arguments)
-        assertTrue("-c:a:0 copy -c:a:1 copy -map 0:s? -map 0:t? -c:s copy -f matroska" in arguments, arguments)
+        assertNull(plan.encodedVideoArguments(anime1080p))
+    }
+
+    @Test
+    fun `re-encodes to MKV through an MP4 with only the video`() {
+        val plan = plan(DownloadContainer.MKV, DownloadVideoCodec.H264)
+        val video = plan.encodedVideoArguments(anime1080p)!!.joinToString(" ")
+        val output = plan.outputArguments(anime1080p)!!.joinToString(" ")
+
+        assertTrue(video.startsWith("-map 0:V -c:v h264_mediacodec -b:v 5000000"), video)
+        assertTrue(video.endsWith("-f mp4"), video)
+        assertEquals(
+            "-map 1:V -c:v copy -map 0:a? -c:a:0 copy -c:a:1 copy -map 0:s? -map 0:t? -c:s copy -f matroska",
+            output,
+        )
+    }
+
+    @Test
+    fun `a video that is only copied to MKV needs no MP4`() {
+        val target =
+            ConversionTarget(DownloadContainer.MKV, DownloadVideoCodec.ORIGINAL, audio = DownloadAudioFormat.AAC)
+
+        assertNull(DownloadConversionPlan(target).encodedVideoArguments(anime1080p))
     }
 
     @Test
@@ -84,7 +105,7 @@ class DownloadConversionPlanTest {
         val hi10p = anime1080p.copy(streams = listOf(ProbedStream(0, "video", "h264", pixelFormat = "yuv420p10le")))
         val hevc10 = anime1080p.copy(streams = listOf(ProbedStream(0, "video", "hevc", pixelFormat = "yuv420p10le")))
 
-        val arguments = plan(DownloadContainer.MKV, DownloadVideoCodec.H264).outputArguments(hi10p)!!
+        val arguments = plan(DownloadContainer.MKV, DownloadVideoCodec.H264).encodedVideoArguments(hi10p)!!
         assertTrue("h264_mediacodec" in arguments)
         assertNull(plan(DownloadContainer.MKV, DownloadVideoCodec.H265).outputArguments(hevc10))
     }
@@ -92,7 +113,7 @@ class DownloadConversionPlanTest {
     @Test
     fun `scales down to the highest height with a proportional bitrate, never up`() {
         val arguments = plan(DownloadContainer.MKV, DownloadVideoCodec.ORIGINAL, maxHeight = 720)
-            .outputArguments(anime1080p)!!
+            .encodedVideoArguments(anime1080p)!!
             .joinToString(" ")
 
         assertTrue("-vf $SCALE_TO_720 -c:v hevc_mediacodec -b:v 1500000" in arguments, arguments)
@@ -103,7 +124,7 @@ class DownloadConversionPlanTest {
 
     @Test
     fun `encodes in the mode that marks the right key frames`() {
-        val arguments = plan(DownloadContainer.MKV, DownloadVideoCodec.H264).outputArguments(anime1080p)!!
+        val arguments = plan(DownloadContainer.MKV, DownloadVideoCodec.H264).encodedVideoArguments(anime1080p)!!
 
         assertTrue("-ndk_codec 1 -ndk_async 1" in arguments.joinToString(" "))
     }
@@ -129,14 +150,14 @@ class DownloadConversionPlanTest {
         val upTo720p = plan(DownloadContainer.MKV, DownloadVideoCodec.ORIGINAL, maxHeight = 720)
 
         assertNull(upTo720p.outputArguments(vertical(720, 1280)))
-        assertTrue(SCALE_TO_720 in upTo720p.outputArguments(vertical(1080, 1920))!!)
+        assertTrue(SCALE_TO_720 in upTo720p.encodedVideoArguments(vertical(1080, 1920))!!)
     }
 
     @Test
     fun `quality scales the bitrate`() {
         val small =
             ConversionTarget(DownloadContainer.MKV, DownloadVideoCodec.H264, quality = DownloadConversionQuality.SMALL)
-        val arguments = DownloadConversionPlan(small).outputArguments(anime1080p)!!
+        val arguments = DownloadConversionPlan(small).encodedVideoArguments(anime1080p)!!
 
         assertEquals("3000000", arguments[arguments.indexOf("-b:v") + 1])
     }
@@ -160,9 +181,9 @@ class DownloadConversionPlanTest {
         val av1 = anime1080p.copy(streams = listOf(ProbedStream(0, "video", "av1", height = 1080)))
 
         assertNull(DownloadConversionPlan(automatic) { true }.outputArguments(av1))
-        val arguments = DownloadConversionPlan(automatic) { false }.outputArguments(av1)!!
+        val arguments = DownloadConversionPlan(automatic) { false }.encodedVideoArguments(av1)!!
         assertTrue("h264_mediacodec" in arguments)
-        assertTrue("matroska" in arguments)
+        assertTrue("matroska" in DownloadConversionPlan(automatic) { false }.outputArguments(av1)!!)
     }
 
     @Test
