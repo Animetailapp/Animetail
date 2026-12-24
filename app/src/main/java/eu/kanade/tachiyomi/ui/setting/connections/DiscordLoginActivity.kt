@@ -33,8 +33,7 @@ class DiscordLoginActivity : BaseActivity() {
     }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
-    private var hasOpenedLogin = false
-    private var isWaitingForUser = true
+    private val pendingLogin = PendingDiscordLogin()
 
     companion object {
         private const val TAG = "DiscordLogin"
@@ -51,7 +50,7 @@ class DiscordLoginActivity : BaseActivity() {
         Log.i(TAG, "Starting Discord OAuth PKCE authorization flow")
 
         // Start the OAuth PKCE flow through the Discord app
-        DiscordRpcManager.authorize(onAnswer = { isWaitingForUser = false }) { success ->
+        DiscordRpcManager.authorize(onAnswer = pendingLogin::onAnswer) { success ->
             if (success) {
                 Log.i(TAG, "Authorization successful, fetching user info")
                 scope.launch {
@@ -86,11 +85,10 @@ class DiscordLoginActivity : BaseActivity() {
     override fun onResume() {
         super.onResume()
         // This screen has no content of its own, so coming back to it without an answer would leave it blank
-        if (hasOpenedLogin && isWaitingForUser) {
+        if (pendingLogin.onScreenShown()) {
             setResult(RESULT_CANCELED)
             finish()
         }
-        hasOpenedLogin = true
     }
 
     /**
