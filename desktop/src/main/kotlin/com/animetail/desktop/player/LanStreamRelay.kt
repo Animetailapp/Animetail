@@ -1,0 +1,356 @@
+package com.animetail.desktop.player
+
+import eu.kanade.tachiyomi.animesource.model.Video
+import fi.iki.elonen.NanoHTTPD
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.io.FileInputStream
+import java.io.FilterInputStream
+import java.io.InputStream
+import java.net.Inet4Address
+import java.net.InetAddress
+import java.net.NetworkInterface
+import java.util.Locale
+import java.util.concurrent.TimeUnit
+import okhttp3.Response as OkHttpResponse
+
+/**
+ * Lightweight NanoHTTPD LAN Cast Relay that serves either a local video file
+ * or proxies a remote stream URL (including custom extension headers) on
+ * `http://<local-lan-ip>:<port>/stream` for Smart TVs, DLNA, VLC, or phones on Wi-Fi.
+ *
+ * Parity with Android commit #677: announces `Content-Length` on whole-file and `HEAD` responses
+ * so receivers can probe container size and seek into MKV/MP4 indexes without reading the full file.
+ */
+class LanStreamRelay(
+    private val client: OkHttpClient = OkHttpClient.Builder()
+        .followRedirects(true)
+        .followSslRedirects(true)
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
+        .build(),
+) {
+    private val lock = Any()
+
+    @Volatile
+    private var server: RelayHttpServer? = null
+
+    @Volatile
+    var activeUrl: String? = null
+        private set
+
+    @Volatile
+    var activeMimeType: String = "video/mp4"
+        private set
+
+    @Volatile
+    var lastClientRequestAtMs: Long = 0L
+        private set
+
+    val isRunning: Boolean
+        get() = server?.isAlive == true
+
+    fun isIdleLongerThan(idleMs: Long): Boolean {
+        if (!isRunning || lastClientRequestAtMs == 0L) return false
+        return System.currentTimeMillis() - lastClientRequestAtMs >= idleMs
+    }
+
+    fun start(video: Video, preferredPort: Int = 0): Result<String> = runCatching {
+        synchronized(lock) {
+            stopLocked()
+            val safePort = if (preferredPort in 1..65535) preferredPort else 0
+            val httpd = try {
+                RelayHttpServer(video, client, safePort) { lastClientRequestAtMs = System.currentTimeMillis() }.also {
+                    it.start(NanoHTTPD.SOCKET_READ_TIMEOUT, false)
+                }
+            } catch (_: Exception) {
+                // Fall back to ephemeral port if configured port is occupied
+                RelayHttpServer(video, client, 0) { lastClientRequestAtMs = System.currentTimeMillis() }.also {
+                    it.start(NanoHTTPD.SOCKET_READ_TIMEOUT, false)
+                }
+            }
+            val port = httpd.listeningPort
+            require(port > 0) { "Failed to bind LAN relay port" }
+            val ip = resolveLanIp()
+            val url = "http://$ip:$port/stream"
+            server = httpd
+            activeUrl = url
+            lastClientRequestAtMs = System.currentTimeMillis()
+            activeMimeType = guessMimeType(
+                File(video.videoUrl).takeIf { it.exists() }?.extension
+                    ?: video.videoUrl.substringBefore('?').substringAfterLast('.', ""),
+            )
+            url
+        }
+    }
+
+    fun stop() {
+        synchronized(lock) {
+            stopLocked()
+        }
+    }
+
+    private fun stopLocked() {
+        runCatching { server?.stop() }
+        server = null
+        activeUrl = null
+    }
+
+    private class RelayHttpServer(
+        private val video: Video,
+        private val client: OkHttpClient,
+        port: Int = 0,
+        private val onRequest: () -> Unit = {},
+    ) : NanoHTTPD(port) {
+
+        override fun serve(session: IHTTPSession): Response {
+            onRequest()
+            val uri = session.uri.orEmpty()
+            if (uri != "/stream" && uri != "/") {
+                return newFixedLengthResponse(Response.Status.NOT_FOUND, MIME_PLAINTEXT, "Not found")
+            }
+            val url = video.videoUrl
+            val localFile = File(url)
+            val isHead = session.method == Method.HEAD
+            val mime: String
+            val resp = if (localFile.exists() && localFile.isFile) {
+                mime = guessMimeType(localFile.extension)
+                serveLocalFile(session, localFile, mime, isHead)
+            } else if (url.startsWith("http://", ignoreCase = true) || url.startsWith("https://", ignoreCase = true)) {
+                mime = guessMimeType(url.substringBefore('?').substringAfterLast('.', ""))
+                serveRemoteStream(session, video, mime, isHead)
+            } else {
+                mime = MIME_PLAINTEXT
+                newFixedLengthResponse(Response.Status.NOT_FOUND, MIME_PLAINTEXT, "Unsupported stream source")
+            }
+            resp.addHeader("Access-Control-Allow-Origin", "*")
+            resp.addHeader("Accept-Ranges", "bytes")
+            if (mime != MIME_PLAINTEXT) {
+                DlnaContentFeatures.responseHeaders(mime).forEach { (k, v) ->
+                    resp.addHeader(k, v)
+                }
+            }
+            return resp
+        }
+
+        private fun serveLocalFile(
+            session: IHTTPSession,
+            file: File,
+            mime: String,
+            isHead: Boolean,
+        ): Response {
+            val fileLen = file.length()
+            val rangeHeader = session.headers["range"]
+            val range = if (!rangeHeader.isNullOrBlank()) {
+                resolveByteRange(rangeHeader, fileLen)
+            } else {
+                null
+            }
+
+            if (!rangeHeader.isNullOrBlank() && range == null) {
+                val r = newFixedLengthResponse(
+                    Response.Status.RANGE_NOT_SATISFIABLE,
+                    MIME_PLAINTEXT,
+                    "",
+                )
+                r.addHeader("Content-Range", "bytes */$fileLen")
+                return r
+            }
+
+            // A HEAD probe only needs headers; NanoHTTPD still announces the exact Content-Length given.
+            val stream: InputStream = if (isHead) {
+                ByteArrayInputStream(ByteArray(0))
+            } else {
+                val fis = FileInputStream(file)
+                if (range != null && range.first > 0L) {
+                    skipFully(fis, range.first)
+                }
+                fis
+            }
+
+            return if (range != null) {
+                val len = range.last - range.first + 1L
+                val resp = newFixedLengthResponse(Response.Status.PARTIAL_CONTENT, mime, stream, len)
+                resp.addHeader("Content-Range", "bytes ${range.first}-${range.last}/$fileLen")
+                resp.addHeader("Content-Length", len.toString())
+                resp
+            } else if (fileLen >= 0L) {
+                val resp = newFixedLengthResponse(Response.Status.OK, mime, stream, fileLen)
+                resp.addHeader("Content-Length", fileLen.toString())
+                resp
+            } else {
+                newChunkedResponse(Response.Status.OK, mime, stream)
+            }
+        }
+
+        private fun serveRemoteStream(
+            session: IHTTPSession,
+            video: Video,
+            fallbackMime: String,
+            isHead: Boolean,
+        ): Response {
+            return runCatching {
+                val reqBuilder = Request.Builder().url(video.videoUrl)
+                if (isHead) {
+                    reqBuilder.head()
+                } else {
+                    reqBuilder.get()
+                }
+                video.headers?.let { headers ->
+                    for (i in 0 until headers.size) {
+                        val name = headers.name(i)
+                        if (!name.equals("host", ignoreCase = true) && !name.equals("range", ignoreCase = true)) {
+                            reqBuilder.header(name, headers.value(i))
+                        }
+                    }
+                }
+                session.headers["range"]?.takeIf { it.isNotBlank() }?.let { range ->
+                    reqBuilder.header("Range", range)
+                }
+                val upstream = client.newCall(reqBuilder.build()).execute()
+                val contentType = upstream.header("Content-Type")?.takeIf { it.isNotBlank() } ?: fallbackMime
+                val status = mapHttpStatus(upstream.code)
+                val headerLen = upstream.header("Content-Length")?.toLongOrNull() ?: -1L
+                val body = upstream.body
+                val contentLength = if (headerLen >= 0L) headerLen else body.contentLength()
+                val resp = if (isHead) {
+                    val empty = ByteArrayInputStream(ByteArray(0))
+                    upstream.close()
+                    if (contentLength >= 0L) {
+                        newFixedLengthResponse(status, contentType, empty, contentLength).also {
+                            it.addHeader("Content-Length", contentLength.toString())
+                        }
+                    } else {
+                        newFixedLengthResponse(status, contentType, "")
+                    }
+                } else {
+                    val closingStream = ResponseClosingInputStream(body.byteStream(), upstream)
+                    if (contentLength >= 0L) {
+                        newFixedLengthResponse(status, contentType, closingStream, contentLength).also {
+                            it.addHeader("Content-Length", contentLength.toString())
+                        }
+                    } else {
+                        newChunkedResponse(status, contentType, closingStream)
+                    }
+                }
+                upstream.header("Content-Range")?.let { resp.addHeader("Content-Range", it) }
+                resp
+            }.getOrElse { err ->
+                newFixedLengthResponse(
+                    Response.Status.INTERNAL_ERROR,
+                    MIME_PLAINTEXT,
+                    "Relay error: ${err.message.orEmpty()}",
+                )
+            }
+        }
+
+        private fun skipFully(stream: InputStream, bytesToSkip: Long) {
+            var remaining = bytesToSkip
+            while (remaining > 0L) {
+                val skipped = stream.skip(remaining)
+                if (skipped > 0L) {
+                    remaining -= skipped
+                } else if (stream.read() == -1) {
+                    break
+                } else {
+                    remaining -= 1L
+                }
+            }
+        }
+
+        private fun mapHttpStatus(code: Int): Response.IStatus = when (code) {
+            200 -> Response.Status.OK
+            206 -> Response.Status.PARTIAL_CONTENT
+            403 -> Response.Status.FORBIDDEN
+            404 -> Response.Status.NOT_FOUND
+            416 -> Response.Status.RANGE_NOT_SATISFIABLE
+            else -> if (code in 200..299) Response.Status.OK else Response.Status.INTERNAL_ERROR
+        }
+    }
+
+    private class ResponseClosingInputStream(
+        input: InputStream,
+        private val response: OkHttpResponse,
+    ) : FilterInputStream(input) {
+        override fun close() {
+            try {
+                super.close()
+            } finally {
+                runCatching { response.close() }
+            }
+        }
+    }
+
+    companion object {
+        fun guessMimeType(ext: String): String = when (ext.lowercase(Locale.ROOT)) {
+            "mp4", "m4v" -> "video/mp4"
+            "mkv" -> "video/x-matroska"
+            "webm" -> "video/webm"
+            "avi" -> "video/x-msvideo"
+            "mov" -> "video/quicktime"
+            "m3u8" -> "application/vnd.apple.mpegurl"
+            "mpd" -> "application/dash+xml"
+            "ts" -> "video/mp2t"
+            else -> "video/mp4"
+        }
+
+        /**
+         * Resolves an HTTP `Range: bytes=...` header against [fileLength], clamping the end byte
+         * so receivers are never promised more bytes than the file contains (Android commit #677).
+         */
+        fun resolveByteRange(rangeHeader: String, fileLength: Long): LongRange? {
+            if (fileLength <= 0L) return null
+            val trimmed = rangeHeader.trim()
+            if (!trimmed.startsWith("bytes=", ignoreCase = true)) return null
+            val spec = trimmed.substring(6).substringBefore(',').trim()
+            val dashIdx = spec.indexOf('-')
+            if (dashIdx < 0) return null
+            val startStr = spec.substring(0, dashIdx).trim()
+            val endStr = spec.substring(dashIdx + 1).trim()
+            return if (startStr.isEmpty()) {
+                val suffix = endStr.toLongOrNull() ?: return null
+                if (suffix <= 0L) return null
+                val start = (fileLength - suffix).coerceAtLeast(0L)
+                start..(fileLength - 1L)
+            } else {
+                val start = startStr.toLongOrNull() ?: return null
+                if (start < 0L || start >= fileLength) return null
+                val end = if (endStr.isEmpty()) {
+                    fileLength - 1L
+                } else {
+                    (endStr.toLongOrNull() ?: return null).coerceAtMost(fileLength - 1L)
+                }
+                if (start > end) null else start..end
+            }
+        }
+
+        fun resolveLanIp(): String {
+            var fallbackSiteLocal: String? = null
+            runCatching {
+                val interfaces = NetworkInterface.getNetworkInterfaces()
+                while (interfaces.hasMoreElements()) {
+                    val iface = interfaces.nextElement()
+                    if (!iface.isUp || iface.isLoopback || iface.isVirtual) continue
+                    val addrs = iface.inetAddresses
+                    while (addrs.hasMoreElements()) {
+                        val addr = addrs.nextElement()
+                        if (addr is Inet4Address && !addr.isLoopbackAddress && !addr.isLinkLocalAddress) {
+                            val host = addr.hostAddress ?: continue
+                            if (addr.isSiteLocalAddress) {
+                                if (host.startsWith("192.168.") || host.startsWith("10.")) {
+                                    return host
+                                }
+                                if (fallbackSiteLocal == null) fallbackSiteLocal = host
+                            }
+                        }
+                    }
+                }
+            }
+            return fallbackSiteLocal
+                ?: runCatching { InetAddress.getLocalHost().hostAddress }.getOrNull()
+                ?: "127.0.0.1"
+        }
+    }
+}

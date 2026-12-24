@@ -1,0 +1,1045 @@
+package com.animetail.desktop.ui
+
+import androidx.compose.material3.SnackbarHostState
+import com.animetail.desktop.connections.DiscordRpcConfig
+import com.animetail.desktop.connections.DiscordRpcService
+import com.animetail.desktop.core.AppPaths
+import com.animetail.desktop.core.CrashLogger
+import com.animetail.desktop.core.DohProviderOption
+import com.animetail.desktop.core.SettingsStore
+import com.animetail.desktop.data.BackupManager
+import com.animetail.desktop.data.BackupPreview
+import com.animetail.desktop.data.ChapterItem
+import com.animetail.desktop.data.DesktopDatabase
+import com.animetail.desktop.data.EpisodeItem
+import com.animetail.desktop.data.MediaEntry
+import com.animetail.desktop.data.MediaType
+import com.animetail.desktop.data.RestoreOptions
+import com.animetail.desktop.data.TrackerIds
+import com.animetail.desktop.download.DownloadManager
+import com.animetail.desktop.download.DownloadStatus
+import com.animetail.desktop.extensions.DesktopSourceDescriptor
+import com.animetail.desktop.extensions.ExtensionManager
+import com.animetail.desktop.extensions.LibraryUpdateProgress
+import com.animetail.desktop.extensions.LibraryUpdater
+import com.animetail.desktop.extensions.MigrationService
+import com.animetail.desktop.i18n.LocaleManager
+import com.animetail.desktop.network.AutoBackupScheduler
+import com.animetail.desktop.network.DataSaverService
+import com.animetail.desktop.network.DohHelper
+import com.animetail.desktop.network.FlareSolverrConfig
+import com.animetail.desktop.network.FlareSolverrInterceptor
+import com.animetail.desktop.network.GoogleDriveSyncService
+import com.animetail.desktop.network.SyncYomiClient
+import com.animetail.desktop.network.SyncYomiConfig
+import com.animetail.desktop.player.MpvPlayerController
+import com.animetail.desktop.track.AniListMediaItem
+import com.animetail.desktop.track.AniListService
+import com.animetail.desktop.track.AniSkipService
+import com.animetail.desktop.track.MyAnimeListService
+import com.animetail.desktop.track.TmdbMediaItem
+import com.animetail.desktop.track.TmdbService
+import com.animetail.desktop.track.UnifiedTrackerManager
+import eu.kanade.tachiyomi.animesource.model.Video
+import eu.kanade.tachiyomi.network.NetworkHelper
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.Headers.Companion.toHeaders
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONObject
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
+import java.io.File
+import java.net.InetAddress
+import java.security.MessageDigest
+
+data class AppUpdateRelease(
+    val versionTag: String,
+    val title: String,
+    val notes: String,
+    val releaseUrl: String,
+)
+
+sealed interface DesktopRoute {
+    data object Home : DesktopRoute
+    data class Library(val mediaType: MediaType = MediaType.ANIME) : DesktopRoute
+    data object Updates : DesktopRoute
+    data class Browse(val initialQuery: String = "", val initialTab: Int = 0) : DesktopRoute
+    data object History : DesktopRoute
+    data object More : DesktopRoute
+    data class Settings(val initialCategory: String? = null) : DesktopRoute
+    data object Stats : DesktopRoute
+    data object Storage : DesktopRoute
+    data object DownloadQueue : DesktopRoute
+    data object DownloadsLibrary : DesktopRoute
+    data object LibraryUpdateErrors : DesktopRoute
+    data class Migration(val entry: MediaEntry? = null) : DesktopRoute
+    data object CategoriesManager : DesktopRoute
+    data class SourceCatalog(
+        val source: DesktopSourceDescriptor,
+        val initialQuery: String = "",
+    ) : DesktopRoute
+    data class SourceFeed(val source: DesktopSourceDescriptor) : DesktopRoute
+    data class Detail(val entry: MediaEntry) : DesktopRoute
+    data class Player(
+        val entry: MediaEntry,
+        val episode: EpisodeItem,
+        val allEpisodes: List<EpisodeItem>,
+        val directStreamVideo: Video? = null,
+    ) : DesktopRoute
+    data class Reader(
+        val entry: MediaEntry,
+        val chapter: ChapterItem,
+        val allChapters: List<ChapterItem>,
+    ) : DesktopRoute
+}
+
+data class ActiveVideoPicker(
+    val entry: MediaEntry,
+    val episode: EpisodeItem,
+    val allEpisodes: List<EpisodeItem>,
+)
+
+data class PendingBackupRestore(
+    val file: File,
+    val preview: BackupPreview,
+)
+
+data class DropFileClassification(
+    val apkFiles: List<File>,
+    val backupFiles: List<File>,
+    val unsupportedFiles: List<File>,
+)
+
+fun isSupportedBackupFile(file: File): Boolean {
+    val lower = file.name.lowercase()
+    return lower.endsWith(".tachibk") || lower.endsWith(".proto.gz") || lower.endsWith(".backup")
+}
+
+fun classifyDroppedFiles(files: List<File>): DropFileClassification {
+    val apks = mutableListOf<File>()
+    val backups = mutableListOf<File>()
+    val unsupported = mutableListOf<File>()
+    files.filter { it.isFile }.forEach { file ->
+        when {
+            file.extension.equals("apk", ignoreCase = true) -> apks.add(file)
+            isSupportedBackupFile(file) -> backups.add(file)
+            else -> unsupported.add(file)
+        }
+    }
+    return DropFileClassification(apks, backups, unsupported)
+}
+
+class DesktopAppState(
+    val paths: AppPaths,
+    val settingsStore: SettingsStore,
+    val db: DesktopDatabase,
+) {
+    private val exceptionHandler = CoroutineExceptionHandler { _, throwable ->
+        CrashLogger.log(paths, "DesktopAppState.scope", throwable)
+        runCatching {
+            val detail = throwable.message?.take(120) ?: throwable::class.simpleName ?: "Error"
+            showMessage("Error: $detail")
+        }
+    }
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + exceptionHandler)
+    val networkHelper: NetworkHelper by lazy { Injekt.get() }
+    val customClient: OkHttpClient by lazy { buildCustomClient() }
+
+    val aniListService: AniListService by lazy { AniListService(networkHelper.client) }
+
+    @Volatile
+    private var malServiceInitialized = false
+    val malService: MyAnimeListService by lazy {
+        malServiceInitialized = true
+        MyAnimeListService(networkHelper.client)
+    }
+    val trackerManager: UnifiedTrackerManager by lazy {
+        UnifiedTrackerManager(networkHelper.client, settingsStore, aniListService, malService)
+    }
+    val tmdbService: TmdbService by lazy { trackerManager.tmdbService }
+    val aniSkipService: AniSkipService by lazy { trackerManager.aniSkipService }
+    val syncYomiClient: SyncYomiClient by lazy { SyncYomiClient(networkHelper.client) }
+    val googleDriveSyncService: GoogleDriveSyncService by lazy { GoogleDriveSyncService(networkHelper.client) }
+    val dataSaverService: DataSaverService by lazy { DataSaverService(networkHelper.client) }
+
+    val mpvController = MpvPlayerController(scope)
+    val extensionManager = ExtensionManager(
+        paths = paths,
+        db = db,
+        localAnimeDirProvider = {
+            val custom = settingsStore.current.localAnimeDir
+            if (custom.isNotBlank()) File(custom) else paths.localAnimeDir
+        },
+        localMangaDirProvider = {
+            val custom = settingsStore.current.localMangaDir
+            if (custom.isNotBlank()) File(custom) else paths.localMangaDir
+        },
+    )
+
+    val downloadManager: DownloadManager = DownloadManager(
+        scope = scope,
+        paths = paths,
+        settingsStore = settingsStore,
+        db = db,
+        extensionManager = extensionManager,
+        client = networkHelper.client,
+    )
+
+    val libraryUpdater: LibraryUpdater = LibraryUpdater(
+        scope = scope,
+        db = db,
+        extensionManager = extensionManager,
+        settingsProvider = { settingsStore.current },
+        onUpdateFinished = { _ ->
+            if (settingsStore.current.syncAfterLibraryUpdate) {
+                triggerConfiguredSyncDebounced()
+            }
+        },
+    ) { entry, newEps, newChs ->
+        val s = settingsStore.current
+        val override = s.perEntryAutoDownload[entry.id] ?: 0
+        val categoryAllowed =
+            (
+                s.autoDownloadIncludedCategories.isEmpty() ||
+                    entry.categoryIds.any { it in s.autoDownloadIncludedCategories }
+                ) &&
+                (
+                    s.autoDownloadExcludedCategories.isEmpty() ||
+                        entry.categoryIds.none { it in s.autoDownloadExcludedCategories }
+                    )
+        val shouldAutoDownload = when (override) {
+            1 -> true
+            -1 -> false
+            else -> s.autoDownloadNew && categoryAllowed
+        }
+        if (shouldAutoDownload) {
+            val filteredEps = newEps
+                .filter { s.downloadFillermarkedItems || !it.fillermark }
+                .filter { !s.downloadNewUnseenEpisodesOnly || !it.seen }
+            val filteredChs = newChs.filter { !s.downloadNewUnreadChaptersOnly || !it.read }
+            if (filteredEps.isNotEmpty()) downloadManager.enqueueEpisodes(entry, filteredEps)
+            if (filteredChs.isNotEmpty()) downloadManager.enqueueChapters(entry, filteredChs)
+        }
+        val newCount = newEps.size + newChs.size
+        if (newCount > 0) {
+            val strings = LocaleManager.currentStrings.value
+            val unit = if (entry.mediaType == MediaType.ANIME) {
+                strings.getOrDefault("episodes", "Episodes")
+            } else {
+                strings.getOrDefault("chapters", "Chapters")
+            }
+            notifyDesktop(entry.effectiveTitle, "+$newCount $unit")
+        }
+    }
+
+    val migrationService: MigrationService = MigrationService(db, extensionManager)
+
+    val discordRpc: DiscordRpcService = DiscordRpcService(
+        scope = scope,
+        configProvider = {
+            val s = settingsStore.current
+            DiscordRpcConfig(
+                enabled = s.discordRpcEnabled,
+                useChapterTitle = s.discordUseChapterTitle,
+                showProgress = s.discordShowProgress,
+                showTimestamps = s.discordShowTimestamps,
+                customMessage = s.discordCustomMessage,
+                incognito = s.incognitoMode || s.discordIncognito,
+                activityType = s.discordActivityType,
+                buttonLabel = s.discordButtonLabel,
+                buttonUrl = s.discordButtonUrl,
+            )
+        },
+    )
+
+    val autoBackupScheduler: AutoBackupScheduler = AutoBackupScheduler(
+        scope = scope,
+        backupsDir = File(paths.rootDir, "backups"),
+        db = db,
+    )
+
+    val updateProgress: StateFlow<LibraryUpdateProgress> get() = libraryUpdater.progress
+
+    val snackbarHostState = SnackbarHostState()
+
+    private val initialRoute: DesktopRoute = when (settingsStore.current.startScreen) {
+        "ANIME" -> DesktopRoute.Library(MediaType.ANIME)
+        "MANGA" -> DesktopRoute.Library(MediaType.MANGA)
+        "UPDATES" -> DesktopRoute.Updates
+        "HISTORY" -> DesktopRoute.History
+        "BROWSE" -> DesktopRoute.Browse()
+        else -> DesktopRoute.Home
+    }
+    private val backStack = mutableListOf<DesktopRoute>(initialRoute)
+    private val _currentRoute = MutableStateFlow<DesktopRoute>(initialRoute)
+    val currentRoute: StateFlow<DesktopRoute> = _currentRoute.asStateFlow()
+
+    @Volatile
+    private var lastAutoSyncAtMs: Long = 0L
+
+    private val _videoPicker = MutableStateFlow<ActiveVideoPicker?>(null)
+    val videoPicker: StateFlow<ActiveVideoPicker?> = _videoPicker.asStateFlow()
+
+    private val _isFullscreen = MutableStateFlow(false)
+    val isFullscreen: StateFlow<Boolean> = _isFullscreen.asStateFlow()
+
+    private val _alwaysOnTop = MutableStateFlow(false)
+    val alwaysOnTop: StateFlow<Boolean> = _alwaysOnTop.asStateFlow()
+
+    private val _showShortcutsDialog = MutableStateFlow(false)
+    val showShortcutsDialog: StateFlow<Boolean> = _showShortcutsDialog.asStateFlow()
+
+    private val _pendingBackupRestore = MutableStateFlow<PendingBackupRestore?>(null)
+    val pendingBackupRestore: StateFlow<PendingBackupRestore?> = _pendingBackupRestore.asStateFlow()
+
+    private val _isRestoringBackup = MutableStateFlow(false)
+    val isRestoringBackup: StateFlow<Boolean> = _isRestoringBackup.asStateFlow()
+
+    private val _isDraggingFile = MutableStateFlow(false)
+    val isDraggingFile: StateFlow<Boolean> = _isDraggingFile.asStateFlow()
+
+    private val _isAppLocked = MutableStateFlow(
+        settingsStore.current.appLockEnabled && settingsStore.current.appLockPinHash.isNotBlank(),
+    )
+    val isAppLocked: StateFlow<Boolean> = _isAppLocked.asStateFlow()
+
+    private val _extensionUpdatesCount = MutableStateFlow(0)
+    val extensionUpdatesCount: StateFlow<Int> = _extensionUpdatesCount.asStateFlow()
+
+    @Volatile
+    private var desktopNotificationSink: ((title: String, message: String) -> Unit)? = null
+
+    private var autoUpdateJob: kotlinx.coroutines.Job? = null
+
+    private val _trendingAnime = MutableStateFlow<List<AniListMediaItem>>(emptyList())
+    val trendingAnime: StateFlow<List<AniListMediaItem>> = _trendingAnime.asStateFlow()
+
+    private val _trendingManga = MutableStateFlow<List<AniListMediaItem>>(emptyList())
+    val trendingManga: StateFlow<List<AniListMediaItem>> = _trendingManga.asStateFlow()
+
+    private val _trendingMovies = MutableStateFlow<List<TmdbMediaItem>>(emptyList())
+    val trendingMovies: StateFlow<List<TmdbMediaItem>> = _trendingMovies.asStateFlow()
+
+    private val _trendingTv = MutableStateFlow<List<TmdbMediaItem>>(emptyList())
+    val trendingTv: StateFlow<List<TmdbMediaItem>> = _trendingTv.asStateFlow()
+
+    private val _homeLoading = MutableStateFlow(false)
+    val homeLoading: StateFlow<Boolean> = _homeLoading.asStateFlow()
+
+    init {
+        LocaleManager.setTimeFormat(settingsStore.current.timeFormat)
+        scope.launch(Dispatchers.IO) {
+            if (settingsStore.current.autoClearChapterCache) {
+                clearDiskCachesInternal()
+            }
+            extensionManager.reloadAll()
+            refreshExtensionUpdatesCount()
+            if (settingsStore.current.syncOnAppStart) {
+                triggerConfiguredSyncDebounced()
+            }
+        }
+        scope.launch(Dispatchers.Default) {
+            settingsStore.settings.collect { s ->
+                LocaleManager.setTimeFormat(s.timeFormat)
+            }
+        }
+        autoBackupScheduler.start { settingsStore.current.autoBackupIntervalHours }
+        startAutoLibraryUpdateScheduler()
+        observeCompletedDownloads()
+        refreshHomeTrends()
+    }
+
+    private fun triggerConfiguredSyncDebounced() {
+        val now = System.currentTimeMillis()
+        if (now - lastAutoSyncAtMs < 120_000L) return
+        val s = settingsStore.current
+        val hasSyncYomi = s.syncYomiUrl.isNotBlank() && s.syncYomiApiKey.isNotBlank()
+        val hasGDrive = s.googleDriveToken.isNotBlank()
+        if (!hasSyncYomi && !hasGDrive) return
+        lastAutoSyncAtMs = now
+        if (hasSyncYomi) launchSyncYomiNow()
+        if (hasGDrive) launchGoogleDriveSyncNow()
+    }
+
+    fun onEpisodeCompleted(entry: MediaEntry, episode: EpisodeItem, allEpisodes: List<EpisodeItem>) {
+        val s = settingsStore.current
+        if (s.deleteAfterRead && downloadManager.shouldAutoDeleteAfterConsume(entry, isBookmarked = episode.bookmark)) {
+            runCatching { downloadManager.deleteEpisodeDownload(entry, episode) }
+        }
+        val ahead = if (s.downloadAheadEpisodes > 0) {
+            s.downloadAheadEpisodes
+        } else if (s.autoDownloadWhileWatching) {
+            1
+        } else {
+            0
+        }
+        if (ahead > 0) {
+            val sorted = allEpisodes.sortedBy { it.episodeNumber }
+            val currentIdx = sorted.indexOfFirst { it.id == episode.id }
+            if (currentIdx >= 0) {
+                val upcoming = sorted.drop(currentIdx + 1)
+                    .filter { !it.seen && !downloadManager.isEpisodeDownloaded(entry, it) }
+                    .filter { s.downloadFillermarkedItems || !it.fillermark }
+                    .take(ahead)
+                if (upcoming.isNotEmpty()) {
+                    downloadManager.enqueueEpisodes(entry, upcoming)
+                }
+            }
+        }
+        if (s.syncOnEpisodeSeen) {
+            triggerConfiguredSyncDebounced()
+        }
+    }
+
+    fun onChapterCompleted(entry: MediaEntry, chapter: ChapterItem, allChapters: List<ChapterItem>) {
+        val s = settingsStore.current
+        if (s.deleteAfterRead && downloadManager.shouldAutoDeleteAfterConsume(entry, isBookmarked = chapter.bookmark)) {
+            runCatching { downloadManager.deleteChapterDownload(entry, chapter) }
+        }
+        val ahead = if (s.downloadAheadChapters > 0) {
+            s.downloadAheadChapters
+        } else if (s.autoDownloadWhileReading) {
+            1
+        } else {
+            0
+        }
+        if (ahead > 0) {
+            val sorted = allChapters.sortedBy { it.chapterNumber }
+            val currentIdx = sorted.indexOfFirst { it.id == chapter.id }
+            if (currentIdx >= 0) {
+                val upcoming = sorted.drop(currentIdx + 1)
+                    .filter { !it.read && !downloadManager.isChapterDownloaded(entry, it) }
+                    .take(ahead)
+                if (upcoming.isNotEmpty()) {
+                    downloadManager.enqueueChapters(entry, upcoming)
+                }
+            }
+        }
+        if (s.syncOnChapterRead) {
+            triggerConfiguredSyncDebounced()
+        }
+    }
+
+    private fun observeCompletedDownloads() {
+        scope.launch(Dispatchers.Default) {
+            val seenCompleted = hashSetOf<String>()
+            var initialized = false
+            downloadManager.queue.collect { tasks ->
+                val completedNow = tasks.filter { it.status == DownloadStatus.COMPLETED }
+                if (!initialized) {
+                    completedNow.forEach { seenCompleted.add(it.id) }
+                    initialized = true
+                } else {
+                    completedNow.forEach { task ->
+                        if (seenCompleted.add(task.id)) {
+                            val label = LocaleManager.currentStrings.value
+                                .getOrDefault("label_downloaded", "Downloaded")
+                            notifyDesktop(task.entryTitle, "${task.itemName} — $label")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fun setDesktopNotificationSink(sink: ((title: String, message: String) -> Unit)?) {
+        desktopNotificationSink = sink
+    }
+
+    fun notifyDesktop(title: String, message: String) {
+        if (!settingsStore.current.desktopNotifications) return
+        val safeTitle = if (settingsStore.current.hideNotificationContent) {
+            LocaleManager.trOrDefault("desktop_app_title", "Animetail")
+        } else {
+            title
+        }
+        val safeMessage = if (settingsStore.current.hideNotificationContent) {
+            LocaleManager.trOrDefault("label_notifications", "New notification")
+        } else {
+            message
+        }
+        runCatching { desktopNotificationSink?.invoke(safeTitle, safeMessage) }
+    }
+
+    fun redactHeadersForLog(headers: Map<String, String>): Map<String, String> {
+        if (!settingsStore.current.redactSensitiveHeaders) return headers
+        val sensitive = setOf("authorization", "cookie", "set-cookie", "x-api-token", "x-emby-token", "auth")
+        return headers.mapValues { (k, v) -> if (k.lowercase() in sensitive) "[REDACTED]" else v }
+    }
+
+    fun logVerbose(tag: String, message: String) {
+        if (settingsStore.current.verboseLogging) {
+            println("[$tag] $message")
+        }
+    }
+
+    internal fun clearDiskCachesInternal(): Long {
+        var freed = 0L
+        listOf(paths.imageCacheDir, paths.dexCacheDir, paths.networkCacheDir).forEach { dir ->
+            if (dir.exists()) {
+                dir.walkTopDown().filter { it.isFile }.forEach { f ->
+                    val len = f.length()
+                    if (runCatching { f.delete() }.getOrDefault(false)) freed += len
+                }
+            }
+        }
+        return freed
+    }
+
+    suspend fun clearWebViewData(): Long = withContext(Dispatchers.IO) {
+        runCatching { networkHelper.cookieJar.removeAll() }
+        var freed = 0L
+        if (paths.networkCacheDir.exists()) {
+            paths.networkCacheDir.walkTopDown().filter { it.isFile }.forEach { f ->
+                val len = f.length()
+                if (runCatching { f.delete() }.getOrDefault(false)) freed += len
+            }
+        }
+        freed
+    }
+
+    fun resetViewerFlags(): Int {
+        val dbRows = db.resetAllViewerFlags()
+        settingsStore.update {
+            it.copy(
+                perMangaReaderMode = emptyMap(),
+                perMangaScaleType = emptyMap(),
+                perMangaColorPreset = emptyMap(),
+            )
+        }
+        return dbRows
+    }
+
+    suspend fun refreshAllLibraryCovers(): Int = withContext(Dispatchers.IO) {
+        var refreshed = 0
+        val entries = db.getLibraryEntries()
+        entries.forEach { entry ->
+            val updated = runCatching { extensionManager.refreshEntryDetails(entry) }.getOrNull()
+            if (updated != null && updated.thumbnailUrl != entry.thumbnailUrl) {
+                db.upsertEntry(updated)
+                refreshed++
+            }
+        }
+        refreshed
+    }
+
+    suspend fun purgeGoogleDriveSyncData(): Result<Boolean> {
+        val token = settingsStore.current.googleDriveToken
+        return googleDriveSyncService.purgeSyncData(token)
+    }
+
+    private fun startAutoLibraryUpdateScheduler() {
+        autoUpdateJob?.cancel()
+        autoUpdateJob = scope.launch(Dispatchers.IO) {
+            while (true) {
+                delay(30L * 60L * 1000L)
+                val hours = settingsStore.current.libraryUpdateIntervalHours
+                if (hours > 0 && !updateProgress.value.isRunning) {
+                    val intervalMs = hours.toLong() * 60L * 60L * 1000L
+                    val lastCheck = db.getLibraryEntries().maxOfOrNull { it.lastUpdatedAt } ?: 0L
+                    if (System.currentTimeMillis() - lastCheck >= intervalMs) {
+                        libraryUpdater.startGlobalUpdate()
+                    }
+                }
+            }
+        }
+    }
+
+    suspend fun refreshExtensionUpdatesCount() = withContext(Dispatchers.IO) {
+        if (!settingsStore.current.checkExtensionUpdates) {
+            _extensionUpdatesCount.value = 0
+            return@withContext
+        }
+        runCatching {
+            val installed = db.getInstalledExtensions()
+            if (installed.isEmpty()) {
+                _extensionUpdatesCount.value = 0
+                return@runCatching
+            }
+            val repos = db.getExtensionRepos().filter { it.enabled }
+            var updates = 0
+            val installedByKey = installed.associateBy { it.mediaType to it.pkgName }
+            repos.forEach { repo ->
+                val remoteList = runCatching { extensionManager.repoService.fetchRepoExtensions(repo) }
+                    .getOrDefault(emptyList())
+                remoteList.forEach { remote ->
+                    val local = installedByKey[repo.mediaType to remote.entry.pkg]
+                    if (local != null && remote.entry.code > local.versionCode) {
+                        updates++
+                    }
+                }
+            }
+            _extensionUpdatesCount.value = updates
+        }
+    }
+
+    fun lockApp() {
+        if (settingsStore.current.appLockEnabled && settingsStore.current.appLockPinHash.isNotBlank()) {
+            _isAppLocked.value = true
+        }
+    }
+
+    fun unlockApp(pin: String): Boolean {
+        val storedHash = settingsStore.current.appLockPinHash
+        if (storedHash.isBlank() || hashPin(pin) == storedHash) {
+            _isAppLocked.value = false
+            return true
+        }
+        return false
+    }
+
+    fun setAppLockPin(pin: String) {
+        settingsStore.update {
+            it.copy(appExtra = it.appExtra.copy(appLockEnabled = pin.isNotBlank(), appLockPinHash = if (pin.isNotBlank()) hashPin(pin) else ""))
+        }
+        if (pin.isBlank()) {
+            _isAppLocked.value = false
+        }
+    }
+
+    suspend fun checkAppUpdate(): Result<AppUpdateRelease?> = withContext(Dispatchers.IO) {
+        runCatching {
+            val req = Request.Builder()
+                .url("https://api.github.com/repos/Animetailapp/Animetail/releases/latest")
+                .header("Accept", "application/vnd.github+json")
+                .header("User-Agent", "Animetail-Desktop/$APP_VERSION")
+                .build()
+            networkHelper.client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) error("HTTP ${resp.code}")
+                val obj = JSONObject(resp.body.string())
+                val tag = obj.optString("tag_name").trim()
+                val cleanTag = tag.removePrefix("v").removePrefix("V")
+                if (cleanTag.isBlank() || !isNewerVersion(cleanTag, APP_VERSION)) {
+                    null
+                } else {
+                    AppUpdateRelease(
+                        versionTag = tag,
+                        title = obj.optString("name").ifBlank { "Animetail $tag" },
+                        notes = obj.optString("body")
+                            .ifBlank { LocaleManager.trOrDefault("desktop_update_available", "New version available.") },
+                        releaseUrl = obj.optString("html_url")
+                            .ifBlank { "https://github.com/Animetailapp/Animetail/releases/latest" },
+                    )
+                }
+            }
+        }
+    }
+
+    companion object {
+        const val APP_VERSION = "0.21.2"
+
+        fun hashPin(pin: String): String {
+            val bytes = MessageDigest.getInstance("SHA-256").digest(pin.toByteArray(Charsets.UTF_8))
+            return bytes.joinToString("") { "%02x".format(it) }
+        }
+
+        fun isNewerVersion(candidate: String, current: String): Boolean {
+            val cParts = candidate.split('.', '-', '_').mapNotNull { it.toIntOrNull() }
+            val curParts = current.split('.', '-', '_').mapNotNull { it.toIntOrNull() }
+            val maxLen = maxOf(cParts.size, curParts.size)
+            for (i in 0 until maxLen) {
+                val c = cParts.getOrElse(i) { 0 }
+                val cur = curParts.getOrElse(i) { 0 }
+                if (c != cur) return c > cur
+            }
+            return false
+        }
+    }
+
+    private fun buildCustomClient(): OkHttpClient = runCatching {
+        val builder = networkHelper.client.newBuilder()
+        builder.addInterceptor(
+            FlareSolverrInterceptor(
+                configProvider = {
+                    val s = settingsStore.current
+                    FlareSolverrConfig(
+                        enabled = s.enableFlareSolverr,
+                        url = s.flareSolverrUrl,
+                        timeoutMs = s.flareSolverrTimeoutMs,
+                    )
+                },
+                cookieJar = networkHelper.cookieJar,
+                clientProvider = { networkHelper.client },
+            ),
+        )
+        builder.addInterceptor { chain ->
+            val customUa = settingsStore.current.customUserAgent.trim()
+            val req = chain.request()
+            if (customUa.isNotEmpty()) {
+                chain.proceed(req.newBuilder().header("User-Agent", customUa).build())
+            } else {
+                chain.proceed(req)
+            }
+        }
+        val s = settingsStore.current
+        val dohOption = s.dohProvider
+        if (dohOption != DohProviderOption.NONE || s.dohCustomUrl.isNotBlank()) {
+            val providerKey = if (s.dohCustomUrl.isNotBlank()) "CUSTOM" else dohOption.name
+            DohHelper.buildDohDns(
+                providerName = providerKey,
+                bootstrapClient = networkHelper.client,
+                customUrl = s.dohCustomUrl,
+                customBootstrap = s.dohCustomBootstrap,
+            )?.let { dns ->
+                builder.dns(dns)
+            }
+        }
+        builder.build()
+    }.getOrElse { networkHelper.client }
+
+    fun navigateRoot(route: DesktopRoute) {
+        backStack.clear()
+        backStack.add(route)
+        _currentRoute.value = route
+    }
+
+    fun push(route: DesktopRoute) {
+        backStack.add(route)
+        _currentRoute.value = route
+    }
+
+    fun pop(): Boolean {
+        if (backStack.size <= 1) return false
+        backStack.removeAt(backStack.lastIndex)
+        _currentRoute.value = backStack.last()
+        return true
+    }
+
+    val canPop: Boolean get() = backStack.size > 1
+
+    fun showMessage(msg: String) {
+        scope.launch {
+            runCatching { snackbarHostState.showSnackbar(msg) }
+        }
+    }
+
+    fun openVideoPicker(entry: MediaEntry, episode: EpisodeItem, allEpisodes: List<EpisodeItem>) {
+        _videoPicker.value = ActiveVideoPicker(entry, episode, allEpisodes)
+    }
+
+    fun openPlayer(entry: MediaEntry, episode: EpisodeItem, allEpisodes: List<EpisodeItem>) {
+        if (settingsStore.current.useExternalPlayerByDefault) {
+            openVideoPicker(entry, episode, allEpisodes)
+        } else {
+            push(DesktopRoute.Player(entry, episode, allEpisodes))
+        }
+    }
+
+    fun openDirectStream(title: String, url: String, headers: Map<String, String> = emptyMap()) {
+        val cleanTitle = title.ifBlank {
+            LocaleManager.currentStrings.value.getOrDefault("label_player", "Stream")
+        }
+        val entry = MediaEntry(
+            id = -1L,
+            mediaType = MediaType.ANIME,
+            sourceId = 0L,
+            url = url,
+            title = cleanTitle,
+        )
+        val ep = EpisodeItem(
+            id = -1L,
+            animeId = -1L,
+            url = url,
+            name = cleanTitle,
+        )
+        val video = Video(
+            videoUrl = url,
+            videoTitle = cleanTitle,
+            headers = if (headers.isNotEmpty()) headers.toHeaders() else null,
+            preferred = true,
+        )
+        push(DesktopRoute.Player(entry, ep, listOf(ep), directStreamVideo = video))
+    }
+
+    fun resolveEntrySourceName(entry: MediaEntry): String =
+        extensionManager.getSourceName(entry.mediaType, entry.sourceId)
+
+    fun setFullscreen(fullscreen: Boolean) {
+        _isFullscreen.value = fullscreen
+    }
+
+    fun setAlwaysOnTop(enabled: Boolean) {
+        _alwaysOnTop.value = enabled
+    }
+
+    fun toggleAlwaysOnTop(): Boolean {
+        val next = !_alwaysOnTop.value
+        _alwaysOnTop.value = next
+        return next
+    }
+
+    fun setShowShortcutsDialog(show: Boolean) {
+        _showShortcutsDialog.value = show
+    }
+
+    fun toggleShortcutsDialog() {
+        _showShortcutsDialog.value = !_showShortcutsDialog.value
+    }
+
+    fun setDraggingFile(dragging: Boolean) {
+        _isDraggingFile.value = dragging
+    }
+
+    fun dismissPendingBackupRestore() {
+        if (!_isRestoringBackup.value) {
+            _pendingBackupRestore.value = null
+        }
+    }
+
+    fun handleDroppedFiles(files: List<File>) {
+        if (_isAppLocked.value) return
+        val strings = LocaleManager.currentStrings.value
+        val classified = classifyDroppedFiles(files)
+        if (classified.apkFiles.isEmpty() && classified.backupFiles.isEmpty()) {
+            if (classified.unsupportedFiles.isNotEmpty()) {
+                val apkHint = strings.getOrDefault("desktop_drop_apk_title", "Install extension")
+                val backupHint = strings.getOrDefault("desktop_drop_backup_title", "Restore backup")
+                showMessage(".apk ($apkHint) • .tachibk ($backupHint)")
+            }
+            return
+        }
+
+        if (classified.apkFiles.isNotEmpty()) {
+            scope.launch {
+                classified.apkFiles.forEach { apk ->
+                    val currentStrings = LocaleManager.currentStrings.value
+                    showMessage(
+                        currentStrings.getOrDefault(
+                            "desktop_drop_apk_message",
+                            "Installing APK extension: %s",
+                            apk.name,
+                        ),
+                    )
+                    runCatching {
+                        extensionManager.installLocalApk(apk, MediaType.ANIME)
+                    }.onSuccess { loaded ->
+                        if (loaded.error != null) {
+                            showMessage("${loaded.name}: ${loaded.error}")
+                        } else {
+                            val title = currentStrings.getOrDefault("desktop_drop_apk_title", "Install extension")
+                            showMessage("$title: ${loaded.name} (${loaded.versionName})")
+                        }
+                    }.onFailure { err ->
+                        showMessage("${apk.name}: ${err.message}")
+                    }
+                }
+            }
+        }
+
+        val backupFile = classified.backupFiles.firstOrNull()
+        if (backupFile != null) {
+            scope.launch {
+                runCatching {
+                    withContext(Dispatchers.IO) { BackupManager.inspectBackup(backupFile) }
+                }.onSuccess { preview ->
+                    _pendingBackupRestore.value = PendingBackupRestore(backupFile, preview)
+                }.onFailure { err ->
+                    val prefix = LocaleManager.currentStrings.value
+                        .getOrDefault("invalid_backup_file", "Invalid backup file:")
+                    showMessage("$prefix ${backupFile.name} (${err.message})")
+                }
+            }
+        }
+    }
+
+    fun confirmPendingBackupRestore(options: RestoreOptions = RestoreOptions()) {
+        val pending = _pendingBackupRestore.value ?: return
+        if (_isRestoringBackup.value) return
+        scope.launch {
+            _isRestoringBackup.value = true
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    BackupManager.importBackup(
+                        pending.file,
+                        db,
+                        options,
+                        settingsStore,
+                        paths.extensionPrefsDir,
+                    )
+                }
+            }.onSuccess { summary ->
+                _pendingBackupRestore.value = null
+                val strings = LocaleManager.currentStrings.value
+                val title = strings.getOrDefault("desktop_drop_backup_title", "Restore backup")
+                val animeLbl = strings.getOrDefault("label_anime", "Anime")
+                val mangaLbl = strings.getOrDefault("label_manga", "Manga")
+                val catLbl = strings.getOrDefault("categories", "Categories")
+                val trackLbl = strings.getOrDefault("track", "Tracking")
+                showMessage(
+                    "$title: ${summary.animeImported} $animeLbl, ${summary.mangaImported} $mangaLbl, " +
+                        "${summary.categoriesImported} $catLbl, ${summary.tracksImported} $trackLbl",
+                )
+            }.onFailure { err ->
+                val prefix = LocaleManager.currentStrings.value
+                    .getOrDefault("invalid_backup_file", "Invalid backup file:")
+                showMessage("$prefix ${err.message}")
+            }
+            _isRestoringBackup.value = false
+        }
+    }
+
+    fun closeVideoPicker() {
+        _videoPicker.value = null
+    }
+
+    fun openOrCreateEntry(entry: MediaEntry) {
+        val persistedId = db.upsertEntry(entry)
+        val persisted = db.getEntryById(persistedId) ?: entry.copy(id = persistedId)
+        push(DesktopRoute.Detail(persisted))
+    }
+
+    fun refreshHomeTrends() {
+        scope.launch {
+            _homeLoading.value = true
+            val s = settingsStore.current
+            if (s.enableAnilist) {
+                runCatching {
+                    _trendingAnime.value = aniListService.fetchTrending(MediaType.ANIME, s.itemsPerSection)
+                }
+                runCatching {
+                    _trendingManga.value = aniListService.fetchTrending(MediaType.MANGA, s.itemsPerSection)
+                }
+            }
+            if (s.enableTmdb && s.tmdbApiKey.isNotBlank()) {
+                runCatching {
+                    _trendingMovies.value = tmdbService.fetchTrendingMovies()
+                }
+                runCatching {
+                    _trendingTv.value = tmdbService.fetchTrendingTv()
+                }
+            }
+            _homeLoading.value = false
+        }
+    }
+
+    fun launchSyncYomiNow() {
+        scope.launch {
+            val s = settingsStore.current
+            val strings = LocaleManager.currentStrings.value
+            if (s.syncYomiUrl.isBlank() || s.syncYomiApiKey.isBlank()) {
+                val settingsLbl = strings.getOrDefault("label_settings", "Settings")
+                showMessage("SyncYomi: URL / API key ($settingsLbl)")
+                return@launch
+            }
+            showMessage("${strings.getOrDefault("loading", "Loading…")} (SyncYomi)")
+            val hostName = runCatching { InetAddress.getLocalHost().hostName }.getOrDefault("desktop")
+            val deviceId = "animetail-desktop-${hostName.lowercase().replace(Regex("[^a-z0-9-]"), "-")}"
+            val config = SyncYomiConfig(
+                hostUrl = s.syncYomiUrl,
+                apiKey = s.syncYomiApiKey,
+                deviceId = deviceId,
+                deviceName = s.syncDeviceName.ifBlank { "Animetail Desktop" },
+            )
+            val tempDir = File(paths.rootDir, "cache/sync")
+            val result = syncYomiClient.syncNow(config, db, tempDir)
+            result.onSuccess { syncRes ->
+                showMessage(syncRes.message)
+            }.onFailure { err ->
+                showMessage("SyncYomi: ${err.message}")
+            }
+        }
+    }
+
+    fun launchGoogleDriveSyncNow() {
+        scope.launch {
+            val s = settingsStore.current
+            val strings = LocaleManager.currentStrings.value
+            if (s.googleDriveToken.isBlank()) {
+                val settingsLbl = strings.getOrDefault("label_settings", "Settings")
+                showMessage("Google Drive: OAuth token ($settingsLbl)")
+                return@launch
+            }
+            showMessage("${strings.getOrDefault("loading", "Loading…")} (Google Drive)")
+            val tempDir = File(paths.rootDir, "cache/gdrive")
+            val result = googleDriveSyncService.syncNow(
+                token = s.googleDriveToken,
+                db = db,
+                tempDir = tempDir,
+                settingsStore = settingsStore,
+            )
+            result.onSuccess { msg ->
+                if (settingsStore.current.googleDriveEmail.isBlank()) {
+                    googleDriveSyncService.fetchAccountEmail(s.googleDriveToken).onSuccess { email ->
+                        settingsStore.update { it.copy(appExtra = it.appExtra.copy(googleDriveEmail = email)) }
+                    }
+                }
+                showMessage(msg)
+            }.onFailure { err ->
+                showMessage("Google Drive: ${err.message}")
+            }
+        }
+    }
+
+    fun runAutoBackupNow() {
+        scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) { autoBackupScheduler.runBackupNow() }
+            }.onSuccess { file ->
+                val backupLbl = LocaleManager.currentStrings.value.getOrDefault("label_backup", "Backup")
+                showMessage("$backupLbl: ${file.name}")
+            }.onFailure { err ->
+                val backupLbl = LocaleManager.currentStrings.value.getOrDefault("label_backup", "Backup")
+                showMessage("$backupLbl: ${err.message}")
+            }
+        }
+    }
+
+    fun syncTrackersAfterComplete(entry: MediaEntry, completedNumber: Int, isManualMark: Boolean = false) {
+        val s = settingsStore.current
+        val enabled = if (isManualMark) s.autoUpdateMangaOnMarkRead else s.autoSyncTrackers
+        if (!enabled || completedNumber <= 0) return
+        scope.launch(Dispatchers.IO) {
+            val tracks = db.getTracks(entry.id)
+            tracks.forEach { tr ->
+                if (!s.trackingSyncEnhanced && (tr.trackerId == TrackerIds.KOMGA || tr.trackerId == TrackerIds.KAVITA || tr.trackerId == TrackerIds.SUWAYOMI || tr.trackerId == TrackerIds.JELLYFIN)) {
+                    return@forEach
+                }
+                if (s.smartSyncTracker && tr.totalCount > 0 && tr.progress >= tr.totalCount) {
+                    return@forEach
+                }
+                if (completedNumber > tr.progress.toInt()) {
+                    val tracker = trackerManager.trackerById(tr.trackerId) ?: return@forEach
+                    if (!tracker.isLoggedIn()) return@forEach
+                    runCatching {
+                        val status = if (tr.status > 0L) tr.status else 1L
+                        val ok = tracker.syncProgress(
+                            mediaType = entry.mediaType,
+                            remoteId = tr.remoteId,
+                            progress = completedNumber,
+                            status = status,
+                            score = tr.score,
+                        )
+                        if (ok) {
+                            db.upsertTrack(tr.copy(progress = completedNumber.toDouble()))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fun shutdown() {
+        runCatching { autoUpdateJob?.cancel() }
+        runCatching { mpvController.stopCurrent() }
+        if (malServiceInitialized) {
+            runCatching { malService.stopLoopbackListener() }
+        }
+        runCatching { downloadManager.shutdown() }
+        runCatching { libraryUpdater.stop() }
+        runCatching { autoBackupScheduler.stop() }
+        runCatching { discordRpc.disconnect() }
+        runCatching { db.close() }
+        runCatching { scope.cancel() }
+    }
+}

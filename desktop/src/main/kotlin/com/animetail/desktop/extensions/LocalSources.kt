@@ -1,0 +1,455 @@
+package com.animetail.desktop.extensions
+
+import com.animetail.desktop.data.ChapterItem
+import com.animetail.desktop.data.EpisodeItem
+import com.animetail.desktop.data.MediaEntry
+import com.animetail.desktop.data.MediaType
+import com.animetail.desktop.i18n.LocaleManager
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.util.Locale
+import java.util.zip.ZipFile
+
+object LocalSources {
+    const val LOCAL_ANIME_SOURCE_ID = 0L
+    const val LOCAL_MANGA_SOURCE_ID = 0L
+
+    private val VIDEO_EXTENSIONS = setOf("mp4", "mkv", "avi", "webm", "mov", "m4v", "wmv", "ts", "flv")
+    private val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp")
+    private val ARCHIVE_EXTENSIONS = setOf("cbz", "zip", "epub")
+    private val COVER_NAMES = setOf("cover", "poster", "folder", "thumb")
+
+    private val naturalComparator = Comparator<String> { a, b ->
+        val tokenRegex = Regex("""(\d+|\D+)""")
+        val ta = tokenRegex.findAll(a).map { it.value }.toList()
+        val tb = tokenRegex.findAll(b).map { it.value }.toList()
+        val len = minOf(ta.size, tb.size)
+        for (i in 0 until len) {
+            val pa = ta[i]
+            val pb = tb[i]
+            val cmp = if (pa[0].isDigit() && pb[0].isDigit()) {
+                val na = pa.toBigIntegerOrNull()
+                val nb = pb.toBigIntegerOrNull()
+                if (na != null && nb != null) na.compareTo(nb) else pa.compareTo(pb, ignoreCase = true)
+            } else {
+                pa.compareTo(pb, ignoreCase = true)
+            }
+            if (cmp != 0) return@Comparator cmp
+        }
+        ta.size.compareTo(tb.size)
+    }
+
+    data class LocalDetails(
+        val title: String? = null,
+        val author: String? = null,
+        val artist: String? = null,
+        val description: String? = null,
+        val genres: List<String> = emptyList(),
+        val status: Int = 0,
+    )
+
+    private data class ItemOverride(
+        val name: String? = null,
+        val number: Double? = null,
+        val scanlator: String? = null,
+        val summary: String? = null,
+        val dateUpload: Long? = null,
+        val fillermark: Boolean? = null,
+    )
+
+    fun parseDetailsJson(dir: File): LocalDetails? {
+        val file = File(dir, "details.json")
+        if (!file.exists() || !file.isFile) return null
+        return runCatching {
+            val obj = JSONObject(file.readText(Charsets.UTF_8))
+            val title = obj.optString("title", "").trim().takeIf { it.isNotEmpty() }
+            val author = obj.optString("author", "").trim().takeIf { it.isNotEmpty() }
+            val artist = obj.optString("artist", "").trim().takeIf { it.isNotEmpty() }
+            val description = obj.optString("description", "").trim().takeIf { it.isNotEmpty() }
+            val genres = parseGenres(obj)
+            val status = parseStatus(obj)
+            LocalDetails(
+                title = title,
+                author = author,
+                artist = artist,
+                description = description,
+                genres = genres,
+                status = status,
+            )
+        }.getOrNull()
+    }
+
+    fun scanLocalAnime(rootDir: File, query: String = ""): List<MediaEntry> {
+        if (!rootDir.exists() || !rootDir.isDirectory) return emptyList()
+        val filter = query.trim().lowercase(Locale.ROOT)
+        val dirs = rootDir.listFiles()?.filter { it.isDirectory }.orEmpty()
+        return dirs
+            .sortedWith { a, b -> naturalComparator.compare(a.name, b.name) }
+            .mapNotNull { dir ->
+                val details = parseDetailsJson(dir)
+                val title = details?.title ?: dir.name
+                if (filter.isNotEmpty() &&
+                    !dir.name.lowercase(Locale.ROOT).contains(filter) &&
+                    !title.lowercase(Locale.ROOT).contains(filter)
+                ) {
+                    return@mapNotNull null
+                }
+                val cover = findCover(dir)
+                MediaEntry(
+                    mediaType = MediaType.ANIME,
+                    sourceId = LOCAL_ANIME_SOURCE_ID,
+                    url = dir.absolutePath,
+                    title = title,
+                    author = details?.author,
+                    artist = details?.artist,
+                    description = details?.description ?: LocaleManager.trOrDefault(
+                        "desktop_local_folder",
+                        "Local folder: %s",
+                        dir.absolutePath,
+                    ),
+                    genres = details?.genres.orEmpty(),
+                    status = details?.status ?: 0,
+                    thumbnailUrl = cover?.toURI()?.toString(),
+                    initialized = true,
+                )
+            }
+    }
+
+    fun scanLocalEpisodes(animeDirPath: String, animeId: Long = 0): List<EpisodeItem> {
+        val dir = File(animeDirPath)
+        if (!dir.exists() || !dir.isDirectory) return emptyList()
+        val overrides = parseItemOverrides(File(dir, "episodes.json"), isEpisode = true)
+        val files = dir.listFiles()
+            ?.filter { it.isFile && it.extension.lowercase(Locale.ROOT) in VIDEO_EXTENSIONS }
+            .orEmpty()
+            .sortedWith { a, b -> naturalComparator.compare(a.name, b.name) }
+
+        return files.mapIndexed { idx, file ->
+            val defaultNumber = extractNumber(file.nameWithoutExtension) ?: (idx + 1).toDouble()
+            val ov = matchOverride(overrides, file.name, file.nameWithoutExtension, defaultNumber)
+            EpisodeItem(
+                animeId = animeId,
+                url = file.absolutePath,
+                name = ov?.name ?: file.nameWithoutExtension,
+                episodeNumber = ov?.number ?: defaultNumber,
+                scanlator = ov?.scanlator,
+                summary = ov?.summary,
+                fillermark = ov?.fillermark ?: false,
+                dateUpload = ov?.dateUpload ?: file.lastModified(),
+                sourceOrder = idx.toLong(),
+            )
+        }
+    }
+
+    fun scanLocalManga(rootDir: File, query: String = ""): List<MediaEntry> {
+        if (!rootDir.exists() || !rootDir.isDirectory) return emptyList()
+        val filter = query.trim().lowercase(Locale.ROOT)
+        val dirs = rootDir.listFiles()?.filter { it.isDirectory }.orEmpty()
+        return dirs
+            .sortedWith { a, b -> naturalComparator.compare(a.name, b.name) }
+            .mapNotNull { dir ->
+                val details = parseDetailsJson(dir)
+                val title = details?.title ?: dir.name
+                if (filter.isNotEmpty() &&
+                    !dir.name.lowercase(Locale.ROOT).contains(filter) &&
+                    !title.lowercase(Locale.ROOT).contains(filter)
+                ) {
+                    return@mapNotNull null
+                }
+                val cover = findCover(dir)
+                MediaEntry(
+                    mediaType = MediaType.MANGA,
+                    sourceId = LOCAL_MANGA_SOURCE_ID,
+                    url = dir.absolutePath,
+                    title = title,
+                    author = details?.author,
+                    artist = details?.artist,
+                    description = details?.description ?: LocaleManager.trOrDefault(
+                        "desktop_local_folder",
+                        "Local folder: %s",
+                        dir.absolutePath,
+                    ),
+                    genres = details?.genres.orEmpty(),
+                    status = details?.status ?: 0,
+                    thumbnailUrl = cover?.toURI()?.toString(),
+                    initialized = true,
+                )
+            }
+    }
+
+    fun scanLocalChapters(mangaDirPath: String, mangaId: Long = 0): List<ChapterItem> {
+        val dir = File(mangaDirPath)
+        if (!dir.exists() || !dir.isDirectory) return emptyList()
+        val overrides = parseItemOverrides(File(dir, "chapters.json"), isEpisode = false)
+        val items = dir.listFiles()
+            ?.filter {
+                (it.isFile && it.extension.lowercase(Locale.ROOT) in ARCHIVE_EXTENSIONS) ||
+                    (it.isDirectory && hasImages(it))
+            }
+            .orEmpty()
+            .sortedWith { a, b -> naturalComparator.compare(a.name, b.name) }
+
+        return items.mapIndexed { idx, file ->
+            val defaultName = if (file.isDirectory) file.name else file.nameWithoutExtension
+            val defaultNumber = extractNumber(defaultName) ?: (idx + 1).toDouble()
+            val ov = matchOverride(overrides, file.name, defaultName, defaultNumber)
+            ChapterItem(
+                mangaId = mangaId,
+                url = file.absolutePath,
+                name = ov?.name ?: defaultName,
+                chapterNumber = ov?.number ?: defaultNumber,
+                scanlator = ov?.scanlator,
+                dateUpload = ov?.dateUpload ?: file.lastModified(),
+                sourceOrder = idx.toLong(),
+            )
+        }
+    }
+
+    fun readLocalChapterPages(chapterPath: String): List<LocalMangaPage> {
+        val target = File(chapterPath)
+        if (!target.exists()) return emptyList()
+        val ext = target.extension.lowercase(Locale.ROOT)
+        return when {
+            target.isDirectory -> {
+                target.listFiles()
+                    ?.filter { it.isFile && it.extension.lowercase(Locale.ROOT) in IMAGE_EXTENSIONS }
+                    .orEmpty()
+                    .sortedWith { a, b -> naturalComparator.compare(a.name, b.name) }
+                    .mapIndexed { idx, f -> LocalMangaPage.FilePage(idx, f) }
+            }
+
+            ext == "epub" -> readEpubPages(target)
+
+            ext in ARCHIVE_EXTENSIONS -> {
+                ZipFile(target).use { zip ->
+                    val entries = zip.entries().asSequence()
+                        .filter { entry ->
+                            !entry.isDirectory &&
+                                !entry.name.startsWith("__MACOSX/") &&
+                                entry.name.substringAfterLast('.').lowercase(Locale.ROOT) in IMAGE_EXTENSIONS
+                        }
+                        .sortedWith { a, b -> naturalComparator.compare(a.name, b.name) }
+                        .toList()
+                    entries.mapIndexed { idx, entry ->
+                        LocalMangaPage.ZipPage(idx, target, entry.name)
+                    }
+                }
+            }
+
+            else -> emptyList()
+        }
+    }
+
+    private fun readEpubPages(epubFile: File): List<LocalMangaPage> = runCatching {
+        ZipFile(epubFile).use { zip ->
+            val allImages = zip.entries().asSequence()
+                .filter { entry ->
+                    !entry.isDirectory &&
+                        !entry.name.startsWith("__MACOSX/") &&
+                        !entry.name.startsWith("META-INF/", ignoreCase = true) &&
+                        entry.name.substringAfterLast('.').lowercase(Locale.ROOT) in IMAGE_EXTENSIONS
+                }
+                .map { it.name }
+                .sortedWith(naturalComparator)
+                .toList()
+            if (allImages.isEmpty()) return@use emptyList()
+
+            val imageSet = allImages.toSet()
+            val orderedFromSpine = extractEpubSpineImages(zip, imageSet)
+            val finalOrder = if (orderedFromSpine.isNotEmpty()) {
+                orderedFromSpine
+            } else {
+                allImages
+            }
+            finalOrder.mapIndexed { idx, entryName ->
+                LocalMangaPage.ZipPage(idx, epubFile, entryName)
+            }
+        }
+    }.getOrDefault(emptyList())
+
+    private fun extractEpubSpineImages(zip: ZipFile, availableImages: Set<String>): List<String> {
+        val containerEntry = zip.getEntry("META-INF/container.xml") ?: return emptyList()
+        val containerXml = zip.getInputStream(containerEntry).bufferedReader(Charsets.UTF_8).use { it.readText() }
+        val opfPath = Regex("""full-path\s*=\s*["']([^"']+)["']""")
+            .find(containerXml)
+            ?.groupValues
+            ?.getOrNull(1)
+            ?: return emptyList()
+        val opfEntry = zip.getEntry(opfPath) ?: return emptyList()
+        val opfDir = opfPath.substringBeforeLast('/', "")
+        val opfXml = zip.getInputStream(opfEntry).bufferedReader(Charsets.UTF_8).use { it.readText() }
+
+        val manifest = mutableMapOf<String, String>()
+        val itemRegex = Regex("""<item\b[^>]*>""", RegexOption.IGNORE_CASE)
+        val idRegex = Regex("""\bid\s*=\s*["']([^"']+)["']""")
+        val hrefRegex = Regex("""\bhref\s*=\s*["']([^"']+)["']""")
+        for (match in itemRegex.findAll(opfXml)) {
+            val tag = match.value
+            val id = idRegex.find(tag)?.groupValues?.getOrNull(1) ?: continue
+            val href = hrefRegex.find(tag)?.groupValues?.getOrNull(1) ?: continue
+            manifest[id] = resolveRelativePath(opfDir, href)
+        }
+
+        val spineIds = Regex("""<itemref\b[^>]*\bidref\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+            .findAll(opfXml)
+            .mapNotNull { it.groupValues.getOrNull(1) }
+            .toList()
+        if (spineIds.isEmpty()) return emptyList()
+
+        val imgAttrRegex = Regex("""(?:src|xlink:href|href)\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+        val result = LinkedHashSet<String>()
+        for (idref in spineIds) {
+            val docPath = manifest[idref] ?: continue
+            if (docPath in availableImages) {
+                result.add(docPath)
+                continue
+            }
+            val docEntry = zip.getEntry(docPath) ?: continue
+            val docDir = docPath.substringBeforeLast('/', "")
+            val html = zip.getInputStream(docEntry).bufferedReader(Charsets.UTF_8).use { it.readText() }
+            for (m in imgAttrRegex.findAll(html)) {
+                val rawHref = m.groupValues.getOrNull(1)?.substringBefore('#')?.substringBefore('?') ?: continue
+                val resolved = resolveRelativePath(docDir, rawHref)
+                if (resolved in availableImages) {
+                    result.add(resolved)
+                }
+            }
+        }
+        return result.toList()
+    }
+
+    private fun resolveRelativePath(baseDir: String, relative: String): String {
+        val combined = if (baseDir.isBlank()) relative else "$baseDir/$relative"
+        val parts = mutableListOf<String>()
+        for (seg in combined.replace('\\', '/').split('/')) {
+            when {
+                seg.isEmpty() || seg == "." -> continue
+                seg == ".." -> if (parts.isNotEmpty()) parts.removeAt(parts.lastIndex)
+                else -> parts.add(seg)
+            }
+        }
+        return parts.joinToString("/")
+    }
+
+    private fun parseGenres(obj: JSONObject): List<String> {
+        val raw = obj.opt("genre") ?: obj.opt("genres") ?: return emptyList()
+        return when (raw) {
+            is JSONArray -> (0 until raw.length())
+                .mapNotNull { raw.optString(it, "").trim().takeIf { g -> g.isNotEmpty() } }
+
+            is String -> raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+
+            else -> emptyList()
+        }
+    }
+
+    private fun parseStatus(obj: JSONObject): Int {
+        val raw = obj.opt("status") ?: return 0
+        return when (raw) {
+            is Number -> raw.toInt().coerceIn(0, 6)
+
+            is String -> {
+                raw.trim().toIntOrNull()?.coerceIn(0, 6) ?: when (raw.trim().lowercase(Locale.ROOT)) {
+                    "ongoing", "en emision", "en emisión" -> 1
+                    "completed", "complete", "completado", "finished" -> 2
+                    "licensed" -> 3
+                    "publishing_finished", "publishing finished" -> 4
+                    "cancelled", "canceled" -> 5
+                    "on_hiatus", "on hiatus", "hiatus" -> 6
+                    else -> 0
+                }
+            }
+
+            else -> 0
+        }
+    }
+
+    private fun parseItemOverrides(file: File, isEpisode: Boolean): Map<String, ItemOverride> {
+        if (!file.exists() || !file.isFile) return emptyMap()
+        return runCatching {
+            val text = file.readText(Charsets.UTF_8).trim()
+            if (text.isEmpty()) return@runCatching emptyMap()
+            val map = mutableMapOf<String, ItemOverride>()
+            if (text.startsWith("[")) {
+                val arr = JSONArray(text)
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val ov = parseOverrideObject(obj, isEpisode)
+                    val keys = listOfNotNull(
+                        obj.optString("file", "").trim().takeIf { it.isNotEmpty() },
+                        obj.optString("filename", "").trim().takeIf { it.isNotEmpty() },
+                        obj.optString("url", "").trim().takeIf { it.isNotEmpty() },
+                        ov.number?.let { "#num:$it" },
+                    )
+                    keys.forEach { k -> map[k.lowercase(Locale.ROOT)] = ov }
+                }
+            } else if (text.startsWith("{")) {
+                val root = JSONObject(text)
+                val keys = root.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    val obj = root.optJSONObject(key) ?: continue
+                    map[key.trim().lowercase(Locale.ROOT)] = parseOverrideObject(obj, isEpisode)
+                }
+            }
+            map
+        }.getOrDefault(emptyMap())
+    }
+
+    private fun parseOverrideObject(obj: JSONObject, isEpisode: Boolean): ItemOverride {
+        val numKey = if (isEpisode) "episode_number" else "chapter_number"
+        val number = when {
+            obj.has(numKey) && !obj.isNull(numKey) -> obj.optDouble(numKey, Double.NaN).takeIf { !it.isNaN() }
+            obj.has("number") && !obj.isNull("number") -> obj.optDouble("number", Double.NaN).takeIf { !it.isNaN() }
+            else -> null
+        }
+        val dateUpload = obj.optLong("date_upload", -1L).takeIf { it > 0L }
+            ?: obj.optLong("dateUpload", -1L).takeIf { it > 0L }
+        val fillermark = if (obj.has("fillermark")) obj.optBoolean("fillermark", false) else null
+        return ItemOverride(
+            name = obj.optString("name", "").trim().takeIf { it.isNotEmpty() }
+                ?: obj.optString("title", "").trim().takeIf { it.isNotEmpty() },
+            number = number,
+            scanlator = obj.optString("scanlator", "").trim().takeIf { it.isNotEmpty() },
+            summary = obj.optString("summary", "").trim().takeIf { it.isNotEmpty() },
+            dateUpload = dateUpload,
+            fillermark = fillermark,
+        )
+    }
+
+    private fun matchOverride(
+        overrides: Map<String, ItemOverride>,
+        fileName: String,
+        baseName: String,
+        number: Double,
+    ): ItemOverride? {
+        if (overrides.isEmpty()) return null
+        return overrides[fileName.lowercase(Locale.ROOT)]
+            ?: overrides[baseName.lowercase(Locale.ROOT)]
+            ?: overrides["#num:$number"]
+    }
+
+    private fun findCover(dir: File): File? {
+        val files = dir.listFiles()?.filter { it.isFile }.orEmpty()
+        return files.firstOrNull {
+            it.extension.lowercase(Locale.ROOT) in IMAGE_EXTENSIONS &&
+                it.nameWithoutExtension.lowercase(Locale.ROOT) in COVER_NAMES
+        } ?: files.firstOrNull { it.extension.lowercase(Locale.ROOT) in IMAGE_EXTENSIONS }
+    }
+
+    private fun hasImages(dir: File): Boolean =
+        dir.listFiles()?.any { it.isFile && it.extension.lowercase(Locale.ROOT) in IMAGE_EXTENSIONS } == true
+
+    private fun extractNumber(name: String): Double? {
+        val matches = Regex("""(\d+(?:\.\d+)?)""").findAll(name).toList()
+        return matches.lastOrNull()?.value?.toDoubleOrNull()
+    }
+}
+
+sealed interface LocalMangaPage {
+    val index: Int
+
+    data class FilePage(override val index: Int, val file: File) : LocalMangaPage
+    data class ZipPage(override val index: Int, val zipFile: File, val entryName: String) : LocalMangaPage
+}
