@@ -205,6 +205,10 @@ fun MangaLibraryTab() {
                 } else {
                     null
                 },
+                onClickReindexDownloads = {
+                    context.appGraph.mangaDownloadCache.invalidateCache()
+                    context.toast(MR.strings.download_cache_invalidated)
+                },
                 searchQuery = state.searchQuery,
                 onSearchQueryChange = viewModel::search,
                 scrollBehavior = scrollBehavior.takeIf { !tabVisible }, // For scroll overlay when no tab

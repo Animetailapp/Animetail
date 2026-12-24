@@ -50,7 +50,10 @@ internal object MangaExtensionLoader {
     private const val METADATA_NAME = "tachiyomi.extension.name"
     private const val METADATA_EXTENSION_LIB = "tachiyomi.extension.lib"
     private const val METADATA_NSFW = "tachiyomi.extension.nsfw"
-    private const val METADATA_CONTENT_WARNING = "tachiyomi.extension.contentWarning"
+    private val METADATA_CONTENT_WARNINGS = listOf(
+        "tachiyomix.contentWarning",
+        "tachiyomi.extension.contentWarning",
+    )
 
     const val LIB_VERSION_MIN = 1.4
     const val LIB_VERSION_MAX = 1.6
@@ -344,11 +347,12 @@ internal object MangaExtensionLoader {
         val versionCode = PackageInfoCompat.getLongVersionCode(pkgInfo)
         val signatures = getSignatures(pkgInfo).orEmpty()
         val store = repos.firstOrNull { it.signingKey in signatures }
+        val contentWarningKey = METADATA_CONTENT_WARNINGS.firstOrNull { metaData?.containsKey(it) == true }
         val contentWarning = when {
             metaData == null -> ContentWarning.SAFE
 
-            metaData.containsKey(METADATA_CONTENT_WARNING) -> {
-                when (metaData.getInt(METADATA_CONTENT_WARNING)) {
+            contentWarningKey != null -> {
+                when (metaData.getInt(contentWarningKey)) {
                     1 -> ContentWarning.MIXED
                     2 -> ContentWarning.NSFW
                     else -> ContentWarning.SAFE

@@ -22,7 +22,22 @@ internal class DownloadConversionPlan(
 ) {
     private val container = target.container
 
-    /** The output arguments for the media ffprobe described, or null when it already matches. */
+    /**
+     * The output arguments that write only the re-encoded video of [media] to a temporary MP4, or null
+     * when [outputArguments] does everything at once. Matroska needs the codec's parameter sets before
+     * the first frame, and the encoder only sends them with it in the mode of [ASYNC_ENCODING].
+     */
+    fun encodedVideoArguments(media: ProbedMedia): List<String>? {
+        if (container != DownloadContainer.MKV) return null
+        val video = media.streams.firstOrNull { it.codecType == "video" } ?: return null
+        val encoder = encoderFor(video) ?: return null
+        return listOf("-map", "0:V") + videoArguments(video, encoder, media.bitRate) + listOf("-f", "mp4")
+    }
+
+    /**
+     * The output arguments for the media ffprobe described, or null when it already matches. The video
+     * is copied from a second input when [encodedVideoArguments] wrote it.
+     */
     fun outputArguments(media: ProbedMedia): List<String>? {
         val video = media.streams.firstOrNull { it.codecType == "video" } ?: return null
         val encoder = encoderFor(video)
@@ -31,9 +46,13 @@ internal class DownloadConversionPlan(
 
         return buildList {
             // V, unlike v, leaves out cover images, which the video encoder can't take
-            add("-map")
-            add("0:V")
-            addAll(videoArguments(video, encoder, media.bitRate))
+            if (encoder != null && container == DownloadContainer.MKV) {
+                addAll(listOf("-map", "1:V", "-c:v", "copy"))
+            } else {
+                add("-map")
+                add("0:V")
+                addAll(videoArguments(video, encoder, media.bitRate))
+            }
             add("-map")
             add("0:a?")
             addAll(audioArguments(audio))

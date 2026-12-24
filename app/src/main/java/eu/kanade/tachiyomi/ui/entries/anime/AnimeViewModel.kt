@@ -72,6 +72,7 @@ import eu.kanade.tachiyomi.data.download.anime.model.episodeProgress
 import eu.kanade.tachiyomi.data.torrent.service.TorrentServerService
 import eu.kanade.tachiyomi.data.track.EnhancedAnimeTracker
 import eu.kanade.tachiyomi.data.track.TrackerManager
+import eu.kanade.tachiyomi.data.track.canTrack
 import eu.kanade.tachiyomi.extension.anime.AnimeExtensionManager
 import eu.kanade.tachiyomi.network.HttpException
 import eu.kanade.tachiyomi.source.anime.isSourceForTorrents
@@ -1107,10 +1108,9 @@ class AnimeViewModel(
     ) {
         when (action) {
             EpisodeDownloadAction.START -> {
-                startDownload(items.map { it.episode }, false)
-                if (items.any { it.downloadState == AnimeDownload.State.ERROR }) {
-                    downloadManager.startDownloads()
-                }
+                val (failed, notQueued) = items.partition { it.downloadState == AnimeDownload.State.ERROR }
+                if (notQueued.isNotEmpty()) startDownload(notQueued.map { it.episode }, false)
+                if (failed.isNotEmpty()) downloadManager.retryEpisodeDownloads(failed.map { it.id })
             }
 
             EpisodeDownloadAction.START_NOW -> {
@@ -1885,9 +1885,7 @@ class AnimeViewModel(
                 trackerManager.loggedInTrackersFlow(),
             ) { animeTracks, loggedInTrackers ->
                 // Show only if the service supports this manga's source
-                val supportedTrackers = loggedInTrackers.filter {
-                    (it as? EnhancedAnimeTracker)?.accept(source!!) ?: true
-                }
+                val supportedTrackers = loggedInTrackers.filter { it.canTrack(source!!) }
                     // AM -->
                     // For now, only enhanced trackers supports season tracking to sync the seasons.
                     // This could probably be fleshed out later.
