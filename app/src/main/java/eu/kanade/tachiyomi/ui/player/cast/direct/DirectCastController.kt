@@ -28,6 +28,10 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import java.util.concurrent.atomic.AtomicReference
 import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.tail.TLMR
@@ -59,6 +63,7 @@ class DirectCastController(
 
     /** Increments with every [connect]; only the latest attempt may change [device] or [session]. */
     private val connectAttempt = AtomicInteger()
+    private val connecting = AtomicReference<Deferred<DirectCastSession>?>()
 
     /** The device of the current or connecting session. */
     val device: StateFlow<DirectCastDevice?> = _device.asStateFlow()
@@ -155,7 +160,7 @@ class DirectCastController(
         _queue.value = DirectCastQueue()
         _stoppedAtSeconds.value = null
         return try {
-            DirectCastSession.connect(device.host, device.port).also { session ->
+            openSession(device).also { session ->
                 if (attempt != connectAttempt.get()) {
                     // A newer connect started while this one was finishing.
                     session.disconnect("Switched device")
@@ -176,6 +181,17 @@ class DirectCastController(
             // A failed or cancelled attempt must not clear the device of the attempt that replaced it.
             if (attempt == connectAttempt.get()) _device.value = null
             throw e
+        }
+    }
+
+    /** Opens the connection in a job of its own, so [endSession] can cut it without waiting for the receiver. */
+    private suspend fun openSession(device: DirectCastDevice): DirectCastSession = coroutineScope {
+        val connection = async { DirectCastSession.connect(device.host, device.port) }
+        connecting.getAndSet(connection)?.cancel()
+        try {
+            connection.await()
+        } finally {
+            connecting.compareAndSet(connection, null)
         }
     }
 
@@ -318,6 +334,7 @@ class DirectCastController(
         val session = _session.value
         if (session == null && _device.value == null) return
         connectAttempt.incrementAndGet()
+        connecting.getAndSet(null)?.cancel()
         forgetSession()
         if (session != null) scope.launch { session.stop() }
     }

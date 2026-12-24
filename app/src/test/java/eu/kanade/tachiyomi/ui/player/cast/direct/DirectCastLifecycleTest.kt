@@ -155,7 +155,7 @@ class DirectCastLifecycleTest {
     }
 
     @Test
-    fun `ending while connecting discards the connection`() = withReceiver { _ ->
+    fun `ending while connecting closes the connection without waiting for the receiver`() = withReceiver { _ ->
         FakeCastReceiver(FakeCastReceiver.Mode.SILENT).use { silent ->
             val controller =
                 DirectCastController(mockk<Context>(relaxed = true), PlayerPreferences(InMemoryPreferenceStore()))
@@ -168,8 +168,8 @@ class DirectCastLifecycleTest {
             controller.endSession()
             assertEquals(null, controller.device.value)
 
-            silent.hangUp()
-            assertTrue(connecting.await().isFailure)
+            assertTrue(silent.awaitSenderClosed(seconds = 3), "the connection stayed open")
+            assertTrue(withTimeout(3_000) { connecting.await() }.isFailure)
             assertEquals(null, controller.session.value)
         }
     }
