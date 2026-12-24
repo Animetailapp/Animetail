@@ -69,6 +69,7 @@ import eu.kanade.tachiyomi.animesource.model.SerializableHoster.Companion.toHost
 import eu.kanade.tachiyomi.animesource.model.ThumbnailInfo
 import eu.kanade.tachiyomi.animesource.model.TileInfo
 import eu.kanade.tachiyomi.animesource.model.TimeStamp
+import eu.kanade.tachiyomi.animesource.model.Track
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.data.cache.AnimeBackgroundCache
@@ -115,7 +116,6 @@ import eu.kanade.tachiyomi.ui.player.utils.ChapterUtils.Companion.getStringRes
 import eu.kanade.tachiyomi.ui.player.utils.EpisodeCompletionTracker
 import eu.kanade.tachiyomi.ui.player.utils.EpisodeProgressSaver
 import eu.kanade.tachiyomi.ui.player.utils.LanguageTags
-import eu.kanade.tachiyomi.ui.player.utils.PartialSubtitles
 import eu.kanade.tachiyomi.ui.player.utils.PlaybackEarlyEndDetector
 import eu.kanade.tachiyomi.ui.player.utils.PlaybackStallDetector
 import eu.kanade.tachiyomi.ui.player.utils.RememberedTrack
@@ -206,6 +206,9 @@ private const val EXTRACTION_PERMITS = 2
 
 // Video index of a remembered video, resolved by title once its hoster is loaded.
 private const val REMEMBERED_VIDEO = -2
+
+// mpv only gives a track its id once it is loaded
+private const val NOT_LOADED_TRACK_ID = -2
 
 // Leaves several minutes of a regular episode to get the next one ready.
 private const val PRELOAD_NEXT_EPISODE_PROGRESS = 0.75
@@ -599,14 +602,7 @@ class PlayerViewModel(
             mpv.setPropertyBoolean("secondary-sid", false)
             updateSubtitle(-1, -1)
         } else {
-            val subtitles = if (playerPreferences.rememberTrackChoices().get()) {
-                PartialSubtitles.completeFirst(subtitleTracks.value)
-            } else {
-                subtitleTracks.value
-            }
-            val preferredSubtitle = remembered.subtitle?.findIn(subtitles)
-                ?: trackSelect.getPreferredTrackIndex(subtitles)
-            (preferredSubtitle ?: subtitles.firstOrNull())?.let {
+            initialSubtitle(subtitleTracks.value)?.let {
                 if (mpv.getPropertyInt("sid") != it.id) {
                     mpv.setPropertyInt("sid", it.id)
                 } else {
@@ -637,6 +633,35 @@ class PlayerViewModel(
         isLoadingTracks.update { _ -> true }
         updateIsLoadingEpisode(false)
         setPausedState()
+    }
+
+    private fun initialSubtitle(tracks: List<VideoTrack>): VideoTrack? = trackSelect.getInitialSubtitle(
+        tracks = tracks,
+        remembered = rememberedTracks().subtitle,
+        completeFirst = playerPreferences.rememberTrackChoices().get(),
+    )
+
+    /**
+     * Which of the [external] subtitles the video will start with, the only ones it has to wait for. Null when it
+     * starts with subtitles of its own or without any.
+     */
+    fun externalSubtitleToStartWith(external: List<Track>): Track? {
+        if (!populateTracks()) return null
+        val listed = external.map { VideoTrack(id = NOT_LOADED_TRACK_ID, name = it.lang, language = null) }
+        val chosen = initialSubtitle(subtitleTracks.value + listed)
+        return external.getOrNull(listed.indexOfFirst { it === chosen })
+    }
+
+    /**
+     * Called when the subtitles that weren't waited for are loaded. They may include the ones made for the audio
+     * track, or be the only ones if those the video had to start with failed.
+     *
+     * @param startSubtitle the ones selected before loading these; a different selection now is the user's.
+     */
+    fun onRemainingSubtitlesLoaded(startSubtitle: Int?) {
+        if (mpv.getPropertyInt("sid") != startSubtitle || !populateTracks()) return
+        if (startSubtitle == null) initialSubtitle(subtitleTracks.value)?.let { mpv.setPropertyInt("sid", it.id) }
+        followAudioWithSubtitles(selectedAudio.value)
     }
 
     @Immutable

@@ -67,6 +67,23 @@ class TrackSelectTest {
         assertEquals(1, trackSelect.getPreferredTrackIndex(tracks, subtitle = false)?.id)
     }
 
+    @Test
+    fun `a video starts with the remembered subtitles, then the preferred ones, then the first complete ones`() {
+        val store = storeWith("pref_subtitle_lang", "es")
+        val trackSelect = TrackSelect(SubtitlePreferences(store), AudioPreferences(store))
+        val signs = VideoTrack(1, "English Signs", null)
+        val english = VideoTrack(2, "English", null)
+        val spanish = VideoTrack(3, "Spanish", null)
+
+        fun initial(tracks: List<VideoTrack>, remembered: RememberedTrack? = null) =
+            trackSelect.getInitialSubtitle(tracks, remembered, completeFirst = true)
+
+        assertEquals(english, initial(listOf(signs, english, spanish), RememberedTrack(name = "English")))
+        assertEquals(spanish, initial(listOf(signs, english, spanish)))
+        assertEquals(english, initial(listOf(signs, english)))
+        assertEquals(null, initial(listOf(signs, english), RememberedTrack(off = true)))
+    }
+
     private fun storeWith(key: String, value: String) =
         InMemoryPreferenceStore(sequenceOf(InMemoryPreferenceStore.InMemoryPreference(key, value, "")))
 
