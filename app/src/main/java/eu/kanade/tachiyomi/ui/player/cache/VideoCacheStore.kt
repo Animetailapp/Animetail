@@ -228,6 +228,11 @@ class VideoCacheStore(
 
         fun hasPartialBlock(index: Long): Boolean = partialBlockFile(index).length() > 0
 
+        fun hasStoredStart(): Boolean {
+            val length = readInfo()?.length ?: return false
+            return hasBlock(0, length) || hasPartialBlock(0)
+        }
+
         /** Start of a block that was being downloaded when playback stopped, or null. */
         fun readPartialBlock(index: Long, length: Long): ByteArray? {
             return try {

@@ -97,7 +97,9 @@ class VideoCacheProxy(
     ) { task -> Thread(task, "VideoCacheParts").apply { isDaemon = true } }.apply { allowCoreThreadTimeOut(true) }
 
     private val prefetcher = SegmentPrefetcher(
-        download = { url, headers -> downloadToCache(url, headers, httpClient = prefetchClient) },
+        download = { url, headers, onResumable ->
+            downloadToCache(url, headers, httpClient = prefetchClient, onResumable = onResumable)
+        },
         isCached = { store.resource(it.storageKey()).isComplete() },
     )
 
@@ -207,7 +209,7 @@ class VideoCacheProxy(
             val resource = store.resource(cacheKey ?: url.storageKey())
             resource.touch()
             val owner = cacheKey ?: ownerOf(url)
-            prefetcher.onSegmentRequested(url, canResume = { resource.readInfo() != null })
+            prefetcher.onSegmentRequested(url, hasStoredStart = { resource.hasStoredStart() })
             owner?.let(resource::setOwner)
             val videoRequest = VideoRequest(url, forwardedHeaders, resource, cacheKey).apply { replaceOlder() }
 
@@ -535,6 +537,7 @@ class VideoCacheProxy(
         resource: VideoCacheStore.Resource = store.resource(url.storageKey()),
         maxBytes: Long = Long.MAX_VALUE,
         httpClient: OkHttpClient = client,
+        onResumable: () -> Unit = {},
     ) {
         ownerOf(url)?.let(resource::setOwner)
         val response = httpClient.newCall(upstreamRequest(url, headers, 0)).execute()
@@ -562,8 +565,10 @@ class VideoCacheProxy(
             { openUpstream(url, headers, it, length, resource, httpClient) },
             upstream,
             retryDelaysMillis = retryDelays(),
-        )
-            .use(::readToEnd)
+        ).use { stream ->
+            if (stream.read() != -1) onResumable()
+            readToEnd(stream)
+        }
     }
 
     private fun readToEnd(stream: InputStream) {

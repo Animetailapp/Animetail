@@ -19,10 +19,10 @@ import java.util.concurrent.TimeUnit
  * when opening a video don't trigger it, and it never competes with the segment being waited for.
  *
  * @param download stores a whole resource in the cache; it may throw, the player then simply
- * downloads that segment itself.
+ * downloads that segment itself. It calls `onResumable` once it has bytes that are kept if it is stopped.
  */
 class SegmentPrefetcher(
-    private val download: (url: HttpUrl, headers: Headers) -> Unit,
+    private val download: (url: HttpUrl, headers: Headers, onResumable: () -> Unit) -> Unit,
     private val isCached: (url: HttpUrl) -> Boolean,
     private val segmentsAhead: Int = DEFAULT_SEGMENTS_AHEAD,
     parallelism: Int = DEFAULT_PARALLELISM,
@@ -37,6 +37,9 @@ class SegmentPrefetcher(
 
         @Volatile
         var isRunning = false
+
+        @Volatile
+        var isResumable = false
         private val stopped = CountDownLatch(1)
 
         fun run(download: () -> Unit) {
@@ -75,7 +78,7 @@ class SegmentPrefetcher(
                 Prefetch(segments, nextIndex).apply {
                     future = executor.submit {
                         try {
-                            run { if (!isCached(next)) download(next, headers) }
+                            run { if (!isCached(next)) download(next, headers) { isResumable = true } }
                         } catch (e: Exception) {
                             logcat(LogPriority.DEBUG, e) { "Couldn't prefetch $next" }
                         } finally {
@@ -99,16 +102,17 @@ class SegmentPrefetcher(
      * the bytes it stored. The player gets nothing while a prefetch runs, and on a slow host it would give up before
      * the whole segment is there. Prefetches the player has jumped away from are stopped too.
      *
-     * @param canResume whether what was downloaded of [url] so far can be continued; until then it is waited for.
+     * @param hasStoredStart whether an earlier download left the start of [url] in the cache. Without it, a prefetch
+     * that hasn't received anything yet is waited for: stopping it would only make the player ask again.
      */
-    fun onSegmentRequested(url: HttpUrl, canResume: () -> Boolean) {
+    fun onSegmentRequested(url: HttpUrl, hasStoredStart: () -> Boolean) {
         cancelOutOfReach(url)
         val prefetch = inFlight[url.toString()] ?: return
         if (prefetch.isRunning) {
             // One about to finish isn't worth another connection.
             if (prefetch.awaitStopped(FINISH_GRACE_MILLIS)) return
             repeat(RESUMABLE_CHECKS) {
-                if (!canResume() && prefetch.awaitStopped(RESUMABLE_CHECK_MILLIS)) return
+                if (!prefetch.isResumable && !hasStoredStart() && prefetch.awaitStopped(RESUMABLE_CHECK_MILLIS)) return
             }
         }
         cancel(url.toString(), prefetch)

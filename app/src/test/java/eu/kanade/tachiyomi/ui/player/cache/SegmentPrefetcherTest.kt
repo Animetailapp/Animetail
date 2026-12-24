@@ -4,12 +4,14 @@ import okhttp3.Headers
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.concurrent.thread
 
 class SegmentPrefetcherTest {
 
@@ -21,7 +23,7 @@ class SegmentPrefetcherTest {
     fun `the segments after the played one are downloaded`() {
         val done = CountDownLatch(2)
         val prefetcher = SegmentPrefetcher(
-            download = { url, _ ->
+            download = { url, _, _ ->
                 downloaded += url.encodedPath
                 done.countDown()
             },
@@ -41,7 +43,7 @@ class SegmentPrefetcherTest {
     @Test
     fun `unknown urls and failed downloads are ignored`() {
         val prefetcher = SegmentPrefetcher(
-            download = { _, _ -> error("offline") },
+            download = { _, _, _ -> error("offline") },
             isCached = { false },
         )
         prefetcher.registerPlaylist(segments)
@@ -56,7 +58,7 @@ class SegmentPrefetcherTest {
         val started = CountDownLatch(1)
         val stored = AtomicBoolean()
         val prefetcher = SegmentPrefetcher(
-            download = { _, _ ->
+            download = { _, _, _ ->
                 started.countDown()
                 try {
                     Thread.sleep(60_000)
@@ -81,7 +83,7 @@ class SegmentPrefetcherTest {
         val started = CountDownLatch(1)
         val interrupted = CountDownLatch(1)
         val prefetcher = SegmentPrefetcher(
-            download = { url, _ ->
+            download = { url, _, _ ->
                 downloaded += url.encodedPath
                 started.countDown()
                 if (url == segments[1]) {
@@ -104,5 +106,37 @@ class SegmentPrefetcherTest {
 
         assertTrue(interrupted.await(5, TimeUnit.SECONDS))
         assertEquals(listOf("/seg-2.ts"), downloaded.toList())
+    }
+
+    @Test
+    fun `a prefetch without any data yet is not stopped`() {
+        val started = CountDownLatch(1)
+        val receivesData = CountDownLatch(1)
+        val stopped = AtomicBoolean()
+        val prefetcher = SegmentPrefetcher(
+            download = { _, _, onResumable ->
+                started.countDown()
+                try {
+                    receivesData.await()
+                    onResumable()
+                    Thread.sleep(60_000)
+                } finally {
+                    stopped.set(true)
+                }
+            },
+            isCached = { false },
+            segmentsAhead = 1,
+        )
+        prefetcher.registerPlaylist(segments)
+        prefetcher.onSegmentPlayed(segments[0], Headers.headersOf())
+        started.await(5, TimeUnit.SECONDS)
+
+        val request = thread { prefetcher.onSegmentRequested(segments[1]) { false } }
+        request.join(1_000)
+        assertFalse(stopped.get())
+
+        receivesData.countDown()
+        request.join(2_000)
+        assertTrue(stopped.get())
     }
 }
