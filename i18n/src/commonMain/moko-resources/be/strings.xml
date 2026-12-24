@@ -758,7 +758,6 @@
     <string name="upcoming_guide">Будучы дапаможнік</string>
     <string name="upcoming_calendar_next">Наступны месяц</string>
     <string name="upcoming_calendar_prev">Папярэдні месяц</string>
-    <string name="recent_manga_time">Раздз. %1$s ‐ %2$s</string>
     <string name="pref_clear_history">Ачысціць гісторыю</string>
     <string name="clear_history_completed">Гісторыя выдалена</string>
     <string name="clear_history_confirmation">Вы ўпэўнены? Уся гісторыя будзе выдалена.</string>

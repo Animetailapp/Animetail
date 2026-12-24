@@ -7,27 +7,33 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.result.LocalResultEventBus
 import dev.zacsweers.metrox.viewmodel.metroViewModel
+import eu.kanade.domain.history.HistoryMedia
 import eu.kanade.presentation.category.components.ChangeCategoryDialog
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.TabContent
 import eu.kanade.presentation.entries.manga.DuplicateMangaDialog
+import eu.kanade.presentation.history.HistoryActions
 import eu.kanade.presentation.history.HistoryDeleteAllDialog
-import eu.kanade.presentation.history.HistoryDeleteDialog
-import eu.kanade.presentation.history.manga.MangaHistoryScreen
+import eu.kanade.presentation.history.HistoryScreen
 import eu.kanade.tachiyomi.data.connections.discord.DiscordRPCService
 import eu.kanade.tachiyomi.data.connections.discord.DiscordScreen
 import eu.kanade.tachiyomi.ui.browse.manga.migration.search.MigrateMangaDialog
 import eu.kanade.tachiyomi.ui.browse.manga.migration.search.MigrateMangaDialogScreenModel
 import eu.kanade.tachiyomi.ui.category.CategoriesShowMangaEvent
+import eu.kanade.tachiyomi.ui.history.showHistoryRemoved
 import eu.kanade.tachiyomi.ui.main.MainActivity
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.launch
 import mihon.core.navigation.CategoryRoute
 import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.MangaRoute
@@ -44,7 +50,7 @@ fun mangaHistoryTab(
     context: Context,
     fromMore: Boolean,
 ): TabContent {
-    val snackbarHostState = SnackbarHostState()
+    val snackbarHostState = remember { SnackbarHostState() }
 
     val navigator = LocalNavigator.current
     val resultEventBus = LocalResultEventBus.current
@@ -71,32 +77,24 @@ fun mangaHistoryTab(
         titleRes = AYMR.strings.label_history,
         searchEnabled = true,
         content = { contentPadding, _ ->
-            MangaHistoryScreen(
-                state = state,
+            HistoryScreen(
+                content = state.list,
+                media = HistoryMedia.Manga,
                 searchQuery = searchQuery,
                 snackbarHostState = snackbarHostState,
-                onClickCover = { navigator.push(MangaRoute(it)) },
-                onClickResume = viewModel::getNextChapterForManga,
-                onDialogChange = viewModel::setDialog,
-                onClickFavorite = viewModel::addFavorite,
+                actions = HistoryActions(
+                    onClickCover = { navigator.push(MangaRoute(it.titleId)) },
+                    onClickResume = { viewModel.getNextChapterForManga(it.titleId, it.itemId) },
+                    onClickFavorite = { viewModel.addFavorite(it.titleId) },
+                    onRemove = viewModel::removeFromHistory,
+                    onRemoveTitle = viewModel::removeTitleFromHistory,
+                    onMarkSeen = { _, chapterIds -> viewModel.markChaptersRead(chapterIds) },
+                ),
+                contentPadding = contentPadding,
             )
 
             val onDismissRequest = { viewModel.setDialog(null) }
             when (val dialog = state.dialog) {
-                is MangaHistoryViewModel.Dialog.Delete -> {
-                    HistoryDeleteDialog(
-                        onDismissRequest = onDismissRequest,
-                        onDelete = { all ->
-                            if (all) {
-                                viewModel.removeAllFromHistory(dialog.history.mangaId)
-                            } else {
-                                viewModel.removeFromHistory(dialog.history)
-                            }
-                        },
-                        isManga = true,
-                    )
-                }
-
                 is MangaHistoryViewModel.Dialog.DeleteAll -> {
                     HistoryDeleteAllDialog(
                         onDismissRequest = onDismissRequest,
@@ -155,13 +153,27 @@ fun mangaHistoryTab(
                 // AM (DISCORD) -->
                 DiscordRPCService.setMangaScreen(context, DiscordScreen.HISTORY)
                 // <-- AM (DISCORD)
-                viewModel.events.collectLatest { e ->
+                var removalSnackbar: Job? = null
+                viewModel.events.collect { e ->
                     when (e) {
                         MangaHistoryViewModel.Event.InternalError ->
                             snackbarHostState.showSnackbar(context.stringResource(MR.strings.internal_error))
 
                         MangaHistoryViewModel.Event.HistoryCleared ->
                             snackbarHostState.showSnackbar(context.stringResource(MR.strings.clear_history_completed))
+
+                        is MangaHistoryViewModel.Event.EntriesRemoved -> {
+                            // Cancelling commits the previous removal and frees the host for this snackbar.
+                            removalSnackbar?.cancelAndJoin()
+                            removalSnackbar = launch {
+                                snackbarHostState.showHistoryRemoved(
+                                    message = context.stringResource(MR.strings.history_removed),
+                                    undoLabel = context.stringResource(MR.strings.history_undo),
+                                    onUndo = { viewModel.restoreHistory(e.historyIds) },
+                                    onCommit = { viewModel.commitRemoval(e.historyIds) },
+                                )
+                            }
+                        }
 
                         is MangaHistoryViewModel.Event.OpenChapter -> openChapter(context, e.chapter)
                     }

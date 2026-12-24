@@ -356,7 +356,6 @@
     <string name="share_screenshot_info">%1$s: %2$s, %3$s</string>
     <string name="episode_progress">অগ্ৰগতি: %1$s/%2$s</string>
     <string name="episode_progress_no_total">অগ্ৰগতি: %1$s</string>
-    <string name="recent_anime_time">পৰ্ব %1$s - %2$s</string>
     <string name="video_list_empty_error">কোনো ভিডিঅ’ পোৱা নগ’ল</string>
     <string name="notification_new_episodes">নতুন পৰ্ব পোৱা গৈছে</string>
     <string name="information_no_recent_anime">সম্প্ৰতি কিবা চোৱা হোৱা নাই</string>

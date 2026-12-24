@@ -20,6 +20,12 @@ internal class FFmpegOutputCache(private val dir: File) {
         return File(dir, "$EPISODE_PREFIX$episodeId$PARTIAL_EXTENSION")
     }
 
+    /** The file FFmpeg converts the episode's finished video to (see [DownloadConverter]). */
+    fun conversionFile(episodeId: Long): File {
+        dir.mkdirs()
+        return File(dir, "$EPISODE_PREFIX$episodeId$CONVERSION_EXTENSION")
+    }
+
     /** The episode's video FFmpeg finished, if it exists. */
     fun finishedFile(
         episodeId: Long,
@@ -57,6 +63,7 @@ internal class FFmpegOutputCache(private val dir: File) {
     private companion object {
         const val EPISODE_PREFIX = "episode_"
         const val PARTIAL_EXTENSION = ".part"
+        const val CONVERSION_EXTENSION = ".converted"
         const val FINISHED_EXTENSION = ".mkv"
     }
 }

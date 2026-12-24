@@ -148,6 +148,9 @@ sealed interface AnimeDownloadItemState {
     /** [progress] is null until the first report. */
     data class Downloading(val progress: DownloadProgress?) : AnimeDownloadItemState
 
+    /** Downloaded and being converted to the format picked in the settings, [fraction] from 0 to 1. */
+    data class Converting(val fraction: Float) : AnimeDownloadItemState
+
     /** Stopped while downloading (Stop, no network); it starts again with the queue. */
     data object Unfinished : AnimeDownloadItemState
 
@@ -163,6 +166,7 @@ sealed interface AnimeDownloadItemState {
             failure: AnimeDownload.Failure?,
             active: Boolean,
             estimate: TransferEstimate?,
+            conversion: Float? = null,
             downloaderRunning: Boolean,
             nowMs: Long,
         ): AnimeDownloadItemState = when (status) {
@@ -170,7 +174,8 @@ sealed interface AnimeDownloadItemState {
 
             AnimeDownload.State.ERROR -> failure?.let(::Failed) ?: Unfinished
 
-            AnimeDownload.State.DOWNLOADING -> Downloading(estimate?.let { TransferEstimator.progress(it, nowMs) })
+            AnimeDownload.State.DOWNLOADING -> conversion?.let(::Converting)
+                ?: Downloading(estimate?.let { TransferEstimator.progress(it, nowMs) })
 
             AnimeDownload.State.QUEUE, AnimeDownload.State.NOT_DOWNLOADED -> when {
                 active -> Starting
@@ -197,7 +202,8 @@ data class AnimeDownloadQueueSummary(
     companion object {
         fun of(states: Collection<AnimeDownloadItemState>, downloaderRunning: Boolean): AnimeDownloadQueueSummary {
             val downloading = states.filterIsInstance<AnimeDownloadItemState.Downloading>()
-            val active = downloading.size + states.count { it == AnimeDownloadItemState.Starting }
+            val active = downloading.size +
+                states.count { it == AnimeDownloadItemState.Starting || it is AnimeDownloadItemState.Converting }
             val speeds = downloading.mapNotNull { it.progress?.bytesPerSecond }
             val timesLeft = downloading.map { it.progress?.timeLeft }
             return AnimeDownloadQueueSummary(

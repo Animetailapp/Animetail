@@ -207,7 +207,6 @@
     <string name="share_screenshot_info">%1$s: %2$s, %3$s</string>
     <string name="episode_progress">進度：%1$s/%2$s</string>
     <string name="episode_progress_no_total">進度：%1$s</string>
-    <string name="recent_anime_time">第%1$s - %2$s集</string>
     <string name="video_list_empty_error">未找到影片</string>
     <string name="notification_new_episodes">發現新集數</string>
     <string name="information_no_recent_anime">最近未觀看</string>

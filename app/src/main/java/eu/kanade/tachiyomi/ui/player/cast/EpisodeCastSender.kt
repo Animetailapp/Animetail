@@ -48,6 +48,7 @@ class EpisodeCastSender(private val context: Context) {
 
     private val graph get() = context.appGraph
     private val codecProbe by lazy { CastCodecProbe(graph.networkHelper.client) }
+    private val episodeInfoReader by lazy { CastEpisodeInfoReader(context) }
     private val skipsAv1 get() = graph.playerPreferences.castSkipAv1Videos().get()
     private val checksLinks get() = graph.playerPreferences.castRetryOtherServer().get()
 
@@ -99,7 +100,7 @@ class EpisodeCastSender(private val context: Context) {
         val mediaBuilder = CastMediaBuilder(context)
         val firstAnime = downloads.first().anime
         val queueTitle = if (downloads.all { it.anime.id == firstAnime.id }) {
-            firstAnime.title
+            episodeInfoReader.current(firstAnime).title
         } else {
             context.stringResource(TLMR.strings.downloads_library_title)
         }
@@ -285,7 +286,7 @@ class EpisodeCastSender(private val context: Context) {
         val playback = graph.dlnaPlayback
         val renderer = playback.state.value.renderer ?: return false
         val item = DlnaQueueItem(
-            media = DlnaMedia(title = anime.title, subtitle = episode.name, imageUrl = anime.thumbnailUrl),
+            media = DlnaMedia.of(castEpisodeInfo(anime, episode)),
             episodeId = episode.id,
             sourceId = anime.source,
         )
@@ -313,13 +314,7 @@ class EpisodeCastSender(private val context: Context) {
         return sent
     }
 
-    private fun castEpisodeInfo(anime: Anime, episode: Episode) = CastEpisodeInfo(
-        episodeId = episode.id,
-        source = graph.animeSourceManager.get(anime.source),
-        animeTitle = anime.title,
-        episodeName = episode.name,
-        thumbnailUrl = anime.thumbnailUrl,
-    )
+    private suspend fun castEpisodeInfo(anime: Anime, episode: Episode) = episodeInfoReader.read(anime, episode)
 
     /** Whether a cast device of any backend is still connected, e.g. to stop sending a batch after a disconnect. */
     internal suspend fun hasConnectedDevice(): Boolean = when {

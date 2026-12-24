@@ -17,6 +17,7 @@ import org.junit.jupiter.api.io.TempDir
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.time.Duration.Companion.seconds
 
 class VideoCacheProxyTest {
 
@@ -136,6 +137,11 @@ class VideoCacheProxyTest {
         OkHttpClient().newCall(Request.Builder().url(proxyUrl).build()).execute().use { it.body.bytes() }
 
         assertFalse(proxy.isIdle(60_000L, nowMs = System.currentTimeMillis()))
+        // The server closes the request on its own thread, maybe after the client has read everything.
+        val deadline = System.nanoTime() + 5.seconds.inWholeNanoseconds
+        while (!proxy.isIdle(60_000L, System.currentTimeMillis() + 61_000L) && System.nanoTime() < deadline) {
+            Thread.sleep(10)
+        }
         assertTrue(proxy.isIdle(60_000L, nowMs = System.currentTimeMillis() + 61_000L))
 
         proxy.stop()
