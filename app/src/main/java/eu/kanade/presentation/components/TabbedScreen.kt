@@ -48,6 +48,7 @@ import tachiyomi.presentation.core.i18n.stringResource
  * page gets their height as top padding to reach under them on purpose. Scrolling the pages then slides the toolbar
  * away, and the tabs too on short screens.
  * @param overlayBackground drawn behind the pages in that mode, given the chrome height.
+ * @param overlayTabsMinHeight height of the tabs in that mode, unless their text needs more.
  * @param overlayTabsDrop how far below the toolbar the tabs sit in that mode, so a page can carry them under its header.
  * @param scrollPageToTop sends a page back to its top when its already selected tab is tapped again in that mode;
  * switching to another tab keeps that page where it was.
@@ -73,6 +74,7 @@ fun TabbedScreen(
     topBarOpacity: (() -> Float)? = null,
     overlayBackground: @Composable (chromeHeight: Dp) -> Unit = {},
     overlaySegments: List<MediaSegment> = emptyList(),
+    overlayTabsMinHeight: Dp = 60.dp,
     overlayTabsDrop: () -> Float = { 0f },
     scrollPageToTop: suspend (page: Int) -> Unit = {},
     pageScrollState: (page: Int) -> ScrollableState? = { null },
@@ -181,6 +183,7 @@ fun TabbedScreen(
                         selectedIndex = selectedTabIndex,
                         opacity = topBarOpacity,
                         colors = chromeColors,
+                        minHeight = overlayTabsMinHeight,
                         onSelect = { page ->
                             scope.launch {
                                 launch { chromeScroll.expand() }
@@ -246,6 +249,7 @@ private fun OverlaySegmentTabs(
     selectedIndex: Int,
     opacity: () -> Float,
     colors: TabChromeColors,
+    minHeight: Dp,
     onSelect: (Int) -> Unit,
 ) {
     val overArtPanel = Color.Black.copy(alpha = 0.35f)
@@ -258,6 +262,6 @@ private fun OverlaySegmentTabs(
         background = { lerp(overArtPanel, solidPanel, opacity().coerceIn(0f, 1f)) },
         accent = colors.accent,
         inactiveContent = colors.content.copy(alpha = 0.78f),
-        minHeight = 60.dp,
+        minHeight = minHeight,
     )
 }
