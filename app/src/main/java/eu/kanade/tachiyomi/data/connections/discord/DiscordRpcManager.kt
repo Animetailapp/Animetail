@@ -416,7 +416,7 @@ object DiscordRpcManager {
                         }
                         return@Thread
                     } else {
-                        Log.w(TAG, "exchange: response 200 but no access_token in body: ${responseBody.take(200)}")
+                        Log.w(TAG, "exchange: response 200 but no access_token in body")
                     }
                 } else {
                     Log.w(TAG, "exchange: HTTP $responseCode body=${responseBody.take(500)}")

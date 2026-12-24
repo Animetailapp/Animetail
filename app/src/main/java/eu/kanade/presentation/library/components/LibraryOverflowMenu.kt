@@ -2,6 +2,7 @@ package eu.kanade.presentation.library.components
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Shuffle
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.HorizontalDivider
@@ -39,6 +40,7 @@ internal fun LibraryOverflowMenu(
     onUpdateCategory: () -> Unit,
     onCheckEveryEntry: (() -> Unit)?,
     onSyncLibrary: (() -> Unit)?,
+    onReindexDownloads: () -> Unit,
     onOpenRandomEntry: () -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -86,6 +88,12 @@ internal fun LibraryOverflowMenu(
                     onClick = close(onSyncLibrary),
                 )
             }
+            LibraryOverflowMenuItem(
+                icon = Icons.Outlined.FolderOpen,
+                title = stringResource(MR.strings.pref_invalidate_download_cache),
+                summary = stringResource(TLMR.strings.library_menu_reindex_downloads_summary),
+                onClick = close(onReindexDownloads),
+            )
             LibraryOverflowMenuItem(
                 icon = Icons.Outlined.Shuffle,
                 title = stringResource(MR.strings.action_open_random_manga),
