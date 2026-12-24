@@ -242,15 +242,14 @@ class ParallelPartStreamTest {
         val older = stream(offset = 0, nanosPerRead = FAST, source = null)
         older.readNBytes(300 * 1024)
         val inherited = older.handOver(200 * 1024L)
-        val inheritedStarts = inherited.map { it.start }.toSet()
-        partStarts.clear()
+        val inheritedStarts = inherited.map { it.start }
 
         val read = stream(offset = 200 * 1024L, nanosPerRead = FAST, source = null, inherited = inherited)
             .use { it.readBytes() }
 
         assertArrayEquals(contentFrom(200 * 1024L), read)
         assertTrue(inheritedStarts.size > 4)
-        assertTrue(partStarts.none { it in inheritedStarts })
+        assertTrue(inheritedStarts.all { start -> partStarts.count { it == start } == 1 })
         older.close()
     }
 
