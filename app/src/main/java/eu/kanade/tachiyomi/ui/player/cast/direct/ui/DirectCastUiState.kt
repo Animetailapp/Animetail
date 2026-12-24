@@ -7,6 +7,7 @@ import eu.kanade.tachiyomi.ui.player.cast.direct.DirectCastDevice
 import eu.kanade.tachiyomi.ui.player.cast.direct.DirectCastItem
 import eu.kanade.tachiyomi.ui.player.cast.direct.DirectCastQueue
 import eu.kanade.tachiyomi.ui.player.cast.direct.DirectCastState
+import eu.kanade.tachiyomi.ui.player.cast.shownSpeed
 
 /** What the receiver is doing, in the words the cast controls show. */
 enum class CastPlaybackStatus {
@@ -95,7 +96,7 @@ data class DirectCastUiState(
                 durationSeconds = duration,
                 volume = state?.volumeLevel?.toFloat() ?: 1f,
                 muted = state?.muted == true,
-                playbackSpeed = media?.playbackRate?.toFloat() ?: playbackSpeed,
+                playbackSpeed = shownSpeed(media?.playbackRate?.toFloat(), playbackSpeed),
                 upcoming = queue.upcoming,
                 queue = queue.snapshot(),
                 hasPrevious = queue.previous != null || position > 0,

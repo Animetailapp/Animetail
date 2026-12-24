@@ -46,6 +46,7 @@ import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -110,10 +111,12 @@ import `is`.xyz.mpv.MPVNode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
@@ -344,6 +347,7 @@ class PlayerActivity : BaseActivity() {
     }
 
     @SuppressLint("ClickableViewAccessibility")
+    @OptIn(ExperimentalCoroutinesApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         graph.inject(this)
         enableEdgeToEdge()
@@ -486,6 +490,11 @@ class PlayerActivity : BaseActivity() {
                 viewModel.isCasting.value = false
                 castManagerState.value = CastManager(this, preferenceStore)
             }
+            .launchIn(lifecycleScope)
+
+        snapshotFlow { castManager }
+            .flatMapLatest { it.castState }
+            .onEach { viewModel.isCasting.value = it == CastManager.CastState.CONNECTED }
             .launchIn(lifecycleScope)
         // <-- Cast
 
@@ -685,7 +694,6 @@ class PlayerActivity : BaseActivity() {
             if (castState.value == CastManager.CastState.CONNECTED) {
                 updateCastState(CastManager.CastState.CONNECTED)
             }
-            viewModel.isCasting.value = castState.value == CastManager.CastState.CONNECTED
         }
     }
 

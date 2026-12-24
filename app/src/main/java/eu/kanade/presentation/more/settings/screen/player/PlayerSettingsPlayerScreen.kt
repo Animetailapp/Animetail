@@ -351,6 +351,11 @@ data object PlayerSettingsPlayerScreen : SearchableSettings {
                     title = stringResource(TLMR.strings.pref_retry_failed_video_parts),
                     subtitle = stringResource(TLMR.strings.pref_retry_failed_video_parts_summary),
                 ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = playerPreferences.reloadLinksWhenNoneWork(),
+                    title = stringResource(TLMR.strings.pref_reload_links_when_none_work),
+                    subtitle = stringResource(TLMR.strings.pref_reload_links_when_none_work_summary),
+                ),
                 Preference.PreferenceItem.ListPreference(
                     preference = maxMegabytes,
                     entries = VIDEO_CACHE_SIZES_MB
@@ -622,6 +627,12 @@ data object PlayerSettingsPlayerScreen : SearchableSettings {
                     preference = playerPreferences.castRetryOtherServer(),
                     title = stringResource(TLMR.strings.pref_cast_retry_other_server),
                     subtitle = stringResource(TLMR.strings.pref_cast_retry_other_server_summary),
+                    enabled = castEnabled,
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = playerPreferences.castContinueSameEpisode(),
+                    title = stringResource(TLMR.strings.pref_cast_continue_same_episode),
+                    subtitle = stringResource(TLMR.strings.pref_cast_continue_same_episode_summary),
                     enabled = castEnabled,
                 ),
                 Preference.PreferenceItem.SwitchPreference(

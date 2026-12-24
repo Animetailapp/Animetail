@@ -5,6 +5,7 @@ import eu.kanade.domain.track.manga.model.toDomainTrack
 import eu.kanade.tachiyomi.data.database.models.manga.MangaTrack
 import eu.kanade.tachiyomi.data.track.model.MangaTrackSearch
 import eu.kanade.tachiyomi.data.track.model.TrackMangaMetadata
+import eu.kanade.tachiyomi.source.MangaSource
 import eu.kanade.tachiyomi.util.system.toast
 import logcat.LogPriority
 import tachiyomi.core.common.util.lang.withIOContext
@@ -116,4 +117,9 @@ interface MangaTracker : Tracker {
     }
 
     fun getStatusForManga(status: Long): StringResource?
+}
+
+/** Whether this service can track manga from [source]: some only cover the other kind of entry or their own server. */
+fun Tracker.canTrack(source: MangaSource): Boolean {
+    return this is MangaTracker && (this as? EnhancedMangaTracker)?.accept(source) != false
 }
