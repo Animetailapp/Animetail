@@ -663,6 +663,8 @@
     <string name="cast_device_type_dlna">DLNA</string>
     <string name="cast_device_type_fire_tv">Fire TV · %1$s</string>
     <string name="cast_device_type_samsung">Samsung · %1$s</string>
+    <string name="player_link_works">%s: el enlace nuevo funciona</string>
+    <string name="player_link_still_fails">%s: el enlace sigue fallando</string>
   <string name="pref_category_download_conversion">Conversión</string>
   <string name="pref_convert_downloads">Convertir los episodios descargados</string>
   <string name="pref_convert_downloads_summary">Convierte cada episodio al terminar de descargarlo, para reproductores o dispositivos que no reproducen el formato que envía el servidor</string>

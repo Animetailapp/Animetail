@@ -932,6 +932,8 @@
     <string name="cast_device_type_dlna">DLNA</string>
     <string name="cast_device_type_fire_tv">Fire TV · %1$s</string>
     <string name="cast_device_type_samsung">Samsung · %1$s</string>
+    <string name="player_link_works">%s: the new link works</string>
+    <string name="player_link_still_fails">%s: the link still fails</string>
     <string name="pref_category_download_conversion">Conversion</string>
     <string name="pref_convert_downloads">Convert downloaded episodes</string>
     <string name="pref_convert_downloads_summary">Converts each episode once downloaded, for players or devices that can\'t play the format the server sends</string>
