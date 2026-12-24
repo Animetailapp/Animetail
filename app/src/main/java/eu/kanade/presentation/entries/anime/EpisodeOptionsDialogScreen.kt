@@ -708,6 +708,7 @@ private fun VideoList(
                         expandedState = expandedList,
                         selectedVideoIndex = selectedHosterVideoIndex,
                         onClickHoster = onClickHoster,
+                        onReloadHoster = onClickHoster,
                         onClickVideo = onClickVideo,
                         displayHosters = Pair(showFailedHosters, showEmptyHosters),
                     )

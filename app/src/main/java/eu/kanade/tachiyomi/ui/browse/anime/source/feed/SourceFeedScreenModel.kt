@@ -30,6 +30,7 @@ import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -100,6 +101,8 @@ open class SourceFeedScreenModel(
     private val coroutineDispatcher = Executors.newFixedThreadPool(5).asCoroutineDispatcher()
 
     private var homeSections: List<AnimeHomeSection>? = null
+
+    private var feedJob: Job? = null
 
     val startExpanded by uiPreferences.expandFilters.asState(viewModelScope)
 
@@ -238,6 +241,13 @@ open class SourceFeedScreenModel(
         return source.homeSectionsOrEmpty().also { homeSections = it }
     }
 
+    /** Requests every row again, keeping the current results until the new ones arrive or if they fail. */
+    fun refresh() {
+        if (source !is AnimeCatalogueSource) return
+        mutableState.update { it.copy(isRefreshing = true) }
+        getFeed(state.value.items)
+    }
+
     /**
      * Initiates get manga per feed.
      */
@@ -246,9 +256,11 @@ open class SourceFeedScreenModel(
         val source = source
         // KMK <--
         if (source !is AnimeCatalogueSource) return
-        viewModelScope.launch {
+        feedJob?.cancel()
+        feedJob = viewModelScope.launch {
             feedSavedSearch.map { sourceFeed ->
                 async {
+                    var error: Throwable? = null
                     val page = try {
                         withContext(coroutineDispatcher) {
                             when (sourceFeed) {
@@ -267,7 +279,8 @@ open class SourceFeedScreenModel(
                         }.animes
                     } catch (e: CancellationException) {
                         throw e
-                    } catch (_: Throwable) {
+                    } catch (e: Throwable) {
+                        error = e
                         emptyList()
                     }
 
@@ -279,15 +292,24 @@ open class SourceFeedScreenModel(
                         }
                     }
 
+                    val rowError = error
+                    if (rowError != null && !sourceFeed.results.isNullOrEmpty()) return@async
+
                     mutableState.update { state ->
                         state.copy(
                             items = state.items.map { item ->
                                 if (item.id == sourceFeed.id) sourceFeed.withResults(titles) else item
                             }.toImmutableList(),
+                            errors = if (rowError != null) {
+                                state.errors + (sourceFeed.id to rowError)
+                            } else {
+                                state.errors - sourceFeed.id
+                            },
                         )
                     }
                 }
             }.awaitAll()
+            mutableState.update { it.copy(isRefreshing = false) }
         }
     }
 
@@ -485,6 +507,8 @@ data class SourceFeedState(
     val filters: AnimeFilterList = AnimeFilterList(),
     val savedSearches: ImmutableList<EXHSavedSearch> = persistentListOf(),
     val dialog: SourceFeedScreenModel.Dialog? = null,
+    val isRefreshing: Boolean = false,
+    val errors: Map<Long, Throwable> = emptyMap(),
 ) {
     val isLoading
         get() = items.isEmpty()
