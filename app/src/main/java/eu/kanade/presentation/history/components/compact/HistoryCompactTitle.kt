@@ -4,7 +4,8 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CornerBasedShape
+import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -33,7 +34,7 @@ import java.time.format.DateTimeFormatter
 fun HistoryCompactTitle(
     row: HistoryRow,
     media: HistoryMedia,
-    shape: Shape,
+    shape: CornerBasedShape,
     timeFormatter: DateTimeFormatter,
     actions: HistoryActions,
     selection: HistorySelectionState,
@@ -42,14 +43,17 @@ fun HistoryCompactTitle(
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     val older = row.entries.drop(1)
+    val square = CornerSize(0.dp)
+    val titleShape = if (expanded) shape.copy(bottomStart = square, bottomEnd = square) else shape
+    val lastEpisodeShape = shape.copy(topStart = square, topEnd = square)
 
     Column(modifier = modifier.fillMaxWidth().animateContentSize()) {
         HistorySwipeToRemove(
             onRemove = { actions.onRemove(row.entryIds) },
             enabled = !selection.isActive,
-            shape = shape,
+            shape = titleShape,
         ) {
-            CompactSurface(selected = selection.isSelected(row.entryIds), shape = shape) {
+            CompactSurface(selected = selection.isSelected(row.entryIds), shape = titleShape) {
                 HistoryCompactRow(
                     row = row,
                     media = media,
@@ -63,17 +67,17 @@ fun HistoryCompactTitle(
             }
         }
         if (expanded) {
-            older.forEach { entry ->
+            older.forEachIndexed { index, entry ->
+                val episodeShape = if (index == older.lastIndex) lastEpisodeShape else RectangleShape
                 key(entry.historyId) {
                     HistorySwipeToRemove(
                         onRemove = { actions.onRemove(listOf(entry.historyId)) },
-                        modifier = Modifier.padding(top = 2.dp),
                         enabled = !selection.isActive,
-                        shape = RectangleShape,
+                        shape = episodeShape,
                     ) {
                         CompactSurface(
                             selected = selection.isSelected(listOf(entry.historyId)),
-                            shape = RectangleShape,
+                            shape = episodeShape,
                         ) {
                             HistoryCompactEpisode(
                                 entry = entry,

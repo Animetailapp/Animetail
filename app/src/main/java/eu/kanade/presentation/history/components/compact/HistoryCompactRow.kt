@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,18 +36,14 @@ import eu.kanade.domain.history.HistoryEntry
 import eu.kanade.domain.history.HistoryMedia
 import eu.kanade.domain.history.HistoryProgressState
 import eu.kanade.domain.history.HistoryRow
-import eu.kanade.domain.history.progressFraction
 import eu.kanade.domain.history.progressState
 import eu.kanade.presentation.history.HistoryActions
 import eu.kanade.presentation.history.HistorySelectionState
-import eu.kanade.presentation.history.components.HistoryProgressBar
-import eu.kanade.presentation.history.components.card.HistoryEpisodeTrailing
 import eu.kanade.presentation.history.components.progressText
 import eu.kanade.presentation.history.components.rememberViewedTime
 import eu.kanade.presentation.history.components.supportingLine
 import eu.kanade.presentation.history.finishedLabel
 import eu.kanade.presentation.history.itemLabel
-import eu.kanade.presentation.history.itemTitle
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.tail.TLMR
 import tachiyomi.presentation.core.i18n.stringResource
@@ -98,77 +93,37 @@ internal fun HistoryCompactRow(
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
             )
-            CompactStatus(entry, media, timeFormatter, itemLabel = media.itemLabel(entry))
+            CompactStatus(
+                entry = entry,
+                media = media,
+                // Next to the button there is only room for one of the two, and the time is in the unfolded list
+                viewedTime = rememberViewedTime(entry, timeFormatter).takeIf { row.entries.size == 1 },
+                itemLabel = media.itemLabel(entry),
+            )
         }
         if (row.entries.size > 1) {
             OlderEpisodesButton(count = row.entries.size - 1, expanded = expanded, onClick = onToggleExpanded)
         }
-        HistoryEpisodeTrailing(
-            state = entry.progressState(media),
-            isLatest = false,
-            onResume = { actions.onClickResume(entry) },
-        )
-    }
-}
-
-/** An older episode of the same title and day, lined up with the title above it. */
-@Composable
-internal fun HistoryCompactEpisode(
-    entry: HistoryEntry,
-    media: HistoryMedia,
-    timeFormatter: DateTimeFormatter,
-    actions: HistoryActions,
-    selection: HistorySelectionState,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .selectableRow(selection, listOf(entry.historyId)) { actions.onClickResume(entry) }
-            .heightIn(min = 48.dp)
-            .padding(start = 60.dp, top = 6.dp, end = 12.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = media.itemTitle(entry),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            CompactStatus(entry = entry, media = media, timeFormatter = timeFormatter)
-        }
-        HistoryEpisodeTrailing(
-            state = entry.progressState(media),
-            isLatest = false,
-            onResume = { actions.onClickResume(entry) },
-        )
+        HistoryProgressRing(state = entry.progressState(media))
     }
 }
 
 @Composable
-private fun CompactStatus(
+internal fun CompactStatus(
     entry: HistoryEntry,
     media: HistoryMedia,
-    timeFormatter: DateTimeFormatter,
+    viewedTime: String?,
     itemLabel: String? = null,
 ) {
     val state = entry.progressState(media)
     val status = if (state == HistoryProgressState.Finished) media.finishedLabel() else media.progressText(entry)
     Text(
-        text = supportingLine(itemLabel, rememberViewedTime(entry, timeFormatter), status),
+        text = supportingLine(itemLabel, viewedTime, status),
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-    state.progressFraction()?.let {
-        HistoryProgressBar(
-            fraction = it,
-            modifier = Modifier.padding(top = 6.dp),
-            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-        )
-    }
 }
 
 @Composable
