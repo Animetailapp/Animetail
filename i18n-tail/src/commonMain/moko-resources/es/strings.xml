@@ -552,6 +552,7 @@
   <string name="library_update_nothing_due">Nada que revisar hoy: ninguna entrada espera novedades.</string>
   <string name="library_menu_check_every_entry_summary">Actualiza la biblioteca sin omitir lo que no se espera que salga hoy</string>
   <string name="library_menu_sync_summary">Envía y recibe tu biblioteca y progreso con tu servicio de sincronización</string>
+  <string name="library_menu_reindex_downloads_summary">Vuelve a comprobar qué episodios o capítulos hay en el dispositivo</string>
   <string name="library_menu_random_summary">Abre una entrada al azar de esta pestaña</string>
   <string name="pref_notify_skipped_updates">Notificar entradas omitidas</string>
   <string name="pref_notify_skipped_updates_summary">Al terminar una actualización que inicias tú, muestra cuántas entradas omitió y por qué</string>
