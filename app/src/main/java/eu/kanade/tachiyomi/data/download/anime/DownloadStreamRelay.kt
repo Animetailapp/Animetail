@@ -7,6 +7,7 @@ import okhttp3.Headers
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
 import tachiyomi.core.common.util.system.logcat
@@ -66,6 +67,14 @@ class DownloadStreamRelay(
         .dns(LOOPBACK_DNS)
         .readTimeout(0, TimeUnit.SECONDS)
         .build()
+
+    // HTTP/2 would send every range over one connection, and slow hosts limit each connection.
+    private val rangeClient = this.client.newBuilder()
+        .protocols(listOf(Protocol.HTTP_1_1))
+        .build()
+
+    @Volatile
+    private var parallelRanges = PARALLEL_RANGES
 
     private val readAheadExecutor: ExecutorService = Executors.newFixedThreadPool(READ_AHEAD_THREADS) { task ->
         Thread(task, "DownloadReadAhead").apply { isDaemon = true }
@@ -177,7 +186,7 @@ class DownloadStreamRelay(
         val body = if (readAhead && code == 206 && length >= MIN_PARALLEL_BYTES && url.host !in LOOPBACK_HOSTS) {
             val start = startOffset(upstream, range)
             upstream.close()
-            ParallelRangeStream(start, start + length, RANGE_CHUNK_BYTES, PARALLEL_RANGES, readAheadExecutor) {
+            ParallelRangeStream(start, start + length, RANGE_CHUNK_BYTES, { parallelRanges }, readAheadExecutor) {
                     from,
                     to,
                 ->
@@ -197,13 +206,12 @@ class DownloadStreamRelay(
     }
 
     /** Requests [url], retrying network errors and server errors. */
-    private fun fetch(url: HttpUrl, range: String?): okhttp3.Response {
+    private fun fetch(url: HttpUrl, range: String?, client: OkHttpClient = clientFor(url)): okhttp3.Response {
         val request = Request.Builder()
             .url(url)
             .headers(headers)
             .apply { range?.let { header("Range", it) } }
             .build()
-        val client = clientFor(url)
         var lastError: IOException? = null
         repeat(MAX_ATTEMPTS) { attempt ->
             if (attempt > 0) Thread.sleep(retryDelayMillis(attempt))
@@ -231,7 +239,7 @@ class DownloadStreamRelay(
 
     private fun fetchRange(url: HttpUrl, from: Long, to: Long): ByteArray {
         val range = "bytes=$from-$to"
-        val response = fetch(url, range)
+        val response = fetchAcceptedRange(url, range)
         val start = response.header("Content-Range")?.let(::contentRangeStart)
         if (response.code != 206 || start != from) {
             response.close()
@@ -246,6 +254,19 @@ class DownloadStreamRelay(
             throw error
         }
         return bytes
+    }
+
+    /** Fetches [range], opening fewer connections from then on when the host refuses that many. */
+    private fun fetchAcceptedRange(url: HttpUrl, range: String): okhttp3.Response {
+        var response = fetch(url, range, rangeClient)
+        for (attempt in 1 until MAX_ATTEMPTS) {
+            if (response.code !in TOO_MANY_CONNECTIONS_CODES) break
+            response.close()
+            parallelRanges = CAUTIOUS_PARALLEL_RANGES
+            Thread.sleep(retryDelayMillis(attempt))
+            response = fetch(url, range, rangeClient)
+        }
+        return response
     }
 
     internal fun clientFor(url: HttpUrl): OkHttpClient = if (url.host in LOOPBACK_HOSTS) loopbackClient else client
@@ -358,13 +379,16 @@ class DownloadStreamRelay(
         // stall timeout instead of closing the connection on it.
         private const val SOCKET_READ_TIMEOUT = 3 * 60 * 1000
 
-        private const val READ_AHEAD_THREADS = 4
+        // An HLS video can come with a dozen audio and subtitle playlists, all read ahead at the same time
+        private const val READ_AHEAD_THREADS = 16
         private const val SEGMENTS_AHEAD = 4
-        private const val PARALLEL_RANGES = 4
-        private const val RANGE_CHUNK_BYTES = 2L * 1024 * 1024
+        private const val PARALLEL_RANGES = 16
+        private const val CAUTIOUS_PARALLEL_RANGES = 4
+        private const val RANGE_CHUNK_BYTES = 1024L * 1024
+        private val TOO_MANY_CONNECTIONS_CODES = setOf(403, 429)
 
         // Smaller responses, such as the index at the end of an MP4, aren't worth splitting
-        private const val MIN_PARALLEL_BYTES = 4 * RANGE_CHUNK_BYTES
+        private const val MIN_PARALLEL_BYTES = 8 * RANGE_CHUNK_BYTES
 
         private const val MAX_ATTEMPTS = 4
         private const val MAX_RESUMES = 8

@@ -14,8 +14,10 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import java.io.IOException
 import java.io.InputStream
+import java.net.InetAddress
 import java.net.UnknownHostException
 import java.util.Collections
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.random.Random
 
 /**
@@ -194,6 +196,64 @@ class DownloadStreamRelayTest {
 
     private fun relayGet(relay: DownloadStreamRelay, url: String) =
         ffmpeg.newCall(Request.Builder().url(relay.relayUrl(url)).build()).execute().use { it.body.bytes() }
+
+    @Test
+    fun `a file is downloaded over fewer connections when the host refuses many`() {
+        val file = Random(2).nextBytes(24 * 1024 * 1024)
+        val fileHost = LimitedHost(file, maxConnections = 4)
+        fileHost.start(NanoHTTPD.SOCKET_READ_TIMEOUT, true)
+        val client = OkHttpClient.Builder().dns { listOf(InetAddress.getByName("127.0.0.1")) }.build()
+        val fileRelay = DownloadStreamRelay(client, Headers.headersOf()).open()
+        fileRelay.readAhead = true
+
+        try {
+            val request = Request.Builder()
+                .url(fileRelay.relayUrl("http://cdn.example:${fileHost.listeningPort}/video.mp4"))
+                .header("Range", "bytes=0-")
+                .build()
+            val body = ffmpeg.newCall(request).execute().use { it.body.bytes() }
+
+            body.contentEquals(file) shouldBe true
+            (fileHost.refused.get() > 0) shouldBe true
+            fileRelay.failure.shouldBeNull()
+        } finally {
+            fileRelay.stop()
+            fileHost.stop()
+        }
+    }
+
+    /** Answers 429 to the requests over [maxConnections] at the same time. */
+    private class LimitedHost(private val file: ByteArray, private val maxConnections: Int) :
+        NanoHTTPD("127.0.0.1", 0) {
+        val refused = AtomicInteger()
+        private val active = AtomicInteger()
+
+        override fun serve(session: IHTTPSession): Response {
+            val (start, end) = session.headers.getValue("range").substringAfter("bytes=").split('-')
+            // The first request is open-ended, and closed once its size is known
+            if (end.isEmpty()) return part(start.toInt(), file.size - 1)
+            try {
+                if (active.incrementAndGet() > maxConnections) {
+                    refused.incrementAndGet()
+                    return newFixedLengthResponse(Response.Status.TOO_MANY_REQUESTS, MIME_PLAINTEXT, "")
+                }
+                Thread.sleep(50)
+                return part(start.toInt(), end.toInt())
+            } finally {
+                active.decrementAndGet()
+            }
+        }
+
+        private fun part(start: Int, end: Int): Response {
+            val length = end - start + 1
+            return newFixedLengthResponse(
+                Response.Status.PARTIAL_CONTENT,
+                "video/mp4",
+                file.inputStream(start, length),
+                length.toLong(),
+            ).apply { addHeader("Content-Range", "bytes $start-$end/${file.size}") }
+        }
+    }
 
     private class FakeHost(private val segment: ByteArray) : NanoHTTPD("127.0.0.1", 0) {
         data class Received(val range: String?, val referer: String?, val acceptEncoding: String?, val host: String?)
