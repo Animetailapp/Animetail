@@ -474,7 +474,9 @@ class PlayerActivity : BaseActivity() {
             // <-- AM (DISCORD)
         }
         // Cast -->
-        castManager
+        castManager.castState
+            .onEach { viewModel.isCasting.value = it == CastManager.CastState.CONNECTED }
+            .launchIn(lifecycleScope)
         // <-- Cast
 
         binding.controls.setContent {
@@ -673,7 +675,6 @@ class PlayerActivity : BaseActivity() {
             if (castState.value == CastManager.CastState.CONNECTED) {
                 updateCastState(CastManager.CastState.CONNECTED)
             }
-            viewModel.isCasting.value = castState.value == CastManager.CastState.CONNECTED
         }
     }
 

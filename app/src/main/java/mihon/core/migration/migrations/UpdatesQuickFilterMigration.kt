@@ -22,7 +22,7 @@ class UpdatesQuickFilterMigration(
     private val preferenceStore: PreferenceStore,
     private val updatesPreferences: UpdatesPreferences,
 ) : Migration {
-    override val version = 147f
+    override val version = 148f
 
     override suspend fun invoke(migrationContext: MigrationContext): Boolean {
         val oldFilters = OLD_FILTERS.map { (key, filter) ->

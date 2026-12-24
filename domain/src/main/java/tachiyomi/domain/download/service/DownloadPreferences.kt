@@ -111,6 +111,11 @@ class DownloadPreferences(
         true,
     )
 
+    val tryOtherServers: Preference<Boolean> = preferenceStore.getBoolean(
+        "download_try_other_servers",
+        true,
+    )
+
     val downloadReadAhead: Preference<Boolean> = preferenceStore.getBoolean(
         "download_read_ahead",
         true,

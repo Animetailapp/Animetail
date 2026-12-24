@@ -5,8 +5,11 @@ import eu.kanade.tachiyomi.animesource.AnimeSource
 import eu.kanade.tachiyomi.animesource.model.Hoster
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
+import eu.kanade.tachiyomi.data.download.anime.LinkTimeoutException
+import eu.kanade.tachiyomi.data.download.anime.withLinkTimeout
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.HosterState
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.Duration
 
 class HosterLoader {
     companion object {
@@ -153,6 +156,7 @@ class HosterLoader {
         /**
          * Like [getBestVideo], but also returns the hoster of the video.
          *
+         * @param useCache whether cached video lists can be reused.
          * @param isExcluded skips videos that already failed, e.g. in a previous download attempt.
          * It receives the video before it's resolved.
          */
@@ -160,18 +164,31 @@ class HosterLoader {
             context: Context,
             source: AnimeSource,
             hosterList: List<Hoster>,
+            useCache: Boolean = true,
+            stepTimeout: Duration? = null,
             isExcluded: (Hoster, Video) -> Boolean = { _, _ -> false },
         ): Pair<Hoster, Video>? {
+            // A server that doesn't answer in time is skipped, so one stuck server doesn't use up the
+            // time the others need.
+            suspend fun <T> step(block: suspend () -> T): T? {
+                if (stepTimeout == null) return block()
+                return try {
+                    withLinkTimeout(stepTimeout, block)
+                } catch (_: LinkTimeoutException) {
+                    null
+                }
+            }
+
             hosterList.forEach { hoster ->
-                val hosterState = EpisodeLoader.loadHosterVideos(context, source, hoster)
-                    .markExcluded { isExcluded(hoster, it) }
+                val hosterState = step { EpisodeLoader.loadHosterVideos(context, source, hoster, useCache = useCache) }
+                    ?.markExcluded { isExcluded(hoster, it) }
                 if (hosterState !is HosterState.Ready) return@forEach
 
                 val candidates = hosterState.videoList.indices
                     .filter { hosterState.videoState[it] == Video.State.QUEUE }
                     .sortedByDescending { hosterState.videoList[it].preferred }
                 candidates.forEach { videoIdx ->
-                    val resolvedVideo = getResolvedVideo(source, hosterState.videoList[videoIdx])
+                    val resolvedVideo = step { getResolvedVideo(source, hosterState.videoList[videoIdx]) }
                     if (resolvedVideo?.videoUrl?.isNotEmpty() == true) return hoster to resolvedVideo
                 }
             }

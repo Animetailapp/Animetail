@@ -271,10 +271,11 @@ class AnimeUpdatesViewModel(
         viewModelScope.launch {
             when (action) {
                 EpisodeDownloadAction.START -> {
-                    downloadEpisodes(items)
-                    if (items.any { it.downloadStateProvider() == AnimeDownload.State.ERROR }) {
-                        downloadManager.startDownloads()
+                    val (failed, notQueued) = items.partition {
+                        it.downloadStateProvider() == AnimeDownload.State.ERROR
                     }
+                    if (notQueued.isNotEmpty()) downloadEpisodes(notQueued)
+                    if (failed.isNotEmpty()) downloadManager.retryEpisodeDownloads(failed.map { it.update.episodeId })
                 }
 
                 EpisodeDownloadAction.START_NOW -> {

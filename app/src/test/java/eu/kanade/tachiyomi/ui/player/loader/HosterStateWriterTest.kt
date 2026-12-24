@@ -5,6 +5,8 @@ import eu.kanade.tachiyomi.ui.player.controls.components.sheets.HosterState
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -86,5 +88,42 @@ class HosterStateWriterTest {
 
         writer.updateAt(episode, 3, HosterState.Loading("Voe"))
         assertEquals(listOf(HosterState.Idle("Voe")), hosterState.value)
+    }
+
+    @Test
+    fun `links fetched again are not written to an episode opened after replacing the hoster`() {
+        val episodeA = episodeHosters("Voe", "Byse")
+        val episodeB = episodeHosters("Voe", "Byse")
+        show(episodeA)
+        val updatedHosters = hosterList.replaceHoster(episodeA, 0, episodeHosters("Voe").first())!!
+        show(episodeB)
+
+        assertFalse(writer.updateAt(updatedHosters, 0, HosterState.Error("Voe")))
+        assertEquals(episodeB.map { HosterState.Idle(it.hosterName) }, hosterState.value)
+    }
+
+    @Test
+    fun `a hoster is not replaced once the episode changed`() {
+        val episodeA = episodeHosters("Voe")
+        val episodeB = episodeHosters("Voe")
+        show(episodeA)
+        show(episodeB)
+
+        assertNull(hosterList.replaceHoster(episodeA, 0, episodeHosters("Voe").first()))
+        assertNull(hosterList.replaceHoster(episodeA, 0, episodeA.first()))
+        assertSame(episodeB, hosterList.value)
+    }
+
+    @Test
+    fun `the state is written when the hoster is replaced, and when it stays the same`() {
+        val episode = episodeHosters("Voe", "Byse")
+        show(episode)
+
+        val sameHosters = hosterList.replaceHoster(episode, 1, episode[1])!!
+        assertTrue(writer.updateAt(sameHosters, 1, HosterState.Loading("Byse")))
+
+        val updatedHosters = hosterList.replaceHoster(sameHosters, 1, episodeHosters("Byse").first())!!
+        assertTrue(writer.updateAt(updatedHosters, 1, HosterState.Error("Byse")))
+        assertEquals(listOf(HosterState.Idle("Voe"), HosterState.Error("Byse")), hosterState.value)
     }
 }
