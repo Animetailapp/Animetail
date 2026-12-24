@@ -55,5 +55,8 @@ internal fun HistoryCompactEpisode(
             CompactStatus(entry = entry, media = media, timeFormatter = timeFormatter)
         }
         HistoryThumbnail(entry.previewUrl, modifier = Modifier.width(64.dp))
+        if (!selection.isActive) {
+            RemoveEpisodeButton(onClick = { actions.onRemove(listOf(entry.historyId)) })
+        }
     }
 }

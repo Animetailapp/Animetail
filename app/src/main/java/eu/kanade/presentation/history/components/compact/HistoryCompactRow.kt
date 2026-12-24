@@ -6,10 +6,12 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -73,7 +75,7 @@ internal fun HistoryCompactRow(
             .selectableRow(selection, row.entryIds) { actions.onClickResume(entry) }
             .padding(start = 8.dp, top = 8.dp, end = 12.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         CompactCover(
             entry = entry,
@@ -87,7 +89,10 @@ internal fun HistoryCompactRow(
                 onLongClick = onOpenMenu,
             ),
         )
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(CompactTextSpacing)) {
+        Column(
+            modifier = Modifier.weight(1f).padding(start = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(CompactTextSpacing),
+        ) {
             Text(
                 text = entry.title,
                 maxLines = 1,
@@ -108,6 +113,13 @@ internal fun HistoryCompactRow(
         }
         if (row.entries.size > 1) {
             OlderEpisodesButton(count = row.entries.size - 1, expanded = expanded, onClick = onToggleExpanded)
+        }
+        if (!selection.isActive) {
+            if (entry.isInLibrary) {
+                RemoveEpisodeButton(onClick = { actions.onRemove(listOf(entry.historyId)) })
+            } else {
+                AddToLibraryButton(onClick = { actions.onClickFavorite(entry) })
+            }
         }
         HistoryProgressRing(state = entry.progressState(media))
     }
@@ -152,7 +164,11 @@ private fun OlderEpisodesButton(count: Int, expanded: Boolean, onClick: () -> Un
     } else {
         stringResource(MR.strings.history_show_more, count)
     }
-    TextButton(onClick = onClick, modifier = Modifier.semantics { contentDescription = label }) {
+    TextButton(
+        onClick = onClick,
+        modifier = Modifier.widthIn(min = 40.dp).semantics { contentDescription = label },
+        contentPadding = PaddingValues(horizontal = 4.dp),
+    ) {
         Text("+$count")
         Icon(
             imageVector = Icons.Rounded.ExpandMore,
