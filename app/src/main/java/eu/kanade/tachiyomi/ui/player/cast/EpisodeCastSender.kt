@@ -74,6 +74,10 @@ class EpisodeCastSender(private val context: Context) {
         if (dlnaConnected && graph.directCastController.session.value == null) {
             return sendToDlna(anime, episode, video, mode, quiet)
         }
+        val livePositionMs = withUIContext { CastProgressSync.livePositionMs(context, episode.id) }
+        val keepsPlaying = mode != CastSendMode.ADD_TO_QUEUE && video == null &&
+            continuesOnDevice(livePositionMs, openControls = !quiet)
+        if (keepsPlaying) return true
         val castVideo = video ?: withIOContext { bestVideo(anime, episode) }
         if (castVideo == null) {
             if (!quiet) context.toast(TLMR.strings.cast_episode_no_video)
@@ -81,7 +85,7 @@ class EpisodeCastSender(private val context: Context) {
         }
         if (skipsAv1 && codecProbe.isAv1(castVideo)) context.toast(TLMR.strings.cast_av1_warning)
         val mediaInfo = CastMediaBuilder(context).buildMediaInfo(castVideo, castEpisodeInfo(anime, episode))
-        val startMs = startPositionMs(episode)
+        val startMs = livePositionMs ?: startPositionMs(episode)
         if (usesDirectCast(context)) return withUIContext { sendToDirectCast(mediaInfo, startMs, mode, quiet) }
         val session = withUIContext { awaitSession() } ?: return false
         return sendToGoogleCastWithRetries(session, episode.id, loadRequest(mediaInfo, startMs), mode, quiet)
@@ -399,7 +403,26 @@ class EpisodeCastSender(private val context: Context) {
         }
     }
 
+    /**
+     * Opens the controls when the device already plays the episode, at [livePositionMs]. Loading the
+     * same stream again restarted it a few seconds back, and some receivers then froze without audio.
+     * A batch send ([openControls] false) still keeps the playing episode but leaves the screen alone.
+     */
+    private suspend fun continuesOnDevice(livePositionMs: Long?, openControls: Boolean): Boolean {
+        if (livePositionMs == null || !graph.playerPreferences.castContinueSameEpisode().get()) return false
+        if (!openControls) return true
+        withUIContext {
+            if (usesDirectCast(context)) {
+                DirectCastActivity.open(context)
+            } else {
+                context.startActivity(Intent(context, ExpandedControlsActivity::class.java))
+            }
+        }
+        return true
+    }
+
     // Same rule as the player: a seen episode starts over unless the user keeps watched positions.
+    // The saved position trails the device by up to one save interval, so a live one wins over it.
     private fun startPositionMs(episode: Episode): Long {
         val keepsPosition = graph.playerPreferences.preserveWatchingPosition().get()
         return if (episode.seen && !keepsPosition) 0L else episode.lastSecondSeen

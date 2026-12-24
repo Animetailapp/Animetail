@@ -88,6 +88,8 @@ import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.data.track.anilist.Anilist
 import eu.kanade.tachiyomi.data.track.myanimelist.MyAnimeList
 import eu.kanade.tachiyomi.ui.player.cache.VideoCacheProxy
+import eu.kanade.tachiyomi.ui.player.cast.CastProgressSync
+import eu.kanade.tachiyomi.ui.player.cast.EpisodeProgressWrites
 import eu.kanade.tachiyomi.ui.player.controls.components.IndexedSegment
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.HosterState
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.PriorityChoice
@@ -797,6 +799,10 @@ class PlayerViewModel(
         stallDetector.onPosition(pos)
         val videoDuration = duration.value
         if (!earlyEndDetector.onPosition(pos, videoDuration)) return false
+        // The paused phone still reports its own, older position (a resize redraws by seeking); while
+        // casting, the device's position is the one shown and saved.
+        if (isCasting.value) return false
+        if (!paused.value) forgetCastPosition()
         onSecondReached(pos.toInt(), videoDuration.toInt())
         _pos.update { pos }
         return true
@@ -864,7 +870,8 @@ class PlayerViewModel(
 
     private fun setPausedState() {
         pausedState.value?.let {
-            if (it) {
+            // A video that finishes loading while casting would otherwise start playing on the phone too.
+            if (it || isCasting.value) {
                 pause()
             } else {
                 unpause()
@@ -967,13 +974,20 @@ class PlayerViewModel(
         }
     }
 
+    // A seek on the phone, even while paused, moves it away from where the cast device stopped.
+    private fun forgetCastPosition() {
+        currentEpisode.value?.id?.let(CastProgressSync::forgetLastSeen)
+    }
+
     fun seekBy(offset: Int, precise: Boolean = false) {
+        forgetCastPosition()
         earlyEndDetector.onSeekRequested()
         mpv.command("seek", offset.toString(), if (precise) "relative+exact" else "relative")
     }
 
     fun seekTo(position: Int, precise: Boolean = true) {
         if (position !in 0..(mpv.getPropertyInt("duration") ?: 0)) return
+        forgetCastPosition()
         earlyEndDetector.onSeekRequested()
         mpv.command("seek", position.toString(), if (precise) "absolute" else "absolute+keyframes")
     }
@@ -1378,11 +1392,12 @@ class PlayerViewModel(
      * Shows the cast device's position and, while it plays this same episode, saves its progress
      * like local playback does. A queue may have moved the device on to another episode.
      */
-    fun updateCastProgress(position: Float, castEpisodeId: Long? = null) {
+    fun updateCastProgress(position: Float, castDuration: Float, castEpisodeId: Long?) {
         _pos.update { position }
-        if (castEpisodeId != null && castEpisodeId == currentEpisode.value?.id) {
-            onSecondReached(position.toInt(), duration.value.toInt())
-        }
+        if (castEpisodeId == null || castEpisodeId != currentEpisode.value?.id) return
+        // The phone may not have loaded the video yet, so its duration can be 0 and would skip the
+        // save; the device's own duration is used first. Nothing is saved only when neither is known.
+        onSecondReached(position.toInt(), castDuration.toInt().takeIf { it > 0 } ?: duration.value.toInt())
     }
 
     fun resumeFromCast() {
@@ -2938,7 +2953,9 @@ class PlayerViewModel(
     }
 
     private val episodeCompletion = EpisodeCompletionTracker()
-    private val episodeProgressSaver = EpisodeProgressSaver { updateEpisode.await(it) }
+    private val episodeProgressSaver = EpisodeProgressSaver { update ->
+        EpisodeProgressWrites.shared.fromPhone { updateEpisode.await(update) }
+    }
 
     /**
      * Saves this [episode] last seen history if incognito mode isn't on.

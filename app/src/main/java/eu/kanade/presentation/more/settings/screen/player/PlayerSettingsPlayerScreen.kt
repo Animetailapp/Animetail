@@ -628,6 +628,12 @@ data object PlayerSettingsPlayerScreen : SearchableSettings {
                     enabled = castEnabled,
                 ),
                 Preference.PreferenceItem.SwitchPreference(
+                    preference = playerPreferences.castContinueSameEpisode(),
+                    title = stringResource(TLMR.strings.pref_cast_continue_same_episode),
+                    subtitle = stringResource(TLMR.strings.pref_cast_continue_same_episode_summary),
+                    enabled = castEnabled,
+                ),
+                Preference.PreferenceItem.SwitchPreference(
                     preference = playerPreferences.castKeepQueueOnDrop(),
                     title = stringResource(TLMR.strings.pref_cast_keep_queue_on_drop),
                     subtitle = stringResource(TLMR.strings.pref_cast_keep_queue_on_drop_summary),
