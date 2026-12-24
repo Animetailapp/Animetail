@@ -168,17 +168,7 @@ class DirectCastController(
                     val ended = session.awaitEnd()
                     logcat(LogPriority.INFO) { "Direct cast session ended: ${ended.endReason}" }
                     if (_session.value === session) {
-                        _session.value = null
-                        _device.value = null
-                        _queue.value = DirectCastQueue()
-                        _stoppedAtSeconds.value = null
-                        // The LAN servers started for this receiver are not needed any more.
-                        val googleActive = runCatching {
-                            CastContext.getSharedInstance(appContext).sessionManager.currentCastSession?.let {
-                                it.isConnected || it.isConnecting
-                            } == true
-                        }.getOrDefault(false)
-                        if (!googleActive) CastVideoUrl.stop(appContext)
+                        forgetSession()
                     }
                 }
             }
@@ -304,6 +294,32 @@ class DirectCastController(
             _queue.update { it.dropCurrent() }
             throw e
         }
+    }
+
+    private fun forgetSession() {
+        _session.value = null
+        _device.value = null
+        _queue.value = DirectCastQueue()
+        _stoppedAtSeconds.value = null
+        // The LAN servers started for this receiver are not needed any more.
+        val googleActive = runCatching {
+            CastContext.getSharedInstance(appContext).sessionManager.currentCastSession?.let {
+                it.isConnected || it.isConnecting
+            } == true
+        }.getOrDefault(false)
+        if (!googleActive) CastVideoUrl.stop(appContext)
+    }
+
+    /**
+     * Forgets the session at once, or the connection being made, and closes the receiver's app in the
+     * background: a slow receiver must not keep this backend in use.
+     */
+    fun endSession() {
+        val session = _session.value
+        if (session == null && _device.value == null) return
+        connectAttempt.incrementAndGet()
+        forgetSession()
+        if (session != null) scope.launch { session.stop() }
     }
 
     /** Stops playback on the receiver and closes its media app. */

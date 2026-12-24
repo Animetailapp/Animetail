@@ -329,7 +329,8 @@
     <string name="cast_subtitle_border_depressed">Depressed</string>
     <string name="cast_connection_error">Connection Error</string>
     <string name="pref_cast_backend">Casting backend</string>
-    <string name="pref_cast_backend_summary">Direct casting talks to Chromecasts without Google Play services, for devices where Google Cast does not work</string>
+    <string name="pref_cast_backend_summary">How the app connects to a Chromecast. Use Direct on devices where Google Cast does not work.</string>
+    <string name="pref_cast_backend_switch_notice">Changing it disconnects the current device and clears everything sent to it, including the queue.</string>
     <string name="cast_backend_auto">Automatic</string>
     <string name="cast_backend_google">Google Cast (Play services)</string>
     <string name="cast_backend_direct">Direct (no Play services)</string>

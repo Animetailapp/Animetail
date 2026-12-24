@@ -43,6 +43,7 @@ import eu.kanade.tachiyomi.ui.player.cache.VideoCacheProxy
 import eu.kanade.tachiyomi.ui.player.cast.CastBackend
 import eu.kanade.tachiyomi.ui.player.cast.CastControls
 import eu.kanade.tachiyomi.ui.player.cast.CastSendMode
+import eu.kanade.tachiyomi.ui.player.cast.disconnectCast
 import eu.kanade.tachiyomi.ui.player.loader.HosterCache
 import eu.kanade.tachiyomi.ui.player.loader.HosterPriority
 import eu.kanade.tachiyomi.ui.player.settings.HOSTER_CACHE_DURATIONS
@@ -557,6 +558,7 @@ data object PlayerSettingsPlayerScreen : SearchableSettings {
     // habilita o desabilita el uso de cast que habilitarlo o deshabilitarlo sea con switch
     @Composable
     private fun getCastGroup(playerPreferences: PlayerPreferences): Preference.PreferenceGroup {
+        val context = LocalContext.current
         val enableCast = playerPreferences.enableCast()
         val castEnabled by enableCast.collectAsState()
         val dlnaEnabled by playerPreferences.enableDlnaCast().collectAsState()
@@ -648,8 +650,13 @@ data object PlayerSettingsPlayerScreen : SearchableSettings {
                         CastBackend.DIRECT to stringResource(TLMR.strings.cast_backend_direct),
                     ),
                     title = stringResource(TLMR.strings.pref_cast_backend),
-                    subtitle = stringResource(TLMR.strings.pref_cast_backend_summary),
+                    subtitle = "%s\n" + stringResource(TLMR.strings.pref_cast_backend_summary),
                     enabled = castEnabled,
+                    dialogMessage = stringResource(TLMR.strings.pref_cast_backend_switch_notice),
+                    onValueChanged = {
+                        disconnectCast(context)
+                        true
+                    },
                 ),
             ),
         )
