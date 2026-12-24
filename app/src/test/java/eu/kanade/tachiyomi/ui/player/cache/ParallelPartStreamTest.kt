@@ -44,6 +44,8 @@ class ParallelPartStreamTest {
         nanosPerRead: Long,
         partFails: (Long) -> Boolean = { false },
         source: InputStream? = connection(offset, nanosPerRead),
+        inherited: List<ResourcePart> = emptyList(),
+        beforePart: (Long) -> Unit = {},
     ) = ParallelPartStream(
         source = source,
         offset = offset,
@@ -53,6 +55,7 @@ class ParallelPartStreamTest {
             partStarts += start
             object : PartRequest {
                 override fun open(): InputStream {
+                    beforePart(start)
                     if (partFails(start)) throw IOException("Refused")
                     return content.inputStream(start.toInt(), (end - start + 1).toInt())
                 }
@@ -66,6 +69,7 @@ class ParallelPartStreamTest {
             reopenedAt += position
             connection(position, nanosPerRead)
         },
+        inherited = inherited,
         nanoTime = { now },
     )
 
@@ -180,7 +184,7 @@ class ParallelPartStreamTest {
     fun `yielding cancels the parts and goes on with a single connection`() {
         val start = stream(offset = 0, nanosPerRead = FAST, source = null)
         val firstBytes = start.readNBytes(1000)
-        start.yieldConnections()
+        assertTrue(start.handOver(Long.MAX_VALUE).isEmpty())
 
         val read = firstBytes + start.use { it.readBytes() }
 
@@ -204,7 +208,7 @@ class ParallelPartStreamTest {
                 override fun cancel() = Unit
             }
         }
-        executor.execute(part)
+        part.downloadOn(executor)
         val buffer = ByteArray(2000)
 
         assertEquals(1000, part.read(0, buffer, 0, 2000))
@@ -225,12 +229,42 @@ class ParallelPartStreamTest {
                 override fun cancel() = Unit
             }
         }
-        part.run()
+        part.downloadOn { it.run() }
         val buffer = ByteArray(2000)
 
         assertEquals(2000, part.read(0, buffer, 0, 2000))
         assertArrayEquals(content.copyOf(2000), buffer)
         assertEquals(listOf(0L, 1000L), requested.toList())
+    }
+
+    @Test
+    fun `a newer request goes on with the parts of the older one`() {
+        val older = stream(offset = 0, nanosPerRead = FAST, source = null)
+        older.readNBytes(300 * 1024)
+        val inherited = older.handOver(200 * 1024L)
+        val inheritedStarts = inherited.map { it.start }.toSet()
+        partStarts.clear()
+
+        val read = stream(offset = 200 * 1024L, nanosPerRead = FAST, source = null, inherited = inherited)
+            .use { it.readBytes() }
+
+        assertArrayEquals(contentFrom(200 * 1024L), read)
+        assertTrue(inheritedStarts.size > 4)
+        assertTrue(partStarts.none { it in inheritedStarts })
+        older.close()
+    }
+
+    @Test
+    fun `another connection brings a part that got stuck`() {
+        val stuck = CountDownLatch(1)
+        val read = stream(offset = 0, nanosPerRead = FAST, source = null, beforePart = { start ->
+            if (start == 0L && partStarts.count { it == 0L } == 1) stuck.await()
+        }).use { it.readBytes() }
+        stuck.countDown()
+
+        assertArrayEquals(content, read)
+        assertEquals(2, partStarts.count { it == 0L })
+        assertTrue(reopenedAt.isEmpty())
     }
 
     private companion object {
