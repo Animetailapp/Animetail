@@ -77,6 +77,7 @@ import androidx.navigation3.runtime.result.ResultEventBus
 import androidx.navigation3.runtime.result.rememberResultEventBus
 import androidx.navigation3.runtime.result.rememberResultEventBusNavEntryDecorator
 import animetail.feature.mpvfiles.MpvConfig
+import com.discord.socialsdk.DiscordSocialSdkInit
 import dev.zacsweers.metro.Inject
 import eu.kanade.domain.base.BasePreferences
 import eu.kanade.domain.connections.service.ConnectionsPreferences
@@ -271,9 +272,7 @@ class MainActivity : BaseActivity() {
 
         super.onCreate(savedInstanceState)
 
-        try {
-            com.discord.socialsdk.DiscordSocialSdkInit.setEngineActivity(this)
-        } catch (_: Exception) {}
+        attachToDiscordSdk()
 
         lifecycleScope.launch {
             didMigration.value = Migrator.awaitAndRelease()
@@ -969,13 +968,18 @@ class MainActivity : BaseActivity() {
     // AM -->
     override fun onResume() {
         super.onResume()
+        attachToDiscordSdk()
         mpvConfig.copyFiles()
     }
-    override fun onDestroy() {
+
+    /**
+     * Never detached: the SDK reconnects on its own and crashes without an activity. Repeated on resume because another
+     * instance of this screen may have attached itself and closed since.
+     */
+    private fun attachToDiscordSdk() {
         try {
-            com.discord.socialsdk.DiscordSocialSdkInit.setEngineActivity(null)
+            DiscordSocialSdkInit.setEngineActivity(this)
         } catch (_: Exception) {}
-        super.onDestroy()
     }
 
     // <-- AM
