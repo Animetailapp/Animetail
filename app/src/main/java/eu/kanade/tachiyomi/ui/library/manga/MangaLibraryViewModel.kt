@@ -895,7 +895,21 @@ class MangaLibraryViewModel(
 
     fun openDeleteMangaDialog() {
         val mangaList = state.value.selection.map { it.manga }
-        state.update { it.copy(dialog = Dialog.DeleteManga(mangaList)) }
+        val dialog = when {
+            libraryPreferences.confirmLibraryRemoval.get() -> Dialog.DeleteManga(mangaList)
+
+            mangaList.any {
+                !it.isLocal() && downloadManager.getDownloadCount(it) > 0
+            } -> Dialog.DeleteDownloads(mangaList)
+
+            else -> null
+        }
+        if (dialog != null) {
+            state.update { it.copy(dialog = dialog) }
+        } else {
+            removeMangas(mangaList, deleteFromLibrary = true, deleteChapters = false)
+            clearSelection()
+        }
     }
 
     fun closeDialog() {
@@ -909,6 +923,7 @@ class MangaLibraryViewModel(
             val initialSelection: ImmutableList<CheckboxState<Category>>,
         ) : Dialog
         data class DeleteManga(val manga: List<Manga>) : Dialog
+        data class DeleteDownloads(val manga: List<Manga>) : Dialog
     }
 
     // SY -->
