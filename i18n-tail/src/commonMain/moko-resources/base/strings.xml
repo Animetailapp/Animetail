@@ -969,4 +969,5 @@
     <string name="download_converting_progress">Converting (%d%%)</string>
     <string name="download_state_converting">Converting to the format picked in the settings…</string>
     <string name="download_conversion_failed">A download couldn\'t be converted, so the original video was kept</string>
+    <string name="track_no_services_available">None of your connected tracking services can track this entry</string>
 </resources>
