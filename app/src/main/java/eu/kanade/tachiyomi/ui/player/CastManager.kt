@@ -571,6 +571,7 @@ class CastManager(
             showLoadErrorToast()
             return
         }
+        GoogleCastStoppedQueue.clear()
         // The phone's player is paused while casting, so the cast controls take its place.
         activity.startActivity(Intent(activity, ExpandedControlsActivity::class.java))
     }
