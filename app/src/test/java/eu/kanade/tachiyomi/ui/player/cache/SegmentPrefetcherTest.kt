@@ -4,10 +4,12 @@ import okhttp3.Headers
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 class SegmentPrefetcherTest {
 
@@ -32,7 +34,7 @@ class SegmentPrefetcherTest {
         prefetcher.onSegmentPlayed(segments[0], Headers.headersOf())
 
         done.await(5, TimeUnit.SECONDS)
-        segments.take(5).forEach(prefetcher::awaitPrefetch)
+        segments.take(5).forEach { prefetcher.onSegmentRequested(it) { true } }
         assertEquals(setOf("/seg-2.ts", "/seg-4.ts"), downloaded.toSet())
     }
 
@@ -46,6 +48,61 @@ class SegmentPrefetcherTest {
 
         prefetcher.onSegmentPlayed("https://cdn.example/other.ts".toHttpUrl(), Headers.headersOf())
         prefetcher.onSegmentPlayed(segments[4], Headers.headersOf())
-        prefetcher.awaitPrefetch(segments[5])
+        prefetcher.onSegmentRequested(segments[5]) { true }
+    }
+
+    @Test
+    fun `a prefetch the player reaches is stopped and its thread is done storing`() {
+        val started = CountDownLatch(1)
+        val stored = AtomicBoolean()
+        val prefetcher = SegmentPrefetcher(
+            download = { _, _ ->
+                started.countDown()
+                try {
+                    Thread.sleep(60_000)
+                } finally {
+                    stored.set(true)
+                }
+            },
+            isCached = { false },
+            segmentsAhead = 1,
+        )
+        prefetcher.registerPlaylist(segments)
+        prefetcher.onSegmentPlayed(segments[0], Headers.headersOf())
+        started.await(5, TimeUnit.SECONDS)
+
+        prefetcher.onSegmentRequested(segments[1]) { true }
+
+        assertTrue(stored.get())
+    }
+
+    @Test
+    fun `jumping ahead stops the prefetches left behind, also the waiting ones`() {
+        val started = CountDownLatch(1)
+        val interrupted = CountDownLatch(1)
+        val prefetcher = SegmentPrefetcher(
+            download = { url, _ ->
+                downloaded += url.encodedPath
+                started.countDown()
+                if (url == segments[1]) {
+                    try {
+                        Thread.sleep(60_000)
+                    } catch (e: InterruptedException) {
+                        interrupted.countDown()
+                    }
+                }
+            },
+            isCached = { false },
+            segmentsAhead = 2,
+            parallelism = 1,
+        )
+        prefetcher.registerPlaylist(segments)
+        prefetcher.onSegmentPlayed(segments[0], Headers.headersOf())
+        started.await(5, TimeUnit.SECONDS)
+
+        prefetcher.onSegmentRequested(segments[5]) { true }
+
+        assertTrue(interrupted.await(5, TimeUnit.SECONDS))
+        assertEquals(listOf("/seg-2.ts"), downloaded.toList())
     }
 }

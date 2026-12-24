@@ -7,7 +7,9 @@ import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
+import okhttp3.ResponseBody.Companion.asResponseBody
 import okhttp3.ResponseBody.Companion.toResponseBody
+import okio.Buffer
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -128,6 +130,78 @@ class VideoCacheProxyTest {
     }
 
     @Test
+    fun `reopening a video soon doesn't ask for its playlist again`() {
+        val requests = AtomicInteger()
+        val proxy = VideoCacheProxy(answering(requests) { code(200).body(PLAYLIST.toResponseBody(HLS)) }, store())
+        val playlistUrl = proxy.proxyUrl("https://cdn.example/index.m3u8", CACHE_KEY)!!
+
+        val first = get(playlistUrl)
+        val second = get(playlistUrl)
+        assertEquals(first, second)
+        assertEquals(1, requests.get())
+
+        // A new link for the same video lists other segments
+        get(proxy.proxyUrl("https://cdn.example/new/index.m3u8", CACHE_KEY)!!)
+        assertEquals(2, requests.get())
+        proxy.stop()
+    }
+
+    @Test
+    fun `a refused segment makes the playlist be asked for again`() {
+        val playlistRequests = AtomicInteger()
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val response = Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).message("")
+            if (chain.request().url.encodedPath.endsWith("m3u8")) {
+                playlistRequests.incrementAndGet()
+                response.code(200).body(PLAYLIST.toResponseBody(HLS)).build()
+            } else {
+                response.code(403).body("".toResponseBody(VIDEO)).build()
+            }
+        }.build()
+        val proxy = VideoCacheProxy(client, store())
+        val playlistUrl = proxy.proxyUrl("https://cdn.example/index.m3u8", CACHE_KEY)!!
+
+        val segmentUrl = get(playlistUrl).lines().first { it.startsWith("http") }
+        Thread.sleep(20)
+        get(segmentUrl)
+        get(playlistUrl)
+
+        assertEquals(2, playlistRequests.get())
+        proxy.stop()
+    }
+
+    @Test
+    fun `a segment without a declared size is stored once it was read to the end`() {
+        val requests = AtomicInteger()
+        val client = answering(requests) {
+            code(200).header("Transfer-Encoding", "chunked")
+                .body(Buffer().write(cachedContent).asResponseBody(VIDEO, contentLength = -1))
+        }
+        val proxy = VideoCacheProxy(client, store())
+        val segmentUrl = proxy.proxyUrl("https://cdn.example/seg-1.ts")!!
+
+        repeat(2) {
+            val played = OkHttpClient().newCall(Request.Builder().url(segmentUrl).build()).execute()
+                .use { it.body.bytes() }
+            assertArrayEquals(cachedContent, played)
+        }
+
+        assertEquals(1, requests.get())
+        proxy.stop()
+    }
+
+    private fun store() = VideoCacheStore(dir, { Long.MAX_VALUE }, blockSize = 10)
+
+    private fun get(url: String): String =
+        OkHttpClient().newCall(Request.Builder().url(url).build()).execute().use { it.body.string() }
+
+    private fun answering(requests: AtomicInteger, answer: Response.Builder.() -> Response.Builder): OkHttpClient =
+        OkHttpClient.Builder().addInterceptor { chain ->
+            requests.incrementAndGet()
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).message("").answer().build()
+        }.build()
+
+    @Test
     fun `isIdle tracks request activity and server lifecycle`() {
         val store = VideoCacheStore(dir, { Long.MAX_VALUE }, blockSize = 10)
         val proxy = VideoCacheProxy(upstreamServing(cachedContent), store)
@@ -211,6 +285,8 @@ class VideoCacheProxyTest {
 
     companion object {
         private const val CACHE_KEY = "source|episode|Voe|Voe"
+        private const val PLAYLIST = "#EXTM3U\n#EXTINF:10,\nseg-1.ts\n#EXT-X-ENDLIST\n"
         private val VIDEO = "video/mp4".toMediaType()
+        private val HLS = "application/vnd.apple.mpegurl".toMediaType()
     }
 }
