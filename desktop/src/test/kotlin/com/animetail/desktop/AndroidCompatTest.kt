@@ -31,6 +31,8 @@ import eu.kanade.tachiyomi.animesource.model.SEpisode
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.network.GET
 import eu.kanade.tachiyomi.network.NetworkHelper
+import eu.kanade.tachiyomi.network.interceptor.UncaughtExceptionInterceptor
+import eu.kanade.tachiyomi.network.interceptor.UserAgentInterceptor
 import eu.kanade.tachiyomi.source.model.FilterList
 import eu.kanade.tachiyomi.source.model.MangasPage
 import eu.kanade.tachiyomi.source.model.Page
@@ -44,7 +46,9 @@ import kotlinx.coroutines.test.runTest
 import okhttp3.Request
 import okhttp3.Response
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.io.TempDir
+import java.io.IOException
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.io.BufferedInputStream
@@ -470,5 +474,23 @@ class AndroidCompatTest {
         redirectedTo shouldBe "https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.pb"
         redirected.size shouldBe 1
         redirected.first().pkg shouldBe "pkg.redirect"
+    }
+
+    @Test
+    fun `NetworkHelper includes UncaughtExceptionInterceptor first and UserAgentInterceptor`(@TempDir tempDir: File) {
+        InjektBootstrap.initForTest(tempDir)
+        val helper = Injekt.get<NetworkHelper>()
+        val interceptors = helper.client.interceptors
+        (interceptors.firstOrNull() is UncaughtExceptionInterceptor) shouldBe true
+        interceptors.any { it is UserAgentInterceptor } shouldBe true
+
+        val wrappingClient = OkHttpClient.Builder()
+            .addInterceptor(UncaughtExceptionInterceptor())
+            .addInterceptor { _ -> throw IllegalStateException("boom") }
+            .build()
+        val ex = assertThrows<IOException> {
+            wrappingClient.newCall(Request.Builder().url("https://example.com").build()).execute()
+        }
+        ex.cause?.message shouldBe "boom"
     }
 }

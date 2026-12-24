@@ -1,6 +1,8 @@
 package eu.kanade.tachiyomi.network
 
 import android.content.Context
+import eu.kanade.tachiyomi.network.interceptor.UncaughtExceptionInterceptor
+import eu.kanade.tachiyomi.network.interceptor.UserAgentInterceptor
 import okhttp3.Cache
 import okhttp3.Cookie
 import okhttp3.CookieJar
@@ -56,19 +58,9 @@ class NetworkHelper(
         .callTimeout(2, TimeUnit.MINUTES)
         .followRedirects(true)
         .followSslRedirects(true)
+        .addInterceptor(UncaughtExceptionInterceptor())
+        .addInterceptor(UserAgentInterceptor(::defaultUserAgentProvider))
         .addInterceptor(BrotliInterceptor)
-        .addInterceptor { chain ->
-            val req = chain.request()
-            if (req.header("User-Agent") == null) {
-                chain.proceed(
-                    req.newBuilder()
-                        .header("User-Agent", defaultUserAgentProvider())
-                        .build(),
-                )
-            } else {
-                chain.proceed(req)
-            }
-        }
         .cache(Cache(cacheDir.also { it.mkdirs() }, 20L * 1024 * 1024))
         .build()
 
