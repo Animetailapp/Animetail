@@ -188,10 +188,7 @@ fun GestureHandler(
                 var wasPlayerAlreadyPause = false
                 var lastLiveSeekAt = 0L
                 val finishSeek = {
-                    // Seek first: the new position only counts as asked for once the seek was requested.
-                    viewModel.seekTo(viewModel.seekPosition.value.coerceIn(0f, duration).toInt(), preciseSeeking)
-                    viewModel.gestureSeekAmount.update { null }
-                    viewModel.updatePlayBackPos(viewModel.seekPosition.value)
+                    viewModel.finishSwipeSeek(duration, preciseSeeking)
                     viewModel.updateIsSeeking(false)
                     viewModel.hideSeekBar()
                     if (!wasPlayerAlreadyPause) viewModel.unpause()
@@ -420,3 +417,13 @@ fun calculateNewHorizontalGestureValue(originalValue: Float, startingX: Float, n
 
 /** Wait between seeks of the video itself while swiping, so slow streams can keep up. */
 private const val LIVE_SEEK_INTERVAL_MS = 150L
+
+/** Goes to the position the swipe ended at, which doesn't count as watched. */
+internal fun PlayerViewModel.finishSwipeSeek(duration: Float, precise: Boolean) {
+    val target = seekPosition.value
+    // Seek first: the new position only counts as asked for once the seek was requested.
+    seekTo(target.coerceIn(0f, duration).toInt(), precise)
+    updatePlayBackPos(target)
+    // Cleared last: without it updatePlayBackPos takes the new position as watched.
+    gestureSeekAmount.update { null }
+}
