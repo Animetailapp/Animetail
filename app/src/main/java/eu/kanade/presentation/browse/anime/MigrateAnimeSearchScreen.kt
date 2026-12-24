@@ -20,6 +20,7 @@ fun MigrateAnimeSearchScreen(
     onSearch: (String) -> Unit,
     onChangeSearchFilter: (AnimeSourceFilter) -> Unit,
     onToggleResults: () -> Unit,
+    onRefresh: () -> Unit,
     getAnime: @Composable (Anime) -> State<Anime>,
     onClickSource: (AnimeSource) -> Unit,
     onClickItem: (Anime) -> Unit,
@@ -39,6 +40,7 @@ fun MigrateAnimeSearchScreen(
                 onChangeSearchFilter = onChangeSearchFilter,
                 onlyShowHasResults = state.onlyShowHasResults,
                 onToggleResults = onToggleResults,
+                onRefresh = onRefresh,
                 scrollBehavior = scrollBehavior,
             )
         },
@@ -46,6 +48,9 @@ fun MigrateAnimeSearchScreen(
         GlobalSearchContent(
             fromSourceId = fromSourceId,
             items = state.filteredItems,
+            isRefreshing = state.isRefreshing,
+            canRefresh = state.total > 0,
+            onRefresh = onRefresh,
             contentPadding = paddingValues,
             getAnime = getAnime,
             onClickSource = onClickSource,
