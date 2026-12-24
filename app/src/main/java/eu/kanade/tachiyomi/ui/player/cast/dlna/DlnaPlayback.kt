@@ -7,8 +7,10 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
+import eu.kanade.tachiyomi.ui.player.cast.CastEpisodeInfo
 import eu.kanade.tachiyomi.ui.player.cast.CastProxyService
 import eu.kanade.tachiyomi.ui.player.cast.EpisodeCastSender
+import eu.kanade.tachiyomi.ui.player.cast.relativeSeekTarget
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -30,6 +32,14 @@ import java.io.IOException
 internal data class DlnaMedia(val title: String, val subtitle: String, val imageUrl: String?) {
     /** The name the renderer shows for the video. */
     val displayName: String get() = subtitle.ifEmpty { title }
+
+    companion object {
+        fun of(episode: CastEpisodeInfo) = DlnaMedia(
+            title = episode.animeTitle,
+            subtitle = episode.episodeName,
+            imageUrl = episode.artwork?.localModel,
+        )
+    }
 }
 
 /**
@@ -203,8 +213,15 @@ class DlnaPlayback(context: Context) {
         }
     }
 
-    fun seekBy(seconds: Int) =
-        seekTo((state.value.positionAt(SystemClock.elapsedRealtime()) + seconds).coerceAtLeast(0.0))
+    fun seekBy(seconds: Int) {
+        val current = state.value
+        val targetMs = relativeSeekTarget(
+            positionMs = (current.positionAt(SystemClock.elapsedRealtime()) * 1000).toLong(),
+            offsetMs = seconds * 1000L,
+            durationMs = (current.durationSeconds * 1000).toLong(),
+        )
+        seekTo(targetMs / 1000.0)
+    }
 
     /** Restarts the video after its first seconds, otherwise goes back to the one before. */
     internal fun skipToPrevious() {
