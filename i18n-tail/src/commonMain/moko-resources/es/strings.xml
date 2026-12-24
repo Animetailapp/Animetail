@@ -30,7 +30,7 @@
   <string name="connections_info">Servicios especiales exclusivos de Animetail que mejoran la forma en que usas la app</string>
   <string name="connections_discord">Discord</string>
   <string name="connections_discord_info">Este servicio de Discord funciona a través de inicio de sesión con token. Úsalo bajo tu propio riesgo. Tu token se guarda localmente y Animetail no lo comparte en ningún otro lugar</string>
-  <string name="pref_discord_rpc">Discord Rica Presence</string>
+  <string name="pref_discord_rpc">Discord Rich Presence</string>
   <string name="show_chapters_titles_title">Mostrar títulos de episodios/capítulos</string>
   <string name="show_chapters_titles_subtitle">Mostrar el título del episodio/capítulo que estás leyendo</string>
   <string name="pref_enable_discord_rpc">Habilitar Discord Rich Presence</string>
