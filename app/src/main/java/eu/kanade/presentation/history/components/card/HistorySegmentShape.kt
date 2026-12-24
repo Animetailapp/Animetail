@@ -4,7 +4,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.dp
 import eu.kanade.domain.history.SegmentPosition
 
-private val OuterCorner = 16.dp
+private val OuterCorner = 10.dp
 private val InnerCorner = 4.dp
 
 /** Rounds only the outer corners of a stack of rows, so neighbours read as one segmented list. */
