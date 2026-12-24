@@ -104,6 +104,7 @@ import eu.kanade.tachiyomi.ui.player.cast.components.google.GoogleCastVolumeShee
 import eu.kanade.tachiyomi.ui.player.cast.components.google.rememberGoogleCastQueue
 import eu.kanade.tachiyomi.ui.player.cast.components.volume.volumeIcon
 import eu.kanade.tachiyomi.ui.player.cast.seekBy
+import eu.kanade.tachiyomi.ui.player.cast.shownSpeed
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import logcat.LogPriority
@@ -209,7 +210,7 @@ fun ExpandedControllerScreen(
                     duration = receiverDuration(safeClient)
                     showMetadataOf(safeClient)
                     mediaStatus = safeClient.mediaStatus
-                    safeClient.mediaStatus?.playbackRate?.takeIf { it > 0 }?.let { currentSpeed = it.toFloat() }
+                    currentSpeed = shownSpeed(safeClient.mediaStatus?.playbackRate?.toFloat(), castSpeed.current)
                 }
             }
 

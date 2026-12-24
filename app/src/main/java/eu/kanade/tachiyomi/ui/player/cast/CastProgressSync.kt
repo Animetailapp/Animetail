@@ -298,7 +298,7 @@ object CastProgressSync {
         speedCallback?.let { trackedClient?.unregisterCallback(it) }
         val speed = CastPlaybackSpeed(context.appGraph.playerPreferences)
         val callback = object : RemoteMediaClient.Callback() {
-            override fun onStatusUpdated() = speed.onStatusUpdated(client)
+            override fun onStatusUpdated() = speed.onStatusUpdated(client, scope)
         }
         client.registerCallback(callback)
         speedCallback = callback

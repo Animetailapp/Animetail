@@ -10,7 +10,6 @@ import com.google.android.gms.cast.MediaStatus
 import com.google.android.gms.cast.framework.CastContext
 import com.google.android.gms.cast.framework.CastSession
 import com.google.android.gms.cast.framework.media.RemoteMediaClient
-import com.google.android.gms.common.api.PendingResult
 import eu.kanade.tachiyomi.animesource.AnimeSource
 import eu.kanade.tachiyomi.animesource.model.Hoster
 import eu.kanade.tachiyomi.animesource.model.Video
@@ -514,9 +513,6 @@ class EpisodeCastSender(private val context: Context) {
         }
         return result.status.isSuccess
     }
-
-    private suspend fun PendingResult<RemoteMediaClient.MediaChannelResult>.awaitResult() =
-        suspendCancellableCoroutine { continuation -> setResultCallback { continuation.resume(it) } }
 
     companion object {
         private const val CONNECTION_POLL_MS = 1_000L
