@@ -183,7 +183,8 @@ class DownloadStreamRelay(
         }
 
         val length = upstream.body.contentLength()
-        val body = if (readAhead && code == 206 && length >= MIN_PARALLEL_BYTES && url.host !in LOOPBACK_HOSTS) {
+        val downloadsAhead = readAhead && length >= MIN_PARALLEL_BYTES && url.host !in LOOPBACK_HOSTS
+        val body = if (downloadsAhead && (code == 206 || servesRanges(url, upstream))) {
             val start = startOffset(upstream, range)
             upstream.close()
             ParallelRangeStream(start, start + length, RANGE_CHUNK_BYTES, { parallelRanges }, readAheadExecutor) {
@@ -255,6 +256,10 @@ class DownloadStreamRelay(
         }
         return bytes
     }
+
+    /** OK.ru answers 200 to a range that covers the whole file, so [response] alone doesn't tell. */
+    private fun servesRanges(url: HttpUrl, response: okhttp3.Response): Boolean =
+        response.header("Accept-Ranges") == "bytes" && fetch(url, "bytes=0-0").use { it.code == 206 }
 
     /** Fetches [range], opening fewer connections from then on when the host refuses that many. */
     private fun fetchAcceptedRange(url: HttpUrl, range: String): okhttp3.Response {

@@ -199,8 +199,21 @@ class DownloadStreamRelayTest {
 
     @Test
     fun `a file is downloaded over fewer connections when the host refuses many`() {
-        val file = Random(2).nextBytes(24 * 1024 * 1024)
-        val fileHost = LimitedHost(file, maxConnections = 4)
+        val fileHost = downloadFrom(LimitedHost(Random(2).nextBytes(24 * 1024 * 1024), maxConnections = 4))
+
+        (fileHost.refused.get() > 0) shouldBe true
+    }
+
+    @Test
+    fun `a host that answers a whole file with 200 is still read in parts`() {
+        val file = Random(3).nextBytes(24 * 1024 * 1024)
+        val fileHost =
+            downloadFrom(LimitedHost(file, maxConnections = 16, wholeFileStatus = NanoHTTPD.Response.Status.OK))
+
+        (fileHost.parts.get() >= 24) shouldBe true
+    }
+
+    private fun downloadFrom(fileHost: LimitedHost): LimitedHost {
         fileHost.start(NanoHTTPD.SOCKET_READ_TIMEOUT, true)
         val client = OkHttpClient.Builder().dns { listOf(InetAddress.getByName("127.0.0.1")) }.build()
         val fileRelay = DownloadStreamRelay(client, Headers.headersOf()).open()
@@ -213,30 +226,35 @@ class DownloadStreamRelayTest {
                 .build()
             val body = ffmpeg.newCall(request).execute().use { it.body.bytes() }
 
-            body.contentEquals(file) shouldBe true
-            (fileHost.refused.get() > 0) shouldBe true
+            body.contentEquals(fileHost.file) shouldBe true
             fileRelay.failure.shouldBeNull()
         } finally {
             fileRelay.stop()
             fileHost.stop()
         }
+        return fileHost
     }
 
     /** Answers 429 to the requests over [maxConnections] at the same time. */
-    private class LimitedHost(private val file: ByteArray, private val maxConnections: Int) :
-        NanoHTTPD("127.0.0.1", 0) {
+    private class LimitedHost(
+        val file: ByteArray,
+        private val maxConnections: Int,
+        private val wholeFileStatus: NanoHTTPD.Response.Status = NanoHTTPD.Response.Status.PARTIAL_CONTENT,
+    ) : NanoHTTPD("127.0.0.1", 0) {
         val refused = AtomicInteger()
+        val parts = AtomicInteger()
         private val active = AtomicInteger()
 
         override fun serve(session: IHTTPSession): Response {
             val (start, end) = session.headers.getValue("range").substringAfter("bytes=").split('-')
             // The first request is open-ended, and closed once its size is known
-            if (end.isEmpty()) return part(start.toInt(), file.size - 1)
+            if (end.isEmpty()) return part(start.toInt(), file.size - 1, wholeFileStatus)
             try {
                 if (active.incrementAndGet() > maxConnections) {
                     refused.incrementAndGet()
                     return newFixedLengthResponse(Response.Status.TOO_MANY_REQUESTS, MIME_PLAINTEXT, "")
                 }
+                parts.incrementAndGet()
                 Thread.sleep(50)
                 return part(start.toInt(), end.toInt())
             } finally {
@@ -244,14 +262,23 @@ class DownloadStreamRelayTest {
             }
         }
 
-        private fun part(start: Int, end: Int): Response {
+        private fun part(
+            start: Int,
+            end: Int,
+            status: Response.Status = Response.Status.PARTIAL_CONTENT,
+        ): Response {
             val length = end - start + 1
             return newFixedLengthResponse(
-                Response.Status.PARTIAL_CONTENT,
+                status,
                 "video/mp4",
                 file.inputStream(start, length),
                 length.toLong(),
-            ).apply { addHeader("Content-Range", "bytes $start-$end/${file.size}") }
+            ).apply {
+                addHeader("Accept-Ranges", "bytes")
+                if (status == Response.Status.PARTIAL_CONTENT) {
+                    addHeader("Content-Range", "bytes $start-$end/${file.size}")
+                }
+            }
         }
     }
 
