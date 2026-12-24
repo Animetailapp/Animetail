@@ -138,14 +138,27 @@ abstract class MangaSearchViewModel(
         this.lastQuery = query
         this.lastSourceFilter = sourceFilter
 
+        startSearch(query, reuseResults = sameQuery, refresh = false)
+    }
+
+    /** Repeats the last search in every source, keeping the current results until the new ones arrive or if they fail. */
+    fun refresh() {
+        val query = lastQuery ?: return
+        startSearch(query, reuseResults = true, refresh = true)
+    }
+
+    private fun startSearch(query: String, reuseResults: Boolean, refresh: Boolean) {
         searchJob?.cancel()
+        state.update { it.copy(isRefreshing = refresh) }
 
         searchJob = viewModelScope.launchIO {
             val sources = getSelectedSources()
 
             // Reuse previous results if possible
-            if (sameQuery) {
-                val existingResults = state.value.items
+            if (reuseResults) {
+                val existingResults = state.value.items.filterValues {
+                    !refresh || (it is MangaSearchItemResult.Success && !it.isEmpty)
+                }
                 updateItems(
                     sources
                         .associateWith { existingResults[it] ?: MangaSearchItemResult.Loading },
@@ -159,7 +172,7 @@ abstract class MangaSearchViewModel(
 
             sources.map { source ->
                 async {
-                    if (state.value.items[source] !is MangaSearchItemResult.Loading) {
+                    if (!refresh && state.value.items[source] !is MangaSearchItemResult.Loading) {
                         return@async
                     }
                     try {
@@ -183,13 +196,14 @@ abstract class MangaSearchViewModel(
                         }
                     } catch (e: Throwable) {
                         if (e is CancellationException) throw e
-                        if (isActive) {
+                        if (isActive && state.value.items[source] is MangaSearchItemResult.Loading) {
                             updateItem(source, MangaSearchItemResult.Error(e))
                         }
                     }
                 }
             }
                 .awaitAll()
+            state.update { it.copy(isRefreshing = false) }
         }
     }
 
@@ -229,6 +243,7 @@ abstract class MangaSearchViewModel(
         val searchQuery: String? = null,
         val sourceFilter: MangaSourceFilter = MangaSourceFilter.PinnedOnly,
         val onlyShowHasResults: Boolean = false,
+        val isRefreshing: Boolean = false,
         val items: Map<CatalogueSource, MangaSearchItemResult> = mapOf(),
         val dialog: Dialog? = null,
     ) {

@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.data.track
 
 import dev.icerock.moko.resources.StringResource
 import eu.kanade.domain.track.anime.model.toDomainTrack
+import eu.kanade.tachiyomi.animesource.AnimeSource
 import eu.kanade.tachiyomi.animesource.model.Credit
 import eu.kanade.tachiyomi.data.database.models.anime.AnimeTrack
 import eu.kanade.tachiyomi.data.track.model.AnimeTrackSearch
@@ -130,4 +131,9 @@ interface AnimeTracker : Tracker {
     }
 
     fun getStatusForAnime(status: Long): StringResource?
+}
+
+/** Whether this service can track anime from [source]: some only cover the other kind of entry or their own server. */
+fun Tracker.canTrack(source: AnimeSource): Boolean {
+    return this is AnimeTracker && (this as? EnhancedAnimeTracker)?.accept(source) != false
 }

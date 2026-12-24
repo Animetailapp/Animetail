@@ -1,11 +1,14 @@
 package eu.kanade.tachiyomi.data.download.anime
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
@@ -14,8 +17,9 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * A download whose FFmpeg session stops making progress must fail, so it is retried, instead of
- * holding the download queue forever. A slow download that keeps making progress must not.
+ * A download whose FFmpeg session stops making progress, or whose links never come, must fail,
+ * so it is retried, instead of holding the download queue forever. A slow download that keeps
+ * making progress must not.
  */
 class ProgressTimeoutTest {
 
@@ -105,5 +109,33 @@ class ProgressTimeoutTest {
         }
 
         assertEquals("Server returned 403 Forbidden", error.message)
+    }
+
+    @Test
+    fun `link extraction that never answers fails after the timeout`() = runTest {
+        assertThrows<LinkTimeoutException> { withLinkTimeout(2.minutes) { awaitCancellation() } }
+
+        assertEquals(2.minutes.inWholeMilliseconds, currentTime)
+    }
+
+    @Test
+    fun `link extraction that answers in time returns its result, null included`() = runTest {
+        val result: String? = withLinkTimeout(2.minutes) {
+            delay(1.minutes)
+            null
+        }
+
+        assertNull(result)
+    }
+
+    @Test
+    fun `link extraction that ignores cancellation still fails after the timeout`() = runTest {
+        assertThrows<LinkTimeoutException> {
+            withLinkTimeout(2.minutes) {
+                withContext(NonCancellable) { delay(10.minutes) }
+            }
+        }
+
+        assertEquals(2.minutes.inWholeMilliseconds, currentTime)
     }
 }

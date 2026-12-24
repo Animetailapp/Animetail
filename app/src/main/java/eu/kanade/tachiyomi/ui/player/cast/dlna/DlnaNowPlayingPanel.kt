@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -14,11 +13,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import eu.kanade.tachiyomi.ui.player.cast.direct.ui.CastPlaybackOptions
 import eu.kanade.tachiyomi.ui.player.cast.direct.ui.CastSeekBar
-import eu.kanade.tachiyomi.ui.player.cast.direct.ui.CastStatusPill
 import eu.kanade.tachiyomi.ui.player.cast.direct.ui.CastTransportControls
 import eu.kanade.tachiyomi.ui.player.cast.direct.ui.CastVolumeButton
-import eu.kanade.tachiyomi.ui.player.cast.direct.ui.NowPlayingArtwork
-import eu.kanade.tachiyomi.ui.player.cast.direct.ui.NowPlayingTitles
+import eu.kanade.tachiyomi.ui.player.cast.direct.ui.NowPlayingHeader
 import eu.kanade.tachiyomi.ui.player.cast.direct.ui.StopVideoButton
 import eu.kanade.tachiyomi.ui.player.cast.direct.ui.UpNextBanner
 import tachiyomi.i18n.tail.TLMR
@@ -38,9 +35,12 @@ internal fun DlnaNowPlayingPanel(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        NowPlayingArtwork(imageUrl = media?.imageUrl, modifier = Modifier.widthIn(max = 170.dp).fillMaxWidth(0.4f))
-        NowPlayingTitles(title = media?.title.orEmpty(), subtitle = media?.subtitle.orEmpty())
-        CastStatusPill(status = state.playbackStatus)
+        NowPlayingHeader(
+            imageUrl = media?.imageUrl,
+            title = media?.title.orEmpty(),
+            subtitle = media?.subtitle.orEmpty(),
+            status = state.playbackStatus,
+        )
         val next = state.queue.next
         if (next != null && nextStartsInSeconds != null) {
             UpNextBanner(

@@ -141,14 +141,27 @@ abstract class AnimeSearchViewModel(
         this.lastQuery = query
         this.lastSourceFilter = sourceFilter
 
+        startSearch(query, reuseResults = sameQuery, refresh = false)
+    }
+
+    /** Repeats the last search in every source, keeping the current results until the new ones arrive or if they fail. */
+    fun refresh() {
+        val query = lastQuery ?: return
+        startSearch(query, reuseResults = true, refresh = true)
+    }
+
+    private fun startSearch(query: String, reuseResults: Boolean, refresh: Boolean) {
         searchJob?.cancel()
+        state.update { it.copy(isRefreshing = refresh) }
 
         searchJob = viewModelScope.launch {
             val sources = getSelectedSources()
 
             // Reuse previous results if possible
-            if (sameQuery) {
-                val existingResults = state.value.items
+            if (reuseResults) {
+                val existingResults = state.value.items.filterValues {
+                    !refresh || (it is AnimeSearchItemResult.Success && !it.isEmpty)
+                }
                 updateItems(
                     sources
                         .associateWith { existingResults[it] ?: AnimeSearchItemResult.Loading }
@@ -163,7 +176,7 @@ abstract class AnimeSearchViewModel(
             }
             sources.map { source ->
                 async {
-                    if (state.value.items[source] !is AnimeSearchItemResult.Loading) {
+                    if (!refresh && state.value.items[source] !is AnimeSearchItemResult.Loading) {
                         return@async
                     }
                     try {
@@ -187,13 +200,14 @@ abstract class AnimeSearchViewModel(
                         }
                     } catch (e: Throwable) {
                         if (e is CancellationException) throw e
-                        if (isActive) {
+                        if (isActive && state.value.items[source] is AnimeSearchItemResult.Loading) {
                             updateItem(source, AnimeSearchItemResult.Error(e))
                         }
                     }
                 }
             }
                 .awaitAll()
+            state.update { it.copy(isRefreshing = false) }
         }
     }
 
@@ -224,6 +238,7 @@ abstract class AnimeSearchViewModel(
         val searchQuery: String? = null,
         val sourceFilter: AnimeSourceFilter = AnimeSourceFilter.PinnedOnly,
         val onlyShowHasResults: Boolean = false,
+        val isRefreshing: Boolean = false,
         val items: PersistentMap<AnimeSource, AnimeSearchItemResult> = persistentMapOf(),
     ) {
         val progress: Int = items.count { it.value !is AnimeSearchItemResult.Loading }
