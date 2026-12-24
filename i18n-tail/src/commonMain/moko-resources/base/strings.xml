@@ -623,7 +623,7 @@
     <string name="pref_download_read_ahead_summary">Fetches the next parts of an episode at the same time, which speeds up servers that are slow per connection, such as MP4Upload. Turn it off if a server refuses several connections</string>
     <string name="pref_parallel_downloads_any_source_summary">Fills the maximum downloads with any queued episodes, whatever their source or anime. Some servers allow only one download at a time and make the rest wait</string>
     <string name="pref_play_finished_download">Play downloads once finished</string>
-    <string name="pref_play_finished_download_summary">A video downloaded from the quality sheet keeps playing from the downloaded file, at the same position</string>
+    <string name="pref_play_finished_download_summary">When the episode being watched finishes downloading, it keeps playing from the downloaded file, at the same position</string>
     <string name="cast_episode_no_video">No video found to cast this episode</string>
     <string name="cast_library_nothing_to_watch">The selected anime have no episodes left to watch</string>
     <string name="cast_loading_video">Loading the video to cast…</string>
@@ -684,6 +684,7 @@
 
 
     <string name="cast_status_paused">Paused</string>
+    <string name="cast_switch_time">Switch the time shown</string>
 
 
     <string name="cast_status_finished">Finished</string>
@@ -933,4 +934,41 @@
     <string name="cast_device_type_samsung">Samsung · %1$s</string>
     <string name="pref_use_tracker_info">Use the tracker\'s info</string>
     <string name="pref_use_tracker_info_summary">When you start tracking an entry, show the tracker\'s title, author, artist and description. Anything missing comes from the extension. Your own edits and the tags don\'t change</string>
+    <string name="pref_category_download_conversion">Conversion</string>
+    <string name="pref_convert_downloads">Convert downloaded episodes</string>
+    <string name="pref_convert_downloads_summary">Converts each episode once downloaded, for players or devices that can\'t play the format the server sends</string>
+    <string name="pref_converted_container">Format</string>
+    <string name="download_container_mp4">MP4 (plays almost everywhere)</string>
+    <string name="download_container_mkv">MKV (keeps every audio track, subtitle and font)</string>
+    <string name="pref_converted_video_codec">Video codec</string>
+    <string name="download_video_codec_original">Keep the original (no quality loss)</string>
+    <string name="download_video_codec_h264">H.264 / AVC (most compatible)</string>
+    <string name="download_video_codec_h265">H.265 / HEVC (smaller files)</string>
+    <string name="pref_delete_original_after_converting">Delete the original after converting</string>
+    <string name="pref_delete_original_after_converting_summary">Recommended. The original is only deleted once the converted video is checked to be playable. When off, it is kept next to it and the app plays the converted one</string>
+    <string name="download_conversion_info">Converting uses the device\'s hardware encoder: re-encoding takes a few minutes per episode and lowers the quality a little. Videos are never upscaled. HDR and Dolby Vision videos keep their original video, since the encoder would wash out their colors, and re-encoded video is 8-bit. MP4 can\'t hold image subtitles or fonts: they are dropped and styled subtitles become plain text. If a conversion fails, the downloaded video is kept as it is</string>
+    <string name="downloads_kept_original">Converted, original kept (%1$s)</string>
+    <string name="downloads_delete_kept_original">Delete the original</string>
+    <string name="downloads_restore_kept_original">Go back to the original</string>
+    <string name="downloads_delete_kept_originals">Delete the kept originals</string>
+    <string name="downloads_restore_kept_originals">Go back to the originals</string>
+    <string name="downloads_keep_video_failed">Some videos couldn\'t be changed</string>
+    <string name="pref_conversion_preset">Preset</string>
+    <string name="download_preset_automatic">Automatic: only what this device can\'t play (recommended)</string>
+    <string name="download_preset_balanced">Quality and size: MKV + H.265</string>
+    <string name="download_preset_compatible">Universal compatibility: MP4 + H.264 + AAC</string>
+    <string name="download_preset_space_saver">Space saver: MKV + H.265, up to 720p</string>
+    <string name="download_preset_custom">Custom: the options below</string>
+    <string name="pref_converted_max_height">Maximum resolution</string>
+    <string name="download_max_height_original">Keep the original</string>
+    <string name="pref_converted_quality">Quality</string>
+    <string name="download_quality_high">High (bigger files)</string>
+    <string name="download_quality_balanced">Balanced (about like the original)</string>
+    <string name="download_quality_small">Small files</string>
+    <string name="pref_converted_audio">Audio</string>
+    <string name="download_audio_original">Keep the original</string>
+    <string name="download_audio_aac">AAC (most compatible)</string>
+    <string name="download_converting_progress">Converting (%d%%)</string>
+    <string name="download_state_converting">Converting to the format picked in the settings…</string>
+    <string name="download_conversion_failed">A download couldn\'t be converted, so the original video was kept</string>
 </resources>

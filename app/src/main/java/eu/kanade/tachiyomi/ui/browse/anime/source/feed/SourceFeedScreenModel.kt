@@ -22,11 +22,14 @@ import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.presentation.browse.anime.SourceFeedUI
 import eu.kanade.tachiyomi.animesource.AnimeCatalogueSource
 import eu.kanade.tachiyomi.animesource.model.AnimeFilterList
+import eu.kanade.tachiyomi.animesource.model.AnimeHomeSection
+import eu.kanade.tachiyomi.ui.browse.anime.source.homeSectionsOrEmpty
 import eu.kanade.tachiyomi.ui.browse.feed.MAX_FEED_ITEMS
 import exh.util.nullIfBlank
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -95,6 +98,8 @@ open class SourceFeedScreenModel(
     var source = sourceManager.getOrStub(sourceId)
 
     private val coroutineDispatcher = Executors.newFixedThreadPool(5).asCoroutineDispatcher()
+
+    private var homeSections: List<AnimeHomeSection>? = null
 
     val startExpanded by uiPreferences.expandFilters.asState(viewModelScope)
 
@@ -214,10 +219,23 @@ open class SourceFeedScreenModel(
                     null
                 },
                 SourceFeedUI.Browse(null),
-            ) + feedSavedSearch
-                .map { SourceFeedUI.SourceSavedSearch(it, savedSearches[it.savedSearch]!!, null) }
+            ) + homeSections(source)
+                .mapIndexed { index, section ->
+                    SourceFeedUI.SourceSection(index, section.name, section.filters, null)
+                } +
+                feedSavedSearch
+                    .map { SourceFeedUI.SourceSavedSearch(it, savedSearches[it.savedSearch]!!, null) }
             )
             .toImmutableList()
+    }
+
+    /**
+     * The rows the source defines, asked once per screen model: it is extension code, so it runs off the main
+     * thread and an extension built against an older API or a failing one just yields no rows.
+     */
+    private suspend fun homeSections(source: AnimeCatalogueSource): List<AnimeHomeSection> {
+        homeSections?.let { return it }
+        return source.homeSectionsOrEmpty().also { homeSections = it }
     }
 
     /**
@@ -238,6 +256,8 @@ open class SourceFeedScreenModel(
 
                                 is SourceFeedUI.Latest -> source.getLatestUpdates(1)
 
+                                is SourceFeedUI.SourceSection -> source.getSearchAnime(1, "", sourceFeed.filters)
+
                                 is SourceFeedUI.SourceSavedSearch -> source.getSearchAnime(
                                     page = 1,
                                     query = sourceFeed.savedSearch.query.orEmpty(),
@@ -245,7 +265,9 @@ open class SourceFeedScreenModel(
                                 )
                             }
                         }.animes
-                    } catch (e: Exception) {
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Throwable) {
                         emptyList()
                     }
 
@@ -270,6 +292,8 @@ open class SourceFeedScreenModel(
     }
 
     private val filterSerializer = FilterSerializer()
+
+    fun serializeFilters(filters: AnimeFilterList): String = Json.encodeToString(filterSerializer.serialize(filters))
 
     private fun getFilterList(savedSearch: SavedSearch, source: AnimeCatalogueSource): AnimeFilterList {
         val filters = savedSearch.filtersJson ?: return AnimeFilterList()
@@ -327,7 +351,7 @@ open class SourceFeedScreenModel(
             } else {
                 onBrowseClick(
                     state.value.searchQuery?.nullIfBlank(),
-                    Json.encodeToString(filterSerializer.serialize(state.value.filters)),
+                    serializeFilters(state.value.filters),
                 )
             }
         }

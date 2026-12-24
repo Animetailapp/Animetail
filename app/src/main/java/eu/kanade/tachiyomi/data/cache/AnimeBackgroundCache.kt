@@ -32,7 +32,7 @@ class AnimeBackgroundCache(private val context: Context) {
      */
     private val cacheDir = getCacheDir(BACKGROUNDS_DIR)
 
-    private val customBackgroundCacheDir = getCacheDir(CUSTOM_BACKGROUNDS_DIR)
+    private val customBackgrounds = CustomImageFiles(getCacheDir(CUSTOM_BACKGROUNDS_DIR))
 
     /**
      * Returns the background from cache.
@@ -53,7 +53,7 @@ class AnimeBackgroundCache(private val context: Context) {
      * @return background image.
      */
     fun getCustomBackgroundFile(animeId: Long?): File {
-        return File(customBackgroundCacheDir, DiskUtil.hashKeyForDisk(animeId.toString()))
+        return customBackgrounds.file(animeId)
     }
 
     /**
@@ -65,9 +65,7 @@ class AnimeBackgroundCache(private val context: Context) {
      */
     @Throws(IOException::class)
     fun setCustomBackgroundToCache(anime: Anime, inputStream: InputStream) {
-        getCustomBackgroundFile(anime.id).outputStream().use {
-            inputStream.copyTo(it)
-        }
+        customBackgrounds.write(anime.id, inputStream)
     }
 
     /**
@@ -98,9 +96,19 @@ class AnimeBackgroundCache(private val context: Context) {
      * @return whether the background was deleted.
      */
     fun deleteCustomBackground(animeId: Long?): Boolean {
-        return getCustomBackgroundFile(animeId).let {
-            it.exists() && it.delete()
-        }
+        return customBackgrounds.delete(animeId)
+    }
+
+    fun hasCustomBackground(animeId: Long?): Boolean = customBackgrounds.exists(animeId)
+
+    /**
+     * Deletes the custom backgrounds left behind by anime rows that were removed from the database.
+     *
+     * @param loadExistingIds ids of every anime still in the database.
+     * @return number of deleted files.
+     */
+    suspend fun deleteOrphanedCustomBackgrounds(loadExistingIds: suspend () -> Collection<Long>): Int {
+        return customBackgrounds.deleteOrphans(loadExistingIds)
     }
 
     private fun getCacheDir(dir: String): File {

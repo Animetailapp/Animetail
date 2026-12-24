@@ -196,7 +196,6 @@
     <string name="share_screenshot_info">%1$s: %2$s, %3$s</string>
     <string name="episode_progress">Progrés: %1$s/%2$s</string>
     <string name="episode_progress_no_total">Progrés: %1$s</string>
-    <string name="recent_anime_time">Ep. %1$s - %2$s</string>
     <string name="video_list_empty_error">No s\'ha trobat cap vídeo</string>
     <string name="notification_new_episodes">Nou episodi trobat</string>
     <string name="information_no_recent_anime">Cap visualització recent</string>

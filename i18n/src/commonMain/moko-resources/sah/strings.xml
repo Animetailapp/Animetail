@@ -355,7 +355,6 @@
     <string name="chapter_progress">Сирэй: %1$d</string>
     <string name="cover_updated">Тас саҥардыллыбыт</string>
     <string name="set_as_cover">Тас курдук туруор</string>
-    <string name="recent_manga_time">%1$s-%2$s Түһ.</string>
     <string name="updating_library">Бэбэлэтиэкэ саҥардыыта</string>
     <string name="loader_not_implemented_error">Төрүт булуллубата</string>
     <string name="page_list_empty_error">Сирэйдэр булуллубатылар</string>

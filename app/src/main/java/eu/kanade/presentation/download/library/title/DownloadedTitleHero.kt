@@ -49,6 +49,7 @@ import eu.kanade.presentation.download.library.components.downloadCountText
 import eu.kanade.presentation.download.library.components.downloadDetailContent
 import eu.kanade.presentation.download.library.components.downloadSizeText
 import eu.kanade.presentation.download.library.components.downloadedItemTexts
+import eu.kanade.tachiyomi.data.download.anime.KeptVideo
 import eu.kanade.tachiyomi.ui.download.library.model.DownloadedItem
 import eu.kanade.tachiyomi.ui.download.library.model.DownloadedTitleDetails
 import eu.kanade.tachiyomi.util.system.localizedItemName
@@ -69,6 +70,7 @@ internal fun DownloadedTitleHero(
     onDetails: () -> Unit,
     onDeleteFinished: (() -> Unit)?,
     onDeleteAll: (() -> Unit)?,
+    onKeepVideos: ((KeptVideo) -> Unit)?,
 ) {
     val ink = DownloadLibraryColors.ink(anime)
     val accent = DownloadLibraryColors.accent(anime)
@@ -212,7 +214,7 @@ internal fun DownloadedTitleHero(
                             )
                         }
                         if (onDeleteAll != null) {
-                            DownloadedTitleMoreMenu(opening, onDeleteFinished, onDeleteAll, accent)
+                            DownloadedTitleMoreMenu(opening, onDeleteFinished, onDeleteAll, onKeepVideos, accent)
                         }
                     }
                 }
