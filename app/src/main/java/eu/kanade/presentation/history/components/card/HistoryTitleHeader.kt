@@ -31,8 +31,8 @@ import tachiyomi.i18n.MR
 import tachiyomi.i18n.tail.TLMR
 import tachiyomi.presentation.core.i18n.stringResource
 
-private val BannerHeight = 88.dp
-private val PosterTop = 44.dp
+private val BannerHeight = 72.dp
+private val PosterTop = 30.dp
 private val PosterShape = RoundedCornerShape(12.dp)
 
 /** Banner with the cover overlapping its bottom edge, the title beside it and a one-line summary under it. */
@@ -61,7 +61,7 @@ fun HistoryTitleHeader(
         if (entry.sourceName.isNotEmpty()) {
             ArtworkPill(
                 text = entry.sourceName,
-                modifier = Modifier.align(Alignment.TopEnd).padding(10.dp).widthIn(max = 180.dp),
+                modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).widthIn(max = 180.dp),
             )
         }
         // The text is anchored to the poster's bottom, so the library chip pushes the title up into the
