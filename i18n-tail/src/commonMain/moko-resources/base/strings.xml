@@ -37,7 +37,6 @@
 
 
     <string name="action_edit_info">Edit info</string>
-    <string name="action_display_comfortable_grid_panorama">Panorama comfortable grid</string>
     <string name="action_bulk_select">Bulk selection mode</string>
 
 
@@ -134,8 +133,6 @@
     <string name="sync_in_progress">Sync is already in progress</string>
     <string name="pref_sync_host">Host</string>
     <string name="pref_sync_host_summ">Enter the host address for synchronizing your library</string>
-    <string name="pref_sync_api_key">API key</string>
-    <string name="pref_sync_api_key_summ">Enter the API key to synchronize your library</string>
     <string name="pref_sync_now_group_title">Sync Actions</string>
     <string name="pref_sync_now">Sync now</string>
     <string name="pref_sync_confirmation_title">Sync confirmation</string>
@@ -215,10 +212,7 @@
     <string name="pref_category_cast">Cast Settings</string>
     <string name="pref_enable_cast">Enable or disable Cast</string>
     <string name="action_cast">Send to Cast</string>
-    <string name="title_cast_quality">Choose Cast Quality/Provider</string>
     <string name="cast_not_connected">Cast not connected</string>
-    <string name="cast_video_added_to_queue">Video added to queue</string>
-    <string name="cast_error_loading">Error loading video from Cast</string>
     <string name="server_local_notification_serving">Serving downloaded episodes to the cast device</string>
     <string name="server_local_notification_channel_description">Local server notification channel</string>
     <string name="pref_category_castserver">Cast Server</string>
@@ -295,7 +289,6 @@
     <string name="cast_end_session">End Cast Session</string>
 
 
-    <string name="cast_subtitle_settings">Subtitle Settings</string>
     <string name="cast_subtitle_font_size">Font Size</string>
     <string name="cast_subtitle_text_color">Text Color</string>
     <string name="cast_subtitle_background">Background</string>
@@ -347,14 +340,9 @@
     <string name="action_sort_feed">Sort feeds</string>
     <string name="sort_feed_confirmation">Would you like to sort the feeds alphabetically?</string>
     <string name="saved_searches_feeds">Saved Searches &amp; Feeds</string>
-    <string name="saved_searches_add_feed">Saved Searches (Hold to add to Feed)</string>
     <string name="pref_hide_feed">Hide Feed tab</string>
     <string name="pref_feed_position">Feed tab position</string>
     <string name="pref_feed_position_summery">Do you want the feed tab to be the first tab in browse? This will make it the default tab when opening browse, not recommended if you\'re on data or a metered network</string>
-    <string name="feed">Feed</string>
-    <string name="feed_delete">Delete feed item?</string>
-    <string name="feed_tab_empty">You don\'t have any sources in your feed, navigate to the top right to add one</string>
-    <string name="feed_add">Add %1$s to feed?</string>
 
     <string name="saved_searches">Saved Searches</string>
     <string name="save_search">Save current search query?</string>
