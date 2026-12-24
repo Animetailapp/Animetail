@@ -4,6 +4,8 @@ import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
 import java.io.IOException
 import java.io.InputStream
+import java.util.concurrent.CancellationException
+import java.util.concurrent.ConcurrentLinkedDeque
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executor
 import java.util.concurrent.FutureTask
@@ -25,10 +27,10 @@ interface PartRequest {
  *
  * @param source the resource opened at [offset]. Null when the host is known to be slow, to start with the parts.
  * @param length size of the whole resource.
- * @param isKnownSlow skips measuring the host.
- * @param onSlowHost called when the host was measured and is slow.
  * @param requestPart asks for the bytes `[start, endInclusive]`.
  * @param reopen opens the resource at the given position.
+ * @param isKnownSlow skips measuring the host.
+ * @param onSlowHost called when the host was measured and is slow.
  */
 class ParallelStartStream(
     private var source: InputStream?,
@@ -45,6 +47,14 @@ class ParallelStartStream(
     private class Part(val start: Long, val request: PartRequest) {
         val download = FutureTask { request.readBytes() }
 
+        fun readBytes(): ByteArray = try {
+            download.get()
+        } catch (e: ExecutionException) {
+            throw IOException("Couldn't download the part at $start", e)
+        } catch (e: CancellationException) {
+            throw IOException("The part at $start was cancelled", e)
+        }
+
         fun cancel() {
             download.cancel(false)
             request.cancel()
@@ -55,7 +65,10 @@ class ParallelStartStream(
     private var position = offset
     private var readingNanos = 0L
     private var isMeasured = isKnownSlow
-    private val parts = ArrayDeque<Part>()
+    private val parts = ConcurrentLinkedDeque<Part>()
+
+    @Volatile
+    private var hasYielded = false
 
     // The first connection goes on up to here, so nothing waits for the others to be opened.
     private var sourceEnd = Long.MAX_VALUE
@@ -70,11 +83,17 @@ class ParallelStartStream(
      * @throws IOException when it can't be downloaded.
      */
     fun awaitFirstPart() {
-        try {
-            parts.firstOrNull()?.download?.get()
-        } catch (e: ExecutionException) {
-            throw IOException("Couldn't download the first part", e)
-        }
+        parts.peekFirst()?.readBytes()
+    }
+
+    /**
+     * Gives its connections up to a newer request for the same video; if this one is still read, it goes on with a
+     * single connection. The player only closes the old request once the new one answers, which would otherwise wait
+     * for all the parts of the old one. Can be called from any thread.
+     */
+    fun yieldConnections() {
+        hasYielded = true
+        parts.forEach(Part::cancel)
     }
 
     override fun read(): Int {
@@ -88,8 +107,8 @@ class ParallelStartStream(
         if (position < sourceEnd) return readSource(buffer, offset, count)
         val part = parts.first()
         val bytes = try {
-            part.download.get()
-        } catch (e: ExecutionException) {
+            part.readBytes()
+        } catch (e: IOException) {
             logcat(LogPriority.DEBUG, e) { "Going on with a single connection" }
             continueWithSingleConnection()
             return readSource(buffer, offset, count)
@@ -128,6 +147,7 @@ class ParallelStartStream(
     }
 
     private fun requestParts() {
+        if (hasYielded) return
         val firstPart = if (source == null) position else position + PART_BYTES
         val end = minOf(length, firstPart + PART_BYTES * MAX_PARTS)
         for (start in firstPart until end step PART_BYTES) {
@@ -136,6 +156,8 @@ class ParallelStartStream(
             executor.execute(part.download)
         }
         if (parts.isNotEmpty()) sourceEnd = firstPart
+        // A newer request may have arrived meanwhile, and only cancelled the parts there were by then
+        if (hasYielded) parts.forEach(Part::cancel)
     }
 
     private fun continueWithSingleConnection() {

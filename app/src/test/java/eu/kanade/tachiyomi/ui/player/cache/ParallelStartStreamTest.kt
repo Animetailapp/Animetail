@@ -128,6 +128,19 @@ class ParallelStartStreamTest {
         }
     }
 
+    @Test
+    fun `yielding cancels the parts and goes on with a single connection`() {
+        val start = stream(offset = 0, nanosPerRead = FAST, source = null)
+        val firstBytes = start.readNBytes(1000)
+        start.yieldConnections()
+
+        val read = firstBytes + start.use { it.readBytes() }
+
+        assertArrayEquals(content, read)
+        assertTrue(cancelled.get() >= 32)
+        assertEquals(1, reopenedAt.size)
+    }
+
     private companion object {
         const val SLOW = 50_000_000L
         const val FAST = 1_000_000L

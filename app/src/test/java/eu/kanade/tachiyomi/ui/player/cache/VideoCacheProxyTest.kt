@@ -10,6 +10,8 @@ import okhttp3.Response
 import okhttp3.ResponseBody.Companion.asResponseBody
 import okhttp3.ResponseBody.Companion.toResponseBody
 import okio.Buffer
+import okio.ForwardingSource
+import okio.buffer
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -18,7 +20,9 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.random.Random
 import kotlin.time.Duration.Companion.seconds
 
 class VideoCacheProxyTest {
@@ -190,6 +194,51 @@ class VideoCacheProxyTest {
         proxy.stop()
     }
 
+    @Test
+    fun `an older request doesn't take the connections back from the latest one`() {
+        val content = Random(1).nextBytes(8 * MEGABYTE)
+        val openEnded = ConcurrentLinkedQueue<Long>()
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val range = ByteRange.parse(chain.request().header("Range")!!)!!
+            val isOpenEnded = range.end == null || range.end >= content.size - 1L
+            if (isOpenEnded) openEnded += range.start
+            val end = range.end?.coerceAtMost(content.size - 1L) ?: (content.size - 1L)
+            val body = content.copyOfRange(range.start.toInt(), end.toInt() + 1)
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).message("").code(206)
+                .header("Content-Range", "bytes ${range.start}-$end/${content.size}")
+                .body(SlowSource(body).buffer().asResponseBody(VIDEO, body.size.toLong()))
+                .build()
+        }.build()
+        val proxy = VideoCacheProxy(
+            client,
+            VideoCacheStore(dir, { Long.MAX_VALUE }, blockSize = MEGABYTE),
+            prefetchEnabled = { true },
+        )
+        val videoUrl = proxy.proxyUrl("https://cdn.example/video.mp4", CACHE_KEY)!!
+        val player = OkHttpClient()
+
+        val older = player.newCall(Request.Builder().url(videoUrl).header("Range", "bytes=0-").build()).execute()
+        older.body.source().readByteArray(512 * 1024L)
+        openEnded.clear()
+        val latest = player.newCall(
+            Request.Builder().url(videoUrl).header("Range", "bytes=${4 * MEGABYTE}-").build(),
+        ).execute()
+        val played = latest.use { it.body.source().readByteArray(MEGABYTE.toLong()) }
+        older.close()
+
+        assertArrayEquals(content.copyOfRange(4 * MEGABYTE, 5 * MEGABYTE), played)
+        assertTrue(openEnded.none { it in 4L * MEGABYTE until 5L * MEGABYTE }, "Single connections at $openEnded")
+        proxy.stop()
+    }
+
+    /** Hands out 16 KiB every 80 ms, around 200 KB/s. */
+    private class SlowSource(content: ByteArray) : ForwardingSource(Buffer().write(content)) {
+        override fun read(sink: Buffer, byteCount: Long): Long {
+            Thread.sleep(80)
+            return super.read(sink, minOf(byteCount, 16 * 1024L))
+        }
+    }
+
     private fun store() = VideoCacheStore(dir, { Long.MAX_VALUE }, blockSize = 10)
 
     private fun get(url: String): String =
@@ -285,6 +334,7 @@ class VideoCacheProxyTest {
 
     companion object {
         private const val CACHE_KEY = "source|episode|Voe|Voe"
+        private const val MEGABYTE = 1024 * 1024
         private const val PLAYLIST = "#EXTM3U\n#EXTINF:10,\nseg-1.ts\n#EXT-X-ENDLIST\n"
         private val VIDEO = "video/mp4".toMediaType()
         private val HLS = "application/vnd.apple.mpegurl".toMediaType()

@@ -33,8 +33,8 @@ class UnsizedCacheStream(
     }
 
     override fun close() {
-        upstream.close()
         if (storing) discard()
+        upstream.close()
     }
 
     private fun store(buffer: ByteArray, offset: Int, count: Int) {
