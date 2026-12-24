@@ -4,12 +4,15 @@ import eu.kanade.tachiyomi.ui.player.cast.direct.CastV2Protocol.NS_CONNECTION
 import eu.kanade.tachiyomi.ui.player.cast.direct.CastV2Protocol.NS_MEDIA
 import eu.kanade.tachiyomi.ui.player.cast.direct.CastV2Protocol.NS_RECEIVER
 import eu.kanade.tachiyomi.ui.player.cast.direct.CastV2Protocol.RECEIVER_ID
+import eu.kanade.tachiyomi.ui.player.cast.ensureSpeed
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -24,6 +27,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import logcat.LogPriority
+import tachiyomi.core.common.util.system.logcat
 import java.io.IOException
 import java.net.InetAddress
 
@@ -43,6 +48,7 @@ class DirectCastSession private constructor(
     val localAddress: InetAddress get() = channel.localAddress
 
     private var statusPollJob: Job? = null
+    private var loadedSpeedJob: Job? = null
 
     // Replies to requests sent before joining the app predate it, and one listing no app of ours
     // would otherwise end the session that was just joined.
@@ -60,8 +66,10 @@ class DirectCastSession private constructor(
             val payload = message.payloadUtf8 ?: return@onEach
             val envelope = runCatching { CastV2Protocol.envelope(payload) }.getOrNull() ?: return@onEach
             when (message.namespace) {
-                NS_RECEIVER -> if (envelope.type == "RECEIVER_STATUS" && !envelope.predatesJoin()) {
-                    _state.update { it.onReceiverStatus(CastV2Protocol.receiverStatus(envelope.body)) }
+                NS_RECEIVER -> if (envelope.type == "RECEIVER_STATUS") {
+                    val status = CastV2Protocol.receiverStatus(envelope.body)
+                    // Checked inside the update, which runs again if the app is joined meanwhile
+                    _state.update { if (envelope.predatesJoin()) it else it.onReceiverStatus(status) }
                 }
 
                 NS_MEDIA -> if (envelope.type == "MEDIA_STATUS") {
@@ -162,6 +170,7 @@ class DirectCastSession private constructor(
     suspend fun load(loadRequest: String, playbackRate: Double? = null, startSeconds: Double? = null) {
         val transport = transportId
         val sessionId = _state.value.appSessionId ?: throw IllegalStateException("Cast receiver app not launched")
+        loadedSpeedJob?.cancelAndJoin()
         val reply = channel.request(transport, NS_MEDIA, LOAD_TIMEOUT_MS) {
             CastV2Protocol.load(it, sessionId, loadRequest, playbackRate, startSeconds)
         }
@@ -172,6 +181,25 @@ class DirectCastSession private constructor(
                 "Cast receiver rejected the video (${reply.type}${reply.body["reason"]?.let { ": $it" } ?: ""})",
             )
         }
+        if (playbackRate != null && playbackRate != 1.0) {
+            loadedSpeedJob = scope.launch { applyLoadedSpeed(playbackRate) }
+        }
+    }
+
+    private suspend fun applyLoadedSpeed(rate: Double) {
+        try {
+            state.first { it.isPlaying }
+            ensureSpeed(rate, clock, ::playingPosition, ::sendPlaybackRate)
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            logcat(LogPriority.WARN, e) { "Direct cast: couldn't set the speed of the loaded video" }
+        }
+    }
+
+    private suspend fun playingPosition(): Double? {
+        state.first { it.isPlaying }
+        mediaRequest { CastV2Protocol.getMediaStatus(it) }
+        return _state.value.takeIf { it.isPlaying }?.media?.currentTimeSeconds
     }
 
     suspend fun play() = mediaRequest { CastV2Protocol.play(it, mediaSessionId()) }
@@ -182,7 +210,12 @@ class DirectCastSession private constructor(
         CastV2Protocol.seek(it, mediaSessionId(), positionSeconds)
     }
 
-    suspend fun setPlaybackRate(rate: Double) = mediaRequest {
+    suspend fun setPlaybackRate(rate: Double) {
+        loadedSpeedJob?.cancelAndJoin()
+        sendPlaybackRate(rate)
+    }
+
+    private suspend fun sendPlaybackRate(rate: Double) = mediaRequest {
         CastV2Protocol.setPlaybackRate(it, mediaSessionId(), rate)
     }
 

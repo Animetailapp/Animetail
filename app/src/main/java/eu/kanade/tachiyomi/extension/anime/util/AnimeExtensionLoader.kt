@@ -46,8 +46,11 @@ internal object AnimeExtensionLoader {
     private const val METADATA_EXTENSION_LIB = "tachiyomix.extensionLib"
     private const val METADATA_EXTENSION_LIB_ALT = "tachiyomi.animeextension.lib"
     private const val METADATA_NSFW = "tachiyomi.animeextension.nsfw"
-    private const val METADATA_CONTENT_WARNING = "tachiyomix.contentWarning"
-    private const val METADATA_CONTENT_WARNING_ALT = "tachiyomi.animeextension.contentWarning"
+    private val METADATA_CONTENT_WARNINGS = listOf(
+        "tachiyomix.contentWarning",
+        "aniyomix.contentWarning",
+        "tachiyomi.animeextension.contentWarning",
+    )
     private const val METADATA_TORRENT = "tachiyomi.animeextension.torrent"
     private const val METADATA_TORRENT_ALT = "tachiyomi.animeextension.hasTorrent"
 
@@ -348,19 +351,12 @@ internal object AnimeExtensionLoader {
         val versionCode = PackageInfoCompat.getLongVersionCode(pkgInfo)
         val signatures = getSignatures(pkgInfo).orEmpty()
         val store = repos.firstOrNull { it.signingKey in signatures }
+        val contentWarningKey = METADATA_CONTENT_WARNINGS.firstOrNull { metaData?.containsKey(it) == true }
         val contentWarning = when {
             metaData == null -> ContentWarning.SAFE
 
-            metaData.containsKey(METADATA_CONTENT_WARNING) -> {
-                when (metaData.getInt(METADATA_CONTENT_WARNING)) {
-                    1 -> ContentWarning.MIXED
-                    2 -> ContentWarning.NSFW
-                    else -> ContentWarning.SAFE
-                }
-            }
-
-            metaData.containsKey(METADATA_CONTENT_WARNING_ALT) -> {
-                when (metaData.getInt(METADATA_CONTENT_WARNING_ALT)) {
+            contentWarningKey != null -> {
+                when (metaData.getInt(contentWarningKey)) {
                     1 -> ContentWarning.MIXED
                     2 -> ContentWarning.NSFW
                     else -> ContentWarning.SAFE

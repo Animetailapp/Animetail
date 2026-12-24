@@ -34,6 +34,8 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import logcat.LogPriority
 import mihon.domain.extension.manga.interactor.UpdateMangaExtensionStores
 import mihon.domain.extension.manga.repository.MangaExtensionStoreRepository
@@ -60,6 +62,8 @@ class MangaExtensionManager(
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val initialized = CompletableDeferred<Unit>()
+
+    private val replacementMutex = Mutex()
 
     private val iconMap = mutableMapOf<String, Drawable>()
 
@@ -274,13 +278,22 @@ class MangaExtensionManager(
     }
 
     fun installExtension(extension: MangaExtension.Available): Flow<InstallStep> {
-        return installer.downloadAndInstall(extension)
+        return installer.downloadAndInstall(extension, findReplacement = ::findReplacement)
     }
 
     fun updateExtension(extension: MangaExtension.Installed): Flow<InstallStep> {
         val update = extension.findUpdate(availableExtensionListFlow.value) ?: return emptyFlow()
         val isUpdateForPrivatelyInstalled = !extension.isShared
-        return installer.downloadAndInstall(update, isUpdateForPrivatelyInstalled)
+        return installer.downloadAndInstall(update, isUpdateForPrivatelyInstalled, ::findReplacement)
+    }
+
+    // Updating everything can find many apks gone at once: the first one refreshes the list for the rest
+    private suspend fun findReplacement(
+        outdated: MangaExtension.Available,
+    ): MangaExtension.Available? = replacementMutex.withLock {
+        outdated.findReplacement(availableExtensionListFlow.value)?.let { return@withLock it }
+        val extensions = fetchExtensions()
+        outdated.findReplacement(extensions)?.also { setAvailableExtensions(extensions) }
     }
 
     fun cancelInstallUpdateExtension(extension: MangaExtension) {

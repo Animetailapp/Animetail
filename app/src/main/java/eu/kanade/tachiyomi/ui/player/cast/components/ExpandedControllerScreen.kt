@@ -8,12 +8,17 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -99,6 +104,7 @@ import eu.kanade.tachiyomi.ui.player.cast.components.google.GoogleCastVolumeShee
 import eu.kanade.tachiyomi.ui.player.cast.components.google.rememberGoogleCastQueue
 import eu.kanade.tachiyomi.ui.player.cast.components.volume.volumeIcon
 import eu.kanade.tachiyomi.ui.player.cast.seekBy
+import eu.kanade.tachiyomi.ui.player.cast.shownSpeed
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import logcat.LogPriority
@@ -204,7 +210,7 @@ fun ExpandedControllerScreen(
                     duration = receiverDuration(safeClient)
                     showMetadataOf(safeClient)
                     mediaStatus = safeClient.mediaStatus
-                    safeClient.mediaStatus?.playbackRate?.takeIf { it > 0 }?.let { currentSpeed = it.toFloat() }
+                    currentSpeed = shownSpeed(safeClient.mediaStatus?.playbackRate?.toFloat(), castSpeed.current)
                 }
             }
 
@@ -264,6 +270,11 @@ fun ExpandedControllerScreen(
             lifecycleOwner.lifecycle.removeObserver(observer)
             client?.unregisterCallback(mediaCallback)
         }
+    }
+
+    // Statuses are ignored while a video is stopped, so the one of a video sent again may have been missed.
+    LaunchedEffect(stoppedMedia) {
+        if (stoppedMedia == null) mediaCallback.onStatusUpdated()
     }
 
     // Callbacks bring metadata changes; this slow check only covers one that got lost.
@@ -375,7 +386,10 @@ fun ExpandedControllerScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp),
+                    .windowInsetsPadding(
+                        WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
+                    )
+                    .padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(24.dp),
             ) {
                 Box(
