@@ -39,10 +39,10 @@ class HistorySelectionTest {
     }
 
     @Test
-    fun `a row is only removed past more than half of its width`() {
+    fun `a row is only removed from half of its width`() {
         assertFalse(swipeRemoves(distance = 150f, rowWidth = 1000))
-        assertFalse(swipeRemoves(distance = 550f, rowWidth = 1000))
-        assertTrue(swipeRemoves(distance = 600f, rowWidth = 1000))
+        assertFalse(swipeRemoves(distance = 490f, rowWidth = 1000))
+        assertTrue(swipeRemoves(distance = 500f, rowWidth = 1000))
         assertFalse(swipeRemoves(distance = 0f, rowWidth = 0))
     }
 }
