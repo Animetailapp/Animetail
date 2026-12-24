@@ -73,6 +73,16 @@ sealed interface MangaExtension {
         val store: ExtensionStore,
     ) : MangaExtension {
 
+        /** What the same store lists now for this extension, or null if it's still this apk or an older one. */
+        fun findReplacement(available: Collection<Available>): Available? {
+            return available.find {
+                it.pkgName == pkgName &&
+                    it.store.indexUrl == store.indexUrl &&
+                    it.apkUrl != apkUrl &&
+                    it.versionCode >= versionCode
+            }
+        }
+
         data class MangaSource(
             val id: Long,
             val lang: String,

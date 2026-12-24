@@ -439,7 +439,9 @@ class AnimeDownloadCache(
             }
         }.also {
             it.invokeOnCompletion(onCancelling = true) { exception ->
-                if (exception != null && exception !is CancellationException) {
+                // Counting it as done would skip the renewal that replaces it
+                if (exception is CancellationException) return@invokeOnCompletion
+                if (exception != null) {
                     logcat(LogPriority.ERROR, exception) { "Failed to create download cache" }
                 }
                 lastRenew = System.currentTimeMillis()
