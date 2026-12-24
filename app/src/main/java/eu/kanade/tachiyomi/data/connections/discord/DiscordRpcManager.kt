@@ -173,6 +173,8 @@ object DiscordRpcManager {
         return 0L
     }
 
+    // The native bridge calls onNativeStatusChanged while holding its own lock, so calling these
+    // inside synchronized(this) can deadlock.
     private external fun nativeInit(appId: Long): Boolean
     private external fun nativeSetTokenAndConnect(token: String)
     private external fun nativeConnect()
@@ -645,8 +647,8 @@ object DiscordRpcManager {
                 }
                 return
             }
-            applyTokenAndConnect(token)
         }
+        applyTokenAndConnect(token)
     }
 
     private fun applyTokenAndConnect(token: String) {
@@ -680,9 +682,9 @@ object DiscordRpcManager {
             initialized.set(false)
             callbackJob?.cancel()
             callbackJob = null
-            nativeDestroy()
-            Log.i(TAG, "destroy: complete")
         }
+        nativeDestroy()
+        Log.i(TAG, "destroy: complete")
     }
 
     fun disconnect() {
