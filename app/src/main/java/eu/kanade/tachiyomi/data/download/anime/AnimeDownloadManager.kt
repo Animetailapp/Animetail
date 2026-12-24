@@ -110,6 +110,17 @@ class AnimeDownloadManager(
     }
 
     /**
+     * Retries the queued downloads of [episodeIds] that failed, and starts the downloader for those
+     * left in the error state by a pause. Queueing an episode again skips it while it's in the
+     * queue, so this is how the episode lists restart a failed download.
+     */
+    fun retryEpisodeDownloads(episodeIds: Collection<Long>) {
+        val ids = episodeIds.toSet()
+        downloader.retry(queueState.value.filter { it.episode.id in ids && it.failure != null })
+        startDownloads()
+    }
+
+    /**
      * Retries every failed download in the queue and starts the downloader.
      */
     fun retryFailedAndStartDownloads() {
