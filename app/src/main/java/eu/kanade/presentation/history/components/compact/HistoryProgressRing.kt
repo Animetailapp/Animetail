@@ -20,21 +20,21 @@ import eu.kanade.domain.history.progressFraction
 internal fun HistoryProgressRing(state: HistoryProgressState, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     val isFinished = state == HistoryProgressState.Finished
-    Box(modifier = modifier.size(32.dp), contentAlignment = Alignment.Center) {
+    Box(modifier = modifier.size(26.dp), contentAlignment = Alignment.Center) {
         state.progressFraction()?.let { fraction ->
             CircularProgressIndicator(
                 progress = { fraction },
                 modifier = Modifier.matchParentSize(),
                 color = colors.primary,
                 trackColor = colors.surfaceContainerHighest,
-                strokeWidth = 2.5.dp,
+                strokeWidth = 1.5.dp,
                 gapSize = 0.dp,
             )
         }
         Icon(
             imageVector = if (isFinished) Icons.Rounded.Check else Icons.Rounded.PlayArrow,
             contentDescription = null,
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier.size(16.dp),
             tint = if (isFinished) colors.tertiary else colors.primary,
         )
     }

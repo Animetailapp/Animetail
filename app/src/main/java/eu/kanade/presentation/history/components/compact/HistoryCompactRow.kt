@@ -49,6 +49,8 @@ import tachiyomi.i18n.tail.TLMR
 import tachiyomi.presentation.core.i18n.stringResource
 import java.time.format.DateTimeFormatter
 
+internal val CoverWidth = 50.dp
+internal val CompactTextSpacing = 4.dp
 private val CoverShape = RoundedCornerShape(8.dp)
 
 /** Cover, title and where the latest episode was left. The cover opens the title and the rest resumes. */
@@ -85,7 +87,7 @@ internal fun HistoryCompactRow(
                 onLongClick = onOpenMenu,
             ),
         )
-        Column(modifier = Modifier.weight(1f)) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(CompactTextSpacing)) {
             Text(
                 text = entry.title,
                 maxLines = 1,
@@ -134,7 +136,7 @@ private fun CompactCover(entry: HistoryEntry, selected: Boolean, modifier: Modif
             model = entry.coverData,
             contentDescription = null,
             contentScale = ContentScale.Crop,
-            modifier = Modifier.size(width = 40.dp, height = 56.dp).background(colors.surfaceContainerHighest),
+            modifier = Modifier.size(width = CoverWidth, height = 70.dp).background(colors.surfaceContainerHighest),
         )
         if (selected) {
             Box(

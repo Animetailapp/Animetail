@@ -1,6 +1,7 @@
 package eu.kanade.presentation.history.components.compact
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,7 +25,7 @@ import eu.kanade.presentation.history.components.rememberViewedTime
 import eu.kanade.presentation.history.itemTitle
 import java.time.format.DateTimeFormatter
 
-/** An older episode of the same title and day, lined up with the title above it. */
+/** An older episode of the same title and day: its progress goes under the cover and its text under the title. */
 @Composable
 internal fun HistoryCompactEpisode(
     entry: HistoryEntry,
@@ -37,13 +38,15 @@ internal fun HistoryCompactEpisode(
         modifier = Modifier
             .fillMaxWidth()
             .selectableRow(selection, listOf(entry.historyId)) { actions.onClickResume(entry) }
-            .heightIn(min = 48.dp)
-            .padding(start = 60.dp, top = 4.dp, end = 12.dp, bottom = 4.dp),
+            .heightIn(min = 52.dp)
+            .padding(start = 8.dp, top = 6.dp, end = 12.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        HistoryThumbnail(entry.previewUrl, modifier = Modifier.width(64.dp))
-        Column(modifier = Modifier.weight(1f)) {
+        Box(modifier = Modifier.width(CoverWidth), contentAlignment = Alignment.Center) {
+            HistoryProgressRing(state = entry.progressState(media))
+        }
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(CompactTextSpacing)) {
             Text(
                 text = media.itemTitle(entry),
                 maxLines = 1,
@@ -52,6 +55,6 @@ internal fun HistoryCompactEpisode(
             )
             CompactStatus(entry = entry, media = media, viewedTime = rememberViewedTime(entry, timeFormatter))
         }
-        HistoryProgressRing(state = entry.progressState(media))
+        HistoryThumbnail(entry.previewUrl, modifier = Modifier.width(64.dp))
     }
 }
