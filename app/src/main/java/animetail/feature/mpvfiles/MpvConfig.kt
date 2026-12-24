@@ -19,6 +19,7 @@ import tachiyomi.domain.custombuttons.model.CustomButton
 import tachiyomi.domain.storage.service.StorageManager
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
 
 @Inject
 class MpvConfig(
@@ -45,49 +46,52 @@ class MpvConfig(
         return UniFile.fromFile(context.filesDir)!!.createDirectory(MPV_DIR)!!
     }
 
+    /**
+     * Updates the files in place, since the player may be loading them right now: emptying the folders first left it
+     * without the bridge or the custom buttons.
+     */
     private suspend fun copyUserFiles(mpvDir: UniFile) {
-        // First, delete all present scripts
-        val scriptsDir = { mpvDir.createDirectory(MPV_SCRIPTS_DIR) }
-        val scriptOptsDir = { mpvDir.createDirectory(MPV_SCRIPTS_OPTS_DIR) }
-        val shadersDir = { mpvDir.createDirectory(MPV_SHADERS_DIR) }
+        val scriptsDir = mpvDir.createDirectory(MPV_SCRIPTS_DIR)!!
+        context.assets.open(BRIDGE_SCRIPT).use { replaceFile(scriptsDir, BRIDGE_SCRIPT, it) }
+        setupCustomButtons(getCustomButtons.getAll())
 
-        scriptsDir()?.delete()
-        scriptOptsDir()?.delete()
-        shadersDir()?.delete()
+        val includeUserFiles = advancedPlayerPreferences.mpvUserFiles().get()
+        mirrorDirectory(
+            source = storageManager.getScriptsDirectory().takeIf { includeUserFiles },
+            target = scriptsDir,
+            appFiles = setOf(BRIDGE_SCRIPT, CUSTOM_BUTTONS_SCRIPT),
+        )
+        mirrorDirectory(
+            source = storageManager.getScriptOptsDirectory().takeIf { includeUserFiles },
+            target = mpvDir.createDirectory(MPV_SCRIPTS_OPTS_DIR)!!,
+        )
+        mirrorDirectory(
+            source = storageManager.getShadersDirectory().takeIf { includeUserFiles },
+            target = mpvDir.createDirectory(MPV_SHADERS_DIR)!!,
+        )
+    }
 
-        // Then, copy the user files from the Aniyomi directory
-        if (advancedPlayerPreferences.mpvUserFiles().get()) {
-            storageManager.getScriptsDirectory()?.listFiles()?.forEach { file ->
-                ensureActive()
-                val outFile = scriptsDir()?.createFile(file.name)
-                outFile?.let {
-                    file.openInputStream().copyTo(it.openOutputStream())
-                }
-            }
-            storageManager.getScriptOptsDirectory()?.listFiles()?.forEach { file ->
-                ensureActive()
-                val outFile = scriptOptsDir()?.createFile(file.name)
-                outFile?.let {
-                    file.openInputStream().copyTo(it.openOutputStream())
-                }
-            }
-            storageManager.getShadersDirectory()?.listFiles()?.forEach { file ->
-                ensureActive()
-                val outFile = shadersDir()?.createFile(file.name)
-                outFile?.let {
-                    file.openInputStream().copyTo(it.openOutputStream())
-                }
-            }
+    /** Leaves in [target] only the files of [source] and the [appFiles], which the user's files can't replace. */
+    private suspend fun mirrorDirectory(source: UniFile?, target: UniFile, appFiles: Set<String> = emptySet()) {
+        val userFiles = source?.listFiles().orEmpty().filter { it.isFile && it.name !in appFiles }
+        userFiles.forEach { file ->
+            ensureActive()
+            file.openInputStream().use { replaceFile(target, file.name!!, it) }
         }
 
-        val buttons = getCustomButtons.getAll()
-        setupCustomButtons(buttons)
+        val expectedNames = appFiles + userFiles.map { it.name!! }
+        target.listFiles().orEmpty()
+            .filter { it.name !in expectedNames }
+            .forEach { it.delete() }
+    }
 
-        // Copy over the bridge file
-        val luaFile = scriptsDir()?.createFile("aniyomi.lua")
-        val luaBridge = context.assets.open("aniyomi.lua")
-        luaFile?.openOutputStream()?.bufferedWriter()?.use { scriptLua ->
-            luaBridge.bufferedReader().use { scriptLua.write(it.readText()) }
+    /** Swaps the file in one step, so mpv never reads a half-written one. */
+    private fun replaceFile(directory: UniFile, name: String, content: InputStream) {
+        val pendingFile = File.createTempFile("mpv", null, context.cacheDir)
+        pendingFile.outputStream().use { content.copyTo(it) }
+        if (!pendingFile.renameTo(File(directory.filePath!!, name))) {
+            pendingFile.delete()
+            throw IOException("Could not replace $name")
         }
     }
 
@@ -123,10 +127,7 @@ class MpvConfig(
             }
         }
 
-        val file = scriptsDir.createFile("custombuttons.lua")
-        file?.openOutputStream()?.bufferedWriter()?.use {
-            it.write(customButtonsContent)
-        }
+        replaceFile(scriptsDir, CUSTOM_BUTTONS_SCRIPT, customButtonsContent.byteInputStream())
     }
 
     private suspend fun copyFontsDirectory(mpvDir: UniFile) {
@@ -159,6 +160,9 @@ class MpvConfig(
         const val MPV_SCRIPTS_DIR = "scripts"
         const val MPV_SCRIPTS_OPTS_DIR = "script-opts"
         const val MPV_SHADERS_DIR = "shaders"
+
+        private const val BRIDGE_SCRIPT = "aniyomi.lua"
+        private const val CUSTOM_BUTTONS_SCRIPT = "custombuttons.lua"
 
         private val ROBOTO_WEIGHT_STYLES = listOf(
             "Thin" to listOf("Thin", "Thin Italic"),
