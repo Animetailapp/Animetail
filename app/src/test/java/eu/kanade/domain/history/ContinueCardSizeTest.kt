@@ -10,13 +10,13 @@ class ContinueCardSizeTest {
         val size = continueCardSize(listWidthDp = 400f, maxHeightDp = 620f)
 
         assertEquals(ContinueCardShape.Poster, size.shape)
-        assertEquals(240f, size.widthDp, 0.01f)
-        assertEquals(360f, size.heightDp, 0.01f)
+        assertEquals(216f, size.widthDp, 0.01f)
+        assertEquals(324f, size.heightDp, 0.01f)
     }
 
     @Test
     fun `tablet poster is capped`() {
-        assertEquals(260f, continueCardSize(listWidthDp = 720f, maxHeightDp = 1000f).widthDp, 0.01f)
+        assertEquals(236f, continueCardSize(listWidthDp = 720f, maxHeightDp = 1000f).widthDp, 0.01f)
     }
 
     @Test
@@ -43,10 +43,10 @@ class ContinueCardSizeTest {
 
     @Test
     fun `narrow short list shrinks the poster to fit`() {
-        val size = continueCardSize(listWidthDp = 360f, maxHeightDp = 300f)
+        val size = continueCardSize(listWidthDp = 360f, maxHeightDp = 270f)
 
         assertEquals(ContinueCardShape.Poster, size.shape)
-        assertEquals(200f, size.widthDp, 0.01f)
-        assertEquals(300f, size.heightDp, 0.01f)
+        assertEquals(180f, size.widthDp, 0.01f)
+        assertEquals(270f, size.heightDp, 0.01f)
     }
 }

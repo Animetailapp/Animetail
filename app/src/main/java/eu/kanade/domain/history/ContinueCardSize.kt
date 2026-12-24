@@ -1,7 +1,7 @@
 package eu.kanade.domain.history
 
-private const val CARD_WIDTH_SHARE = 0.60f
-private const val CARD_MAX_WIDTH_DP = 260f
+private const val CARD_WIDTH_SHARE = 0.54f
+private const val CARD_MAX_WIDTH_DP = 236f
 private const val POSTER_ASPECT = 2f / 3f
 private const val WIDE_ASPECT = 16f / 9f
 private const val WIDE_WIDTH_SHARE = 0.85f
