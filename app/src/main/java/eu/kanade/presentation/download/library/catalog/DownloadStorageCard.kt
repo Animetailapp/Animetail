@@ -38,6 +38,7 @@ internal fun DownloadStorageCard(
     itemCount: Int,
     occupied: Long?,
     measuring: Boolean,
+    progress: String,
     volume: DownloadVolume?,
     onDetails: () -> Unit,
 ) {
@@ -93,7 +94,7 @@ internal fun DownloadStorageCard(
                 BannerValue(
                     label = storageCategoryLabel(anime),
                     value = if (measuring) {
-                        stringResource(TLMR.strings.downloads_measuring_size)
+                        "${stringResource(TLMR.strings.downloads_measuring_size)} $progress"
                     } else {
                         downloadSizeText(occupied)
                     },

@@ -83,7 +83,7 @@ internal fun DownloadStorageSheet(
                     .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                StorageBreakdown(anime, volume, usage, occupied, catalog.measuring)
+                StorageBreakdown(anime, volume, usage, occupied, catalog.measuring, catalog.progress)
                 if (titles.isNotEmpty()) {
                     Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
                         // Sized by their labels rather than equal shares, so a long label only wraps when the row
@@ -152,6 +152,7 @@ private fun StorageBreakdown(
     usage: DownloadStorageUsage?,
     occupied: Long?,
     measuring: Boolean,
+    progress: String,
 ) {
     val accent = DownloadLibraryColors.storageAccent(anime)
     Surface(
@@ -170,7 +171,11 @@ private fun StorageBreakdown(
             usage?.let { StorageBar(it, accent) }
             LegendRow(
                 storageCategoryLabel(anime),
-                if (measuring) stringResource(TLMR.strings.downloads_measuring_size) else downloadSizeText(occupied),
+                if (measuring) {
+                    "${stringResource(TLMR.strings.downloads_measuring_size)} $progress"
+                } else {
+                    downloadSizeText(occupied)
+                },
                 accent,
             )
             if (usage?.downloads == null) {

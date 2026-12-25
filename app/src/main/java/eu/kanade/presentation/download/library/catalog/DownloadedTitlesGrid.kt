@@ -96,6 +96,7 @@ internal fun DownloadedTitlesGrid(
                         itemCount = itemCount,
                         occupied = occupied,
                         measuring = catalog.measuring,
+                        progress = catalog.progress,
                         volume = catalog.volume,
                         onDetails = { showStorage = true },
                     )
