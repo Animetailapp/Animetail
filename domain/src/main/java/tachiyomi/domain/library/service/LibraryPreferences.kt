@@ -115,6 +115,9 @@ class LibraryPreferences(
     val newShowUpdatesCount: Preference<Boolean> = preferenceStore.getBoolean("library_show_updates_count", true)
     val newUpdatesCount: Preference<Int> = preferenceStore.getInt("library_unread_updates_count", 0)
 
+    val confirmLibraryRemoval: Preference<Boolean> = preferenceStore.getBoolean("pref_confirm_library_removal", true)
+
+    val confirmDatabaseClear: Preference<Boolean> = preferenceStore.getBoolean("pref_confirm_database_clear", true)
     // Common Cache
 
     val autoClearItemCache = preferenceStore.getBoolean("auto_clear_chapter_cache", false)

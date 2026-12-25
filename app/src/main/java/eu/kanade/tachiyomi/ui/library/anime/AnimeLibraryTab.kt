@@ -28,6 +28,7 @@ import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.category.components.ChangeCategoryDialog
 import eu.kanade.presentation.entries.components.LibraryBottomActionMenu
 import eu.kanade.presentation.library.DeleteLibraryEntryDialog
+import eu.kanade.presentation.library.DeleteRemovedDownloadsDialog
 import eu.kanade.presentation.library.anime.AnimeLibraryContent
 import eu.kanade.presentation.library.anime.AnimeLibrarySettingsDialog
 import eu.kanade.presentation.library.components.LibraryToolbar
@@ -296,6 +297,16 @@ fun AnimeLibraryTab() {
                 onConfirm = { include, exclude ->
                     viewModel.clearSelection()
                     viewModel.setAnimeCategories(dialog.anime, include, exclude)
+                },
+            )
+        }
+
+        is AnimeLibraryViewModel.Dialog.DeleteDownloads -> {
+            DeleteRemovedDownloadsDialog(
+                onDismissRequest = onDismissRequest,
+                onConfirm = { deleteDownloads ->
+                    viewModel.removeAnimes(dialog.anime, deleteFromLibrary = true, deleteEpisodes = deleteDownloads)
+                    viewModel.clearSelection()
                 },
             )
         }

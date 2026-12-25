@@ -44,6 +44,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
+import mihon.app.di.appGraph
 import mihon.core.navigation.LocalNavigator
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.FlipToBack
@@ -64,6 +65,7 @@ import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.screens.LoadingScreen
+import tachiyomi.presentation.core.util.collectAsState
 import tachiyomi.presentation.core.util.selectedBackground
 
 @Composable
@@ -73,6 +75,16 @@ fun ClearDatabaseScreen() {
     val viewModel = metroViewModel<ClearDatabaseViewModel>()
     val state by viewModel.state.collectAsState()
     val scope = rememberCoroutineScope()
+    val confirmClear by remember { context.appGraph.libraryPreferences.confirmDatabaseClear }.collectAsState()
+
+    fun clearSelected(keepReadManga: Boolean) {
+        scope.launchUI {
+            viewModel.removeMangaBySourceId(keepReadManga)
+            viewModel.clearSelection()
+            viewModel.hideConfirmation()
+            context.toast(MR.strings.clear_database_completed)
+        }
+    }
 
     when (val s = state) {
         is ClearDatabaseViewModel.State.Loading -> LoadingScreen()
@@ -87,14 +99,7 @@ fun ClearDatabaseScreen() {
                     onDismissRequest = viewModel::hideConfirmation,
                     confirmButton = {
                         TextButton(
-                            onClick = {
-                                scope.launchUI {
-                                    viewModel.removeMangaBySourceId(keepReadManga)
-                                    viewModel.clearSelection()
-                                    viewModel.hideConfirmation()
-                                    context.toast(MR.strings.clear_database_completed)
-                                }
-                            },
+                            onClick = { clearSelected(keepReadManga) },
                         ) {
                             Text(text = stringResource(MR.strings.action_ok))
                         }
@@ -172,7 +177,9 @@ fun ClearDatabaseScreen() {
                         contentPadding = contentPadding,
                         actionLabel = stringResource(MR.strings.action_delete),
                         actionEnabled = s.selection.isNotEmpty(),
-                        onClickAction = viewModel::showConfirmation,
+                        onClickAction = {
+                            if (confirmClear) viewModel.showConfirmation() else clearSelected(keepReadManga = true)
+                        },
                     ) {
                         items(s.items) { sourceWithCount ->
                             ClearDatabaseItem(
