@@ -1018,4 +1018,10 @@
     <string name="delete_removed_downloads_message">Some of the entries you are removing have downloads.</string>
     <string name="delete_removed_downloads_keep">Keep</string>
     <string name="track_no_services_available">None of your connected tracking services can track this entry</string>
+
+    <string name="pref_category_long_press">Long press</string>
+    <string name="pref_long_press_gesture">Long press action</string>
+    <string name="long_press_screenshot">Screenshot options</string>
+    <string name="long_press_speed_2x">Hold to play at 2x speed</string>
+    <string name="player_sheets_more_screenshot">Screenshot</string>
 </resources>
