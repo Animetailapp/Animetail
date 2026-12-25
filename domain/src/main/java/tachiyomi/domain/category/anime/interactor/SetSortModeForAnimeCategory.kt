@@ -29,7 +29,12 @@ class SetSortModeForAnimeCategory(
         val category = categoryId?.let { categoryRepository.getAnimeCategory(it) }
         val flags = (category?.flags ?: 0) + type + direction
         if (type == AnimeLibrarySort.Type.Random) {
-            preferences.randomAnimeSortSeed.set(Random.nextInt())
+            if (category != null && preferences.categorizedDisplaySettings.get()) {
+                preferences.reshuffleAnimeCategory(category.id)
+            } else {
+                preferences.randomAnimeSortSeed.set(Random.nextInt())
+                preferences.randomAnimeCategorySeeds.set(emptyMap())
+            }
         }
         if (category != null && preferences.categorizedDisplaySettings.get()) {
             categoryRepository.updateAnimeCategoryFlags(categoryId = category.id, flags = flags)

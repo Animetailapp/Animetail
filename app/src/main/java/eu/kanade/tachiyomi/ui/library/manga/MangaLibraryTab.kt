@@ -137,6 +137,11 @@ fun MangaLibraryTab() {
                     )
                 },
                 onClickFilter = viewModel::showSettingsDialog,
+                onClickReshuffle = if (state.isRandomSortActive(viewModel.activeCategoryIndex)) {
+                    viewModel::reshuffle
+                } else {
+                    null
+                },
                 onClickRefresh = {
                     onClickRefresh(
                         state.categories[viewModel.activeCategoryIndex],
