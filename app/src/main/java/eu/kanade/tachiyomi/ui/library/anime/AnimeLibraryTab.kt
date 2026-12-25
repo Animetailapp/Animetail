@@ -186,6 +186,11 @@ fun AnimeLibraryTab() {
                     )
                 },
                 onClickFilter = viewModel::showSettingsDialog,
+                onClickReshuffle = if (state.isRandomSortActive(viewModel.activeCategoryIndex)) {
+                    viewModel::reshuffle
+                } else {
+                    null
+                },
                 categoryName = state.categories.takeIf { it.size > 1 }
                     ?.getOrNull(viewModel.activeCategoryIndex)
                     ?.visualName,

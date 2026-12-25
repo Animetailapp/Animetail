@@ -543,6 +543,7 @@
   <string name="label_library_update_errors_count">Errores de actualización (%d)</string>
   <string name="library_update_errors_empty">No hay errores de actualización de la biblioteca</string>
   <string name="action_clear_library_update_errors">Borrar errores</string>
+  <string name="action_reshuffle_library">Mezclar biblioteca</string>
   <string name="pref_manual_update_ignores_release_period">Revisar todo al actualizar manualmente</string>
   <string name="pref_manual_update_ignores_release_period_summary">Las actualizaciones que inicias tú no omiten las entradas fuera de su fecha de estreno prevista. Las programadas sí.</string>
   <string name="library_menu_update_library_summary">Busca episodios o capítulos nuevos en todas las categorías</string>

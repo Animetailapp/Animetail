@@ -801,6 +801,7 @@
     <string name="label_library_update_errors_count">Library update errors (%d)</string>
     <string name="library_update_errors_empty">No library update errors</string>
     <string name="action_clear_library_update_errors">Clear errors</string>
+    <string name="action_reshuffle_library">Reshuffle library</string>
     <string name="pref_manual_update_ignores_release_period">Check every entry when updating manually</string>
     <string name="pref_manual_update_ignores_release_period_summary">Updates you start yourself don\'t skip entries outside their predicted release time. Scheduled updates still do.</string>
     <string name="library_menu_update_library_summary">Look for new episodes or chapters in every category</string>
