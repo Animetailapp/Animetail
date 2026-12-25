@@ -403,6 +403,7 @@ fun PlayerControls(
                     val shownUpdate = lastPlayerUpdate.value
                     when (shownUpdate) {
                         is PlayerUpdates.DoubleSpeed -> TextPlayerUpdate("2x")
+
                         is PlayerUpdates.AspectRatio -> TextPlayerUpdate(stringResource(aspectRatio.titleRes))
 
                         is PlayerUpdates.ShowText -> TextPlayerUpdate(shownUpdate.value)
