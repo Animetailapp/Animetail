@@ -292,9 +292,10 @@ object DiscordRpcManager {
      * Initiates the OAuth PKCE authorization flow.
      * Opens the Discord Android app for user consent.
      *
+     * @param onAnswer called when the user accepts or rejects the login; never called if they just leave it
      * @param onComplete callback with true on success, false on failure
      */
-    fun authorize(onComplete: (Boolean) -> Unit) {
+    fun authorize(onAnswer: () -> Unit, onComplete: (Boolean) -> Unit) {
         if (!initialized.get()) {
             Log.w(TAG, "authorize: skipping — not initialized")
             onComplete(false)
@@ -326,6 +327,7 @@ object DiscordRpcManager {
                     return
                 }
                 callbackFired = true
+                onAnswer()
 
                 if (!error.isNullOrEmpty()) {
                     Log.e(TAG, "authorize: onAuthorizationComplete returned error=$error")

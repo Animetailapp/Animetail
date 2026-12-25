@@ -361,6 +361,8 @@ dependencies {
     implementation(libs.nanohttpd)
     // Discord Partner SDK
     implementation(files("libs/discord_partner_sdk.aar"))
+    // The SDK opens the login in a browser tab when the Discord app isn't installed
+    implementation(libs.androidx.browser)
 
     // GraphQL generation
     implementation(libs.apollo)
