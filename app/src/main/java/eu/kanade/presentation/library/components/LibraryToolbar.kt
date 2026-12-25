@@ -2,6 +2,8 @@ package eu.kanade.presentation.library.components
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Row
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Shuffle
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -27,8 +29,6 @@ import tachiyomi.i18n.tail.TLMR
 import tachiyomi.presentation.core.components.Pill
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.theme.active
-import androidx.compose.material.icons.outlined.Shuffle
-import androidx.compose.material.icons.Icons
 
 @Composable
 fun LibraryToolbar(
@@ -76,7 +76,7 @@ fun LibraryToolbar(
         scrollBehavior = scrollBehavior,
         navigateUp = navigateUp,
         onSecretUnlock = onSecretUnlock,
-        onClickReshuffle = onClickReshuffle
+        onClickReshuffle = onClickReshuffle,
     )
 }
 
@@ -97,7 +97,7 @@ private fun LibraryRegularToolbar(
     scrollBehavior: TopAppBarScrollBehavior?,
     navigateUp: (() -> Unit)?,
     onSecretUnlock: (() -> Unit)?,
-    onClickReshuffle: (() -> Unit)?
+    onClickReshuffle: (() -> Unit)?,
 ) {
     val pillAlpha = if (isSystemInDarkTheme()) 0.12f else 0.08f
     val currentOnSecretUnlock by rememberUpdatedState(onSecretUnlock)
