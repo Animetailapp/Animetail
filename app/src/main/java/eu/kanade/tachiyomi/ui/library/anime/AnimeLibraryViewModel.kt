@@ -935,7 +935,21 @@ class AnimeLibraryViewModel(
 
     fun openDeleteAnimeDialog() {
         val nimeList = state.value.selection.map { it.anime }
-        state.update { it.copy(dialog = Dialog.DeleteAnime(nimeList)) }
+        val dialog = when {
+            libraryPreferences.confirmLibraryRemoval.get() -> Dialog.DeleteAnime(nimeList)
+
+            nimeList.any {
+                !it.isLocal() && downloadManager.getDownloadCount(it) > 0
+            } -> Dialog.DeleteDownloads(nimeList)
+
+            else -> null
+        }
+        if (dialog != null) {
+            state.update { it.copy(dialog = dialog) }
+        } else {
+            removeAnimes(nimeList, deleteFromLibrary = true, deleteEpisodes = false)
+            clearSelection()
+        }
     }
 
     fun closeDialog() {
@@ -949,6 +963,7 @@ class AnimeLibraryViewModel(
             val initialSelection: ImmutableList<CheckboxState<Category>>,
         ) : Dialog
         data class DeleteAnime(val anime: List<Anime>) : Dialog
+        data class DeleteDownloads(val anime: List<Anime>) : Dialog
     }
 
     // SY -->

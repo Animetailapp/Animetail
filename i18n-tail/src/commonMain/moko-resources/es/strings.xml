@@ -740,5 +740,13 @@
   <string name="download_converting_progress">Convirtiendo (%d%%)</string>
   <string name="download_state_converting">Convirtiendo al formato elegido en los ajustes…</string>
   <string name="download_conversion_failed">No se pudo convertir una descarga; se conservó el video original</string>
+  <string name="pref_library_removal">Quitar entradas</string>
+  <string name="pref_confirm_library_removal">Confirmar antes de quitar de la biblioteca</string>
+  <string name="pref_confirm_library_removal_summary">Si está desactivado, las entradas se quitan al momento. La biblioteca y la ficha siguen preguntando qué hacer con sus descargas</string>
+  <string name="pref_confirm_database_clear">Confirmar antes de limpiar la base de datos</string>
+  <string name="pref_confirm_database_clear_summary">Si está desactivado, las fuentes seleccionadas se limpian al momento. Se conservan las entradas con capítulos leídos o episodios vistos</string>
+  <string name="delete_removed_downloads_title">¿Borrar también las descargas?</string>
+  <string name="delete_removed_downloads_message">Algunas de las entradas que vas a quitar tienen descargas.</string>
+  <string name="delete_removed_downloads_keep">Conservar</string>
   <string name="track_no_services_available">Ninguno de tus servicios de seguimiento conectados admite esta entrada</string>
 </resources>
