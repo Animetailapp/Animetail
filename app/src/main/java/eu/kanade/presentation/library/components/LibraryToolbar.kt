@@ -134,7 +134,7 @@ private fun LibraryRegularToolbar(
                 listOfNotNull(
                     onClickReshuffle?.let {
                         AppBar.Action(
-                            title = stringResource(TLMR.strings.downloads_in_library),
+                            title = stringResource(TLMR.strings.action_reshuffle_library),
                             icon = Icons.Outlined.Shuffle,
                             onClick = it,
                         )
