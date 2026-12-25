@@ -627,11 +627,22 @@ class PlayerActivity : BaseActivity() {
             }
         }
 
+        // Turning the screen off also stops the activity, but the video goes on in the same window
         if (isInPictureInPictureMode && powerManager.isInteractive) {
-            viewModel.deletePendingEpisodes()
+            closeAfterPip()
         }
 
         super.onStop()
+    }
+
+    /**
+     * Closing the picture-in-picture window only stops the activity. Left like that it plays on in the background,
+     * and the next episode is opened in it.
+     */
+    private fun closeAfterPip() {
+        if (isFinishing) return
+        viewModel.deletePendingEpisodes()
+        finish()
     }
 
     @SuppressLint("MissingSuperCall")
@@ -1090,6 +1101,8 @@ class PlayerActivity : BaseActivity() {
                 unregisterReceiver(pipReceiver)
                 pipReceiver = null
             }
+            // The window was expanded if the activity is still started, and closed otherwise
+            if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) closeAfterPip()
         } else {
             setPictureInPictureParams(createPipParams())
             viewModel.hideControls()
