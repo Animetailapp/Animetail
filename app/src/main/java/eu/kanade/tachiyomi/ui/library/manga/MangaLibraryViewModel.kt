@@ -161,7 +161,12 @@ class MangaLibraryViewModel(
                 // SY -->
                 combine(
                     state.map { it.groupType }.distinctUntilChanged(),
-                    libraryPreferences.mangaSortingMode.changes(),
+//                    libraryPreferences.mangaSortingMode.changes(),
+                    combine(
+                        libraryPreferences.mangaSortingMode.changes(),
+                        libraryPreferences.randomMangaSortSeed.changes(),
+                        libraryPreferences.randomMangaCategorySeeds.changes(),
+                    ) { sort, _, _ -> sort },
                     ::Pair,
                 ),
                 // SY <--
@@ -411,7 +416,7 @@ class MangaLibraryViewModel(
 
         return mapValues { (key, value) ->
             if (key.sort.type == MangaLibrarySort.Type.Random) {
-                return@mapValues value.shuffled(Random(libraryPreferences.randomMangaSortSeed.get()))
+                return@mapValues value.shuffled(Random(libraryPreferences.mangaRandomSeedFor(key.id)))
             }
 
             // Use groupSort if we're in a grouped mode, otherwise use the category's sort
@@ -781,6 +786,11 @@ class MangaLibraryViewModel(
         state.update { it.copy(dialog = Dialog.SettingsSheet) }
     }
 
+    fun reshuffle() {
+        val category = state.value.categories.getOrNull(activeCategoryIndex) ?: return
+        libraryPreferences.reshuffleMangaCategory(category.id)
+    }
+
     fun clearSelection() {
         state.update { it.copy(selection = persistentListOf()) }
     }
@@ -895,7 +905,21 @@ class MangaLibraryViewModel(
 
     fun openDeleteMangaDialog() {
         val mangaList = state.value.selection.map { it.manga }
-        state.update { it.copy(dialog = Dialog.DeleteManga(mangaList)) }
+        val dialog = when {
+            libraryPreferences.confirmLibraryRemoval.get() -> Dialog.DeleteManga(mangaList)
+
+            mangaList.any {
+                !it.isLocal() && downloadManager.getDownloadCount(it) > 0
+            } -> Dialog.DeleteDownloads(mangaList)
+
+            else -> null
+        }
+        if (dialog != null) {
+            state.update { it.copy(dialog = dialog) }
+        } else {
+            removeMangas(mangaList, deleteFromLibrary = true, deleteChapters = false)
+            clearSelection()
+        }
     }
 
     fun closeDialog() {
@@ -909,6 +933,7 @@ class MangaLibraryViewModel(
             val initialSelection: ImmutableList<CheckboxState<Category>>,
         ) : Dialog
         data class DeleteManga(val manga: List<Manga>) : Dialog
+        data class DeleteDownloads(val manga: List<Manga>) : Dialog
     }
 
     // SY -->
@@ -1080,6 +1105,9 @@ class MangaLibraryViewModel(
             selection = persistentListOf(),
             dialog = dialog.takeIf { it == Dialog.SettingsSheet },
         )
+
+        fun isRandomSortActive(page: Int): Boolean =
+            categories.getOrNull(page)?.sort?.type == MangaLibrarySort.Type.Random
 
         private val libraryCount by lazy {
             library.values
