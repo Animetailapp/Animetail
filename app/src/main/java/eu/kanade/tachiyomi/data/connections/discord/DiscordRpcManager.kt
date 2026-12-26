@@ -272,7 +272,7 @@ object DiscordRpcManager {
         callbackJob = CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             while (isActive) {
                 try {
-                    nativeRunCallbacks()
+                    nativeLifecycle.whileStarted { nativeRunCallbacks() }
                 } catch (e: Exception) {
                     Log.w(TAG, "coroutine: error in callback processing iteration", e)
                 }
