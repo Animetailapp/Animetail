@@ -434,6 +434,8 @@
   <string name="player_video_ended_early">El video terminó antes de tiempo</string>
   <string name="player_link_works">%s: el enlace nuevo funciona</string>
   <string name="player_link_still_fails">%s: el enlace sigue fallando</string>
+  <string name="pref_swipe_seek_live_video">Mover el video al deslizar para buscar</string>
+  <string name="pref_swipe_seek_live_video_summary">Pausa y mueve el propio video en lugar de mostrar una vista previa pequeña sobre la barra. Los videos en línea pueden tardar un momento en responder</string>
   <string name="pref_category_download_conversion">Conversión</string>
   <string name="pref_convert_downloads">Convertir los episodios descargados</string>
   <string name="pref_convert_downloads_summary">Convierte cada episodio al terminar de descargarlo, para reproductores o dispositivos que no reproducen el formato que envía el servidor</string>
