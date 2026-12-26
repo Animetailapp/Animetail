@@ -1,44 +1,56 @@
 package mihon.feature.upcoming.manga
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.Badge
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.text.font.FontWeight
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
-import eu.kanade.presentation.components.relativeDateText
+import eu.kanade.presentation.components.calendar.firstDayOfWeekOf
+import eu.kanade.presentation.components.calendar.rememberToday
 import eu.kanade.tachiyomi.core.common.Constants
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.YearMonth
 import mihon.core.navigation.LocalNavigator
-import mihon.feature.upcoming.components.calendar.Calendar
-import mihon.feature.upcoming.manga.components.UpcomingItem
+import mihon.domain.upcoming.manga.model.UpcomingManga
+import mihon.feature.upcoming.UpcomingUiModel
+import mihon.feature.upcoming.components.CalendarPanelState
+import mihon.feature.upcoming.components.CollapseOnScroll
+import mihon.feature.upcoming.components.UpcomingCalendarPanel
+import mihon.feature.upcoming.components.UpcomingCard
+import mihon.feature.upcoming.components.rememberCalendarPanelState
+import mihon.feature.upcoming.components.smoothScrollToItem
+import mihon.feature.upcoming.components.upcomingItems
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.Help
 import mihon.icons.materialsymbols.rounded.FilterList
 import mihon.presentation.core.util.isTabletUi
 import tachiyomi.domain.entries.manga.model.Manga
+import tachiyomi.domain.entries.manga.model.asMangaCover
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.FastScrollLazyColumn
 import tachiyomi.presentation.core.components.TwoPanelBox
 import tachiyomi.presentation.core.components.material.Scaffold
-import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.theme.active
+
+private const val MAX_GENRES = 3
+private const val HIGHLIGHT_MILLIS = 1200L
 
 @Composable
 fun UpcomingMangaScreenContent(
@@ -51,10 +63,20 @@ fun UpcomingMangaScreenContent(
 ) {
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
+    val panelState = rememberCalendarPanelState()
+    CollapseOnScroll(listState, panelState)
+    var highlightedDay by remember { mutableStateOf<LocalDate?>(null) }
+    LaunchedEffect(highlightedDay) {
+        if (highlightedDay != null) {
+            delay(HIGHLIGHT_MILLIS)
+            highlightedDay = null
+        }
+    }
     val onClickDay: (LocalDate, Int) -> Unit = { date, offset ->
         state.headerIndexes[date]?.let {
+            highlightedDay = date
             scope.launch {
-                listState.animateScrollToItem(it + offset)
+                listState.smoothScrollToItem(it + offset)
             }
         }
     }
@@ -70,8 +92,10 @@ fun UpcomingMangaScreenContent(
         if (isTabletUi()) {
             UpcomingMangaScreenLargeImpl(
                 listState = listState,
+                panelState = panelState,
                 items = state.items,
                 events = state.events,
+                highlightedDay = highlightedDay,
                 paddingValues = paddingValues,
                 selectedYearMonth = state.selectedYearMonth,
                 setSelectedYearMonth = setSelectedYearMonth,
@@ -81,12 +105,14 @@ fun UpcomingMangaScreenContent(
         } else {
             UpcomingMangaScreenSmallImpl(
                 listState = listState,
+                panelState = panelState,
                 items = state.items,
                 events = state.events,
+                highlightedDay = highlightedDay,
                 paddingValues = paddingValues,
                 selectedYearMonth = state.selectedYearMonth,
                 setSelectedYearMonth = setSelectedYearMonth,
-                onClickDay = { onClickDay(it, 1) },
+                onClickDay = { onClickDay(it, 0) },
                 onClickUpcoming = onClickUpcoming,
             )
         }
@@ -125,79 +151,50 @@ private fun UpcomingToolbar(
 }
 
 @Composable
-private fun DateHeading(
-    date: LocalDate,
-    mangaCount: Int,
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Text(
-            text = relativeDateText(date),
-            modifier = Modifier
-                .padding(MaterialTheme.padding.small)
-                .padding(start = MaterialTheme.padding.small),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontWeight = FontWeight.SemiBold,
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        Badge(
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
-        ) {
-            Text("$mangaCount")
-        }
-    }
-}
-
-@Composable
 private fun UpcomingMangaScreenSmallImpl(
     listState: LazyListState,
-    items: List<UpcomingMangaUIModel>,
+    panelState: CalendarPanelState,
+    items: List<UpcomingUiModel<UpcomingManga>>,
     events: Map<LocalDate, Int>,
+    highlightedDay: LocalDate?,
     paddingValues: PaddingValues,
     selectedYearMonth: YearMonth,
     setSelectedYearMonth: (YearMonth) -> Unit,
     onClickDay: (LocalDate) -> Unit,
     onClickUpcoming: (manga: Manga) -> Unit,
 ) {
-    FastScrollLazyColumn(
-        contentPadding = paddingValues,
-        state = listState,
-    ) {
-        item(key = "upcoming-calendar") {
-            Calendar(
-                selectedYearMonth = selectedYearMonth,
-                events = events,
-                setSelectedYearMonth = setSelectedYearMonth,
-                onClickDay = onClickDay,
-            )
-        }
-        items(
-            items = items,
-            key = { "upcoming-${it.hashCode()}" },
-            contentType = {
-                when (it) {
-                    is UpcomingMangaUIModel.Header -> "header"
-                    is UpcomingMangaUIModel.Item -> "item"
-                }
-            },
-        ) { item ->
-            when (item) {
-                is UpcomingMangaUIModel.Item -> {
-                    UpcomingItem(
-                        upcoming = item.manga,
-                        onClick = { onClickUpcoming(item.manga) },
-                    )
-                }
+    val today = rememberToday()
+    val firstDayOfWeek = firstDayOfWeekOf(LocalLocale.current.platformLocale)
 
-                is UpcomingMangaUIModel.Header -> {
-                    DateHeading(
-                        date = item.date,
-                        mangaCount = item.mangaCount,
-                    )
-                }
+    Column(modifier = Modifier.padding(top = paddingValues.calculateTopPadding())) {
+        UpcomingCalendarPanel(
+            state = panelState,
+            selectedYearMonth = selectedYearMonth,
+            events = events,
+            setSelectedYearMonth = setSelectedYearMonth,
+            onClickDay = onClickDay,
+        )
+        FastScrollLazyColumn(
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(bottom = paddingValues.calculateBottomPadding()),
+            state = listState,
+        ) {
+            upcomingItems(
+                items = items,
+                today = today,
+                firstDayOfWeek = firstDayOfWeek,
+                highlightedDay = highlightedDay,
+                releaseKey = { it.manga.id },
+            ) { item ->
+                val manga = item.value.manga
+                UpcomingCard(
+                    coverData = manga.asMangaCover(),
+                    title = manga.title,
+                    time = null,
+                    subtitle = null,
+                    genres = manga.genre.orEmpty().take(MAX_GENRES),
+                    onClick = { onClickUpcoming(manga) },
+                )
             }
         }
     }
@@ -206,8 +203,10 @@ private fun UpcomingMangaScreenSmallImpl(
 @Composable
 private fun UpcomingMangaScreenLargeImpl(
     listState: LazyListState,
-    items: List<UpcomingMangaUIModel>,
+    panelState: CalendarPanelState,
+    items: List<UpcomingUiModel<UpcomingManga>>,
     events: Map<LocalDate, Int>,
+    highlightedDay: LocalDate?,
     paddingValues: PaddingValues,
     selectedYearMonth: YearMonth,
     setSelectedYearMonth: (YearMonth) -> Unit,
@@ -217,7 +216,8 @@ private fun UpcomingMangaScreenLargeImpl(
     TwoPanelBox(
         modifier = Modifier.padding(paddingValues),
         startContent = {
-            Calendar(
+            UpcomingCalendarPanel(
+                state = panelState,
                 selectedYearMonth = selectedYearMonth,
                 events = events,
                 setSelectedYearMonth = setSelectedYearMonth,
@@ -225,32 +225,26 @@ private fun UpcomingMangaScreenLargeImpl(
             )
         },
         endContent = {
-            FastScrollLazyColumn(state = listState) {
-                items(
-                    items = items,
-                    key = { "upcoming-${it.hashCode()}" },
-                    contentType = {
-                        when (it) {
-                            is UpcomingMangaUIModel.Header -> "header"
-                            is UpcomingMangaUIModel.Item -> "item"
-                        }
-                    },
-                ) { item ->
-                    when (item) {
-                        is UpcomingMangaUIModel.Item -> {
-                            UpcomingItem(
-                                upcoming = item.manga,
-                                onClick = { onClickUpcoming(item.manga) },
-                            )
-                        }
+            val today = rememberToday()
+            val firstDayOfWeek = firstDayOfWeekOf(LocalLocale.current.platformLocale)
 
-                        is UpcomingMangaUIModel.Header -> {
-                            DateHeading(
-                                date = item.date,
-                                mangaCount = item.mangaCount,
-                            )
-                        }
-                    }
+            FastScrollLazyColumn(state = listState) {
+                upcomingItems(
+                    items = items,
+                    today = today,
+                    firstDayOfWeek = firstDayOfWeek,
+                    highlightedDay = highlightedDay,
+                    releaseKey = { it.manga.id },
+                ) { item ->
+                    val manga = item.value.manga
+                    UpcomingCard(
+                        coverData = manga.asMangaCover(),
+                        title = manga.title,
+                        time = null,
+                        subtitle = null,
+                        genres = manga.genre.orEmpty().take(MAX_GENRES),
+                        onClick = { onClickUpcoming(manga) },
+                    )
                 }
             }
         },

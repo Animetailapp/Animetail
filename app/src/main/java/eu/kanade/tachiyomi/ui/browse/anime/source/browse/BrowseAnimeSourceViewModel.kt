@@ -393,6 +393,15 @@ class BrowseAnimeSourceViewModel(
         }
     }
 
+    /** Removes [anime] from the library, asking first unless the user turned the confirmation off. */
+    fun requestRemoval(anime: Anime) {
+        if (libraryPreferences.confirmLibraryRemoval.get()) {
+            setDialog(Dialog.RemoveAnime(anime))
+        } else {
+            changeAnimeFavorite(anime)
+        }
+    }
+
     fun addFavorite(anime: Anime) {
         viewModelScope.launch {
             val categories = getCategories()

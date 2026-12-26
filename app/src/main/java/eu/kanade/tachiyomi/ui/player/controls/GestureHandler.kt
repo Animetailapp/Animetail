@@ -44,6 +44,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,6 +59,7 @@ import eu.kanade.presentation.player.components.LeftSideOvalShape
 import eu.kanade.presentation.player.components.RightSideOvalShape
 import eu.kanade.presentation.theme.playerRippleConfiguration
 import eu.kanade.tachiyomi.ui.player.HorizontalSwipeGesture
+import eu.kanade.tachiyomi.ui.player.LongPressGesture
 import eu.kanade.tachiyomi.ui.player.Panels
 import eu.kanade.tachiyomi.ui.player.PlayerUpdates
 import eu.kanade.tachiyomi.ui.player.PlayerViewModel
@@ -66,16 +68,21 @@ import eu.kanade.tachiyomi.ui.player.controls.components.DoubleTapSeekTriangles
 import `is`.xyz.mpv.MPV
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import mihon.app.di.appGraph
 import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.util.collectAsState
+
+private const val LONG_PRESS_SPEED = 2.0
+private const val CONTROLS_FADE_RESET_DELAY_MS = 400L
 
 @Composable
 fun GestureHandler(
     viewModel: PlayerViewModel,
     interactionSource: MutableInteractionSource,
     modifier: Modifier = Modifier,
+    onControlsFadeOnlyChange: (Boolean) -> Unit = {},
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val appGraph = remember(context) { context.appGraph }
@@ -108,8 +115,11 @@ fun GestureHandler(
     val preciseSeeking by gesturePreferences.playerSmoothSeek().collectAsState()
     val swipeSeekLiveVideo by gesturePreferences.swipeSeekLiveVideo().collectAsState()
     val showSeekbar by gesturePreferences.showSeekBar().collectAsState()
+    val longPressGesture by gesturePreferences.longPressGesture().collectAsState()
     var isLongPressing by remember { mutableStateOf(false) }
     var speedBeforeLongPress by remember { mutableFloatStateOf(1f) }
+    var controlsHiddenByHold by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     val currentVolume by viewModel.currentVolume.collectAsState()
     val currentMPVVolume by viewModel.currentMPVVolume.collectAsState()
     val currentBrightness by viewModel.currentBrightness.collectAsState()
@@ -165,6 +175,15 @@ fun GestureHandler(
                             isLongPressing = false
                             viewModel.mpv.setPropertyDouble("speed", speedBeforeLongPress.toDouble())
                             viewModel.playerUpdate.update { PlayerUpdates.None }
+                            if (controlsHiddenByHold) {
+                                controlsHiddenByHold = false
+                                viewModel.showControls()
+                                // Keep fade-only until the fade in has finished, otherwise the panels slide in.
+                                scope.launch {
+                                    delay(CONTROLS_FADE_RESET_DELAY_MS)
+                                    onControlsFadeOnlyChange(false)
+                                }
+                            }
                         }
                         interactionSource.emit(PressInteraction.Release(press))
                     },
@@ -175,8 +194,22 @@ fun GestureHandler(
                             // Read now, as the speed may have changed since the gesture detector started.
                             speedBeforeLongPress = viewModel.playbackSpeed.value
                             isLongPressing = true
-                            viewModel.pause()
-                            viewModel.sheetShown.update { Sheets.Screenshot }
+                            when (longPressGesture) {
+                                LongPressGesture.Screenshot -> {
+                                    viewModel.pause()
+                                    viewModel.sheetShown.update { Sheets.Screenshot }
+                                }
+
+                                LongPressGesture.Speed -> {
+                                    viewModel.mpv.setPropertyDouble("speed", LONG_PRESS_SPEED)
+                                    viewModel.playerUpdate.update { PlayerUpdates.DoubleSpeed }
+                                    if (controlsShown) {
+                                        controlsHiddenByHold = true
+                                        onControlsFadeOnlyChange(true)
+                                        viewModel.hideControls()
+                                    }
+                                }
+                            }
                         }
                     },
                 )

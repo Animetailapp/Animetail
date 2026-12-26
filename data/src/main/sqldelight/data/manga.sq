@@ -151,6 +151,12 @@ SELECT
 FROM manga
 WHERE user_favorite_at IS NOT NULL
 AND remote_status IN :statuses
+-- Entries in a secret category stay out of upcoming so they only show in the unlocked library
+AND id NOT IN (
+    SELECT MC.manga_id FROM manga_category MC
+    JOIN category C ON C.id = MC.category_id
+    WHERE C.secret = 1
+)
 AND (
     -- includedEmpty being true expresses "don't care" state and bypasses the membership filter
     :includedEmpty
