@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
 class NativeLifecycleTest {
@@ -45,6 +46,36 @@ class NativeLifecycleTest {
         lifecycle.whileStarted { calls += "set token" }
 
         assertEquals(listOf("destroy"), calls)
+    }
+
+    @Test
+    fun `a destroy while callbacks are processed waits for them and drops the next round`() {
+        lifecycle.start { true }
+        val processing = CountDownLatch(1)
+        val callbackDelivered = CountDownLatch(1)
+        val finished = AtomicBoolean()
+        val callbacks = thread {
+            while (!finished.get()) {
+                lifecycle.whileStarted {
+                    processing.countDown()
+                    callbackDelivered.await(5, TimeUnit.SECONDS)
+                    calls += "run callbacks"
+                }
+                Thread.sleep(1)
+            }
+        }
+        assertTrue(processing.await(5, TimeUnit.SECONDS))
+        val destroy = thread { lifecycle.stop { calls += "destroy" } }
+        waitUntilBlocked(destroy)
+
+        callbackDelivered.countDown()
+        destroy.join(5_000)
+        Thread.sleep(50)
+        finished.set(true)
+        callbacks.join(5_000)
+
+        assertEquals("run callbacks", calls.first())
+        assertEquals("destroy", calls.last())
     }
 
     @Test
