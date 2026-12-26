@@ -32,7 +32,7 @@ fun HistoryEpisodesToggle(
         onClick = onToggle,
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = 12.dp, top = 8.dp, end = 12.dp),
+            .padding(start = 12.dp, top = 2.dp, end = 12.dp),
     ) {
         Text(
             if (expanded) {

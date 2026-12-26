@@ -5,6 +5,7 @@ import com.materialkolor.PaletteStyle
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
+import eu.kanade.domain.history.HistoryLayout
 import eu.kanade.domain.ui.model.AppTheme
 import eu.kanade.domain.ui.model.NavStyle
 import eu.kanade.domain.ui.model.StartScreen
@@ -60,6 +61,8 @@ class UiPreferences(
     val tabletUiMode: Preference<TabletUiMode> = preferenceStore.getEnum("tablet_ui_mode", TabletUiMode.AUTOMATIC)
 
     val startScreen: Preference<StartScreen> = preferenceStore.getEnum("start_screen", StartScreen.HOME)
+
+    val historyLayout: Preference<HistoryLayout> = preferenceStore.getEnum("history_layout", HistoryLayout.Detailed)
 
     val navStyle: Preference<NavStyle> = preferenceStore.getEnum("bottom_rail_nav_style", NavStyle.MOVE_HISTORY_TO_MORE)
 

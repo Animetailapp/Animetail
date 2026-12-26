@@ -6,17 +6,17 @@ import org.junit.jupiter.api.Test
 class ContinueCardSizeTest {
 
     @Test
-    fun `phone poster takes most of the width`() {
+    fun `phone poster takes about half of the width`() {
         val size = continueCardSize(listWidthDp = 400f, maxHeightDp = 620f)
 
         assertEquals(ContinueCardShape.Poster, size.shape)
-        assertEquals(240f, size.widthDp, 0.01f)
-        assertEquals(360f, size.heightDp, 0.01f)
+        assertEquals(192f, size.widthDp, 0.01f)
+        assertEquals(288f, size.heightDp, 0.01f)
     }
 
     @Test
     fun `tablet poster is capped`() {
-        assertEquals(260f, continueCardSize(listWidthDp = 720f, maxHeightDp = 1000f).widthDp, 0.01f)
+        assertEquals(210f, continueCardSize(listWidthDp = 720f, maxHeightDp = 1000f).widthDp, 0.01f)
     }
 
     @Test
@@ -43,10 +43,10 @@ class ContinueCardSizeTest {
 
     @Test
     fun `narrow short list shrinks the poster to fit`() {
-        val size = continueCardSize(listWidthDp = 360f, maxHeightDp = 300f)
+        val size = continueCardSize(listWidthDp = 360f, maxHeightDp = 240f)
 
         assertEquals(ContinueCardShape.Poster, size.shape)
-        assertEquals(200f, size.widthDp, 0.01f)
-        assertEquals(300f, size.heightDp, 0.01f)
+        assertEquals(160f, size.widthDp, 0.01f)
+        assertEquals(240f, size.heightDp, 0.01f)
     }
 }

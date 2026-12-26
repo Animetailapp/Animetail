@@ -52,4 +52,8 @@
     <item quantity="one">+%1$d capítulo</item>
     <item quantity="other">+%1$d capítulos</item>
   </plurals>
+  <plurals name="history_selected_count">
+    <item quantity="one">%1$d seleccionado</item>
+    <item quantity="other">%1$d seleccionados</item>
+  </plurals>
 </resources>

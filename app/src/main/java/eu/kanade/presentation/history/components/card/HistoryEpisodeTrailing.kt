@@ -24,7 +24,7 @@ fun HistoryEpisodeTrailing(
     modifier: Modifier = Modifier,
 ) {
     when {
-        isLatest -> FilledTonalIconButton(onClick = onResume, modifier = modifier.size(40.dp)) {
+        isLatest -> FilledTonalIconButton(onClick = onResume, modifier = modifier.size(36.dp)) {
             Icon(imageVector = Icons.Rounded.PlayArrow, contentDescription = null)
         }
 

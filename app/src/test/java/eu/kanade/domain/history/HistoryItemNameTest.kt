@@ -14,10 +14,17 @@ class HistoryItemNameTest {
     }
 
     @Test
-    fun `a real name is kept`() {
-        val entry = historyEntry(number = 9.0, itemName = "Episode 9 - The Return")
+    fun `a real name loses the number in front of it`() {
+        listOf("Episode 9 - The Return", "Ep. 9: The Return", "9 - The Return", "Capítulo 9. The Return").forEach {
+            assertEquals("The Return", historyEntry(number = 9.0, itemName = it).distinctItemName(), it)
+        }
+    }
 
-        assertEquals("Episode 9 - The Return", entry.distinctItemName())
+    @Test
+    fun `a name that starts with a number of its own is kept`() {
+        listOf("9 Lives", "9:30 PM", "9.5 - Extra").forEach {
+            assertEquals(it, historyEntry(number = 9.0, itemName = it).distinctItemName())
+        }
     }
 
     @Test

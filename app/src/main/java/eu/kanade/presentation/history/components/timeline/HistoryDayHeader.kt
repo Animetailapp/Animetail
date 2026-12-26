@@ -40,11 +40,12 @@ fun HistoryDayHeader(
     titleCount: Int,
     insets: TimelineInsets,
     isFirstDay: Boolean,
+    singleLine: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val label = remember(date) { date.historyDayLabel(System.currentTimeMillis().toLocalDate()) }
     val colors = MaterialTheme.colorScheme
-    val isCompact = LocalConfiguration.current.screenHeightDp < COMPACT_HEIGHT_DP
+    val isCompact = singleLine || LocalConfiguration.current.screenHeightDp < COMPACT_HEIGHT_DP
     Row(
         modifier = modifier
             .fillMaxWidth()

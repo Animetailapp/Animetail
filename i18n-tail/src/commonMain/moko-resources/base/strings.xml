@@ -997,6 +997,10 @@
     <string name="download_converting_progress">Converting (%d%%)</string>
     <string name="download_state_converting">Converting to the format picked in the settings…</string>
     <string name="download_conversion_failed">A download couldn\'t be converted, so the original video was kept</string>
+    <string name="history_layout_compact">Compact view</string>
+    <string name="history_layout_detailed">Detailed view</string>
+    <string name="history_select">Select</string>
+    <string name="history_play_selected">Play</string>
     <string name="pref_library_removal">Removing entries</string>
     <string name="pref_confirm_library_removal">Confirm before removing from library</string>
     <string name="pref_confirm_library_removal_summary">When off, entries are removed right away. The library and the entry\'s page still ask what to do with their downloads</string>

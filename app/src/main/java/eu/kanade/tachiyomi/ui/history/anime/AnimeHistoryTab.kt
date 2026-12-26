@@ -11,6 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.zacsweers.metrox.viewmodel.metroViewModel
+import eu.kanade.domain.history.HistoryEntry
 import eu.kanade.domain.history.HistoryMedia
 import eu.kanade.presentation.category.components.ChangeCategoryDialog
 import eu.kanade.presentation.components.AppBar
@@ -25,8 +26,10 @@ import eu.kanade.tachiyomi.ui.browse.anime.migration.search.MigrateAnimeDialog
 import eu.kanade.tachiyomi.ui.browse.anime.migration.search.MigrateAnimeDialogScreenModel
 import eu.kanade.tachiyomi.ui.entries.anime.cast.AnimeCastDialogs
 import eu.kanade.tachiyomi.ui.entries.anime.cast.rememberAnimeCastController
+import eu.kanade.tachiyomi.ui.history.historyLayoutAction
 import eu.kanade.tachiyomi.ui.history.showHistoryRemoved
 import eu.kanade.tachiyomi.ui.main.MainActivity
+import eu.kanade.tachiyomi.ui.player.PlayerActivity
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
@@ -83,6 +86,24 @@ fun animeHistoryTab(
         }
     }
 
+    fun playEntries(entries: List<HistoryEntry>) {
+        scope.launch {
+            val single = entries.singleOrNull()
+            if (single != null) {
+                openEpisode(context, viewModel.getEpisode(single.itemId))
+            } else {
+                context.startActivity(PlayerActivity.newQueueIntent(context, entries.map { it.titleId to it.itemId }))
+            }
+        }
+    }
+
+    fun castEntries(entries: List<HistoryEntry>, onDispatched: () -> Unit) {
+        scope.launch {
+            val episodes = viewModel.castEpisodes(entries)
+            if (episodes.isNotEmpty()) cast.send(episodes, onDispatched = onDispatched)
+        }
+    }
+
     val navigateUp: (() -> Unit)? = if (fromMore) {
         { navigator.pop() }
     } else {
@@ -112,6 +133,8 @@ fun animeHistoryTab(
                     } else {
                         null
                     },
+                    onPlaySelected = ::playEntries,
+                    onCastSelected = ::castEntries.takeIf { cast.canSendEpisodes },
                 ),
                 contentPadding = contentPadding,
             )
@@ -221,6 +244,7 @@ fun animeHistoryTab(
         },
         actions =
         persistentListOf(
+            historyLayoutAction(),
             AppBar.Action(
                 title = stringResource(MR.strings.pref_clear_history),
                 icon = Icons.Outlined.DeleteSweep,

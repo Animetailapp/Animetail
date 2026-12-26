@@ -1,7 +1,7 @@
 package eu.kanade.domain.history
 
-private const val CARD_WIDTH_SHARE = 0.60f
-private const val CARD_MAX_WIDTH_DP = 260f
+private const val CARD_WIDTH_SHARE = 0.48f
+private const val CARD_MAX_WIDTH_DP = 210f
 private const val POSTER_ASPECT = 2f / 3f
 private const val WIDE_ASPECT = 16f / 9f
 private const val WIDE_WIDTH_SHARE = 0.85f
@@ -17,7 +17,7 @@ data class ContinueCardSize(val widthDp: Float, val heightDp: Float, val shape: 
 
 /**
  * Size of a "continue" carousel card in a list [listWidthDp] wide when at most [maxHeightDp] of the screen is left
- * for it below the toolbar and the section title. A poster takes most of a phone's width so the neighbors only peek,
+ * for it below the toolbar and the section title. A poster takes about half of a phone's width,
  * capped on tablets. When it would not fit the height, a wide list (a phone in landscape) switches to a wide card as
  * tall as the room left, and a narrow one shrinks the poster instead.
  */

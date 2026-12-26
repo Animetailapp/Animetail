@@ -34,6 +34,13 @@ fun HistoryMedia.itemLabel(entry: HistoryEntry): String {
     }
 }
 
+/** "Episode 9 - The Return": the number in the app's language and the name the source gave it, when it has one. */
+@Composable
+fun HistoryMedia.itemTitle(entry: HistoryEntry): String {
+    val name = entry.distinctItemName()?.takeIf { entry.hasNumber }
+    return listOfNotNull(itemLabel(entry), name).joinToString(" - ")
+}
+
 /** "12 min left" for anime with a known length, "Page 14" for manga. */
 @Composable
 fun HistoryMedia.progressLabel(progress: HistoryProgress): String? {
