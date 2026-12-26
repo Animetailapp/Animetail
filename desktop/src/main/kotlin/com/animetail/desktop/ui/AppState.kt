@@ -279,6 +279,18 @@ class DesktopAppState(
     val getMangaCategories: tachiyomi.domain.category.manga.interactor.GetMangaCategories by lazy { appGraph.resolve() }
     val getCustomButtons: tachiyomi.domain.custombuttons.interactor.GetCustomButtons by lazy { appGraph.resolve() }
     val getApplicationRelease: tachiyomi.domain.release.interactor.GetApplicationRelease by lazy { appGraph.resolve() }
+    val animeExtensionManager: eu.kanade.tachiyomi.extension.anime.AnimeExtensionManager by lazy { appGraph.resolve() }
+    val mangaExtensionManager: eu.kanade.tachiyomi.extension.manga.MangaExtensionManager by lazy { appGraph.resolve() }
+    val extensionUpdateNotifier: eu.kanade.tachiyomi.extension.ExtensionUpdateNotifier by lazy { appGraph.resolve() }
+    val viewModelFactory: mihon.app.di.MihonViewModelFactory by lazy { appGraph.resolve() }
+    val getAnimeExtensionsByType: eu.kanade.domain.extension.anime.interactor.GetAnimeExtensionsByType by lazy { appGraph.resolve() }
+    val getMangaExtensionsByType: eu.kanade.domain.extension.manga.interactor.GetMangaExtensionsByType by lazy { appGraph.resolve() }
+    val getAnimeExtensionLanguages: eu.kanade.domain.extension.anime.interactor.GetAnimeExtensionLanguages by lazy { appGraph.resolve() }
+    val getMangaExtensionLanguages: eu.kanade.domain.extension.manga.interactor.GetMangaExtensionLanguages by lazy { appGraph.resolve() }
+    val trustAnimeExtension: eu.kanade.domain.extension.anime.interactor.TrustAnimeExtension by lazy { appGraph.resolve() }
+    val trustMangaExtension: eu.kanade.domain.extension.manga.interactor.TrustMangaExtension by lazy { appGraph.resolve() }
+    val getEnabledAnimeSources: eu.kanade.domain.source.anime.interactor.GetEnabledAnimeSources by lazy { appGraph.resolve() }
+    val getEnabledMangaSources: eu.kanade.domain.source.manga.interactor.GetEnabledMangaSources by lazy { appGraph.resolve() }
 
     val discordRpc: DiscordRpcService = DiscordRpcService(
         scope = scope,

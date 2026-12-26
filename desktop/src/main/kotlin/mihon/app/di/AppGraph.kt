@@ -80,7 +80,7 @@ object AppGraph {
         }
     }
 
-    inline fun <reified T : Any> resolve(): T = Injekt.get()
+    inline fun <reified T : Any> resolve(): T = MetroInjektRegistrar.resolveOrNull<T>() ?: Injekt.get()
 
-    inline fun <reified T : Any> getOrNull(): T? = runCatching { Injekt.get<T>() }.getOrNull()
+    inline fun <reified T : Any> getOrNull(): T? = runCatching { resolve<T>() }.getOrNull()
 }

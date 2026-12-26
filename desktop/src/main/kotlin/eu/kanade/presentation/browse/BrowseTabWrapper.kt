@@ -262,7 +262,7 @@ fun BrowseScreen(
     Column(modifier = Modifier.fillMaxSize()) {
         val detailsTarget = activeExtDetails
         if (detailsTarget != null && detailsTarget.first.mangaSources.isNotEmpty() && detailsTarget.first.animeSources.isEmpty()) {
-            MangaExtensionDetailsScreen(
+            eu.kanade.tachiyomi.ui.browse.manga.extension.details.MangaExtensionDetailsScreen(
                 appState = appState,
                 ext = detailsTarget.first,
                 storeName = detailsTarget.second,
@@ -276,7 +276,7 @@ fun BrowseScreen(
                 onBack = { activeExtDetails = null },
             )
         } else if (detailsTarget != null) {
-            ExtensionDetailsScreen(
+            eu.kanade.tachiyomi.ui.browse.anime.extension.details.AnimeExtensionDetailsScreen(
                 appState = appState,
                 ext = detailsTarget.first,
                 storeName = detailsTarget.second,
@@ -300,30 +300,29 @@ fun BrowseScreen(
                 },
             )
         } else if (showSourcesFilter && activeSourcesType == MediaType.MANGA) {
-            MangaSourcesFilterScreen(
+            eu.kanade.tachiyomi.ui.browse.manga.source.MangaSourcesFilterScreen(
                 appState = appState,
                 onBack = { showSourcesFilter = false },
             )
         } else if (showSourcesFilter) {
-            SourcesFilterScreen(
+            eu.kanade.tachiyomi.ui.browse.anime.source.AnimeSourcesFilterScreen(
                 appState = appState,
-                mediaType = activeSourcesType,
                 onBack = { showSourcesFilter = false },
             )
         } else if (showExtFilterDialog && activeExtType == MediaType.MANGA) {
-            MangaExtensionFilterScreen(
+            eu.kanade.tachiyomi.ui.browse.manga.extension.MangaExtensionFilterScreen(
                 appState = appState,
                 languages = availableExtLanguages,
                 onBack = { showExtFilterDialog = false },
             )
         } else if (showExtFilterDialog) {
-            ExtensionLanguageFilterScreen(
+            eu.kanade.tachiyomi.ui.browse.anime.extension.AnimeExtensionFilterScreen(
                 appState = appState,
                 languages = availableExtLanguages,
                 onBack = { showExtFilterDialog = false },
             )
         } else if (showGlobalSearch && selectedTab == 1) {
-            GlobalMangaSearchScreen(
+            eu.kanade.tachiyomi.ui.browse.manga.source.globalsearch.GlobalMangaSearchScreen(
                 appState = appState,
                 query = globalQuery,
                 onQueryChange = { globalQuery = it },
@@ -331,7 +330,7 @@ fun BrowseScreen(
                 onBack = { showGlobalSearch = false },
             )
         } else if (showGlobalSearch) {
-            GlobalSearchScreen(
+            eu.kanade.tachiyomi.ui.browse.anime.source.globalsearch.GlobalAnimeSearchScreen(
                 appState = appState,
                 query = globalQuery,
                 onQueryChange = { globalQuery = it },
@@ -533,15 +532,14 @@ fun BrowseScreen(
             }
 
             when (selectedTab) {
-                0 -> SourcesTab(appState, MediaType.ANIME)
+                0 -> eu.kanade.tachiyomi.ui.browse.anime.source.AnimeSourcesTab(appState)
 
-                1 -> MangaSourcesScreen(appState)
+                1 -> eu.kanade.tachiyomi.ui.browse.manga.source.MangaSourcesTab(appState)
 
-                2 -> FeedTab(appState)
+                2 -> eu.kanade.tachiyomi.ui.browse.feed.FeedTab(appState)
 
-                3 -> ExtensionsTab(
+                3 -> eu.kanade.tachiyomi.ui.browse.anime.extension.AnimeExtensionsTab(
                     appState = appState,
-                    mediaType = MediaType.ANIME,
                     searchQuery = extensionQuery,
                     refreshTrigger = extRefreshTrigger,
                     onOpenRepos = { showExtReposDialog = true },
@@ -550,7 +548,7 @@ fun BrowseScreen(
                     onLoadingChange = { extRefreshing = it },
                 )
 
-                4 -> MangaExtensionsScreen(
+                4 -> eu.kanade.tachiyomi.ui.browse.manga.extension.MangaExtensionsTab(
                     appState = appState,
                     searchQuery = extensionQuery,
                     refreshTrigger = extRefreshTrigger,

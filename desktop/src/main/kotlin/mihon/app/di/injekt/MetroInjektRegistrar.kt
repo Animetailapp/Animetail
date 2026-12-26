@@ -12,8 +12,10 @@ import java.util.concurrent.ConcurrentHashMap
 object MetroInjektRegistrar {
     private val registeredTypes = ConcurrentHashMap.newKeySet<String>()
     private val categories = ConcurrentHashMap<String, MutableSet<String>>()
+    val instances = ConcurrentHashMap<String, Any>()
 
     inline fun <reified T : Any> registerSingleton(instance: T, category: String = "core") {
+        instances[T::class.java.name] = instance
         Injekt.addSingleton(fullType<T>(), instance)
         track(T::class.java.name, category)
     }
@@ -24,11 +26,16 @@ object MetroInjektRegistrar {
     }
 
     inline fun <reified I : Any, reified Impl : I> registerBinding(instance: Impl, category: String = "repo") {
+        instances[Impl::class.java.name] = instance
+        instances[I::class.java.name] = instance
         Injekt.addSingleton(fullType<Impl>(), instance)
         Injekt.addSingleton(fullType<I>(), instance)
         track(Impl::class.java.name, category)
         track(I::class.java.name, category)
     }
+
+    @Suppress("UNCHECKED_CAST")
+    inline fun <reified T : Any> resolveOrNull(): T? = instances[T::class.java.name] as? T
 
     fun track(typeName: String, category: String) {
         registeredTypes.add(typeName)
@@ -42,5 +49,6 @@ object MetroInjektRegistrar {
     fun resetTracking() {
         registeredTypes.clear()
         categories.clear()
+        instances.clear()
     }
 }

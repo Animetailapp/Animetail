@@ -80,13 +80,43 @@ import eu.kanade.tachiyomi.data.cache.MangaCoverCache
 import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadManager
 import eu.kanade.tachiyomi.data.download.manga.MangaDownloadManager
 import eu.kanade.tachiyomi.data.track.TrackerManager
+import eu.kanade.tachiyomi.extension.ExtensionUpdateNotifier
 import eu.kanade.tachiyomi.extension.anime.AnimeExtensionManager
+import eu.kanade.tachiyomi.extension.anime.installer.DesktopInstallerAnime
+import eu.kanade.tachiyomi.extension.anime.installer.InstallerAnime
+import eu.kanade.tachiyomi.extension.anime.util.AnimeExtensionInstallService
+import eu.kanade.tachiyomi.extension.anime.util.AnimeExtensionInstaller
+import eu.kanade.tachiyomi.extension.anime.util.AnimeExtensionLoader
 import eu.kanade.tachiyomi.extension.manga.MangaExtensionManager
+import eu.kanade.tachiyomi.extension.manga.installer.DesktopInstallerManga
+import eu.kanade.tachiyomi.extension.manga.installer.InstallerManga
+import eu.kanade.tachiyomi.extension.manga.util.MangaExtensionInstallService
+import eu.kanade.tachiyomi.extension.manga.util.MangaExtensionInstaller
+import eu.kanade.tachiyomi.extension.manga.util.MangaExtensionLoader
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.network.NetworkPreferences
 import eu.kanade.tachiyomi.source.anime.AndroidAnimeSourceManager
 import eu.kanade.tachiyomi.source.manga.AndroidMangaSourceManager
+import eu.kanade.tachiyomi.ui.browse.anime.extension.AnimeExtensionFilterViewModel
+import eu.kanade.tachiyomi.ui.browse.anime.extension.AnimeExtensionsViewModel
 import eu.kanade.tachiyomi.ui.browse.anime.extension.details.HosterCachePreferences
+import eu.kanade.tachiyomi.ui.browse.anime.migration.anime.MigrateAnimeViewModel
+import eu.kanade.tachiyomi.ui.browse.anime.migration.search.MigrateAnimeSearchViewModel
+import eu.kanade.tachiyomi.ui.browse.anime.migration.sources.MigrateAnimeSourceViewModel
+import eu.kanade.tachiyomi.ui.browse.anime.source.AnimeSourcesFilterViewModel
+import eu.kanade.tachiyomi.ui.browse.anime.source.AnimeSourcesViewModel
+import eu.kanade.tachiyomi.ui.browse.anime.source.globalsearch.AnimeSearchViewModel
+import eu.kanade.tachiyomi.ui.browse.anime.source.globalsearch.GlobalAnimeSearchViewModel
+import eu.kanade.tachiyomi.ui.browse.feed.FeedScreenModel
+import eu.kanade.tachiyomi.ui.browse.manga.extension.MangaExtensionFilterViewModel
+import eu.kanade.tachiyomi.ui.browse.manga.extension.MangaExtensionsViewModel
+import eu.kanade.tachiyomi.ui.browse.manga.migration.manga.MigrateMangaViewModel
+import eu.kanade.tachiyomi.ui.browse.manga.migration.search.MigrateMangaSearchViewModel
+import eu.kanade.tachiyomi.ui.browse.manga.migration.sources.MigrateMangaSourceViewModel
+import eu.kanade.tachiyomi.ui.browse.manga.source.MangaSourcesFilterViewModel
+import eu.kanade.tachiyomi.ui.browse.manga.source.MangaSourcesViewModel
+import eu.kanade.tachiyomi.ui.browse.manga.source.globalsearch.GlobalMangaSearchViewModel
+import eu.kanade.tachiyomi.ui.browse.manga.source.globalsearch.MangaSearchViewModel
 import eu.kanade.tachiyomi.ui.player.settings.AdvancedPlayerPreferences
 import eu.kanade.tachiyomi.ui.player.settings.AudioPreferences
 import eu.kanade.tachiyomi.ui.player.settings.CastSubtitlePreferences
@@ -333,8 +363,17 @@ object AppBindings {
         val preferenceStore: PreferenceStore = AndroidPreferenceStore(context, "animetail_prefs")
         val animeSourceManager = AndroidAnimeSourceManager(extensionManager)
         val mangaSourceManager = AndroidMangaSourceManager(extensionManager)
-        val animeExtensionManager = AnimeExtensionManager(extensionManager)
-        val mangaExtensionManager = MangaExtensionManager(extensionManager)
+        val extensionUpdateNotifier = ExtensionUpdateNotifier()
+        val animeExtensionLoader = AnimeExtensionLoader(paths.dexCacheDir)
+        val mangaExtensionLoader = MangaExtensionLoader(paths.dexCacheDir)
+        val animeExtensionInstaller = AnimeExtensionInstaller(extensionManager)
+        val mangaExtensionInstaller = MangaExtensionInstaller(extensionManager)
+        val animeInstaller = DesktopInstallerAnime(extensionManager)
+        val mangaInstaller = DesktopInstallerManga(extensionManager)
+        val animeInstallService = AnimeExtensionInstallService(extensionManager)
+        val mangaInstallService = MangaExtensionInstallService(extensionManager)
+        val animeExtensionManager = AnimeExtensionManager(extensionManager, extensionUpdateNotifier)
+        val mangaExtensionManager = MangaExtensionManager(extensionManager, extensionUpdateNotifier)
         val downloadsRoot = File(paths.rootDir, "downloads").apply { mkdirs() }
         val animeDownloadManager = AnimeDownloadManager(downloadsRoot)
         val mangaDownloadManager = MangaDownloadManager(downloadsRoot)
@@ -361,6 +400,15 @@ object AppBindings {
         )
         MetroInjektRegistrar.registerBinding<AnimeSourceManager, AndroidAnimeSourceManager>(animeSourceManager, "core")
         MetroInjektRegistrar.registerBinding<MangaSourceManager, AndroidMangaSourceManager>(mangaSourceManager, "core")
+        MetroInjektRegistrar.registerSingleton(extensionUpdateNotifier, "core")
+        MetroInjektRegistrar.registerSingleton(animeExtensionLoader, "core")
+        MetroInjektRegistrar.registerSingleton(mangaExtensionLoader, "core")
+        MetroInjektRegistrar.registerSingleton(animeExtensionInstaller, "core")
+        MetroInjektRegistrar.registerSingleton(mangaExtensionInstaller, "core")
+        MetroInjektRegistrar.registerBinding<InstallerAnime, DesktopInstallerAnime>(animeInstaller, "core")
+        MetroInjektRegistrar.registerBinding<InstallerManga, DesktopInstallerManga>(mangaInstaller, "core")
+        MetroInjektRegistrar.registerSingleton(animeInstallService, "core")
+        MetroInjektRegistrar.registerSingleton(mangaInstallService, "core")
         MetroInjektRegistrar.registerSingleton(animeExtensionManager, "core")
         MetroInjektRegistrar.registerSingleton(mangaExtensionManager, "core")
         MetroInjektRegistrar.registerSingleton(animeDownloadManager, "core")
@@ -743,5 +791,24 @@ object AppBindings {
             MetroInjektRegistrar.registerSingleton(GetAnimeUpdates(animeUpdatesRepo), "interactor")
             MetroInjektRegistrar.registerSingleton(GetMangaUpdates(mangaUpdatesRepo), "interactor")
         }
+
+        // 6. ViewModel Factory (Flow 2: Browse & Extensions)
+        val viewModelFactory = MihonViewModelFactory().apply {
+            register { AnimeSourcesViewModel(extensionManager, settingsStore) }
+            register { MangaSourcesViewModel(extensionManager, settingsStore) }
+            register { AnimeSourcesFilterViewModel(settingsStore) }
+            register { MangaSourcesFilterViewModel(settingsStore) }
+            register { AnimeExtensionsViewModel(extensionManager) }
+            register { MangaExtensionsViewModel(extensionManager) }
+            register { AnimeExtensionFilterViewModel(settingsStore) }
+            register { MangaExtensionFilterViewModel(settingsStore) }
+            register { GlobalAnimeSearchViewModel(extensionManager) }
+            register { GlobalMangaSearchViewModel(extensionManager) }
+            register { AnimeSearchViewModel(extensionManager) }
+            register { MangaSearchViewModel(extensionManager) }
+            register { MigrateAnimeSearchViewModel(extensionManager) }
+            register { MigrateMangaSearchViewModel(extensionManager) }
+        }
+        MetroInjektRegistrar.registerSingleton(viewModelFactory, "core")
     }
 }

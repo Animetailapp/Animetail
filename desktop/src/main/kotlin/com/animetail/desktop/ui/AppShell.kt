@@ -97,10 +97,10 @@ import com.animetail.desktop.i18n.LocalStrings
 import com.animetail.desktop.i18n.stringRes
 import com.animetail.desktop.ui.components.AnimetailLogoVector
 import com.animetail.desktop.ui.components.DesktopVerticalScrollbar
-import eu.kanade.presentation.browse.BrowseScreen
-import eu.kanade.presentation.browse.anime.SourceCatalogScreen
-import eu.kanade.presentation.browse.anime.SourceFeedScreen
-import eu.kanade.presentation.browse.manga.BrowseMangaSourceScreen
+import eu.kanade.tachiyomi.ui.browse.BrowseTab
+import eu.kanade.tachiyomi.ui.browse.anime.source.browse.BrowseAnimeSourceScreen
+import eu.kanade.tachiyomi.ui.browse.anime.source.feed.SourceFeedScreen
+import eu.kanade.tachiyomi.ui.browse.manga.source.browse.BrowseMangaSourceScreen
 import eu.kanade.presentation.category.CategoriesManagerScreen
 import eu.kanade.presentation.download.library.DownloadQueueScreen
 import eu.kanade.presentation.download.library.DownloadsLibraryScreen
@@ -410,7 +410,7 @@ fun AppShell(appState: DesktopAppState) {
 
                             is DesktopRoute.Updates -> UpdatesScreen(appState)
 
-                            is DesktopRoute.Browse -> BrowseScreen(appState, r.initialQuery, r.initialTab)
+                            is DesktopRoute.Browse -> BrowseTab(appState, r.initialQuery, r.initialTab)
 
                             is DesktopRoute.History -> HistoryScreen(appState)
 
@@ -435,7 +435,7 @@ fun AppShell(appState: DesktopAppState) {
                             is DesktopRoute.SourceCatalog -> if (r.source.mediaType == MediaType.MANGA) {
                                 BrowseMangaSourceScreen(appState, r.source, r.initialQuery)
                             } else {
-                                SourceCatalogScreen(appState, r.source, r.initialQuery)
+                                BrowseAnimeSourceScreen(appState, r.source, r.initialQuery)
                             }
 
                             is DesktopRoute.SourceFeed -> SourceFeedScreen(appState, r.source)
