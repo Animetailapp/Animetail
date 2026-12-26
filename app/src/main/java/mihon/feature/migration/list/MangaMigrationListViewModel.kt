@@ -128,9 +128,16 @@ class MangaMigrationListViewModel(
                         try {
                             val newManga = sourceManager.getOrStub(
                                 result.first.source,
-                            ).getMangaDetails(result.first.toSManga())
+                            ).getMangaUpdate(
+                                manga = result.first.toSManga(),
+                                chapters = emptyList(),
+                                fetchDetails = true,
+                                fetchChapters = false,
+                            ).manga
                             updateManga.awaitUpdateFromSource(result.first, newManga, true)
-                        } catch (_: Exception) {
+                        } catch (e: Throwable) {
+                            if (e is CancellationException) throw e
+                            logcat(LogPriority.WARN, e)
                         }
                     }
 
@@ -185,9 +192,15 @@ class MangaMigrationListViewModel(
 
             val localManga = networkToLocalManga.await(searchResult)
             try {
-                val chapters = source.getChapterList(localManga.toSManga())
+                val chapters = source.getMangaUpdate(
+                    manga = localManga.toSManga(),
+                    chapters = emptyList(),
+                    fetchDetails = false,
+                    fetchChapters = true,
+                ).chapters
                 syncChaptersWithSource.await(chapters, localManga, source)
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
+                if (e is CancellationException) throw e
                 logcat(LogPriority.ERROR, e)
             }
             localManga to getChapterInfo(localManga.id)

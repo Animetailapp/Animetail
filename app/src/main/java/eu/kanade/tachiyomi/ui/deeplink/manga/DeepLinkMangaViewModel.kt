@@ -83,7 +83,12 @@ class DeepLinkMangaViewModel(
         val localChapter = getChapterByUrlAndMangaId.await(sChapter.url, manga.id)
 
         if (localChapter != null) return localChapter
-        val sourceChapters = source.getChapterList(manga.toSManga())
+        val sourceChapters = source.getMangaUpdate(
+            manga = manga.toSManga(),
+            chapters = emptyList(),
+            fetchDetails = false,
+            fetchChapters = true,
+        ).chapters
         syncChaptersWithSource.await(sourceChapters, manga, source, false)
         return getChapterByUrlAndMangaId.await(sChapter.url, manga.id)
     }
