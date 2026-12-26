@@ -5,6 +5,7 @@ import tachiyomi.domain.history.anime.model.AnimeHistory
 import tachiyomi.domain.history.anime.model.AnimeHistoryEntry
 import tachiyomi.domain.history.anime.model.AnimeHistoryUpdate
 import tachiyomi.domain.history.anime.model.AnimeHistoryWithRelations
+import java.util.Date
 
 interface AnimeHistoryRepository {
 
@@ -19,6 +20,9 @@ interface AnimeHistoryRepository {
     suspend fun getHistoryByAnimeId(animeId: Long): List<AnimeHistory>
 
     suspend fun getHistoryByAnimeIds(animeIds: List<Long>): Map<Long, List<AnimeHistory>>
+
+    /** How many episodes of each anime were seen since [since], the most seen first. */
+    suspend fun getSeenCountsSince(since: Date): Map<Long, Long>
 
     suspend fun deleteAllAnimeHistory(): Boolean
 
