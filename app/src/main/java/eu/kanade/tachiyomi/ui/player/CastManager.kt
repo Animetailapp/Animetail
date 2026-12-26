@@ -38,6 +38,7 @@ import eu.kanade.tachiyomi.ui.player.cast.GoogleCastQueueHistory
 import eu.kanade.tachiyomi.ui.player.cast.GoogleCastQueueTracker
 import eu.kanade.tachiyomi.ui.player.cast.GoogleCastStoppedQueue
 import eu.kanade.tachiyomi.ui.player.cast.RemotePlayerStatus
+import eu.kanade.tachiyomi.ui.player.cast.clearGoogleCastQueue
 import eu.kanade.tachiyomi.ui.player.cast.components.BorderStyle
 import eu.kanade.tachiyomi.ui.player.cast.components.SubtitleSettings
 import eu.kanade.tachiyomi.ui.player.cast.direct.CastV2Protocol
@@ -161,6 +162,7 @@ class CastManager(
     private var sessionListener: CastSessionListener? = null
     private var observedMediaClient: RemoteMediaClient? = null
     private var castProgressJob: Job? = null
+    private var directSessionJob: Job? = null
 
     private val lastSeenQueue = GoogleCastLastSeenQueue { _queueItems.value }
     private var discoveryRetryJob: Job? = null
@@ -322,8 +324,15 @@ class CastManager(
         }
     }
 
+    /** [cleanup] for a manager replaced while its screen stays open, handing playback back to the phone. */
+    fun release() {
+        if (_castState.value != CastState.DISCONNECTED) onSessionEnded()
+        cleanup()
+    }
+
     fun cleanup() {
         directController?.stopDiscovery()
+        directSessionJob?.cancel()
         discoveryRetryJob?.cancel()
         castProgressJob?.cancel()
         qualitySelectionJob?.cancel()
@@ -368,7 +377,7 @@ class CastManager(
         lastSeenQueue.clear()
         observeMediaClient(null)
         val lastPosition = getCurrentCastPosition()
-        if (lastPosition > 0) viewModel?.updateCastProgress(lastPosition.toFloat() / 1000)
+        if (lastPosition > 0) reportCastPosition(lastPosition)
         castSession = null
         if (!keepsQueue) GoogleCastStoppedQueue.clear()
         GoogleCastQueueTracker.clear()
@@ -459,6 +468,7 @@ class CastManager(
         val client = remoteClient() ?: return
         val stopped = GoogleCastStoppedQueue.stopped.value
         if (stopped != null) return resumeStoppedQueueAt(client, stopped, itemId)
+        CastProgressSync.onQueueJump()
         client.queueJumpToItem(itemId, null).setResultCallback { result ->
             if (result.status.isSuccess) {
                 updateQueueItems()
@@ -524,7 +534,6 @@ class CastManager(
                 // A request that never answers would keep isLoadingMedia set, and with it every
                 // later send, including "send again", would be ignored until reconnecting.
                 val mediaInfo = withTimeout(VIDEO_WAIT) { mediaBuilder!!.buildMediaInfo(castVideo, castEpisodeInfo()) }
-                val currentLocalPosition = (mpv?.getPropertyInt("time-pos") ?: 0).toLong()
 
                 updateQueueItems()
                 // Picking a quality or sending again replaces what the device plays.
@@ -534,7 +543,7 @@ class CastManager(
                         // A video the user sends plays right away; the autoplay setting is about
                         // moving on to the next episode.
                         .setAutoplay(true)
-                        .setCurrentTime(currentLocalPosition * 1000)
+                        .setCurrentTime(castStartPositionMs())
                         .setPlaybackRate(playerPreferences.castPlaybackSpeed().get().toDouble())
                         .build(),
                 ).setResultCallback(::onLoadResult)
@@ -572,6 +581,7 @@ class CastManager(
             showLoadErrorToast()
             return
         }
+        GoogleCastStoppedQueue.clear()
         // The phone's player is paused while casting, so the cast controls take its place.
         activity.startActivity(Intent(activity, ExpandedControlsActivity::class.java))
     }
@@ -597,11 +607,28 @@ class CastManager(
                     lastSeenQueue.updatePosition(currentPosition)
                     _positionSeconds.value = currentPosition / 1000.0
                     _durationSeconds.value = getCastDuration() / 1000.0
-                    viewModel?.updateCastProgress(currentPosition.toFloat() / 1000, remoteEpisodeId())
+                    reportCastPosition(currentPosition)
                 }
                 delay(500)
             }
         }
+    }
+
+    /**
+     * Where a video sent from the player starts. The phone stays paused where casting began, so
+     * sending the episode again (another quality, "send again", after reconnecting) continues from
+     * what the device played: its live position, or the last one it reported, even if it stopped
+     * or was lost since.
+     */
+    private fun castStartPositionMs(): Long {
+        val episodeId = viewModel?.currentEpisode?.value?.id
+        episodeId?.let { CastProgressSync.livePositionMs(context, it) }?.let { return it }
+        episodeId?.let { CastProgressSync.lastSeenPositionMs(it) }?.let { return it }
+        return viewModel?.pos?.value?.let { (it * 1000).toLong() } ?: 0L
+    }
+
+    private fun reportCastPosition(positionMs: Long) {
+        viewModel?.updateCastProgress(positionMs / 1000f, getCastDuration() / 1000f, remoteEpisodeId())
     }
 
     private fun isSessionConnected(): Boolean = when (backend) {
@@ -715,9 +742,7 @@ class CastManager(
 
     fun reset() {
         mediaQueue.clear()
-        GoogleCastQueueHistory.clear()
-        GoogleCastStoppedQueue.clear()
-        GoogleCastQueueTracker.clear()
+        clearGoogleCastQueue()
         lastSeenQueue.clear()
         _queueItems.value = emptyList()
         _isLoading.value = false
@@ -1253,7 +1278,7 @@ class CastManager(
 
     private fun observeDirectSession() {
         val controller = directController ?: return
-        combine(controller.devices, controller.device, controller.state) { devices, current, state ->
+        val devicesFlow = combine(controller.devices, controller.device, controller.state) { devices, current, state ->
             val connectedId = current?.id?.takeIf { state?.phase == DirectCastState.Phase.CONNECTED }
             val all = if (current != null && devices.none { it.id == current.id }) devices + current else devices
             all.map { device ->
@@ -1265,16 +1290,21 @@ class CastManager(
                     model = device.model,
                 )
             }
-        }.onEach { _availableDevices.value = it }.launchIn(activity.lifecycleScope)
+        }.onEach { _availableDevices.value = it }
 
-        controller.state.onEach { state ->
+        val stateFlow = controller.state.onEach { state ->
             val connected = state?.phase == DirectCastState.Phase.CONNECTED
             when {
                 connected && _castState.value != CastState.CONNECTED -> onDirectConnected()
                 !connected && _castState.value == CastState.CONNECTED -> onSessionEnded()
             }
             if (state != null) onDirectStatus(state)
-        }.launchIn(activity.lifecycleScope)
+        }
+
+        directSessionJob = activity.lifecycleScope.launch {
+            devicesFlow.launchIn(this)
+            stateFlow.launchIn(this)
+        }
     }
 
     private fun onDirectConnected() {
@@ -1348,11 +1378,10 @@ class CastManager(
                     showLoadErrorToast()
                     return@launch
                 }
-                val currentLocalPosition = (mpv?.getPropertyInt("time-pos") ?: 0).toLong()
                 val loadRequest = MediaLoadRequestData.Builder()
                     .setMediaInfo(mediaInfo)
                     .setAutoplay(true)
-                    .setCurrentTime(currentLocalPosition * 1000)
+                    .setCurrentTime(castStartPositionMs())
                     .setPlaybackRate(playerPreferences.castPlaybackSpeed().get().toDouble())
                     .build()
                 controller.play(loadRequest.toJson().toString())
