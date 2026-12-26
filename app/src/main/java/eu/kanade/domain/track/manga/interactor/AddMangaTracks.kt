@@ -25,6 +25,7 @@ class AddMangaTracks(
     private val getChaptersByMangaId: GetChaptersByMangaId,
     private val trackerManager: TrackerManager,
     private val getHistory: GetMangaHistory,
+    private val fillCustomInfo: FillCustomMangaInfoFromTracker,
 ) {
 
     // TODO: update all trackers based on common data
@@ -37,6 +38,7 @@ class AddMangaTracks(
             var track = item.toDomainTrack(idRequired = false) ?: return@withIOContext
 
             insertTrack.await(track)
+            fillCustomInfo.await(tracker, track)
 
             // TODO: merge into [SyncChapterProgressWithTrack]?
             // Update chapter progress if newer chapters marked read locally

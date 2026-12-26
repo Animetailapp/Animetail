@@ -75,6 +75,8 @@ class TrackPreferences(
 
     val trackOnAddingToLibrary: Preference<Boolean> = preferenceStore.getBoolean("track_on_adding_to_library", true)
 
+    val useTrackerInfo: Preference<Boolean> = preferenceStore.getBoolean("pref_use_tracker_info", false)
+
     val showNextEpisodeAiringTime: Preference<Boolean> = preferenceStore.getBoolean(
         "show_next_episode_airing_time",
         true,
