@@ -47,6 +47,7 @@ internal class CastWatchedEpisode(private val context: Context) {
     }
 
     private suspend fun onWatched(episode: Episode) {
+        graph.discordActivityLog.onEpisodeSeen(episode)
         val anime = graph.getAnime.await(episode.animeId) ?: return
         if (graph.trackPreferences.autoUpdateTrack.get()) {
             graph.trackEpisode.await(context, anime.id, episode.episodeNumber)

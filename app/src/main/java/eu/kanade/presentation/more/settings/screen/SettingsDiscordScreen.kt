@@ -31,6 +31,7 @@ import eu.kanade.presentation.category.visualName
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.widget.TriStateListDialog
 import eu.kanade.tachiyomi.R
+import eu.kanade.tachiyomi.util.system.openDiscordLoginActivity
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.coroutines.runBlocking
@@ -79,6 +80,9 @@ data object SettingsDiscordScreen : SearchableSettings {
         val enableDRPC by enableDRPCPref.collectAsState()
         val useChapterTitles by useChapterTitlesPref.collectAsState()
         val showButtons by showButtonsPref.collectAsState()
+
+        val username by connectionsPreferences.connectionsUsername(connectionsManager.discord).collectAsState()
+        val logWebhook by connectionsPreferences.discordLogWebhook().collectAsState()
 
         var dialog by remember { mutableStateOf<Any?>(null) }
         dialog?.run {
@@ -148,6 +152,24 @@ data object SettingsDiscordScreen : SearchableSettings {
             )
         }
 
+        // The log also skips these entries, so they matter without the activity
+        val hiddenEntriesGroup = getRPCIncognitoGroup(
+            connectionsPreferences = connectionsPreferences,
+            enabled = (enableDRPC && username.isNotEmpty()) || logWebhook.isNotBlank(),
+        )
+
+        if (username.isEmpty()) {
+            return listOf(
+                Preference.PreferenceItem.TextPreference(
+                    title = stringResource(R.string.login),
+                    subtitle = stringResource(R.string.discord_login_needed_for_activity),
+                    onClick = { context.openDiscordLoginActivity() },
+                ),
+                discordLogGroup(),
+                hiddenEntriesGroup,
+            )
+        }
+
         return listOf(
             Preference.PreferenceItem.TextPreference(
                 title = stringResource(R.string.discord_accounts),
@@ -178,10 +200,7 @@ data object SettingsDiscordScreen : SearchableSettings {
                     ),
                 ),
             ),
-            getRPCIncognitoGroup(
-                connectionsPreferences = connectionsPreferences,
-                enabled = enableDRPC,
-            ),
+            hiddenEntriesGroup,
             Preference.PreferenceGroup(
                 title = stringResource(R.string.pref_category_discord_customization),
                 enabled = enableDRPC,
@@ -220,6 +239,7 @@ data object SettingsDiscordScreen : SearchableSettings {
                     ),
                 ),
             ),
+            discordLogGroup(),
             Preference.PreferenceItem.TextPreference(
                 title = stringResource(R.string.logout),
                 onClick = { dialog = LogoutConnectionsDialog(connectionsManager.discord) },

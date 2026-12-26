@@ -77,6 +77,7 @@ import eu.kanade.tachiyomi.data.cache.AnimeBackgroundCache
 import eu.kanade.tachiyomi.data.cache.AnimeCoverCache
 import eu.kanade.tachiyomi.data.cache.MangaCoverCache
 import eu.kanade.tachiyomi.data.connections.ConnectionsManager
+import eu.kanade.tachiyomi.data.connections.discord.log.DiscordActivityLog
 import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadCache
 import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadJob
 import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadManager
@@ -326,6 +327,7 @@ interface AppGraph : ViewModelGraph {
     val animeSourceManager: AnimeSourceManager
     val trackerManager: TrackerManager
     val connectionsManager: ConnectionsManager
+    val discordActivityLog: DiscordActivityLog
     val mangaExtensionManager: MangaExtensionManager
     val animeExtensionManager: AnimeExtensionManager
     val chapterCache: ChapterCache
