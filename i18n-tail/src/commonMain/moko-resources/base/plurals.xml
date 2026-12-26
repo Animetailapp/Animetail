@@ -45,6 +45,18 @@
         <item quantity="one">%1$d device available</item>
         <item quantity="other">%1$d devices available</item>
     </plurals>
+    <plurals name="updates_subtitle_new">
+        <item quantity="one">%1$d new</item>
+        <item quantity="other">%1$d new</item>
+    </plurals>
+    <plurals name="updates_group_more_episodes">
+        <item quantity="one">+%1$d episode</item>
+        <item quantity="other">+%1$d episodes</item>
+    </plurals>
+    <plurals name="updates_group_more_chapters">
+        <item quantity="one">+%1$d chapter</item>
+        <item quantity="other">+%1$d chapters</item>
+    </plurals>
     <plurals name="history_selected_count">
         <item quantity="one">%1$d selected</item>
         <item quantity="other">%1$d selected</item>

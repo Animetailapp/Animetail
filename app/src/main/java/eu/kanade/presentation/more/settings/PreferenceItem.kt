@@ -126,6 +126,7 @@ internal fun PreferenceItem(
                             }
                         }
                     },
+                    dialogMessage = item.dialogMessage,
                 )
             }
 
