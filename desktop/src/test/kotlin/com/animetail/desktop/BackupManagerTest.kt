@@ -2,9 +2,13 @@ package com.animetail.desktop
 
 import com.animetail.desktop.data.BackupAnimeItem
 import com.animetail.desktop.data.BackupCategoryItem
+import com.animetail.desktop.data.BackupChapterItem
 import com.animetail.desktop.data.BackupEpisodeItem
+import com.animetail.desktop.data.BackupExtensionItem
 import com.animetail.desktop.data.BackupManager
+import com.animetail.desktop.data.BackupMangaItem
 import com.animetail.desktop.data.BackupOptions
+import com.animetail.desktop.data.BackupPayload
 import com.animetail.desktop.data.ChapterItem
 import com.animetail.desktop.data.CustomButtonItem
 import com.animetail.desktop.data.DesktopDatabase
@@ -248,5 +252,168 @@ class BackupManagerTest {
             airing?.nextAiringEpisode shouldBe 9
             airing?.nextAiringTime shouldBe localAiringMillis
         }
+    }
+
+    @Test
+    fun `round-trip preserves android protobuf parity fields and backupExtensions`(@TempDir tempDir: File) {
+        val backupFile = File(tempDir, "parity.tachibk")
+        DesktopDatabase(File(tempDir, "src_parity.db")).use { srcDb ->
+            val parentId = srcDb.upsertEntry(
+                MediaEntry(
+                    mediaType = MediaType.ANIME,
+                    sourceId = 10L,
+                    url = "/anime/parent",
+                    title = "Parent Series",
+                    favorite = true,
+                    fetchType = "SEASONS",
+                    audioLanguage = "ja",
+                ),
+            )
+            srcDb.updateEntryViewerFlags(parentId, viewerFlags = 7)
+            srcDb.updateEntryUpdateStrategy(parentId, updateStrategy = 1)
+
+            val seasonId = srcDb.upsertEntry(
+                MediaEntry(
+                    mediaType = MediaType.ANIME,
+                    sourceId = 10L,
+                    url = "/anime/s2",
+                    title = "Season 2",
+                    favorite = true,
+                    fetchType = "EPISODES",
+                    parentId = parentId,
+                    seasonNumber = 2.0,
+                    audioLanguage = "es",
+                ),
+            )
+            srcDb.upsertEpisodes(
+                seasonId,
+                listOf(
+                    EpisodeItem(
+                        animeId = seasonId,
+                        url = "/ep/s2e1",
+                        name = "S2E1",
+                        episodeNumber = 1.0,
+                        dateUpload = 1000L,
+                        dateUploadOverride = 2000L,
+                    ),
+                ),
+            )
+
+            val mangaId = srcDb.upsertEntry(
+                MediaEntry(
+                    mediaType = MediaType.MANGA,
+                    sourceId = 20L,
+                    url = "/manga/parity",
+                    title = "Parity Manga",
+                    favorite = true,
+                ),
+            )
+            srcDb.updateEntryViewerFlags(mangaId, viewerFlags = 3)
+            srcDb.updateEntryUpdateStrategy(mangaId, updateStrategy = 1)
+            srcDb.upsertChapters(
+                mangaId,
+                listOf(
+                    ChapterItem(
+                        mangaId = mangaId,
+                        url = "/ch/1",
+                        name = "Ch 1",
+                        chapterNumber = 1.0,
+                        dateUpload = 3000L,
+                        dateUploadOverride = 4000L,
+                    ),
+                ),
+            )
+
+            BackupManager.exportBackup(backupFile, srcDb)
+        }
+
+        DesktopDatabase(File(tempDir, "dst_parity.db")).use { dstDb ->
+            BackupManager.importBackup(backupFile, dstDb)
+            val anime = dstDb.getLibraryEntries(MediaType.ANIME)
+            val parent = anime.first { it.url == "/anime/parent" }
+            val season = anime.first { it.url == "/anime/s2" }
+
+            parent.fetchType shouldBe "SEASONS"
+            parent.audioLanguage shouldBe "ja"
+            season.fetchType shouldBe "EPISODES"
+            season.seasonNumber shouldBe 2.0
+            season.audioLanguage shouldBe "es"
+            season.parentId shouldBe parent.id
+
+            dstDb.getEntryViewerFlags()[parent.id] shouldBe 7
+            dstDb.getEntryUpdateStrategies()[parent.id] shouldBe 1
+            dstDb.getEpisodes(season.id).single().dateUploadOverride shouldBe 2000L
+
+            val manga = dstDb.getLibraryEntries(MediaType.MANGA).single()
+            dstDb.getEntryViewerFlags()[manga.id] shouldBe 3
+            dstDb.getEntryUpdateStrategies()[manga.id] shouldBe 1
+            dstDb.getChapters(manga.id).single().dateUploadOverride shouldBe 4000L
+        }
+
+        // Verify Android wire payload fields decode cleanly (backupExtensions @504, memo, excludedScanlators, customStatus, autoDownload)
+        val proto = ProtoBuf { encodeDefaults = false }
+        val payload = BackupPayload(
+            isLegacy = false,
+            backupExtensions = listOf(BackupExtensionItem(pkgName = "eu.kanade.test", apk = byteArrayOf(1, 2, 3))),
+            backupAnime = listOf(
+                BackupAnimeItem(
+                    source = 1L,
+                    url = "/a",
+                    title = "A",
+                    episodeFlags = 2,
+                    viewer_flags = 4,
+                    updateStrategy = 1,
+                    favoriteModifiedAt = 123L,
+                    version = 5L,
+                    memo = byteArrayOf(9, 8),
+                    seasonFlags = 3L,
+                    seasonNumber = 1.5,
+                    seasonSourceOrder = 2L,
+                    fetchType = 0,
+                    customStatus = 2,
+                    audioLanguage = "en",
+                    autoDownload = 1L,
+                    episodes = listOf(
+                        BackupEpisodeItem(
+                            url = "/e",
+                            name = "E",
+                            lastModifiedAt = 11L,
+                            version = 2L,
+                            memo = byteArrayOf(4),
+                            dateUploadOverride = 999L,
+                        ),
+                    ),
+                ),
+            ),
+            backupManga = listOf(
+                BackupMangaItem(
+                    source = 2L,
+                    url = "/m",
+                    title = "M",
+                    viewer = 1,
+                    chapterFlags = 5,
+                    viewer_flags = 6,
+                    updateStrategy = 1,
+                    favoriteModifiedAt = 456L,
+                    excludedScanlators = listOf("ScanA", "ScanB"),
+                    version = 7L,
+                    memo = byteArrayOf(7),
+                    customStatus = 4,
+                    chapters = listOf(
+                        BackupChapterItem(
+                            url = "/c",
+                            name = "C",
+                            lastModifiedAt = 22L,
+                            version = 3L,
+                            memo = byteArrayOf(5),
+                            dateUploadOverride = 888L,
+                        ),
+                    ),
+                ),
+            ),
+        )
+        val raw = proto.encodeToByteArray(payload)
+        val decoded = BackupManager.decodeBackupBytes(raw)
+        decoded shouldBe payload
     }
 }

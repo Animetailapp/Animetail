@@ -5,6 +5,8 @@ import com.animetail.desktop.core.DesktopColorTheme
 import com.animetail.desktop.core.ThemeStyle
 import com.animetail.desktop.ui.theme.generateSeedColorScheme
 import com.animetail.desktop.ui.theme.resolveColorScheme
+import eu.kanade.presentation.theme.colorscheme.TachiyomiColorScheme
+import eu.kanade.presentation.theme.colorscheme.TealTurqoiseColorScheme
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
@@ -36,5 +38,13 @@ class ThemesTest {
             dark.primary shouldBe dark.primary
             light.primary shouldBe light.primary
         }
+    }
+
+    @Test
+    fun `android colorscheme objects match resolved hex colors verbatim`() {
+        resolveColorScheme(DesktopColorTheme.DEFAULT, isDark = true).primary shouldBe TachiyomiColorScheme.darkScheme.primary
+        resolveColorScheme(DesktopColorTheme.DEFAULT, isDark = false).primary shouldBe TachiyomiColorScheme.lightScheme.primary
+        resolveColorScheme(DesktopColorTheme.TEAL_TURQUOISE, isDark = true).primary shouldBe TealTurqoiseColorScheme.darkScheme.primary
+        resolveColorScheme(DesktopColorTheme.TEAL_TURQUOISE, isDark = false).primary shouldBe TealTurqoiseColorScheme.lightScheme.primary
     }
 }

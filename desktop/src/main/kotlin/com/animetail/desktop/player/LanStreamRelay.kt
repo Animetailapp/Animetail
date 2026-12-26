@@ -13,6 +13,8 @@ import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.NetworkInterface
 import java.util.Locale
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import okhttp3.Response as OkHttpResponse
 
@@ -37,6 +39,11 @@ class LanStreamRelay(
     @Volatile
     private var server: RelayHttpServer? = null
 
+    private val routes = ConcurrentHashMap<String, Video>()
+
+    @Volatile
+    private var primaryToken: String? = null
+
     @Volatile
     var activeUrl: String? = null
         private set
@@ -52,6 +59,9 @@ class LanStreamRelay(
     val isRunning: Boolean
         get() = server?.isAlive == true
 
+    val registeredTokens: Set<String>
+        get() = routes.keys.toSet()
+
     fun isIdleLongerThan(idleMs: Long): Boolean {
         if (!isRunning || lastClientRequestAtMs == 0L) return false
         return System.currentTimeMillis() - lastClientRequestAtMs >= idleMs
@@ -59,23 +69,12 @@ class LanStreamRelay(
 
     fun start(video: Video, preferredPort: Int = 0): Result<String> = runCatching {
         synchronized(lock) {
-            stopLocked()
-            val safePort = if (preferredPort in 1..65535) preferredPort else 0
-            val httpd = try {
-                RelayHttpServer(video, client, safePort) { lastClientRequestAtMs = System.currentTimeMillis() }.also {
-                    it.start(NanoHTTPD.SOCKET_READ_TIMEOUT, false)
-                }
-            } catch (_: Exception) {
-                // Fall back to ephemeral port if configured port is occupied
-                RelayHttpServer(video, client, 0) { lastClientRequestAtMs = System.currentTimeMillis() }.also {
-                    it.start(NanoHTTPD.SOCKET_READ_TIMEOUT, false)
-                }
-            }
-            val port = httpd.listeningPort
-            require(port > 0) { "Failed to bind LAN relay port" }
-            val ip = resolveLanIp()
-            val url = "http://$ip:$port/stream"
-            server = httpd
+            ensureServerLocked(preferredPort)
+            routes.clear()
+            val token = UUID.randomUUID().toString().replace("-", "").take(12)
+            routes[token] = video
+            primaryToken = token
+            val url = buildUrlLocked(token)
             activeUrl = url
             lastClientRequestAtMs = System.currentTimeMillis()
             activeMimeType = guessMimeType(
@@ -84,6 +83,53 @@ class LanStreamRelay(
             )
             url
         }
+    }
+
+    /**
+     * Registers an additional video on the running relay under a unique `/stream/{token}` URL
+     * without interrupting the currently playing stream (used by DLNA `SetNextAVTransportURI`).
+     */
+    fun register(video: Video, preferredPort: Int = 0): Result<Pair<String, String>> = runCatching {
+        synchronized(lock) {
+            ensureServerLocked(preferredPort)
+            val token = UUID.randomUUID().toString().replace("-", "").take(12)
+            routes[token] = video
+            if (primaryToken == null) {
+                primaryToken = token
+                activeUrl = buildUrlLocked(token)
+                activeMimeType = guessMimeType(
+                    File(video.videoUrl).takeIf { it.exists() }?.extension
+                        ?: video.videoUrl.substringBefore('?').substringAfterLast('.', ""),
+                )
+            }
+            token to buildUrlLocked(token)
+        }
+    }
+
+    fun unregister(token: String) {
+        routes.remove(token)
+    }
+
+    private fun ensureServerLocked(preferredPort: Int) {
+        if (server?.isAlive == true) return
+        val safePort = if (preferredPort in 1..65535) preferredPort else 0
+        val httpd = try {
+            RelayHttpServer(routes, { primaryToken }, client, safePort) {
+                lastClientRequestAtMs = System.currentTimeMillis()
+            }.also { it.start(NanoHTTPD.SOCKET_READ_TIMEOUT, false) }
+        } catch (_: Exception) {
+            RelayHttpServer(routes, { primaryToken }, client, 0) {
+                lastClientRequestAtMs = System.currentTimeMillis()
+            }.also { it.start(NanoHTTPD.SOCKET_READ_TIMEOUT, false) }
+        }
+        require(httpd.listeningPort > 0) { "Failed to bind LAN relay port" }
+        server = httpd
+    }
+
+    private fun buildUrlLocked(token: String): String {
+        val port = server?.listeningPort ?: error("Relay not running")
+        val ip = resolveLanIp()
+        return "http://$ip:$port/stream/$token"
     }
 
     fun stop() {
@@ -95,11 +141,14 @@ class LanStreamRelay(
     private fun stopLocked() {
         runCatching { server?.stop() }
         server = null
+        routes.clear()
+        primaryToken = null
         activeUrl = null
     }
 
     private class RelayHttpServer(
-        private val video: Video,
+        private val routes: ConcurrentHashMap<String, Video>,
+        private val primaryTokenProvider: () -> String?,
         private val client: OkHttpClient,
         port: Int = 0,
         private val onRequest: () -> Unit = {},
@@ -108,9 +157,14 @@ class LanStreamRelay(
         override fun serve(session: IHTTPSession): Response {
             onRequest()
             val uri = session.uri.orEmpty()
-            if (uri != "/stream" && uri != "/") {
-                return newFixedLengthResponse(Response.Status.NOT_FOUND, MIME_PLAINTEXT, "Not found")
-            }
+            val video = when {
+                uri == "/stream" || uri == "/" -> primaryTokenProvider()?.let { routes[it] }
+                uri.startsWith("/stream/") -> {
+                    val token = uri.removePrefix("/stream/").substringBefore('/')
+                    routes[token]
+                }
+                else -> null
+            } ?: return newFixedLengthResponse(Response.Status.NOT_FOUND, MIME_PLAINTEXT, "Not found")
             val url = video.videoUrl
             val localFile = File(url)
             val isHead = session.method == Method.HEAD

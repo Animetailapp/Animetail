@@ -62,6 +62,7 @@ dependencies {
     implementation(libs.sqlite.jdbc)
     implementation(libs.org.json)
     implementation(libs.jna)
+    implementation("org.mozilla:rhino:1.8.0")
 
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.kotest.assertions)
@@ -117,6 +118,186 @@ val syncMokoI18nResources = tasks.register("syncMokoI18nResources") {
             Charsets.UTF_8,
         )
     }
+}
+
+val domainPureJvm = objects.sourceDirectorySet("domainPureJvm", "Android domain pure-JVM reused sources").apply {
+    srcDir(layout.projectDirectory.dir("../domain/src/main/java"))
+    include(
+        "aniyomi/domain/anime/SeasonDisplayMode.kt",
+        "mihon/domain/common/PartialUpdate.kt",
+        "mihon/domain/database/repository/DatabaseRepository.kt",
+        "mihon/domain/extension/anime/interactor/AddAnimeExtensionStore.kt",
+        "mihon/domain/extension/anime/interactor/GetAnimeExtensionStoreCountAsFlow.kt",
+        "mihon/domain/extension/anime/interactor/GetAnimeExtensionStores.kt",
+        "mihon/domain/extension/anime/interactor/RemoveAnimeExtensionStore.kt",
+        "mihon/domain/extension/anime/interactor/UpdateAnimeExtensionStores.kt",
+        "mihon/domain/extension/anime/repository/AnimeExtensionStoreRepository.kt",
+        "mihon/domain/extension/manga/interactor/AddMangaExtensionStore.kt",
+        "mihon/domain/extension/manga/interactor/GetMangaExtensionStoreCountAsFlow.kt",
+        "mihon/domain/extension/manga/interactor/GetMangaExtensionStores.kt",
+        "mihon/domain/extension/manga/interactor/RemoveMangaExtensionStore.kt",
+        "mihon/domain/extension/manga/interactor/UpdateMangaExtensionStores.kt",
+        "mihon/domain/extension/manga/repository/MangaExtensionStoreRepository.kt",
+        "mihon/domain/extension/model/ContentWarning.kt",
+        "mihon/domain/extension/model/ExtensionStore.kt",
+        "mihon/domain/library/model/search/LibrarySearchAst.kt",
+        "mihon/domain/library/model/search/LibrarySearchLexer.kt",
+        "mihon/domain/library/model/search/LibrarySearchParser.kt",
+        "mihon/domain/upcoming/ReleaseSchedule.kt",
+        "mihon/domain/upcoming/model/Release.kt",
+        "tachiyomi/domain/backup/service/PreferenceValues.kt",
+        "tachiyomi/domain/category/anime/interactor/GetAnimeCategories.kt",
+        "tachiyomi/domain/category/anime/interactor/GetVisibleAnimeCategories.kt",
+        "tachiyomi/domain/category/anime/repository/AnimeCategoryRepository.kt",
+        "tachiyomi/domain/category/manga/interactor/GetMangaCategories.kt",
+        "tachiyomi/domain/category/manga/interactor/GetVisibleMangaCategories.kt",
+        "tachiyomi/domain/category/manga/repository/MangaCategoryRepository.kt",
+        "tachiyomi/domain/category/model/Category.kt",
+        "tachiyomi/domain/category/model/NewCategory.kt",
+        "tachiyomi/domain/custombuttons/exception/SaveCustomButtonException.kt",
+        "tachiyomi/domain/custombuttons/interactor/GetCustomButtons.kt",
+        "tachiyomi/domain/custombuttons/model/CustomButton.kt",
+        "tachiyomi/domain/custombuttons/model/CustomButtonUpdate.kt",
+        "tachiyomi/domain/custombuttons/repository/CustomButtonRepository.kt",
+        "tachiyomi/domain/entries/EntryCover.kt",
+        "tachiyomi/domain/entries/TriState.kt",
+        "tachiyomi/domain/entries/TriStateFilter.kt",
+        "tachiyomi/domain/entries/anime/interactor/GetCustomAnimeInfo.kt",
+        "tachiyomi/domain/entries/anime/interactor/SetCustomAnimeInfo.kt",
+        "tachiyomi/domain/entries/anime/model/CustomAnimeInfo.kt",
+        "tachiyomi/domain/entries/anime/model/NoSeasonsException.kt",
+        "tachiyomi/domain/entries/anime/repository/CustomAnimeRepository.kt",
+        "tachiyomi/domain/entries/manga/interactor/GetCustomMangaInfo.kt",
+        "tachiyomi/domain/entries/manga/interactor/SetCustomMangaInfo.kt",
+        "tachiyomi/domain/entries/manga/model/CustomMangaInfo.kt",
+        "tachiyomi/domain/entries/manga/repository/CustomMangaRepository.kt",
+        "tachiyomi/domain/history/anime/model/AnimeHistory.kt",
+        "tachiyomi/domain/history/anime/model/AnimeHistoryUpdate.kt",
+        "tachiyomi/domain/history/manga/model/MangaHistory.kt",
+        "tachiyomi/domain/history/manga/model/MangaHistoryUpdate.kt",
+        "tachiyomi/domain/history/model/Compat.kt",
+        "tachiyomi/domain/items/chapter/model/ChapterRemoteUpdate.kt",
+        "tachiyomi/domain/items/chapter/model/NoChaptersException.kt",
+        "tachiyomi/domain/items/episode/model/NoEpisodesException.kt",
+        "tachiyomi/domain/items/episode/segment/interactor/SetEpisodeSegments.kt",
+        "tachiyomi/domain/items/episode/segment/repository/EpisodeSegmentRepository.kt",
+        "tachiyomi/domain/items/season/service/SeasonRecognition.kt",
+        "tachiyomi/domain/library/anime/model/AnimeGroupLibraryMode.kt",
+        "tachiyomi/domain/library/manga/model/MangaGroupLibraryMode.kt",
+        "tachiyomi/domain/library/model/Flag.kt",
+        "tachiyomi/domain/library/model/LibraryDisplayMode.kt",
+        "tachiyomi/domain/library/service/ExpectedReleaseDay.kt",
+        "tachiyomi/domain/library/service/NothingDue.kt",
+        "tachiyomi/domain/release/interactor/GetApplicationRelease.kt",
+        "tachiyomi/domain/release/model/Release.kt",
+        "tachiyomi/domain/release/service/ReleaseService.kt",
+        "tachiyomi/domain/source/anime/interactor/CountFeedSavedSearchBySourceId.kt",
+        "tachiyomi/domain/source/anime/interactor/CountFeedSavedSearchGlobal.kt",
+        "tachiyomi/domain/source/anime/interactor/DeleteFeedSavedSearchById.kt",
+        "tachiyomi/domain/source/anime/interactor/DeleteSavedSearchById.kt",
+        "tachiyomi/domain/source/anime/interactor/GetFeedSavedSearchBySourceId.kt",
+        "tachiyomi/domain/source/anime/interactor/GetFeedSavedSearchGlobal.kt",
+        "tachiyomi/domain/source/anime/interactor/GetSavedSearchById.kt",
+        "tachiyomi/domain/source/anime/interactor/GetSavedSearchBySourceId.kt",
+        "tachiyomi/domain/source/anime/interactor/GetSavedSearchBySourceIdFeed.kt",
+        "tachiyomi/domain/source/anime/interactor/GetSavedSearchGlobalFeed.kt",
+        "tachiyomi/domain/source/anime/model/AnimeSource.kt",
+        "tachiyomi/domain/source/anime/model/AnimeSourceWithIds.kt",
+        "tachiyomi/domain/source/anime/model/DeletableAnime.kt",
+        "tachiyomi/domain/source/anime/model/FeedSavedSearch.kt",
+        "tachiyomi/domain/source/anime/model/FeedSavedSearchUpdate.kt",
+        "tachiyomi/domain/source/anime/model/Pin.kt",
+        "tachiyomi/domain/source/anime/model/SavedSearch.kt",
+        "tachiyomi/domain/source/anime/repository/FeedSavedSearchRepository.kt",
+        "tachiyomi/domain/source/anime/repository/SavedSearchRepository.kt",
+        "tachiyomi/domain/source/manga/model/MangaSourceWithCount.kt",
+        "tachiyomi/domain/source/manga/model/Pin.kt",
+        "tachiyomi/domain/source/manga/model/Source.kt",
+        "tachiyomi/domain/source/manga/model/StubMangaSource.kt",
+        "tachiyomi/domain/source/manga/repository/MangaStubSourceRepository.kt",
+        "tachiyomi/domain/source/manga/service/MangaSourceManager.kt",
+        "tachiyomi/domain/track/anime/interactor/GetTracksPerAnime.kt",
+        "tachiyomi/domain/track/anime/model/AnimeTrack.kt",
+        "tachiyomi/domain/track/anime/repository/AnimeTrackRepository.kt",
+        "tachiyomi/domain/track/manga/interactor/GetTracksPerManga.kt",
+        "tachiyomi/domain/track/manga/model/MangaTrack.kt",
+        "tachiyomi/domain/track/manga/repository/MangaTrackRepository.kt",
+    )
+}
+
+val coreCommonPureJvm = objects.sourceDirectorySet("coreCommonPureJvm", "Android core:common pure-JVM reused sources").apply {
+    srcDir(layout.projectDirectory.dir("../core/common/src/main/java"))
+    include(
+        "aniyomi/core/common/torrent/DisabledTorrServerException.kt",
+        "aniyomi/core/common/torrent/TorrentFileSelector.kt",
+        "aniyomi/core/common/torrent/TorrentHelpers.kt",
+        "aniyomi/core/common/torrent/bencode/BencodeParser.kt",
+        "aniyomi/core/common/torrent/bencode/BencodeValue.kt",
+        "aniyomi/core/common/torrent/bencode/BencodeWriter.kt",
+        "aniyomi/core/common/torrent/model/Torrent.kt",
+        "aniyomi/core/common/torrent/model/TorrentRequest.kt",
+        "eu/kanade/tachiyomi/core/Constants.kt",
+        "eu/kanade/tachiyomi/network/ProgressResponseBody.kt",
+        "eu/kanade/tachiyomi/util/lang/Hash.kt",
+        "exh/util/StringUtil.kt",
+        "tachiyomi/core/common/preference/CheckboxState.kt",
+        "tachiyomi/core/common/preference/Preference.kt",
+        "tachiyomi/core/common/preference/TriState.kt",
+        "tachiyomi/core/common/storage/FolderProvider.kt",
+        "tachiyomi/core/common/util/lang/BooleanExtensions.kt",
+        "tachiyomi/core/common/util/lang/SortUtil.kt",
+    )
+}
+
+val coreCommonKotlinPureJvm = objects.sourceDirectorySet("coreCommonKotlinPureJvm", "Android core:common kotlin pure-JVM reused sources").apply {
+    srcDir(layout.projectDirectory.dir("../core/common/src/main/kotlin"))
+    include(
+        "mihon/core/common/cache/TtlDiskCache.kt",
+        "mihon/core/common/FeatureFlags.kt",
+    )
+}
+
+val coreMetroPureJvm = objects.sourceDirectorySet("coreMetroPureJvm", "Android core:metro pure-JVM reused sources").apply {
+    srcDir(layout.projectDirectory.dir("../core/metro/src/main/kotlin"))
+    include(
+        "mihon/core/metro/AppCoroutineScope.kt",
+        "mihon/core/metro/GraphProvider.kt",
+        "mihon/core/metro/IsDebugBuild.kt",
+    )
+}
+
+val coreJavaPureJvm = objects.sourceDirectorySet("coreJavaPureJvm", "Android core pure-JVM reused sources").apply {
+    srcDir(layout.projectDirectory.dir("../core/src/main/java"))
+    include(
+        "aniyomi/util/ListUtil.kt",
+        "aniyomi/util/StringUtil.kt",
+    )
+}
+
+val dataPureJvm = objects.sourceDirectorySet("dataPureJvm", "Android data pure-JVM reused sources").apply {
+    srcDir(layout.projectDirectory.dir("../data/src/main/java"))
+    include(
+        "tachiyomi/data/items/chapter/ChapterSanitizer.kt",
+        "tachiyomi/data/items/episode/EpisodeSanitizer.kt",
+        "tachiyomi/data/release/GithubRelease.kt",
+    )
+}
+
+val sourceApiPureJvm = objects.sourceDirectorySet("sourceApiPureJvm", "Android source-api pure-JVM reused sources").apply {
+    srcDir(layout.projectDirectory.dir("../source-api/src/main/kotlin"))
+    include(
+        "eu/kanade/tachiyomi/animesource/PreferenceScreen.kt",
+    )
+}
+
+kotlin.sourceSets.named("main") {
+    kotlin.source(domainPureJvm)
+    kotlin.source(coreCommonPureJvm)
+    kotlin.source(coreCommonKotlinPureJvm)
+    kotlin.source(coreMetroPureJvm)
+    kotlin.source(coreJavaPureJvm)
+    kotlin.source(dataPureJvm)
+    kotlin.source(sourceApiPureJvm)
 }
 
 sourceSets {

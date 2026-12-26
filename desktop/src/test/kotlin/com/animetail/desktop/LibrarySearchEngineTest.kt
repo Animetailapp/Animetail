@@ -12,6 +12,7 @@ import com.animetail.desktop.data.MediaStatus
 import com.animetail.desktop.data.MediaType
 import com.animetail.desktop.extensions.SmartUpdateSchedule
 import com.animetail.desktop.i18n.LocaleManager
+import com.animetail.desktop.ui.screens.SecretCategoryLock
 import com.animetail.desktop.ui.screens.computeUpcomingReleases
 import com.animetail.desktop.ui.screens.groupUpcomingByDay
 import com.animetail.desktop.ui.screens.resolveCategoryDisplay
@@ -352,5 +353,109 @@ class LibrarySearchEngineTest {
         strings.formatTime(ts, zoneId = zone, timeFormat = "24h") shouldBe "18:30"
         val formatted12 = strings.formatTime(ts, zoneId = zone, timeFormat = "12h")
         formatted12 shouldContain "6:30"
+    }
+
+    @Test
+    fun `expected release day grants plus one day grace window`() {
+        val zone = ZoneOffset.UTC
+        val today = LocalDate.of(2026, 12, 24)
+        val sevenDaysAgo = today.minusDays(7).atStartOfDay(zone).toInstant().toEpochMilli()
+        val eightDaysAgo = today.minusDays(8).atStartOfDay(zone).toInstant().toEpochMilli()
+        val fiveDaysAgo = today.minusDays(5).atStartOfDay(zone).toInstant().toEpochMilli()
+
+        SmartUpdateSchedule.isExpectedReleaseDay(sevenDaysAgo, 7, today, zone) shouldBe true
+        SmartUpdateSchedule.isExpectedReleaseDay(eightDaysAgo, 7, today, zone) shouldBe true
+        SmartUpdateSchedule.isExpectedReleaseDay(fiveDaysAgo, 7, today, zone) shouldBe false
+        SmartUpdateSchedule.isExpectedReleaseDay(0L, 7, today, zone) shouldBe false
+        SmartUpdateSchedule.isExpectedReleaseDay(sevenDaysAgo, 0, today, zone) shouldBe false
+    }
+
+    @Test
+    fun `isNothingDue only triggers when release period empties queue`() {
+        SmartUpdateSchedule.isNothingDue(queuedCount = 0, skippedByReleasePeriod = 5) shouldBe true
+        SmartUpdateSchedule.isNothingDue(queuedCount = 0, skippedByReleasePeriod = 0) shouldBe false
+        SmartUpdateSchedule.isNothingDue(queuedCount = 1, skippedByReleasePeriod = 5) shouldBe false
+        SmartUpdateSchedule.shouldSkipOnlyFetchOnce(updateStrategy = 1, totalItemCount = 12) shouldBe true
+        SmartUpdateSchedule.shouldSkipOnlyFetchOnce(updateStrategy = 1, totalItemCount = 0) shouldBe false
+        SmartUpdateSchedule.shouldSkipOnlyFetchOnce(updateStrategy = 0, totalItemCount = 12) shouldBe false
+    }
+
+    @Test
+    fun `secret category lock requires 5 rapid taps and auto-locks on tab switch`() {
+        SecretCategoryLock.lock()
+        SecretCategoryLock.onHomeTabShown("LIBRARY_ANIME")
+        SecretCategoryLock.registerTap(nowMs = 1000L) shouldBe false
+        SecretCategoryLock.registerTap(nowMs = 1200L) shouldBe false
+        SecretCategoryLock.registerTap(nowMs = 1400L) shouldBe false
+        SecretCategoryLock.registerTap(nowMs = 1600L) shouldBe false
+        SecretCategoryLock.registerTap(nowMs = 1800L) shouldBe true
+
+        SecretCategoryLock.unlock()
+        SecretCategoryLock.unlocked.value shouldBe true
+        val secretEntry = entries[0].copy(categoryIds = listOf(99L))
+        SecretCategoryLock.isEntryLocked(secretEntry, setOf(99L)) shouldBe false
+
+        // Same tab keeps unlocked
+        SecretCategoryLock.onHomeTabShown("LIBRARY_ANIME")
+        SecretCategoryLock.unlocked.value shouldBe true
+
+        // Switching tab auto-locks
+        SecretCategoryLock.onHomeTabShown("UPDATES")
+        SecretCategoryLock.unlocked.value shouldBe false
+        SecretCategoryLock.isEntryLocked(secretEntry, setOf(99L)) shouldBe true
+
+        // Too slow resets counter
+        SecretCategoryLock.registerTap(nowMs = 5000L) shouldBe false
+        SecretCategoryLock.registerTap(nowMs = 5200L) shouldBe false
+        SecretCategoryLock.registerTap(nowMs = 8000L) shouldBe false
+        SecretCategoryLock.unlocked.value shouldBe false
+    }
+
+    @Test
+    fun `search engine supports tracked, downloaded, bookmarked and started predicates`() {
+        val flagged = listOf(
+            entries[0].copy(started = true, hasBookmarked = true),
+            entries[1].copy(started = false, hasBookmarked = false),
+            entries[2].copy(started = true, hasBookmarked = false),
+        )
+        val trackedSet = setOf(1L, 3L)
+        val downloadedSet = setOf(2L, 3L)
+
+        LibrarySearchEngine.filter(
+            entries = flagged,
+            query = "tracked:true downloaded:true",
+            sourceNameResolver = { srcNames[it.sourceId].orEmpty() },
+            isTrackedResolver = { it.id in trackedSet },
+            isDownloadedResolver = { it.id in downloadedSet },
+        ).map { it.id } shouldBe listOf(3L)
+
+        LibrarySearchEngine.filter(
+            entries = flagged,
+            query = "bookmarked:true",
+            sourceNameResolver = { srcNames[it.sourceId].orEmpty() },
+        ).map { it.id } shouldBe listOf(1L)
+
+        LibrarySearchEngine.filter(
+            entries = flagged,
+            query = "started:false",
+            sourceNameResolver = { srcNames[it.sourceId].orEmpty() },
+        ).map { it.id } shouldBe listOf(2L)
+    }
+
+    @Test
+    fun `duplicate detection recognizes numbers from titles when metadata number is unset`() {
+        val eps = listOf(
+            EpisodeItem(id = 1, animeId = 2, url = "/a", name = "Dandadan Ep. 5", episodeNumber = -1.0, seen = true),
+            EpisodeItem(id = 2, animeId = 2, url = "/b", name = "Dandadan Episode 5", episodeNumber = -1.0, seen = false),
+            EpisodeItem(id = 3, animeId = 2, url = "/c", name = "Dandadan Episode 6", episodeNumber = -1.0, seen = false),
+        )
+        SmartUpdateSchedule.computeDuplicateSeenEpisodeIds(eps, animeTitle = "Dandadan") shouldBe setOf(2L)
+
+        val chs = listOf(
+            ChapterItem(id = 10, mangaId = 3, url = "/a", name = "Berserk Ch. 12", chapterNumber = -1.0, read = true),
+            ChapterItem(id = 11, mangaId = 3, url = "/b", name = "Berserk Chapter 12", chapterNumber = -1.0, read = false),
+            ChapterItem(id = 12, mangaId = 3, url = "/c", name = "Berserk Chapter 13", chapterNumber = -1.0, read = false),
+        )
+        SmartUpdateSchedule.computeDuplicateReadChapterIds(chs, mangaTitle = "Berserk") shouldBe setOf(11L)
     }
 }

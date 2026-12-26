@@ -18,6 +18,8 @@ sealed class AnimeFilter<T>(val name: String, var state: T) {
         AnimeFilter<Sort.Selection?>(name, state) {
         data class Selection(val index: Int, val ascending: Boolean)
     }
+    abstract class AutoComplete(name: String, val values: List<String>, state: List<String> = emptyList()) :
+        AnimeFilter<List<String>>(name, state)
 }
 
 data class AnimeFilterList(val list: List<AnimeFilter<*>>) : List<AnimeFilter<*>> by list {

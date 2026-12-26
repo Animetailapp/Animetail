@@ -47,6 +47,7 @@ data class LoadedApkExtension(
     val nsfw: Boolean,
     val apkFile: File,
     val iconPath: String? = null,
+    val sha256Fingerprint: String? = null,
     val animeSources: List<AnimeSource> = emptyList(),
     val mangaSources: List<Source> = emptyList(),
     val error: String? = null,
@@ -65,6 +66,7 @@ class ApkExtensionLoader(private val dexCacheDir: File) {
         var versionCode = 1L
         var nsfw = false
         var detectedType = preferredType ?: MediaType.ANIME
+        val sha256 = runCatching { sha256Full(apkFile) }.getOrNull()
 
         return try {
             val metadata = mutableMapOf<String, String>()
@@ -136,6 +138,7 @@ class ApkExtensionLoader(private val dexCacheDir: File) {
                 nsfw = nsfw,
                 apkFile = apkFile,
                 iconPath = iconPath,
+                sha256Fingerprint = sha256,
                 animeSources = animeSources,
                 mangaSources = mangaSources,
             )
@@ -148,6 +151,7 @@ class ApkExtensionLoader(private val dexCacheDir: File) {
                 mediaType = detectedType,
                 nsfw = nsfw,
                 apkFile = apkFile,
+                sha256Fingerprint = sha256,
                 error = "${t::class.simpleName}: ${
                     t.message ?: LocaleManager.trOrDefault("desktop_ext_load_error", "Failed to load extension")
                 }",
@@ -252,7 +256,7 @@ class ApkExtensionLoader(private val dexCacheDir: File) {
         return result
     }
 
-    private fun sha256Short(file: File): String {
+    private fun sha256Full(file: File): String {
         val digest = MessageDigest.getInstance("SHA-256")
         file.inputStream().use { input ->
             val buf = ByteArray(8192)
@@ -262,8 +266,10 @@ class ApkExtensionLoader(private val dexCacheDir: File) {
                 digest.update(buf, 0, read)
             }
         }
-        return digest.digest().take(6).joinToString("") { "%02x".format(it) }
+        return digest.digest().joinToString("") { "%02x".format(it) }
     }
+
+    private fun sha256Short(file: File): String = sha256Full(file).take(12)
 
     companion object {
         private const val ANDROID_NS = "http://schemas.android.com/apk/res/android"

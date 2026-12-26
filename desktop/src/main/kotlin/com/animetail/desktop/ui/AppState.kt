@@ -360,7 +360,7 @@ class DesktopAppState(
         refreshHomeTrends()
     }
 
-    private fun triggerConfiguredSyncDebounced() {
+    fun triggerConfiguredSyncDebounced() {
         val now = System.currentTimeMillis()
         if (now - lastAutoSyncAtMs < 120_000L) return
         val s = settingsStore.current

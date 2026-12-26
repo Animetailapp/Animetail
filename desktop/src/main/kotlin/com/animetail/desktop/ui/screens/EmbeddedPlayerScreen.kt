@@ -157,8 +157,8 @@ import com.animetail.desktop.player.LastVideoMemory
 import com.animetail.desktop.player.MpvChapter
 import com.animetail.desktop.player.MpvConfigEditorDialog
 import com.animetail.desktop.player.MpvConfigManager
-import com.animetail.desktop.player.OpEdIntervalDetector
 import com.animetail.desktop.player.PlaybackEarlyEndDetector
+import com.animetail.desktop.player.PlayerSessionMemory
 import com.animetail.desktop.player.RememberedTrack
 import com.animetail.desktop.player.SubtitleStyleSettings
 import com.animetail.desktop.player.SubtitleTrackFilter
@@ -166,6 +166,22 @@ import com.animetail.desktop.player.TorrentServerConfig
 import com.animetail.desktop.player.TorrentStreamService
 import com.animetail.desktop.player.VideoCacheManager
 import com.animetail.desktop.player.VideoFilterSettings
+import eu.kanade.presentation.player.components.CustomButtonsFlowRow
+import eu.kanade.presentation.player.components.ShortcutRowItem
+import eu.kanade.presentation.player.components.buildPlayerShortcutsList
+import eu.kanade.tachiyomi.data.opdetect.OpeningEndingDetectionJob
+import eu.kanade.tachiyomi.ui.player.controls.components.panels.FilterSlider
+import eu.kanade.tachiyomi.ui.player.controls.components.panels.SubtitleStyleSection
+import eu.kanade.tachiyomi.ui.player.controls.components.sheets.MergedChapter
+import eu.kanade.tachiyomi.ui.player.controls.components.sheets.SkipModeSelectorRow
+import eu.kanade.tachiyomi.ui.player.controls.components.sheets.mergeChapters
+import eu.kanade.tachiyomi.ui.player.utils.EpisodeCompletionTracker
+import eu.kanade.tachiyomi.ui.player.utils.EpisodeProgressSaver
+import eu.kanade.tachiyomi.ui.player.utils.EpisodeProgressUpdate
+import eu.kanade.tachiyomi.ui.player.utils.LanguageTags
+import eu.kanade.tachiyomi.ui.player.utils.PartialSubtitles
+import eu.kanade.tachiyomi.ui.player.utils.PlaybackStallDetector
+import eu.kanade.tachiyomi.ui.player.utils.SubtitlesForAudio
 import com.animetail.desktop.ui.DesktopAppState
 import com.animetail.desktop.ui.components.DesktopVerticalScrollbar
 import com.animetail.desktop.ui.components.formatDuration
@@ -222,49 +238,10 @@ private fun PlayerSidePanel.localizedTitle(strings: DesktopStrings): String = wh
     PlayerSidePanel.SHORTCUTS -> strings.getOrDefault("desktop_shortcuts", "Keyboard shortcuts")
 }
 
-private data class MergedChapter(
-    val title: String,
-    val startSeconds: Double,
-    val endSeconds: Double,
-    val kind: String,
-) {
-    val key: String get() = "$kind:${startSeconds.toInt()}:${endSeconds.toInt()}"
-    val isSkipSegment: Boolean get() = kind == "opening" || kind == "ending" || kind == "recap"
-
-    fun localizedKind(strings: DesktopStrings): String = when (kind) {
-        "opening" -> strings.getOrDefault("player_chapter_type_opening", "Opening")
-        "ending" -> strings.getOrDefault("player_chapter_type_ending", "Ending")
-        "recap" -> strings.getOrDefault("player_chapter_type_recap", "Recap")
-        else -> title
-    }
-
-    fun skipLabel(strings: DesktopStrings): String =
-        strings.getOrDefault("player_skip_action", "Skip %1\$s", localizedKind(strings))
-}
-
-private data class SubColorPreset(val hex: String, val color: Color)
-
-private val SUB_TEXT_COLOR_PRESETS = listOf(
-    SubColorPreset("#FFFFFFFF", Color.White),
-    SubColorPreset("#FFFFFF00", Color(0xFFFFFF00)),
-    SubColorPreset("#FF00FFFF", Color(0xFF00FFFF)),
-    SubColorPreset("#FF69F0AE", Color(0xFF69F0AE)),
-    SubColorPreset("#FFCCCCCC", Color(0xFFCCCCCC)),
-)
-
-private val SUB_BORDER_COLOR_PRESETS = listOf(
-    SubColorPreset("#FF000000", Color.Black),
-    SubColorPreset("#FF303030", Color(0xFF303030)),
-    SubColorPreset("#FFFFFFFF", Color.White),
-    SubColorPreset("#FF0D47A1", Color(0xFF0D47A1)),
-    SubColorPreset("#FFB71C1C", Color(0xFFB71C1C)),
-)
-
 private val AUDIO_CHANNEL_OPTIONS = listOf("auto-safe", "stereo", "mono", "5.1", "7.1")
 private val SLEEP_TIMER_OPTIONS = listOf(0, 15, 30, 45, 60)
 private val SPEED_OPTIONS = listOf(0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0)
 private val CUSTOM_ASPECT_OPTIONS = listOf("no", "16:9", "4:3", "21:9", "1:1")
-private val SUB_FONT_PRESETS = listOf("", "Segoe UI", "Arial", "Roboto", "Consolas", "Georgia")
 private const val AUTO_HIDE_DELAY_MS = 3500L
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class, ExperimentalComposeUiApi::class)
@@ -393,11 +370,33 @@ fun EmbeddedPlayerScreen(
     var screenshotPreviewBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
     var screenshotCapturing by remember { mutableStateOf(false) }
 
-    // 1:1 Android ChapterSkipPlanner & PlaybackEarlyEndDetector state machines
+    // 1:1 Android ChapterSkipPlanner, PlaybackEarlyEndDetector, StallDetector & CompletionTracker
     val skipPlanner = remember { ChapterSkipPlanner() }
     val earlyEndDetector = remember { PlaybackEarlyEndDetector() }
-    var lastSavedVolume by remember { mutableIntStateOf(100) }
-    var lastSavedBrightness by remember { mutableIntStateOf(0) }
+    val stallDetector = remember { PlaybackStallDetector(timeoutSeconds = 20) }
+    val completionTracker = remember { EpisodeCompletionTracker() }
+    val progressSaver = remember(appState.db) {
+        EpisodeProgressSaver { update ->
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    appState.db.updateEpisodeProgress(
+                        episodeId = update.episodeId,
+                        lastSecondSeen = update.lastSecondSeen,
+                        totalSeconds = update.totalSeconds,
+                        seen = update.seen,
+                    )
+                }
+            }
+        }
+    }
+    LaunchedEffect(appState.paths.rootDir) {
+        withContext(Dispatchers.IO) {
+            LastVideoMemory.init(appState.paths.rootDir)
+            PlayerSessionMemory.init(appState.paths.rootDir)
+        }
+    }
+    var lastSavedVolume by remember { mutableIntStateOf(PlayerSessionMemory.lastVolume) }
+    var lastSavedBrightness by remember { mutableIntStateOf(PlayerSessionMemory.lastBrightness) }
     var skipAction by remember(currentEpisode.id) {
         mutableStateOf<ChapterSkipPlanner.Action>(ChapterSkipPlanner.Action.None)
     }
@@ -417,10 +416,51 @@ fun EmbeddedPlayerScreen(
 
     val activeVideo = videos.getOrNull(selectedVideoIdx)
 
+    // Real FFT audio-fingerprint Opening/Ending detection job (replaces old heuristic)
+    val opDetectJob = remember(appState.paths.rootDir) {
+        OpeningEndingDetectionJob(File(appState.paths.rootDir, "cache"))
+    }
+    var detectedSegments by remember(currentEpisode.id) { mutableStateOf<List<TimeStamp>>(emptyList()) }
+
+    LaunchedEffect(entry.id, currentEpisode.id, settings.playerDetectOpEd, downloadedEpisodeIds) {
+        if (!settings.playerDetectOpEd || directStreamVideo != null || offlineFileResolver == null) {
+            detectedSegments = emptyList()
+            return@LaunchedEffect
+        }
+        val downloadedPairs = withContext(Dispatchers.IO) {
+            sortedEpisodes.mapNotNull { ep ->
+                val f = offlineFileResolver.invoke(entry, ep)
+                if (f != null && f.exists() && f.isFile) ep.id to f else null
+            }
+        }
+        if (downloadedPairs.size < 2) {
+            detectedSegments = emptyList()
+            return@LaunchedEffect
+        }
+        val detectedMap = withContext(Dispatchers.IO) {
+            runCatching { opDetectJob.detectForAnime(entry.id, downloadedPairs) }.getOrDefault(emptyMap())
+        }
+        detectedSegments = detectedMap[currentEpisode.id].orEmpty().map { seg ->
+            val chType = when (seg.type) {
+                tachiyomi.domain.items.episode.segment.model.EpisodeSegment.Type.Opening -> ChapterType.Opening
+                tachiyomi.domain.items.episode.segment.model.EpisodeSegment.Type.MixedOpening -> ChapterType.MixedOp
+                tachiyomi.domain.items.episode.segment.model.EpisodeSegment.Type.Ending -> ChapterType.Ending
+                tachiyomi.domain.items.episode.segment.model.EpisodeSegment.Type.Recap -> ChapterType.Recap
+            }
+            TimeStamp(
+                start = seg.startMs / 1000.0,
+                end = seg.endMs / 1000.0,
+                name = seg.type.name,
+                type = chType,
+            )
+        }
+    }
+
     val mergedChapters = remember(
         state.chapters,
         activeVideo?.timestamps,
         externalSkipTimes,
+        detectedSegments,
         state.durationSeconds,
         settings.disableAniSkipWithChapters,
         settings.playerDetectOpEd,
@@ -432,11 +472,11 @@ fun EmbeddedPlayerScreen(
             externalTimestamps = if (useExternal) externalSkipTimes else emptyList(),
             durationSeconds = state.durationSeconds,
         )
-        if (base.isEmpty() && settings.playerDetectOpEd) {
+        if (base.isEmpty() && settings.playerDetectOpEd && detectedSegments.isNotEmpty()) {
             mergeChapters(
                 mpvChapters = emptyList(),
                 videoTimestamps = emptyList(),
-                externalTimestamps = OpEdIntervalDetector.detectFallbackIntervals(state.durationSeconds, 0),
+                externalTimestamps = detectedSegments,
                 durationSeconds = state.durationSeconds,
             )
         } else {
@@ -679,6 +719,9 @@ fun EmbeddedPlayerScreen(
         val maxVol = settings.playerVolumeMax.coerceIn(100, 300)
         val clamped = newVolume.coerceIn(0, maxVol)
         lastSavedVolume = clamped
+        if (settings.rememberPlayerVolume) {
+            scope.launch(Dispatchers.IO) { PlayerSessionMemory.saveVolume(clamped) }
+        }
         runMpv { setVolume(clamped) }
         showOsd("${LocaleManager.currentStrings.value.getOrDefault("pref_player_audio", "Volume")}: $clamped%")
     }
@@ -1110,15 +1153,26 @@ fun EmbeddedPlayerScreen(
             val ttl = if (reloadNonce > 0) 0 else settings.hosterCacheDurationHours
             appState.extensionManager.fetchVideos(entry, currentEpisode, ttlHours = ttl)
         }.onSuccess { list ->
+            val disabledList = settings.sourceHosterDisabled[entry.sourceId].orEmpty()
+                .map { it.trim().lowercase(Locale.ROOT) }
+                .filter { it.isNotEmpty() }
+            val filtered = if (disabledList.isNotEmpty()) {
+                list.filterNot { v ->
+                    val name = v.videoTitle.lowercase(Locale.ROOT)
+                    disabledList.any { d -> name.contains(d) }
+                }.ifEmpty { list }
+            } else {
+                list
+            }
             val priorityList = settings.sourceHosterPriorities[entry.sourceId].orEmpty()
             val sorted = if (priorityList.isNotEmpty()) {
-                list.sortedBy { v ->
+                filtered.sortedBy { v ->
                     val name = v.videoTitle.lowercase(Locale.ROOT)
                     val idx = priorityList.indexOfFirst { p -> name.contains(p.lowercase(Locale.ROOT)) }
                     if (idx >= 0) idx else Int.MAX_VALUE
                 }
             } else {
-                list
+                filtered
             }
             videos = sorted
             val lastIdx = if (settings.rememberLastVideo) LastVideoMemory.findIndex(entry.id, sorted) else -1
@@ -1205,18 +1259,24 @@ fun EmbeddedPlayerScreen(
         }
         earlyEndDetector.start()
         earlyEndDetector.onStartPosition(resumeAt.toFloat())
+        stallDetector.start()
+        completionTracker.onEpisodeLoaded(currentEpisode.id)
         val effectiveAudioLang = entry.audioLanguage
             .ifBlank { settings.playerAudioDefaultLanguage }
             .ifBlank { settings.playerPreferredAudioLang }
+        val normalizedAudioAlang = LanguageTags.toMpvAlang(LanguageTags.parseList(effectiveAudioLang))
+            .ifBlank { effectiveAudioLang }
         val effectiveSubLang = settings.playerPreferredSubLang
+        val normalizedSubSlang = LanguageTags.toMpvAlang(LanguageTags.parseList(effectiveSubLang))
+            .ifBlank { effectiveSubLang }
         withContext(Dispatchers.IO) {
             engine.clearAbLoop()
             engine.loadVideo(video, startSeconds = resumeAt)
-            if (effectiveAudioLang.isNotBlank()) {
-                engine.executeCommandString("set alang $effectiveAudioLang")
+            if (normalizedAudioAlang.isNotBlank()) {
+                engine.executeCommandString("set alang $normalizedAudioAlang")
             }
-            if (effectiveSubLang.isNotBlank()) {
-                engine.executeCommandString("set slang $effectiveSubLang")
+            if (normalizedSubSlang.isNotBlank()) {
+                engine.executeCommandString("set slang $normalizedSubSlang")
             }
             customButtons.forEach { btn ->
                 btn.onStartup.lineSequence()
@@ -1282,7 +1342,7 @@ fun EmbeddedPlayerScreen(
         ) {
             appliedRememberedSubKey = streamTrackKey
             val preferred = SubtitleTrackFilter.pickPreferredTrack(
-                tracks = state.subtitleTracks,
+                tracks = PartialSubtitles.completeFirst(state.subtitleTracks),
                 preferredLangsRaw = settings.playerPreferredSubLang,
                 whitelistRaw = settings.playerSubWhitelist,
                 blacklistRaw = settings.playerSubBlacklist,
@@ -1327,6 +1387,29 @@ fun EmbeddedPlayerScreen(
             tick++
             val pos = snap.positionSeconds.toLong()
             val dur = snap.durationSeconds.toLong()
+            if (snap.fileLoaded && stallDetector.isActive) {
+                stallDetector.onPlaybackRestart(snap.positionSeconds.toFloat())
+            }
+            stallDetector.onPosition(snap.positionSeconds.toFloat())
+            if (tick % 2 == 0 && stallDetector.tick(pausedByUser = !snap.isPlaying && snap.fileLoaded)) {
+                if (settings.hostersSwitchOnError && videos.isNotEmpty()) {
+                    failedVideoIndices[selectedVideoIdx] = true
+                    val nextIdx = videos.indices.firstOrNull {
+                        it != selectedVideoIdx && failedVideoIndices[it] != true
+                    }
+                    if (nextIdx != null) {
+                        val nextTitle = videos[nextIdx].videoTitle.ifBlank { "#${nextIdx + 1}" }
+                        appState.showMessage(
+                            LocaleManager.currentStrings.value.getOrDefault(
+                                "player_hoster_switching",
+                                "Playback failed, trying %s",
+                                nextTitle,
+                            ),
+                        )
+                        selectedVideoIdx = nextIdx
+                    }
+                }
+            }
             val positionValid = earlyEndDetector.onPosition(snap.positionSeconds.toFloat(), snap.durationSeconds.toFloat())
             val endedEarly = settings.treatEarlyEndAsError &&
                 snap.eofReached &&
@@ -1363,17 +1446,15 @@ fun EmbeddedPlayerScreen(
                 val markPercent = settings.playerMarkSeenPercent.coerceIn(50, 100) / 100.0
                 val finished = (dur > 0 && pos >= (dur * markPercent).toLong()) || snap.eofReached
                 val currentStored = episodeItems[currentEpisode.id] ?: currentEpisode
-                withContext(Dispatchers.IO) {
-                    runCatching {
-                        appState.db.updateEpisodeProgress(
-                            episodeId = currentEpisode.id,
-                            lastSecondSeen = pos,
-                            totalSeconds = dur,
-                            seen = finished || currentStored.seen,
-                        )
-                    }
-                }
-                if (finished && markedCompletedForEpId != currentEpisode.id) {
+                progressSaver.save(
+                    EpisodeProgressUpdate(
+                        episodeId = currentEpisode.id,
+                        lastSecondSeen = pos,
+                        totalSeconds = dur,
+                        seen = finished || currentStored.seen,
+                    ),
+                )
+                if (finished && completionTracker.complete(currentEpisode.id)) {
                     markedCompletedForEpId = currentEpisode.id
                     episodeItems[currentEpisode.id] = currentStored.copy(seen = true)
                     appState.syncTrackersAfterComplete(entry, currentEpisode.episodeNumber.toInt())
@@ -2252,7 +2333,17 @@ fun EmbeddedPlayerScreen(
                                                             },
                                                         )
                                                         .clickable {
-                                                            runMpv { selectAudioTrack(tr.id) }
+                                                            runMpv {
+                                                                selectAudioTrack(tr.id)
+                                                                val curSub = state.subtitleTracks.firstOrNull { it.selected }
+                                                                if (curSub != null) {
+                                                                    SubtitlesForAudio.subtitleFor(
+                                                                        state.subtitleTracks,
+                                                                        curSub.id,
+                                                                        tr,
+                                                                    )?.let { selectSubtitleTrack(it.id) }
+                                                                }
+                                                            }
                                                             showOsd(tr.displayLabel)
                                                             if (directStreamVideo == null) {
                                                                 val enc = RememberedTrack.of(tr).encode()
@@ -3160,6 +3251,11 @@ fun EmbeddedPlayerScreen(
                                                     videoFilters.brightness,
                                                 ) { v ->
                                                     lastSavedBrightness = v
+                                                    if (settings.rememberPlayerBrightness) {
+                                                        scope.launch(Dispatchers.IO) {
+                                                            PlayerSessionMemory.saveBrightness(v)
+                                                        }
+                                                    }
                                                     val next = videoFilters.copy(brightness = v)
                                                     videoFilters = next
                                                     runMpv { applyVideoFilters(next) }
@@ -3692,378 +3788,4 @@ fun EmbeddedPlayerScreen(
             },
         )
     }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun SubtitleStyleSection(
-    subStyle: SubtitleStyleSettings,
-    subFont: String,
-    subMarginY: Int,
-    onChange: (SubtitleStyleSettings) -> Unit,
-    onFontChange: (String) -> Unit,
-    onMarginYChange: (Int) -> Unit,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            stringRes("player_sheets_subtitles_settings_title", "Subtitles settings"),
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        TextButton(
-            onClick = {
-                onChange(SubtitleStyleSettings())
-                onFontChange("")
-                onMarginYChange(22)
-            },
-        ) {
-            Text(stringRes("action_reset", "Reset"))
-        }
-    }
-    Text(
-        stringRes("desktop_sub_font", "Subtitle font"),
-        fontSize = 12.sp,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        SUB_FONT_PRESETS.forEach { preset ->
-            FilterChip(
-                selected = subFont.equals(preset, ignoreCase = true),
-                onClick = { onFontChange(preset) },
-                label = {
-                    Text(
-                        preset.ifBlank { stringRes("label_default", "Default") },
-                        fontSize = 11.sp,
-                    )
-                },
-            )
-        }
-    }
-    Text(
-        "${stringRes("desktop_sub_margin_y", "Vertical margin")}: $subMarginY",
-        fontSize = 12.sp,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-    Slider(
-        value = subMarginY.toFloat().coerceIn(0f, 150f),
-        onValueChange = { onMarginYChange(it.toInt()) },
-        valueRange = 0f..150f,
-    )
-    Text(
-        "${stringRes("player_sheets_sub_typography_font_size", "Font size")}: ${subStyle.fontSize}",
-        fontSize = 12.sp,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-    Slider(
-        value = subStyle.fontSize.toFloat(),
-        onValueChange = { onChange(subStyle.copy(fontSize = it.toInt())) },
-        valueRange = 20f..100f,
-    )
-    Text(
-        "${stringRes("player_sheets_sub_position", "Position")}: ${subStyle.pos}",
-        fontSize = 12.sp,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-    Slider(
-        value = subStyle.pos.toFloat(),
-        onValueChange = { onChange(subStyle.copy(pos = it.toInt())) },
-        valueRange = 50f..120f,
-    )
-    Text(
-        "${stringRes("player_sheets_sub_typography_border_size", "Border size")}: ${subStyle.borderSize}",
-        fontSize = 12.sp,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-    Slider(
-        value = subStyle.borderSize.toFloat(),
-        onValueChange = { onChange(subStyle.copy(borderSize = it.toInt())) },
-        valueRange = 0f..10f,
-    )
-    Text(
-        "${stringRes("desktop_sub_shadow", "Shadow offset")}: ${subStyle.shadowOffset}",
-        fontSize = 12.sp,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-    Slider(
-        value = subStyle.shadowOffset.toFloat().coerceIn(0f, 10f),
-        onValueChange = { onChange(subStyle.copy(shadowOffset = it.toInt())) },
-        valueRange = 0f..10f,
-    )
-    val bgPct = subStyle.backgroundAlpha * 100 / 255
-    Text(
-        "${stringRes("desktop_sub_bg_alpha", "Background box opacity")}: $bgPct%",
-        fontSize = 12.sp,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-    Slider(
-        value = subStyle.backgroundAlpha.toFloat(),
-        onValueChange = { onChange(subStyle.copy(backgroundAlpha = it.toInt())) },
-        valueRange = 0f..255f,
-    )
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(
-            selected = subStyle.bold,
-            onClick = { onChange(subStyle.copy(bold = !subStyle.bold)) },
-            label = {
-                Text(
-                    stringRes("desktop_subtitles_bold", "Bold"),
-                    fontWeight = FontWeight.Bold,
-                )
-            },
-        )
-        FilterChip(
-            selected = subStyle.italic,
-            onClick = { onChange(subStyle.copy(italic = !subStyle.italic)) },
-            label = {
-                Text(
-                    stringRes("desktop_subtitles_italic", "Italic"),
-                    fontStyle = FontStyle.Italic,
-                )
-            },
-        )
-    }
-    Spacer(Modifier.height(8.dp))
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            stringRes("desktop_sub_override_ass", "Override ASS/SSA styles"),
-            fontSize = 13.sp,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f),
-        )
-        Switch(
-            checked = subStyle.overrideAss,
-            onCheckedChange = { onChange(subStyle.copy(overrideAss = it)) },
-        )
-    }
-    Spacer(Modifier.height(8.dp))
-    Text(
-        stringRes("player_sheets_subtitles_color_text", "Text"),
-        fontSize = 12.sp,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-    Spacer(Modifier.height(4.dp))
-    ColorSwatchRow(
-        presets = SUB_TEXT_COLOR_PRESETS,
-        selectedHex = subStyle.colorHex,
-        onSelect = { hex -> onChange(subStyle.copy(colorHex = hex)) },
-    )
-    Spacer(Modifier.height(8.dp))
-    Text(
-        stringRes("desktop_sub_border_color", "Border color"),
-        fontSize = 12.sp,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-    Spacer(Modifier.height(4.dp))
-    ColorSwatchRow(
-        presets = SUB_BORDER_COLOR_PRESETS,
-        selectedHex = subStyle.borderColorHex,
-        onSelect = { hex -> onChange(subStyle.copy(borderColorHex = hex)) },
-    )
-}
-
-@Composable
-private fun ShortcutRowItem(keys: String, description: String) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainer)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = description,
-            fontSize = 13.sp,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f),
-        )
-        Surface(
-            color = MaterialTheme.colorScheme.secondaryContainer,
-            shape = RoundedCornerShape(6.dp),
-        ) {
-            Text(
-                text = keys,
-                fontSize = 11.sp,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-            )
-        }
-    }
-}
-
-private fun buildPlayerShortcutsList(strings: DesktopStrings): List<Pair<String, String>> {
-    val speedLabel = strings.getOrDefault("player_sheets_speed_slider_label", "Speed")
-    val volLabel = strings.getOrDefault("pref_player_audio", "Volume")
-    return listOf(
-        "Space / K / Click" to "${strings.getOrDefault("action_play", "Play")} / ${strings.getOrDefault("action_pause", "Pause")}",
-        "Double-click / F" to strings.getOrDefault("desktop_fullscreen", "Fullscreen"),
-        "← / →" to "-5s / +5s",
-        "J / L" to "-10s / +10s",
-        ", / ." to "-1 / +1 frame",
-        "S" to strings.getOrDefault("player_skip_action", "Skip %1\$s", "OP/ED"),
-        "G" to strings.getOrDefault("desktop_ab_loop", "A-B Loop"),
-        "↑ / ↓ / Wheel" to "$volLabel ±5%",
-        "Ctrl + Wheel" to "Seek ±5s",
-        "Shift + Wheel / [ ]" to "$speedLabel ±0.1x",
-        "Backspace" to "$speedLabel 1.0x",
-        "M" to strings.getOrDefault("player_sheets_tracks_off", "Mute"),
-        "T" to strings.getOrDefault("desktop_always_on_top", "Always on top"),
-        "P" to strings.getOrDefault("desktop_screenshot_preview", "Screenshot"),
-        "H" to strings.getOrDefault("action_hide", "Hide bars"),
-        "I" to strings.getOrDefault("desktop_mpv_stats", "MPV Stats"),
-        "PgUp / PgDn" to "${strings.getOrDefault("action_previous_episode", "Prev")} / ${strings.getOrDefault("action_next_episode", "Next")}",
-        "? / F1" to strings.getOrDefault("desktop_shortcuts", "Shortcuts"),
-        "Esc" to strings.getOrDefault("action_close", "Close"),
-    )
-}
-
-@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
-@Composable
-private fun CustomButtonsFlowRow(
-    buttons: List<CustomButtonItem>,
-    onRunCommands: (String) -> Unit,
-) {
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        buttons.forEach { btn ->
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                shape = RoundedCornerShape(8.dp),
-                modifier = Modifier.combinedClickable(
-                    onClick = { onRunCommands(btn.content) },
-                    onLongClick = {
-                        if (btn.longPressContent.isNotBlank()) onRunCommands(btn.longPressContent)
-                    },
-                ),
-            ) {
-                Text(
-                    text = btn.name,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ColorSwatchRow(
-    presets: List<SubColorPreset>,
-    selectedHex: String,
-    onSelect: (String) -> Unit,
-) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        presets.forEach { preset ->
-            val selected = selectedHex.equals(preset.hex, ignoreCase = true)
-            val isDarkSwatch = preset.color.red + preset.color.green + preset.color.blue < 1.2f
-            Box(
-                modifier = Modifier
-                    .size(28.dp)
-                    .clip(CircleShape)
-                    .background(preset.color)
-                    .border(
-                        width = if (selected) 2.dp else 1.dp,
-                        color = if (selected) MaterialTheme.colorScheme.primary else Color.Gray.copy(alpha = 0.6f),
-                        shape = CircleShape,
-                    )
-                    .clickable { onSelect(preset.hex) },
-                contentAlignment = Alignment.Center,
-            ) {
-                if (selected) {
-                    Icon(
-                        Icons.Default.Check,
-                        contentDescription = null,
-                        tint = if (isDarkSwatch) Color.White else Color.Black,
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun SkipModeSelectorRow(
-    label: String,
-    selected: SkipMode,
-    options: List<SkipMode>,
-    onSelect: (SkipMode) -> Unit,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
-            text = label,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            options.forEach { mode ->
-                FilterChip(
-                    selected = selected == mode,
-                    onClick = { onSelect(mode) },
-                    label = { Text(mode.localizedLabel(), fontSize = 11.sp) },
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun FilterSlider(label: String, value: Int, onChange: (Int) -> Unit) {
-    Column {
-        Text("$label: $value", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Slider(
-            value = value.toFloat(),
-            onValueChange = { onChange(it.toInt()) },
-            valueRange = -100f..100f,
-        )
-    }
-}
-
-private fun mergeChapters(
-    mpvChapters: List<MpvChapter>,
-    videoTimestamps: List<TimeStamp>,
-    externalTimestamps: List<TimeStamp>,
-    durationSeconds: Double,
-): List<MergedChapter> {
-    val result = mutableListOf<MergedChapter>()
-    mpvChapters.forEach { ch ->
-        val end = if (ch.endSeconds > ch.startSeconds) ch.endSeconds else durationSeconds
-        result.add(MergedChapter(ch.title, ch.startSeconds, end, ch.type))
-    }
-    (videoTimestamps + externalTimestamps).forEach { ts ->
-        val kind = when (ts.type) {
-            ChapterType.Opening, ChapterType.MixedOp -> "opening"
-            ChapterType.Ending -> "ending"
-            ChapterType.Recap -> "recap"
-            ChapterType.Other -> "other"
-        }
-        val dup = result.any { abs(it.startSeconds - ts.start) < 3.0 && it.kind == kind }
-        if (!dup && ts.end > ts.start) {
-            result.add(
-                MergedChapter(
-                    title = ts.name.ifBlank { kind.replaceFirstChar { it.uppercase(Locale.ROOT) } },
-                    startSeconds = ts.start,
-                    endSeconds = ts.end,
-                    kind = kind,
-                ),
-            )
-        }
-    }
-    return result.sortedBy { it.startSeconds }
 }

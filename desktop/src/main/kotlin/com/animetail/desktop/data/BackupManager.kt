@@ -47,6 +47,7 @@ data class BackupPreview(
     val customButtonsCount: Int,
     val hasAppSettings: Boolean = false,
     val sourcePreferencesCount: Int = 0,
+    val extensionsCount: Int = 0,
 )
 
 data class BackupImportSummary(
@@ -117,6 +118,7 @@ object BackupManager {
             customButtonsCount = payload.backupCustomButton.size,
             hasAppSettings = payload.backupPreferences.any { it.key == DESKTOP_APP_SETTINGS_KEY },
             sourcePreferencesCount = payload.backupSourcePreferences.size,
+            extensionsCount = payload.backupExtensions.size,
         )
     }
 
@@ -157,8 +159,11 @@ object BackupManager {
         var chaptersCount = 0
 
         if (options.libraryEntries) {
+            val backupAnimeIdMap = mutableMapOf<Long, Long>()
+            val pendingParentLinks = mutableListOf<Pair<Long, Long>>()
             payload.backupAnime.forEach { backupAnime ->
                 animeCount++
+                val mappedFetchType = if (backupAnime.fetchType == 0) "SEASONS" else "EPISODES"
                 val entryId = db.upsertEntry(
                     MediaEntry(
                         mediaType = MediaType.ANIME,
@@ -169,7 +174,7 @@ object BackupManager {
                         author = backupAnime.customAuthor ?: backupAnime.author,
                         description = backupAnime.customDescription ?: backupAnime.description,
                         genres = backupAnime.customGenre ?: backupAnime.genre,
-                        status = backupAnime.status,
+                        status = backupAnime.customStatus.takeIf { it != 0 } ?: backupAnime.status,
                         thumbnailUrl = backupAnime.thumbnailUrl,
                         backgroundUrl = backupAnime.backgroundUrl,
                         favorite = backupAnime.favorite,
@@ -177,9 +182,20 @@ object BackupManager {
                         lastModifiedAt = backupAnime.lastModifiedAt,
                         initialized = backupAnime.episodes.isNotEmpty(),
                         notes = backupAnime.notes,
+                        fetchType = mappedFetchType,
+                        seasonNumber = backupAnime.seasonNumber,
+                        audioLanguage = backupAnime.audioLanguage,
                     ),
                     notify = false,
                 )
+                backupAnime.id?.takeIf { it != 0L }?.let { backupAnimeIdMap[it] = entryId }
+                backupAnime.parentId?.takeIf { it != 0L }?.let { pendingParentLinks += entryId to it }
+                if (backupAnime.viewer_flags != 0) {
+                    db.updateEntryViewerFlags(entryId, backupAnime.viewer_flags, notify = false)
+                }
+                if (backupAnime.updateStrategy != 0) {
+                    db.updateEntryUpdateStrategy(entryId, backupAnime.updateStrategy, notify = false)
+                }
 
                 if (options.categories) {
                     val mappedCats = backupAnime.categories.mapNotNull { animeCategoryMap[it] }
@@ -205,6 +221,7 @@ object BackupManager {
                             totalSeconds = ep.totalSeconds,
                             dateFetch = ep.dateFetch,
                             dateUpload = ep.dateUpload,
+                            dateUploadOverride = ep.dateUploadOverride,
                             sourceOrder = ep.sourceOrder,
                         )
                     }
@@ -249,6 +266,13 @@ object BackupManager {
                 }
             }
 
+            pendingParentLinks.forEach { (childEntryId, backupParentId) ->
+                val mappedParentId = backupAnimeIdMap[backupParentId]
+                if (mappedParentId != null && mappedParentId != childEntryId) {
+                    db.updateEntryParentId(childEntryId, mappedParentId, notify = false)
+                }
+            }
+
             payload.backupManga.forEach { backupManga ->
                 mangaCount++
                 val entryId = db.upsertEntry(
@@ -261,7 +285,7 @@ object BackupManager {
                         author = backupManga.customAuthor ?: backupManga.author,
                         description = backupManga.customDescription ?: backupManga.description,
                         genres = backupManga.customGenre ?: backupManga.genre,
-                        status = backupManga.status,
+                        status = backupManga.customStatus.takeIf { it != 0 } ?: backupManga.status,
                         thumbnailUrl = backupManga.thumbnailUrl,
                         favorite = backupManga.favorite,
                         dateAdded = backupManga.dateAdded,
@@ -271,6 +295,13 @@ object BackupManager {
                     ),
                     notify = false,
                 )
+                val resolvedMangaViewerFlags = backupManga.viewer_flags ?: backupManga.viewer
+                if (resolvedMangaViewerFlags != 0) {
+                    db.updateEntryViewerFlags(entryId, resolvedMangaViewerFlags, notify = false)
+                }
+                if (backupManga.updateStrategy != 0) {
+                    db.updateEntryUpdateStrategy(entryId, backupManga.updateStrategy, notify = false)
+                }
 
                 if (options.categories) {
                     val mappedCats = backupManga.categories.mapNotNull { mangaCategoryMap[it] }
@@ -292,6 +323,7 @@ object BackupManager {
                             lastPageRead = ch.lastPageRead,
                             dateFetch = ch.dateFetch,
                             dateUpload = ch.dateUpload,
+                            dateUploadOverride = ch.dateUploadOverride,
                             sourceOrder = ch.sourceOrder,
                         )
                     }
@@ -443,6 +475,8 @@ object BackupManager {
 
         val animeCatOrderById = animeCategories.associate { it.id to it.order }
         val mangaCatOrderById = mangaCategories.associate { it.id to it.order }
+        val viewerFlagsByEntry = db.getEntryViewerFlags()
+        val updateStrategiesByEntry = db.getEntryUpdateStrategies()
 
         val historyByEntry = if (options.history) {
             db.getHistory(limit = 5000).groupBy { it.mediaType to it.entryId }
@@ -520,7 +554,14 @@ object BackupManager {
                     dateAdded = anime.dateAdded,
                     lastModifiedAt = anime.lastModifiedAt,
                     favorite = anime.favorite,
+                    viewer_flags = viewerFlagsByEntry[anime.id] ?: 0,
+                    updateStrategy = updateStrategiesByEntry[anime.id] ?: 0,
                     notes = anime.notes,
+                    parentId = anime.parentId,
+                    id = anime.id,
+                    seasonNumber = anime.seasonNumber,
+                    fetchType = if (anime.fetchType.equals("SEASONS", ignoreCase = true)) 0 else 1,
+                    audioLanguage = anime.audioLanguage,
                     categories = if (options.categories) {
                         anime.categoryIds.mapNotNull {
                             animeCatOrderById[it]
@@ -542,6 +583,7 @@ object BackupManager {
                                 episodeNumber = ep.episodeNumber.toFloat(),
                                 dateFetch = ep.dateFetch,
                                 dateUpload = ep.dateUpload,
+                                dateUploadOverride = ep.dateUploadOverride,
                                 sourceOrder = ep.sourceOrder,
                                 summary = ep.summary,
                                 previewUrl = ep.previewUrl,
@@ -590,6 +632,8 @@ object BackupManager {
                     dateAdded = manga.dateAdded,
                     lastModifiedAt = manga.lastModifiedAt,
                     favorite = manga.favorite,
+                    viewer_flags = viewerFlagsByEntry[manga.id],
+                    updateStrategy = updateStrategiesByEntry[manga.id] ?: 0,
                     initialized = manga.initialized,
                     notes = manga.notes,
                     categories = if (options.categories) {
@@ -611,6 +655,7 @@ object BackupManager {
                                 chapterNumber = ch.chapterNumber.toFloat(),
                                 dateFetch = ch.dateFetch,
                                 dateUpload = ch.dateUpload,
+                                dateUploadOverride = ch.dateUploadOverride,
                                 sourceOrder = ch.sourceOrder,
                             )
                         }

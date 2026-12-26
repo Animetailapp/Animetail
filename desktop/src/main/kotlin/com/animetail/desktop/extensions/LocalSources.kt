@@ -7,6 +7,9 @@ import com.animetail.desktop.data.MediaType
 import com.animetail.desktop.i18n.LocaleManager
 import org.json.JSONArray
 import org.json.JSONObject
+import tachiyomi.core.metadata.comicinfo.COMIC_INFO_FILE
+import tachiyomi.core.metadata.comicinfo.ComicInfo
+import tachiyomi.core.metadata.comicinfo.ComicInfoPublishingStatus
 import java.io.File
 import java.util.Locale
 import java.util.zip.ZipFile
@@ -60,24 +63,89 @@ object LocalSources {
 
     fun parseDetailsJson(dir: File): LocalDetails? {
         val file = File(dir, "details.json")
-        if (!file.exists() || !file.isFile) return null
+        val jsonDetails = if (file.exists() && file.isFile) {
+            runCatching {
+                val obj = JSONObject(file.readText(Charsets.UTF_8))
+                val title = obj.optString("title", "").trim().takeIf { it.isNotEmpty() }
+                val author = obj.optString("author", "").trim().takeIf { it.isNotEmpty() }
+                val artist = obj.optString("artist", "").trim().takeIf { it.isNotEmpty() }
+                val description = obj.optString("description", "").trim().takeIf { it.isNotEmpty() }
+                val genres = parseGenres(obj)
+                val status = parseStatus(obj)
+                LocalDetails(
+                    title = title,
+                    author = author,
+                    artist = artist,
+                    description = description,
+                    genres = genres,
+                    status = status,
+                )
+            }.getOrNull()
+        } else {
+            null
+        }
+        val comicInfo = readComicInfo(dir) ?: return jsonDetails
+        if (jsonDetails == null) return comicInfo.toLocalDetails()
+        val ci = comicInfo.toLocalDetails()
+        return LocalDetails(
+            title = jsonDetails.title ?: ci.title,
+            author = jsonDetails.author ?: ci.author,
+            artist = jsonDetails.artist ?: ci.artist,
+            description = jsonDetails.description ?: ci.description,
+            genres = jsonDetails.genres.ifEmpty { ci.genres },
+            status = if (jsonDetails.status != 0) jsonDetails.status else ci.status,
+        )
+    }
+
+    /**
+     * Reads `ComicInfo.xml` either directly inside [dir] or inside the first `.cbz`/`.zip` archive in [dir].
+     */
+    fun readComicInfo(dir: File): ComicInfo? {
+        val direct = File(dir, COMIC_INFO_FILE)
+        if (direct.exists() && direct.isFile) {
+            return runCatching { ComicInfo.parseXml(direct.readBytes()) }.getOrNull()
+        }
+        val firstArchive = dir.listFiles()
+            ?.filter { it.isFile && it.extension.lowercase(Locale.ROOT) in ARCHIVE_EXTENSIONS && it.extension.lowercase(Locale.ROOT) != "epub" }
+            ?.sortedWith { a, b -> naturalComparator.compare(a.name, b.name) }
+            ?.firstOrNull() ?: return null
         return runCatching {
-            val obj = JSONObject(file.readText(Charsets.UTF_8))
-            val title = obj.optString("title", "").trim().takeIf { it.isNotEmpty() }
-            val author = obj.optString("author", "").trim().takeIf { it.isNotEmpty() }
-            val artist = obj.optString("artist", "").trim().takeIf { it.isNotEmpty() }
-            val description = obj.optString("description", "").trim().takeIf { it.isNotEmpty() }
-            val genres = parseGenres(obj)
-            val status = parseStatus(obj)
-            LocalDetails(
-                title = title,
-                author = author,
-                artist = artist,
-                description = description,
-                genres = genres,
-                status = status,
-            )
+            ZipFile(firstArchive).use { zip ->
+                val entry = zip.entries().asSequence().firstOrNull {
+                    !it.isDirectory && it.name.substringAfterLast('/').equals(COMIC_INFO_FILE, ignoreCase = true)
+                } ?: return@use null
+                zip.getInputStream(entry).use { ComicInfo.parseXml(it.readBytes()) }
+            }
         }.getOrNull()
+    }
+
+    private fun ComicInfo.toLocalDetails(): LocalDetails {
+        val genres = listOfNotNull(genre?.value, tags?.value, categories?.value)
+            .flatMap { it.split(",") }
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+        val artists = listOfNotNull(
+            penciller?.value,
+            inker?.value,
+            colorist?.value,
+            letterer?.value,
+            coverArtist?.value,
+        )
+            .flatMap { it.split(",") }
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .joinToString(", ")
+            .takeIf { it.isNotEmpty() }
+        return LocalDetails(
+            title = series?.value?.takeIf { it.isNotBlank() } ?: title?.value?.takeIf { it.isNotBlank() },
+            author = writer?.value?.takeIf { it.isNotBlank() },
+            artist = artists,
+            description = summary?.value?.takeIf { it.isNotBlank() },
+            genres = genres,
+            status = ComicInfoPublishingStatus.toSMangaValue(publishingStatus?.value),
+        )
     }
 
     fun scanLocalAnime(rootDir: File, query: String = ""): List<MediaEntry> {

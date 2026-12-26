@@ -78,6 +78,7 @@ class DesktopDatabase(val dbFile: File) : Closeable {
                     next_airing_episode INTEGER NOT NULL DEFAULT 0,
                     next_airing_time INTEGER NOT NULL DEFAULT 0,
                     viewer_flags INTEGER NOT NULL DEFAULT 0,
+                    update_strategy INTEGER NOT NULL DEFAULT 0,
                     UNIQUE(media_type, source_id, url)
                 )
                 """.trimIndent(),
@@ -135,6 +136,7 @@ class DesktopDatabase(val dbFile: File) : Closeable {
                     sort_order INTEGER NOT NULL DEFAULT 0,
                     flags INTEGER NOT NULL DEFAULT 0,
                     hidden INTEGER NOT NULL DEFAULT 0,
+                    secret INTEGER NOT NULL DEFAULT 0,
                     UNIQUE(media_type, name)
                 )
                 """.trimIndent(),
@@ -292,9 +294,11 @@ class DesktopDatabase(val dbFile: File) : Closeable {
         ensureColumn("media_entries", "next_airing_episode", "INTEGER NOT NULL DEFAULT 0")
         ensureColumn("media_entries", "next_airing_time", "INTEGER NOT NULL DEFAULT 0")
         ensureColumn("media_entries", "viewer_flags", "INTEGER NOT NULL DEFAULT 0")
+        ensureColumn("media_entries", "update_strategy", "INTEGER NOT NULL DEFAULT 0")
         ensureColumn("episodes", "date_upload_override", "INTEGER NOT NULL DEFAULT 0")
         ensureColumn("chapters", "date_upload_override", "INTEGER NOT NULL DEFAULT 0")
         ensureColumn("categories", "hidden", "INTEGER NOT NULL DEFAULT 0")
+        ensureColumn("categories", "secret", "INTEGER NOT NULL DEFAULT 0")
         ensureColumn("extension_repos", "enabled", "INTEGER NOT NULL DEFAULT 1")
         ensureColumn("tracks", "start_date", "INTEGER NOT NULL DEFAULT 0")
         ensureColumn("tracks", "finish_date", "INTEGER NOT NULL DEFAULT 0")
@@ -827,6 +831,69 @@ class DesktopDatabase(val dbFile: File) : Closeable {
         }
         if (notify) notifyChanged()
         id
+    }
+
+    fun updateEntryUpdateStrategy(
+        entryId: Long,
+        updateStrategy: Int,
+        notify: Boolean = true,
+    ) = synchronized(lock) {
+        connection.prepareStatement(
+            "UPDATE media_entries SET update_strategy = ? WHERE id = ?",
+        ).use { ps ->
+            ps.setInt(1, updateStrategy)
+            ps.setLong(2, entryId)
+            ps.executeUpdate()
+        }
+        if (notify) notifyChanged()
+    }
+
+    fun getEntryUpdateStrategies(): Map<Long, Int> = synchronized(lock) {
+        val result = mutableMapOf<Long, Int>()
+        connection.createStatement().use { stmt ->
+            stmt.executeQuery(
+                "SELECT id, update_strategy FROM media_entries WHERE update_strategy != 0",
+            ).use { rs ->
+                while (rs.next()) {
+                    result[rs.getLong("id")] = rs.getInt("update_strategy")
+                }
+            }
+        }
+        result
+    }
+
+    fun setCategorySecret(
+        categoryId: Long,
+        secret: Boolean,
+        notify: Boolean = true,
+    ) = synchronized(lock) {
+        connection.prepareStatement("UPDATE categories SET secret = ? WHERE id = ?").use { ps ->
+            ps.setInt(1, if (secret) 1 else 0)
+            ps.setLong(2, categoryId)
+            ps.executeUpdate()
+        }
+        if (notify) notifyChanged()
+    }
+
+    fun getSecretCategoryIds(mediaType: MediaType? = null): Set<Long> = synchronized(lock) {
+        val result = mutableSetOf<Long>()
+        if (mediaType != null) {
+            connection.prepareStatement(
+                "SELECT id FROM categories WHERE media_type = ? AND secret = 1",
+            ).use { ps ->
+                ps.setString(1, mediaType.name)
+                ps.executeQuery().use { rs ->
+                    while (rs.next()) result += rs.getLong("id")
+                }
+            }
+        } else {
+            connection.createStatement().use { stmt ->
+                stmt.executeQuery("SELECT id FROM categories WHERE secret = 1").use { rs ->
+                    while (rs.next()) result += rs.getLong("id")
+                }
+            }
+        }
+        result
     }
 
     fun setCategoryHidden(categoryId: Long, hidden: Boolean) = synchronized(lock) {
@@ -2138,6 +2205,50 @@ class DesktopDatabase(val dbFile: File) : Closeable {
         }
         if (updated > 0) notifyChanged()
         updated
+    }
+
+    fun updateEntryViewerFlags(
+        entryId: Long,
+        viewerFlags: Int,
+        notify: Boolean = true,
+    ) = synchronized(lock) {
+        connection.prepareStatement(
+            "UPDATE media_entries SET viewer_flags = ? WHERE id = ?",
+        ).use { ps ->
+            ps.setInt(1, viewerFlags)
+            ps.setLong(2, entryId)
+            ps.executeUpdate()
+        }
+        if (notify) notifyChanged()
+    }
+
+    fun getEntryViewerFlags(): Map<Long, Int> = synchronized(lock) {
+        val result = mutableMapOf<Long, Int>()
+        connection.createStatement().use { stmt ->
+            stmt.executeQuery(
+                "SELECT id, viewer_flags FROM media_entries WHERE viewer_flags != 0",
+            ).use { rs ->
+                while (rs.next()) {
+                    result[rs.getLong("id")] = rs.getInt("viewer_flags")
+                }
+            }
+        }
+        result
+    }
+
+    fun updateEntryParentId(
+        entryId: Long,
+        parentId: Long?,
+        notify: Boolean = true,
+    ) = synchronized(lock) {
+        connection.prepareStatement(
+            "UPDATE media_entries SET parent_id = ? WHERE id = ?",
+        ).use { ps ->
+            if (parentId != null) ps.setLong(1, parentId) else ps.setNull(1, Types.INTEGER)
+            ps.setLong(2, entryId)
+            ps.executeUpdate()
+        }
+        if (notify) notifyChanged()
     }
 
     fun getUnseenUpdatesCount(): Int = synchronized(lock) {

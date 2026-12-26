@@ -16,8 +16,8 @@ import com.animetail.desktop.player.LastVideoMemory
 import com.animetail.desktop.player.MpvConfigManager
 import com.animetail.desktop.player.MpvPreset
 import com.animetail.desktop.player.MpvTrack
-import com.animetail.desktop.player.OpEdIntervalDetector
 import com.animetail.desktop.player.PlaybackEarlyEndDetector
+import com.animetail.desktop.player.PlayerSessionMemory
 import com.animetail.desktop.player.RememberedTrack
 import com.animetail.desktop.player.SubtitleTrackFilter
 import com.animetail.desktop.player.TorrentFileEntry
@@ -25,18 +25,47 @@ import com.animetail.desktop.player.TorrentServerConfig
 import com.animetail.desktop.player.TorrentStreamService
 import com.animetail.desktop.player.VideoCacheManager
 import eu.kanade.tachiyomi.animesource.model.Video
+import eu.kanade.tachiyomi.data.opdetect.AudioFingerprinter
+import eu.kanade.tachiyomi.data.opdetect.EpisodeAudio
+import eu.kanade.tachiyomi.data.opdetect.OpeningEndingDetection
+import eu.kanade.tachiyomi.data.opdetect.WindowFingerprint
+import eu.kanade.tachiyomi.ui.player.cast.direct.CastDeviceDiscovery
+import eu.kanade.tachiyomi.ui.player.cast.direct.CastV2Message
+import eu.kanade.tachiyomi.ui.player.cast.direct.CastV2Protocol
+import eu.kanade.tachiyomi.ui.player.cast.direct.DirectCastEndTracker
+import eu.kanade.tachiyomi.ui.player.cast.direct.DirectCastItem
+import eu.kanade.tachiyomi.ui.player.cast.direct.DirectCastQueue
+import eu.kanade.tachiyomi.ui.player.cast.direct.DirectCastState
+import eu.kanade.tachiyomi.ui.player.utils.AudioLanguageTarget
+import eu.kanade.tachiyomi.ui.player.utils.EpisodeCompletionTracker
+import eu.kanade.tachiyomi.ui.player.utils.EpisodeProgressSaver
+import eu.kanade.tachiyomi.ui.player.utils.EpisodeProgressUpdate
+import eu.kanade.tachiyomi.ui.player.utils.LanguageTags
+import eu.kanade.tachiyomi.ui.player.utils.OriginalLanguageResolver
+import eu.kanade.tachiyomi.ui.player.utils.PartialSubtitles
+import eu.kanade.tachiyomi.ui.player.utils.PlaybackStallDetector
+import eu.kanade.tachiyomi.ui.player.utils.SubtitlesForAudio
 import io.kotest.matchers.collections.shouldContain
+import io.kotest.matchers.doubles.shouldBeGreaterThan
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.types.shouldBeInstanceOf
+import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import tachiyomi.domain.items.episode.segment.model.EpisodeSegment
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
 import java.io.File
 import java.nio.file.Path
+import kotlin.math.PI
+import kotlin.math.sin
+import kotlin.random.Random
 
 class PlayerHelpersTest {
 
@@ -345,10 +374,55 @@ class PlayerHelpersTest {
         )
         SubtitleTrackFilter.pickPreferredTrack(subs, "eng,spa", "spa,fra", "signs")?.id shouldBe 2
 
-        // OpEdIntervalDetector produces OP/ED fallback only when no chapters exist on TV-length episodes
-        OpEdIntervalDetector.detectFallbackIntervals(1420.0, 0).size shouldBe 2
-        OpEdIntervalDetector.detectFallbackIntervals(1420.0, 3).size shouldBe 0
-        OpEdIntervalDetector.detectFallbackIntervals(300.0, 0).size shouldBe 0
+        // Real FFT audio-fingerprint Opening/Ending detection on synthetic PCM (no heuristic!)
+        val sr = AudioFingerprinter.SAMPLE_RATE
+        fun synthChirp(seconds: Int, seed: Int): ShortArray {
+            val rng = Random(seed)
+            val total = seconds * sr
+            return ShortArray(total) { i ->
+                val t = i.toDouble() / sr
+                val seg = (t / 0.5).toInt()
+                val f1 = 350.0 + ((seg * 173 + seed * 31) % 1200)
+                val f2 = 600.0 + ((seg * 97 + seed * 53) % 900)
+                val v = 0.45 * sin(2 * PI * f1 * t) + 0.35 * sin(2 * PI * f2 * t) + 0.05 * (rng.nextDouble() - 0.5)
+                (v * 20_000.0).toInt().coerceIn(-32767, 32767).toShort()
+            }
+        }
+        val sharedOp = synthChirp(25, seed = 7)
+        val sharedEd = synthChirp(22, seed = 13)
+        // Episode 1: 5s intro + 25s OP + 10s body (head=40s); 10s body + 22s ED + 3s outro (tail=35s)
+        val ep1Head = synthChirp(5, 1) + sharedOp + synthChirp(10, 2)
+        val ep1Tail = synthChirp(10, 3) + sharedEd + synthChirp(3, 4)
+        // Episode 2: 12s intro + 25s OP + 3s body (head=40s); 5s body + 22s ED + 8s outro (tail=35s)
+        val ep2Head = synthChirp(12, 5) + sharedOp + synthChirp(3, 6)
+        val ep2Tail = synthChirp(5, 8) + sharedEd + synthChirp(8, 9)
+
+        val ep1Audio = EpisodeAudio(
+            durationSeconds = 1200.0,
+            head = WindowFingerprint(0.0, AudioFingerprinter.fingerprint(ep1Head)),
+            tail = WindowFingerprint(1165.0, AudioFingerprinter.fingerprint(ep1Tail)),
+        )
+        val ep2Audio = EpisodeAudio(
+            durationSeconds = 1200.0,
+            head = WindowFingerprint(0.0, AudioFingerprinter.fingerprint(ep2Head)),
+            tail = WindowFingerprint(1165.0, AudioFingerprinter.fingerprint(ep2Tail)),
+        )
+        val detected = OpeningEndingDetection.detect(listOf(ep1Audio, ep2Audio))
+        val ep1Op = detected[0].firstOrNull { it.type == EpisodeSegment.Type.Opening }
+        val ep2Op = detected[1].firstOrNull { it.type == EpisodeSegment.Type.Opening }
+        val ep1Ed = detected[0].firstOrNull { it.type == EpisodeSegment.Type.Ending }
+        ep1Op.shouldNotBeNull()
+        ep2Op.shouldNotBeNull()
+        ep1Ed.shouldNotBeNull()
+        // Detected offsets must track the real shifted positions (ep1 OP ~5s, ep2 OP ~12s => exact +7s shift, ep1 ED ~1175s)
+        io.kotest.assertions.withClue("ep1Op=$ep1Op ep2Op=$ep2Op ep1Ed=$ep1Ed") {
+            (ep1Op.startSeconds in 3.0..7.5) shouldBe true
+            (ep2Op.startSeconds in 10.0..14.5) shouldBe true
+            ((ep2Op.startSeconds - ep1Op.startSeconds) in 6.5..7.5) shouldBe true
+            (ep1Op.endSeconds - ep1Op.startSeconds) shouldBeGreaterThan 20.0
+            (ep1Ed.startSeconds in 1170.0..1178.0) shouldBe true
+            (ep1Ed.endSeconds in 1195.0..1200.0) shouldBe true
+        }
 
         // LastVideoMemory
         LastVideoMemory.clear()
@@ -385,5 +459,195 @@ class PlayerHelpersTest {
         val stickySpeed = CastPlaybackSpeedController(defaultSpeed = 1.0f, rememberSpeed = true)
         stickySpeed.choose(1.75f) shouldBe 1.75f
         stickySpeed.forLoad(1L, 2L) shouldBe 1.75f
+    }
+
+    @Test
+    fun `Phase 2 persistence, multi-stream relay, TorrServer settings, and 8 ported Android utils`(@TempDir tempDir: Path) {
+        val root = tempDir.toFile()
+
+        // 1. LastVideoMemory & PlayerSessionMemory disk persistence
+        LastVideoMemory.init(root)
+        LastVideoMemory.record(99L, "Streamwish")
+        File(root, "last_played_videos.json").exists() shouldBe true
+        // Force reload from disk by clearing reference via a new dir then reloading root
+        val otherDir = File(root, "other").apply { mkdirs() }
+        LastVideoMemory.init(otherDir)
+        LastVideoMemory.findIndex(99L, listOf(Video("u1", "Mega"), Video("u2", "Streamwish"))) shouldBe -1
+        LastVideoMemory.init(root)
+        LastVideoMemory.findIndex(99L, listOf(Video("u1", "Mega"), Video("u2", "Streamwish"))) shouldBe 1
+
+        PlayerSessionMemory.resetForTest()
+        PlayerSessionMemory.init(root)
+        PlayerSessionMemory.saveVolume(72)
+        PlayerSessionMemory.saveBrightness(-15)
+        PlayerSessionMemory.resetForTest()
+        PlayerSessionMemory.init(root)
+        PlayerSessionMemory.lastVolume shouldBe 72
+        PlayerSessionMemory.lastBrightness shouldBe -15
+
+        // 2. LanStreamRelay multi-stream token routes
+        val fileA = File(root, "ep1.mp4").apply { writeBytes("AAAA".toByteArray()) }
+        val fileB = File(root, "ep2.mp4").apply { writeBytes("BBBBBB".toByteArray()) }
+        val relay = LanStreamRelay()
+        val client = OkHttpClient()
+        try {
+            val urlA = relay.start(Video(fileA.absolutePath, "ep1")).getOrThrow()
+            val (tokenB, urlB) = relay.register(Video(fileB.absolutePath, "ep2")).getOrThrow()
+            client.newCall(Request.Builder().url(urlA).get().build()).execute().use {
+                it.body.string() shouldBe "AAAA"
+            }
+            client.newCall(Request.Builder().url(urlB).get().build()).execute().use {
+                it.body.string() shouldBe "BBBBBB"
+            }
+            relay.unregister(tokenB)
+            client.newCall(Request.Builder().url(urlB).get().build()).execute().use {
+                it.code shouldBe 404
+            }
+        } finally {
+            relay.stop()
+        }
+
+        // 3. TorrServer /settings proxy payload
+        val tsCfg = TorrentServerConfig(
+            enabled = true,
+            cacheSizeMb = 128,
+            preloadEnabled = true,
+            preloadPercent = 10,
+            proxyMode = TorrentProxyMode.PEERS,
+            proxyUrl = "socks5://127.0.0.1:9050",
+        )
+        val payload = TorrentStreamService.buildSettingsPayload(tsCfg)
+        payload.getString("action") shouldBe "set"
+        val sets = payload.getJSONObject("sets")
+        sets.getLong("CacheSize") shouldBe 128L * 1024L * 1024L
+        sets.getInt("PreloadCache") shouldBe 10
+        sets.getString("ProxyMode") shouldBe "peers"
+        sets.getString("ProxyUrl") shouldBe "socks5://127.0.0.1:9050"
+
+        // 4. Ported Android player utils
+        LanguageTags.normalize("jpn") shouldBe "ja"
+        LanguageTags.normalize("fre") shouldBe "fr"
+        LanguageTags.normalize("jp") shouldBe "ja"
+        LanguageTags.toMpvAlang(listOf("ja", "es")) shouldContain "jpn"
+
+        val target = AudioLanguageTarget.build(
+            animeSetting = AudioLanguageTarget.AUDIO_LANGUAGE_ORIGINAL,
+            originalByDefault = false,
+            preferred = listOf("es", "en"),
+            originalLanguage = "ja",
+            sourceLanguage = "es",
+        )
+        target.languages shouldBe listOf("ja", "es", "en")
+        target.settingForLanguage("ja") shouldBe AudioLanguageTarget.AUDIO_LANGUAGE_ORIGINAL
+
+        val subTracks = listOf(
+            MpvTrack(1, "sub", "English Signs & Songs", "eng", false),
+            MpvTrack(2, "sub", "English (Japanese Audio)", "eng", true),
+            MpvTrack(3, "sub", "English Dub", "eng", false),
+        )
+        PartialSubtitles.isPartial(subTracks[0]) shouldBe true
+        PartialSubtitles.completeFirst(subTracks).last().id shouldBe 1
+        SubtitlesForAudio.subtitleFor(subTracks, 2, MpvTrack(1, "audio", "English", "eng", true))?.id shouldBe 3
+
+        OriginalLanguageResolver.fromCountryOfOrigin("JP") shouldBe "ja"
+        OriginalLanguageResolver.fromMetadata("Frieren", "Original name: 葬送のフリーレン", "en") shouldBe "ja"
+
+        val stall = PlaybackStallDetector(timeoutSeconds = 2)
+        stall.start()
+        stall.tick(pausedByUser = true) shouldBe false
+        stall.tick(pausedByUser = false) shouldBe false
+        stall.tick(pausedByUser = false) shouldBe true
+
+        val comp = EpisodeCompletionTracker()
+        comp.onEpisodeLoaded(10L)
+        comp.complete(10L) shouldBe true
+        comp.complete(10L) shouldBe false
+        comp.onEpisodeLoaded(11L)
+        comp.complete(11L) shouldBe true
+
+        val saved = mutableListOf<EpisodeProgressUpdate>()
+        val saver = EpisodeProgressSaver { saved += it }
+        runBlocking {
+            saver.save(EpisodeProgressUpdate(10L, 120L, 1400L, false))
+            saver.save(EpisodeProgressUpdate(10L, 1300L, 1400L, true))
+        }
+        saved.size shouldBe 2
+        saved.last().seen shouldBe true
+    }
+
+    @Test
+    fun `Google Direct Cast V2 message framing, protocol, mDNS query, queue, state, and end tracker`() {
+        // Protobuf wire framing round-trip
+        val msg = CastV2Message(
+            sourceId = "sender-1",
+            destinationId = CastV2Protocol.RECEIVER_ID,
+            namespace = CastV2Protocol.NS_RECEIVER,
+            payloadUtf8 = CastV2Protocol.getReceiverStatus(42),
+        )
+        val baos = ByteArrayOutputStream()
+        CastV2Message.writeFrame(baos, msg)
+        val decoded = CastV2Message.readFrame(DataInputStream(ByteArrayInputStream(baos.toByteArray())))
+        decoded shouldBe msg
+
+        // Protocol parsing & LOAD command
+        val env = CastV2Protocol.envelope(
+            """{"type":"RECEIVER_STATUS","requestId":7,"status":{"applications":[{"appId":"CC1AD845","sessionId":"s1","transportId":"t1","displayName":"Default Media Receiver"}],"volume":{"level":0.6,"muted":false}}}""",
+        )
+        env.type shouldBe "RECEIVER_STATUS"
+        val rxStatus = CastV2Protocol.receiverStatus(env.body)
+        rxStatus.app(CastV2Protocol.DEFAULT_MEDIA_RECEIVER_APP_ID)?.transportId shouldBe "t1"
+        rxStatus.volumeLevel shouldBe 0.6
+
+        val loadJson = CastV2Protocol.load(
+            requestId = 9,
+            sessionId = "s1",
+            loadRequest = """{"media":{"contentId":"http://192.168.1.2:8080/stream/abc","metadata":{"title":"Ep 1"},"customData":{"episodeId":101}}}""",
+            playbackRate = 1.25,
+            startSeconds = 45.0,
+        )
+        loadJson shouldContain "\"type\":\"LOAD\""
+        loadJson shouldContain "\"playbackRate\":1.25"
+        loadJson shouldContain "\"currentTime\":45.0"
+
+        // mDNS PTR query builder
+        val query = CastDeviceDiscovery.buildPtrQuery("_googlecast._tcp.local")
+        query.size shouldBe 12 + 1 + 11 + 1 + 4 + 1 + 5 + 1 + 4
+
+        // DirectCastQueue semantics
+        val item1 = DirectCastItem.fromLoadRequest(
+            1,
+            """{"media":{"contentId":"http://192.168.1.2:8080/stream/a","metadata":{"title":"Ep 1"},"customData":{"episodeId":10}}}""",
+        )
+        val item2 = DirectCastItem.fromLoadRequest(
+            2,
+            """{"media":{"contentId":"https://cdn.example.com/ep2.mp4","metadata":{"title":"Ep 2"},"customData":{"episodeId":11}}}""",
+        )
+        item1.servedLocally shouldBe true
+        item2.servedLocally shouldBe false
+        var q = DirectCastQueue().playNow(item1).enqueue(item2)
+        q.current?.id shouldBe 1
+        q.next?.id shouldBe 2
+        q = q.remove(2)
+        q.upcoming.size shouldBe 0
+        q = q.restore(2)
+        q.next?.id shouldBe 2
+
+        // DirectCastEndTracker: ignores stale end before seeing playback, fires once after active playback
+        val endTracker = DirectCastEndTracker()
+        endTracker.onLoad(item1.contentId)
+        endTracker.isEnd(item1.contentId, ended = true, failed = false) shouldBe false
+        endTracker.isEnd(item1.contentId, ended = false, failed = false) shouldBe false
+        endTracker.isEnd(item1.contentId, ended = true, failed = false) shouldBe true
+        endTracker.isEnd(item1.contentId, ended = true, failed = false) shouldBe false
+
+        // DirectCastState folding & position extrapolation
+        val initial = DirectCastState()
+            .onAppJoined(rxStatus.app(CastV2Protocol.DEFAULT_MEDIA_RECEIVER_APP_ID)!!)
+        val mediaBody = CastV2Protocol.envelope(
+            """{"type":"MEDIA_STATUS","status":[{"mediaSessionId":1,"playerState":"PLAYING","currentTime":10.0,"playbackRate":1.5,"media":{"duration":100.0,"contentId":"http://x/1.mp4","metadata":{"title":"Ep 1"}}}]}""",
+        ).body
+        val playing = initial.onMediaStatus(CastV2Protocol.mediaStatuses(mediaBody), nowMs = 1000L)
+        playing.isPlaying shouldBe true
+        playing.estimatedPositionSeconds(nowMs = 5000L) shouldBe 16.0
     }
 }

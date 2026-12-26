@@ -8,6 +8,8 @@ import com.animetail.desktop.data.InstalledExtensionRecord
 import com.animetail.desktop.data.MediaEntry
 import com.animetail.desktop.data.MediaType
 import com.animetail.desktop.i18n.LocaleManager
+import com.animetail.desktop.track.CastMember
+import com.animetail.desktop.track.RelatedMediaItem
 import eu.kanade.tachiyomi.animesource.AnimeCatalogueSource
 import eu.kanade.tachiyomi.animesource.AnimeSource
 import eu.kanade.tachiyomi.animesource.model.AnimeFilterList
@@ -594,6 +596,110 @@ class ExtensionManager(
                 sourceOrder = idx.toLong(),
             )
         }
+    }
+
+    /**
+     * Fetches related entries directly from an installed source extension if it implements
+     * `getRelatedAnimeList` / `getRelatedMangaList` (reflection-safe for older APK versions).
+     */
+    suspend fun fetchSourceRelated(entry: MediaEntry): List<RelatedMediaItem> = withContext(Dispatchers.IO) {
+        if (entry.sourceId == 0L) return@withContext emptyList()
+        val src: Any = (if (entry.mediaType == MediaType.ANIME) animeSourcesMap[entry.sourceId] else mangaSourcesMap[entry.sourceId])
+            ?: return@withContext emptyList()
+        val methodName = if (entry.mediaType == MediaType.ANIME) "getRelatedAnimeList" else "getRelatedMangaList"
+        val arg = if (entry.mediaType == MediaType.ANIME) entry.toSAnime() else entry.toSManga()
+        runCatching {
+            val method = src.javaClass.methods.firstOrNull {
+                it.name == methodName && it.parameterCount == 1
+            } ?: return@runCatching emptyList()
+            val raw = method.invoke(src, arg) as? List<*> ?: return@runCatching emptyList()
+            buildList {
+                var idx = 0
+                raw.forEach { item ->
+                    when (item) {
+                        is SAnime -> add(
+                            RelatedMediaItem(
+                                id = -(++idx).toLong(),
+                                title = item.title,
+                                coverUrl = item.thumbnail_url,
+                                relationLabel = "",
+                                mediaType = MediaType.ANIME,
+                            ),
+                        )
+                        is SManga -> add(
+                            RelatedMediaItem(
+                                id = -(++idx).toLong(),
+                                title = item.title,
+                                coverUrl = item.thumbnail_url,
+                                relationLabel = "",
+                                mediaType = MediaType.MANGA,
+                            ),
+                        )
+                        else -> if (item != null) {
+                            val relName = runCatching {
+                                item.javaClass.getMethod("getName").invoke(item) as? String
+                            }.getOrNull().orEmpty()
+                            val listField = runCatching {
+                                item.javaClass.getMethod("getAnimes").invoke(item) as? List<*>
+                            }.getOrNull() ?: runCatching {
+                                item.javaClass.getMethod("getMangas").invoke(item) as? List<*>
+                            }.getOrNull()
+                            listField?.forEach { sub ->
+                                if (sub is SAnime) {
+                                    add(
+                                        RelatedMediaItem(
+                                            id = -(++idx).toLong(),
+                                            title = sub.title,
+                                            coverUrl = sub.thumbnail_url,
+                                            relationLabel = relName,
+                                            mediaType = MediaType.ANIME,
+                                        ),
+                                    )
+                                } else if (sub is SManga) {
+                                    add(
+                                        RelatedMediaItem(
+                                            id = -(++idx).toLong(),
+                                            title = sub.title,
+                                            coverUrl = sub.thumbnail_url,
+                                            relationLabel = relName,
+                                            mediaType = MediaType.MANGA,
+                                        ),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    /**
+     * Reads cast/crew `Credit` metadata attached by a source extension on `SAnime`/`SManga`.
+     */
+    suspend fun fetchSourceCast(entry: MediaEntry): List<CastMember> = withContext(Dispatchers.IO) {
+        if (entry.sourceId == 0L) {
+            val ci = LocalSources.readComicInfo(File(entry.url)) ?: return@withContext emptyList()
+            return@withContext listOfNotNull(
+                ci.writer?.value?.let { CastMember(name = it, character = "Writer", imageUrl = null) },
+                ci.penciller?.value?.let { CastMember(name = it, character = "Artist", imageUrl = null) },
+                ci.translator?.value?.let { CastMember(name = it, character = "Translator", imageUrl = null) },
+            )
+        }
+        runCatching {
+            val credits = if (entry.mediaType == MediaType.ANIME) {
+                animeSourcesMap[entry.sourceId]?.getAnimeDetails(entry.toSAnime())?.cast
+            } else {
+                mangaSourcesMap[entry.sourceId]?.getMangaDetails(entry.toSManga())?.cast
+            }.orEmpty()
+            credits.map { c ->
+                CastMember(
+                    name = c.name,
+                    character = c.character?.takeIf { it.isNotBlank() } ?: c.role.orEmpty(),
+                    imageUrl = c.image_url,
+                )
+            }
+        }.getOrDefault(emptyList())
     }
 
     suspend fun fetchReaderPages(entry: MediaEntry, chapter: ChapterItem): List<ReaderPageData> = withContext(

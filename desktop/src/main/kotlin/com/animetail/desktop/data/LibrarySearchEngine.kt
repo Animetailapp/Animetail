@@ -17,6 +17,8 @@ object LibrarySearchEngine {
     fun filter(
         entries: List<MediaEntry>,
         query: String,
+        isTrackedResolver: (MediaEntry) -> Boolean = { false },
+        isDownloadedResolver: (MediaEntry) -> Boolean = { false },
         sourceNameResolver: (MediaEntry) -> String,
     ): List<MediaEntry> {
         val trimmed = query.trim()
@@ -25,7 +27,13 @@ object LibrarySearchEngine {
         if (tokens.isEmpty()) return entries
         val ast = Parser(tokens).parse() ?: return entries
         return entries.filter { entry ->
-            evaluate(ast, entry, sourceNameResolver(entry))
+            evaluate(
+                expr = ast,
+                entry = entry,
+                sourceName = sourceNameResolver(entry),
+                isTracked = isTrackedResolver(entry),
+                isDownloaded = isDownloadedResolver(entry),
+            )
         }
     }
 
@@ -249,6 +257,10 @@ object LibrarySearchEngine {
         "status",
         "type",
         "media",
+        "tracked",
+        "downloaded",
+        "bookmarked",
+        "started",
         "unread",
         "unseen",
         "read",
@@ -258,14 +270,30 @@ object LibrarySearchEngine {
         "chapters",
     )
 
-    private fun evaluate(expr: Expr, entry: MediaEntry, sourceName: String): Boolean = when (expr) {
-        is Expr.And -> evaluate(expr.left, entry, sourceName) && evaluate(expr.right, entry, sourceName)
-        is Expr.Or -> evaluate(expr.left, entry, sourceName) || evaluate(expr.right, entry, sourceName)
-        is Expr.Not -> !evaluate(expr.inner, entry, sourceName)
-        is Expr.Predicate -> evaluatePredicate(expr, entry, sourceName)
+    private fun evaluate(
+        expr: Expr,
+        entry: MediaEntry,
+        sourceName: String,
+        isTracked: Boolean,
+        isDownloaded: Boolean,
+    ): Boolean = when (expr) {
+        is Expr.And ->
+            evaluate(expr.left, entry, sourceName, isTracked, isDownloaded) &&
+                evaluate(expr.right, entry, sourceName, isTracked, isDownloaded)
+        is Expr.Or ->
+            evaluate(expr.left, entry, sourceName, isTracked, isDownloaded) ||
+                evaluate(expr.right, entry, sourceName, isTracked, isDownloaded)
+        is Expr.Not -> !evaluate(expr.inner, entry, sourceName, isTracked, isDownloaded)
+        is Expr.Predicate -> evaluatePredicate(expr, entry, sourceName, isTracked, isDownloaded)
     }
 
-    private fun evaluatePredicate(pred: Expr.Predicate, entry: MediaEntry, sourceName: String): Boolean {
+    private fun evaluatePredicate(
+        pred: Expr.Predicate,
+        entry: MediaEntry,
+        sourceName: String,
+        isTracked: Boolean,
+        isDownloaded: Boolean,
+    ): Boolean {
         val v = pred.value.lowercase()
         val field = pred.field
         if (field == null) {
@@ -288,11 +316,21 @@ object LibrarySearchEngine {
             "notes", "note" -> entry.notes.contains(v, ignoreCase = true)
             "status" -> matchStatus(entry.status, v)
             "type", "media" -> entry.mediaType.name.equals(v, ignoreCase = true)
+            "tracked" -> matchBoolean(isTracked, v)
+            "downloaded" -> matchBoolean(isDownloaded, v)
+            "bookmarked" -> matchBoolean(entry.hasBookmarked, v)
+            "started" -> matchBoolean(entry.started, v)
             "unread", "unseen" -> compareNumber(entry.unreadOrUnseenCount, pred.op, v)
             "read", "seen" -> compareNumber((entry.totalCount - entry.unreadOrUnseenCount).coerceAtLeast(0), pred.op, v)
             "total", "episodes", "chapters" -> compareNumber(entry.totalCount, pred.op, v)
             else -> true
         }
+    }
+
+    private fun matchBoolean(actual: Boolean, value: String): Boolean = when (value) {
+        "true", "yes", "1", "on", "si", "sí" -> actual
+        "false", "no", "0", "off" -> !actual
+        else -> actual
     }
 
     private fun matchStatus(status: Int, value: String): Boolean {

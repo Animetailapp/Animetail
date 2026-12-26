@@ -373,6 +373,35 @@ enum class LibraryProgressBannerStyle(val stringKey: String, val fallbackLabel: 
 }
 
 @Serializable
+enum class HomeMediaFilter(val stringKey: String, val fallbackLabel: String) {
+    ALL("label_all", "All"),
+    VIDEO_ONLY("label_anime", "Anime"),
+    MANGA_ONLY("label_manga", "Manga"),
+    ;
+
+    fun localizedLabel(strings: DesktopStrings): String = strings.getOrDefault(stringKey, fallbackLabel)
+
+    @Composable
+    @ReadOnlyComposable
+    fun localizedLabel(): String = localizedLabel(LocalStrings.current)
+}
+
+@Serializable
+enum class TappingInvertMode(val stringKey: String, val fallbackLabel: String) {
+    NONE("tapping_inverted_none", "None"),
+    HORIZONTAL("tapping_inverted_horizontal", "Horizontal"),
+    VERTICAL("tapping_inverted_vertical", "Vertical"),
+    BOTH("tapping_inverted_both", "Both"),
+    ;
+
+    fun localizedLabel(strings: DesktopStrings): String = strings.getOrDefault(stringKey, fallbackLabel)
+
+    @Composable
+    @ReadOnlyComposable
+    fun localizedLabel(): String = localizedLabel(LocalStrings.current)
+}
+
+@Serializable
 enum class CastSendMode(val stringKey: String, val fallbackLabel: String) {
     DIRECT_CAST("desktop_cast_direct", "Direct Cast"),
     DLNA("cast_device_type_dlna", "DLNA"),
@@ -542,6 +571,7 @@ data class ReaderExtraSettings(
     val readerVerticalNavigatorOnLeft: Boolean = false,
     val readerDoubleTapZoom: Boolean = true,
     val readerWebtoonDisableZoomOut: Boolean = false,
+    val readerTapInvertMode: TappingInvertMode = TappingInvertMode.NONE,
 )
 
 @Serializable
@@ -608,6 +638,9 @@ data class LibraryExtraSettings(
     val hideInMangaLibraryItems: Boolean = false,
     val allowedContentWarnings: Set<String> = emptySet(),
     val applyContentWarningsToInstalled: Boolean = false,
+    val homeMediaFilter: HomeMediaFilter = HomeMediaFilter.ALL,
+    val showHomeRecentUpdates: Boolean = true,
+    val showHomeUpcoming: Boolean = true,
 )
 
 @Serializable
@@ -943,6 +976,7 @@ data class AppSettings(
     val readerVerticalNavigatorOnLeft: Boolean get() = readerExtra.readerVerticalNavigatorOnLeft
     val readerDoubleTapZoom: Boolean get() = readerExtra.readerDoubleTapZoom
     val readerWebtoonDisableZoomOut: Boolean get() = readerExtra.readerWebtoonDisableZoomOut
+    val readerTapInvertMode: TappingInvertMode get() = readerExtra.readerTapInvertMode
     val customThemeColorHex: Long get() = libraryExtra.customThemeColorHex
     val customThemeStyle: ThemeStyle get() = libraryExtra.customThemeStyle
     val coverBasedTheme: Boolean get() = libraryExtra.coverBasedTheme
@@ -1005,6 +1039,9 @@ data class AppSettings(
     val hideInMangaLibraryItems: Boolean get() = libraryExtra.hideInMangaLibraryItems
     val allowedContentWarnings: Set<String> get() = libraryExtra.allowedContentWarnings
     val applyContentWarningsToInstalled: Boolean get() = libraryExtra.applyContentWarningsToInstalled
+    val homeMediaFilter: HomeMediaFilter get() = libraryExtra.homeMediaFilter
+    val showHomeRecentUpdates: Boolean get() = libraryExtra.showHomeRecentUpdates
+    val showHomeUpcoming: Boolean get() = libraryExtra.showHomeUpcoming
     val dateFormat: String get() = appExtra.dateFormat
     val timeFormat: String get() = appExtra.timeFormat
     val relativeTimestamps: Boolean get() = appExtra.relativeTimestamps

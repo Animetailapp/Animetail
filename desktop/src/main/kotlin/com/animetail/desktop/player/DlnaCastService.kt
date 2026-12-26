@@ -74,6 +74,9 @@ import com.animetail.desktop.i18n.LocaleManager
 import com.animetail.desktop.i18n.stringRes
 import com.animetail.desktop.ui.components.formatDuration
 import eu.kanade.tachiyomi.animesource.model.Video
+import eu.kanade.tachiyomi.ui.player.cast.direct.CastDeviceDiscovery
+import eu.kanade.tachiyomi.ui.player.cast.direct.DirectCastController
+import eu.kanade.tachiyomi.ui.player.cast.direct.DiscoveredCastDevice
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -274,6 +277,7 @@ enum class CastPlaybackStatus {
 data class CastSessionState(
     val scanning: Boolean = false,
     val devices: List<DlnaRenderer> = emptyList(),
+    val directCastDevices: List<DiscoveredCastDevice> = emptyList(),
     val connectedDevice: DlnaRenderer? = null,
     val status: CastPlaybackStatus = CastPlaybackStatus.DISCONNECTED,
     val queue: List<CastQueueItem> = emptyList(),
@@ -648,6 +652,7 @@ object CastSessionManager {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val dlna = DlnaCastService()
     private val relay = LanStreamRelay()
+    val directCastController = DirectCastController(scope)
     val joinGuard = CastStatusJoinGuard()
     val speedController = CastPlaybackSpeedController()
 
@@ -676,14 +681,20 @@ object CastSessionManager {
         }
     }
 
-    fun selectPlayableVideo(item: CastQueueItem): Video? {
+    fun selectPlayableVideo(item: CastQueueItem, probeLiveHls: Boolean = false): Video? {
         val candidates = buildList {
             item.video?.let { add(it) }
             addAll(item.alternateVideos)
         }.distinctBy { it.videoUrl }
         if (candidates.isEmpty()) return null
         if (!_state.value.skipAv1Videos) return candidates.first()
-        return candidates.firstOrNull { !Av1Detection.isLikelyAv1Video(it) } ?: candidates.first()
+        return candidates.firstOrNull { candidate ->
+            if (probeLiveHls) {
+                !Av1Detection.probeIsAv1(candidate)
+            } else {
+                !Av1Detection.isLikelyAv1Video(candidate)
+            }
+        } ?: candidates.first()
     }
 
     fun setKeepQueueOnDrop(keep: Boolean) {
@@ -698,13 +709,17 @@ object CastSessionManager {
         if (_state.value.scanning) return
         scope.launch {
             _state.update { it.copy(scanning = true, errorMessage = null) }
-            runCatching { dlna.discoverDevices() }
-                .onSuccess { list ->
-                    _state.update { it.copy(scanning = false, devices = list) }
-                }
-                .onFailure { err ->
-                    _state.update { it.copy(scanning = false, errorMessage = err.message) }
-                }
+            val dlnaDeferred = async { runCatching { dlna.discoverDevices() }.getOrDefault(emptyList()) }
+            val castV2Deferred = async { runCatching { CastDeviceDiscovery.discover() }.getOrDefault(emptyList()) }
+            val dlnaList = dlnaDeferred.await()
+            val castV2List = castV2Deferred.await()
+            _state.update {
+                it.copy(
+                    scanning = false,
+                    devices = dlnaList,
+                    directCastDevices = castV2List,
+                )
+            }
         }
     }
 
@@ -886,11 +901,11 @@ object CastSessionManager {
         scope.launch {
             val sNow = _state.value
             val candidates = buildList {
-                selectPlayableVideo(item)?.let { add(it) }
+                selectPlayableVideo(item, probeLiveHls = true)?.let { add(it) }
                 if (sNow.retryOtherServer) {
                     val extras = (listOfNotNull(item.video) + item.alternateVideos)
                         .distinctBy { it.videoUrl }
-                        .filter { !sNow.skipAv1Videos || !Av1Detection.isLikelyAv1Video(it) }
+                        .filter { !sNow.skipAv1Videos || !Av1Detection.probeIsAv1(it) }
                     addAll(extras)
                 }
             }.distinctBy { it.videoUrl }
@@ -1066,11 +1081,25 @@ object CastSessionManager {
                             } else if (s.dlnaAutoplayNext &&
                                 preparedNextIndex != nextIdx &&
                                 DlnaAutoAdvance.isNearEnd(posSec, durSec) &&
-                                nextItem.streamUrl.isNotBlank()
+                                (nextItem.video != null || nextItem.streamUrl.isNotBlank())
                             ) {
                                 runCatching {
-                                    dlna.setNext(device, nextItem.streamUrl, nextItem.mimeType, nextItem.title)
-                                    preparedNextUrl = nextItem.streamUrl
+                                    val nextUrl: String
+                                    val nextMime: String
+                                    if (nextItem.video != null) {
+                                        val (_, url) = relay.register(nextItem.video, preferredPort = s.serverPort)
+                                            .getOrThrow()
+                                        nextUrl = url
+                                        nextMime = LanStreamRelay.guessMimeType(
+                                            java.io.File(nextItem.video.videoUrl).takeIf { it.exists() }?.extension
+                                                ?: nextItem.video.videoUrl.substringBefore('?').substringAfterLast('.', ""),
+                                        )
+                                    } else {
+                                        nextUrl = nextItem.streamUrl
+                                        nextMime = nextItem.mimeType
+                                    }
+                                    dlna.setNext(device, nextUrl, nextMime, nextItem.title)
+                                    preparedNextUrl = nextUrl
                                     preparedNextIndex = nextIdx
                                 }
                             } else if (DlnaAutoAdvance.endedAtTheEnd(pos.state, posSec, durSec)) {
@@ -1203,7 +1232,7 @@ fun CastPickerAndQueueDialog(
                             if (castState.scanning) {
                                 stringRes("desktop_cast_scanning", "Scanning network…")
                             } else {
-                                "${castState.devices.size} DLNA"
+                                "${castState.devices.size} DLNA · ${castState.directCastDevices.size} Cast"
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1222,17 +1251,63 @@ fun CastPickerAndQueueDialog(
                         }
                     }
 
-                    if (castState.devices.isEmpty() && !castState.scanning) {
+                    if (castState.devices.isEmpty() && castState.directCastDevices.isEmpty() && !castState.scanning) {
                         Text(
                             stringRes("desktop_cast_no_devices", "No DLNA devices found on your local network."),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     } else {
+                        val connectedDirect by CastSessionManager.directCastController.connectedDevice.collectAsState()
                         LazyColumn(
                             modifier = Modifier.fillMaxWidth().heightIn(max = 200.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
+                            itemsIndexed(castState.directCastDevices, key = { _, d -> "cast_${d.id}" }) { _, castDev ->
+                                val isConnected = connectedDirect?.id == castDev.id
+                                Surface(
+                                    color = if (isConnected) {
+                                        MaterialTheme.colorScheme.primaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceContainerHigh
+                                    },
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            if (isConnected) {
+                                                CastSessionManager.directCastController.disconnect()
+                                            } else {
+                                                CastSessionManager.directCastController.connect(castDev)
+                                                activeTab = 1
+                                            }
+                                        },
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        Icon(Icons.Default.Cast, contentDescription = null)
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(castDev.name, fontWeight = FontWeight.SemiBold)
+                                            val meta = listOf("Cast V2", castDev.model)
+                                                .filter { it.isNotBlank() }
+                                                .joinToString(" · ")
+                                            Text(
+                                                meta,
+                                                fontSize = 11.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                        if (isConnected) {
+                                            TextButton(onClick = { CastSessionManager.directCastController.disconnect() }) {
+                                                Text(stringRes("desktop_cast_disconnect", "Disconnect"))
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                             itemsIndexed(castState.devices, key = { _, d -> d.endpoint }) { _, device ->
                                 val isConnected = castState.connectedDevice?.endpoint == device.endpoint
                                 Surface(

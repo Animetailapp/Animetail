@@ -120,6 +120,22 @@ class TorrentStreamService(
             .build()
     }
 
+    /**
+     * Pushes cache, preload, and proxy configuration to TorrServer's `/settings` endpoint.
+     * Kept cleanly separate from [clientFor], which only proxies HTTP calls from Desktop to TorrServer.
+     */
+    fun pushSettings(config: TorrentServerConfig): Result<Unit> = runCatching {
+        val payload = buildSettingsPayload(config)
+        val req = requestBuilder(config, "${config.baseUrl}/settings")
+            .post(payload.toString().toRequestBody(JSON_MEDIA_TYPE))
+            .build()
+        clientFor(config).newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) {
+                error("TorrServer /settings HTTP ${resp.code}: ${resp.message}")
+            }
+        }
+    }
+
     fun testConnection(config: TorrentServerConfig): Result<String> = runCatching {
         val req = requestBuilder(config, "${config.baseUrl}/echo").get().build()
         clientFor(config).newCall(req).execute().use { resp ->
@@ -139,6 +155,9 @@ class TorrentStreamService(
         if (!isTorrentUrl(trimmed)) return@runCatching trimmed
 
         val http = clientFor(config)
+        if (config.proxyMode != TorrentProxyMode.NONE || config.cacheSizeMb > 0) {
+            runCatching { pushSettings(config) }
+        }
         val addPayload = JSONObject()
             .put("action", "add")
             .put("link", appendTrackersToMagnet(trimmed, config.parsedTrackers()))
@@ -212,6 +231,24 @@ class TorrentStreamService(
             "udp://exodus.desync.com:6969/announce",
             "udp://tracker.openbittorrent.com:6969/announce",
         ).joinToString("\n")
+
+        fun buildSettingsPayload(config: TorrentServerConfig): JSONObject {
+            val sets = JSONObject()
+                .put("CacheSize", config.cacheSizeMb.coerceIn(16, 2048).toLong() * 1024L * 1024L)
+                .put("PreloadCache", if (config.preloadEnabled) config.preloadPercent.coerceIn(1, 100) else 0)
+                .put("UseDisk", false)
+            if (config.proxyMode != TorrentProxyMode.NONE && config.isValidProxyUrl()) {
+                sets.put("ProxyHosts", JSONArray(listOf("*")))
+                sets.put("ProxyUrl", config.proxyUrl.trim())
+                sets.put("ProxyMode", config.proxyMode.name.lowercase(Locale.ROOT))
+            } else {
+                sets.put("ProxyUrl", "")
+                sets.put("ProxyMode", "none")
+            }
+            return JSONObject()
+                .put("action", "set")
+                .put("sets", sets)
+        }
 
         fun appendTrackersToMagnet(url: String, trackers: List<String>): String {
             if (!url.trim().startsWith("magnet:", ignoreCase = true) || trackers.isEmpty()) return url

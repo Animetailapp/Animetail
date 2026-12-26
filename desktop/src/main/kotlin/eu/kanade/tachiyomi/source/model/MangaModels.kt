@@ -31,10 +31,47 @@ interface SManga : java.io.Serializable {
     var initialized: Boolean
     var cast: List<Credit>?
     var memo: JsonObject
+    var altTitles: List<String>?
+        get() = null
+        set(_) {}
+    var banner: String?
+        get() = null
+        set(_) {}
+    var contentRating: ContentRating?
+        get() = null
+        set(_) {}
+    var externalLinks: List<ExternalLink>?
+        get() = null
+        set(_) {}
+    var extraInfo: List<ExtraInfo>?
+        get() = null
+        set(_) {}
+    var language: String?
+        get() = null
+        set(_) {}
+    var originalLanguage: String?
+        get() = null
+        set(_) {}
+    var rating: Rating?
+        get() = null
+        set(_) {}
+    var readingMode: ReadingMode?
+        get() = null
+        set(_) {}
+    var stats: Stats?
+        get() = null
+        set(_) {}
+    var trackers: Map<Tracker, String>?
+        get() = null
+        set(_) {}
 
     fun getGenres(): List<String>? {
         if (genre.isNullOrBlank()) return null
         return genre?.split(", ")?.map { it.trim() }?.filterNot { it.isBlank() }?.distinct()
+    }
+
+    fun setGenres(genres: List<String>?) {
+        genre = genres?.joinToString(", ")?.takeIf { it.isNotBlank() }
     }
 
     fun copy(): SManga = create().also {
@@ -64,6 +101,68 @@ interface SManga : java.io.Serializable {
         @JvmStatic
         fun create(): SManga = SMangaImpl()
     }
+
+    enum class ContentRating {
+        Safe,
+        Suggestive,
+        Erotica,
+        Pornographic,
+        SAFE,
+        SUGGESTIVE,
+        EROTICA,
+        PORNOGRAPHIC,
+        UNKNOWN,
+    }
+
+    enum class ReadingMode {
+        LeftToRight,
+        RightToLeft,
+        Vertical,
+        Webtoon,
+        ContinuousVertical,
+        LEFT_TO_RIGHT,
+        RIGHT_TO_LEFT,
+        VERTICAL,
+        WEBTOON,
+        CONTINUOUS_VERTICAL,
+        UNKNOWN,
+    }
+
+    enum class Tracker {
+        AniList,
+        AnimePlanet,
+        Bangumi,
+        Comick,
+        Hikka,
+        Kitsu,
+        MangaBaka,
+        MangaUpdates,
+        MyAnimeList,
+        NovelUpdates,
+        Shikimori,
+    }
+
+    data class ExternalLink(
+        val label: String,
+        val url: String,
+        val language: String? = null,
+    )
+
+    data class ExtraInfo(
+        val label: String,
+        val value: String,
+    )
+
+    data class Rating(
+        val score: Int,
+        val votes: Int? = null,
+    )
+
+    data class Stats(
+        val views: Long? = null,
+        val likes: Long? = null,
+        val followers: Long? = null,
+    )
 }
 
 class SMangaImpl : SManga {
@@ -79,6 +178,17 @@ class SMangaImpl : SManga {
     override var initialized: Boolean = false
     override var cast: List<Credit>? = null
     override var memo: JsonObject = EMPTY_MANGA_JSON
+    override var altTitles: List<String>? = null
+    override var banner: String? = null
+    override var contentRating: SManga.ContentRating? = null
+    override var externalLinks: List<SManga.ExternalLink>? = null
+    override var extraInfo: List<SManga.ExtraInfo>? = null
+    override var language: String? = null
+    override var originalLanguage: String? = null
+    override var rating: SManga.Rating? = null
+    override var readingMode: SManga.ReadingMode? = null
+    override var stats: SManga.Stats? = null
+    override var trackers: Map<SManga.Tracker, String>? = null
 }
 
 interface SChapter : java.io.Serializable {

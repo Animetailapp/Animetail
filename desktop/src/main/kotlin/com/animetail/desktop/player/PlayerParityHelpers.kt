@@ -4,9 +4,14 @@ import eu.kanade.tachiyomi.animesource.model.ChapterType
 import eu.kanade.tachiyomi.animesource.model.TimeStamp
 import eu.kanade.tachiyomi.animesource.model.Video
 import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONObject
 import java.io.File
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
 
 /**
  * 1:1 desktop port of Android's `PlaybackEarlyEndDetector`.
@@ -100,6 +105,54 @@ object Av1Detection {
         return Regex("""\bav1\b|\bav01\b""").containsMatchIn(label) ||
             Regex("""[._-]av1[._-]|[._-]av01[._-]""").containsMatchIn(url)
     }
+
+    /**
+     * Probes an HLS stream live for AV1 codecs: checks master playlist `CODECS=` declarations
+     * and, if present, fetches the first 4 KB of the `#EXT-X-MAP` fMP4 initialization segment.
+     * Falls back safely to [isLikelyAv1Video] if probing fails or the URL is not HLS.
+     */
+    fun probeIsAv1(
+        video: Video,
+        client: OkHttpClient = defaultProbeClient,
+    ): Boolean {
+        if (isLikelyAv1Video(video)) return true
+        val url = video.videoUrl
+        val isHls = url.substringBefore('?').endsWith(".m3u8", ignoreCase = true)
+        if (!isHls || (!url.startsWith("http://", true) && !url.startsWith("https://", true))) {
+            return false
+        }
+        val baseUrl = url.toHttpUrlOrNull() ?: return false
+        return runCatching {
+            val reqBuilder = Request.Builder().url(baseUrl).get()
+            video.headers?.let { h ->
+                for (i in 0 until h.size) reqBuilder.header(h.name(i), h.value(i))
+            }
+            val playlist = client.newCall(reqBuilder.build()).execute().use { resp ->
+                if (!resp.isSuccessful) return@runCatching false
+                resp.body.string().take(128 * 1024)
+            }
+            if (declaredInPlaylist(playlist)) return@runCatching true
+            val initUrl = initSegmentUrl(playlist, baseUrl) ?: return@runCatching false
+            val initReq = Request.Builder().url(initUrl).header("Range", "bytes=0-4095").get()
+            video.headers?.let { h ->
+                for (i in 0 until h.size) initReq.header(h.name(i), h.value(i))
+            }
+            val bytes = client.newCall(initReq.build()).execute().use { resp ->
+                if (!resp.isSuccessful) return@runCatching false
+                resp.body.bytes().let { if (it.size > 4096) it.copyOf(4096) else it }
+            }
+            isAv1InitSegment(bytes)
+        }.getOrDefault(false)
+    }
+
+    private val defaultProbeClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(4, TimeUnit.SECONDS)
+            .readTimeout(4, TimeUnit.SECONDS)
+            .callTimeout(5, TimeUnit.SECONDS)
+            .followRedirects(true)
+            .build()
+    }
 }
 
 /**
@@ -166,46 +219,39 @@ object SubtitleTrackFilter {
 }
 
 /**
- * Lightweight Opening/Ending interval detector for `playerDetectOpEd` when neither embedded
- * chapters nor AniSkip timestamps exist for a standard TV-length anime episode (18–29 min).
- */
-object OpEdIntervalDetector {
-    private const val MIN_TV_EPISODE_SECONDS = 18.0 * 60.0
-    private const val MAX_TV_EPISODE_SECONDS = 32.0 * 60.0
-    private const val DEFAULT_OP_DURATION = 90.0
-    private const val DEFAULT_ED_DURATION = 90.0
-
-    fun detectFallbackIntervals(durationSeconds: Double, existingChaptersCount: Int): List<TimeStamp> {
-        if (existingChaptersCount > 0) return emptyList()
-        if (durationSeconds !in MIN_TV_EPISODE_SECONDS..MAX_TV_EPISODE_SECONDS) return emptyList()
-        val edStart = (durationSeconds - DEFAULT_ED_DURATION).coerceAtLeast(DEFAULT_OP_DURATION + 60.0)
-        return listOf(
-            TimeStamp(
-                start = 0.0,
-                end = DEFAULT_OP_DURATION,
-                name = "Opening",
-                type = ChapterType.Opening,
-            ),
-            TimeStamp(
-                start = edStart,
-                end = durationSeconds,
-                name = "Ending",
-                type = ChapterType.Ending,
-            ),
-        )
-    }
-}
-
-/**
  * Remembers the last selected video server/hoster title per anime entry for `rememberLastVideo`.
+ * Persisted as JSON (`last_played_videos.json`) under [AppPaths.rootDir] once [init] is called.
  */
 object LastVideoMemory {
+    private const val FILE_NAME = "last_played_videos.json"
     private val lastTitleByEntry = ConcurrentHashMap<Long, String>()
 
-    fun record(entryId: Long, videoTitle: String) {
-        if (entryId > 0L && videoTitle.isNotBlank()) {
-            lastTitleByEntry[entryId] = videoTitle.trim()
+    @Volatile
+    private var backingFile: File? = null
+
+    @Synchronized
+    fun init(rootDir: File) {
+        val file = File(rootDir, FILE_NAME)
+        if (backingFile == file) return
+        backingFile = file
+        lastTitleByEntry.clear()
+        if (!file.exists()) return
+        runCatching {
+            val obj = JSONObject(file.readText(Charsets.UTF_8))
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                val id = k.toLongOrNull() ?: continue
+                val title = obj.optString(k, "").trim()
+                if (title.isNotEmpty()) lastTitleByEntry[id] = title
+            }
         }
+    }
+
+    fun record(entryId: Long, videoTitle: String) {
+        if (entryId <= 0L || videoTitle.isBlank()) return
+        lastTitleByEntry[entryId] = videoTitle.trim()
+        persist()
     }
 
     fun findIndex(entryId: Long, videos: List<Video>): Int {
@@ -215,6 +261,81 @@ object LastVideoMemory {
 
     fun clear() {
         lastTitleByEntry.clear()
+        backingFile?.let { runCatching { it.delete() } }
+    }
+
+    private fun persist() {
+        val file = backingFile ?: return
+        runCatching {
+            file.parentFile?.mkdirs()
+            val obj = JSONObject()
+            lastTitleByEntry.forEach { (id, title) -> obj.put(id.toString(), title) }
+            val tmp = File(file.parentFile, "${file.name}.tmp")
+            tmp.writeText(obj.toString(), Charsets.UTF_8)
+            if (!tmp.renameTo(file)) {
+                file.writeText(obj.toString(), Charsets.UTF_8)
+                tmp.delete()
+            }
+        }
+    }
+}
+
+/**
+ * Persists player session volume & brightness across player closes and app restarts when
+ * `rememberPlayerVolume` / `rememberPlayerBrightness` is enabled.
+ */
+object PlayerSessionMemory {
+    private const val FILE_NAME = "player_session_state.json"
+
+    @Volatile
+    private var backingFile: File? = null
+
+    @Volatile
+    var lastVolume: Int = 100
+        private set
+
+    @Volatile
+    var lastBrightness: Int = 0
+        private set
+
+    @Synchronized
+    fun init(rootDir: File) {
+        val file = File(rootDir, FILE_NAME)
+        if (backingFile == file) return
+        backingFile = file
+        if (!file.exists()) return
+        runCatching {
+            val obj = JSONObject(file.readText(Charsets.UTF_8))
+            lastVolume = obj.optInt("volume", 100).coerceIn(0, 300)
+            lastBrightness = obj.optInt("brightness", 0).coerceIn(-100, 100)
+        }
+    }
+
+    fun saveVolume(volume: Int) {
+        lastVolume = volume.coerceIn(0, 300)
+        persist()
+    }
+
+    fun saveBrightness(brightness: Int) {
+        lastBrightness = brightness.coerceIn(-100, 100)
+        persist()
+    }
+
+    fun resetForTest() {
+        backingFile = null
+        lastVolume = 100
+        lastBrightness = 0
+    }
+
+    private fun persist() {
+        val file = backingFile ?: return
+        runCatching {
+            file.parentFile?.mkdirs()
+            val obj = JSONObject()
+                .put("volume", lastVolume)
+                .put("brightness", lastBrightness)
+            file.writeText(obj.toString(), Charsets.UTF_8)
+        }
     }
 }
 

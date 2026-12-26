@@ -9,6 +9,8 @@ import com.animetail.desktop.data.MediaStatus
 import com.animetail.desktop.data.MediaType
 import com.animetail.desktop.i18n.LocaleManager
 import kotlinx.coroutines.CancellationException
+import tachiyomi.domain.items.chapter.service.ChapterRecognition
+import tachiyomi.domain.items.episode.service.EpisodeRecognition
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -41,6 +43,8 @@ data class LibraryUpdateProgress(
 data class RestrictionFilterResult(
     val eligible: List<MediaEntry>,
     val skipped: List<MediaEntry>,
+    val skippedByReleasePeriod: List<MediaEntry> = emptyList(),
+    val skippedByOtherRestrictions: List<MediaEntry> = emptyList(),
 )
 
 /**
@@ -161,32 +165,78 @@ object SmartUpdateSchedule {
     }
 
     /**
-     * Returns IDs of unseen episodes whose positive `episodeNumber` matches another already-seen episode
-     * (Android `pref_mark_duplicate_seen_episode_seen` parity).
+     * Exact port of Android `ExpectedReleaseDay.kt`:
+     * Whether [today] is a day an entry's next episode or chapter should come out, or the day after (`<= 1`).
      */
-    fun computeDuplicateSeenEpisodeIds(episodes: List<EpisodeItem>): Set<Long> {
+    fun isExpectedReleaseDay(
+        latestUploadMillis: Long,
+        intervalDays: Int,
+        today: LocalDate,
+        zoneId: ZoneId = ZoneId.systemDefault(),
+    ): Boolean {
+        val norm = normalizeEpochMillis(latestUploadMillis)
+        if (norm <= 0L || intervalDays <= 0) return false
+        val lastRelease = Instant.ofEpochMilli(norm).atZone(zoneId).toLocalDate()
+        val daysSinceRelease = ChronoUnit.DAYS.between(lastRelease, today)
+        return daysSinceRelease >= intervalDays && daysSinceRelease % intervalDays <= 1L
+    }
+
+    /**
+     * Exact port of Android `NothingDue.kt`:
+     * True only when the release period is the sole reason the update queue is empty.
+     */
+    fun isNothingDue(queuedCount: Int, skippedByReleasePeriod: Int): Boolean =
+        queuedCount == 0 && skippedByReleasePeriod > 0
+
+    private const val UPDATE_STRATEGY_ONLY_FETCH_ONCE = 1
+
+    /**
+     * Returns IDs of unseen episodes whose positive `episodeNumber` (or recognized number from title via
+     * [EpisodeRecognition]) matches another already-seen episode (`pref_mark_duplicate_seen_episode_seen` parity).
+     */
+    fun computeDuplicateSeenEpisodeIds(episodes: List<EpisodeItem>, animeTitle: String = ""): Set<Long> {
+        fun effectiveNumber(ep: EpisodeItem): Double =
+            if (ep.episodeNumber >= 0.0) {
+                ep.episodeNumber
+            } else {
+                EpisodeRecognition.parseEpisodeNumber(animeTitle, ep.name, ep.episodeNumber).toDouble()
+            }
         val seenNumbers = episodes
-            .filter { it.seen && it.episodeNumber >= 0.0 }
-            .mapTo(hashSetOf()) { it.episodeNumber }
+            .filter { it.seen }
+            .map { effectiveNumber(it) }
+            .filter { it >= 0.0 }
+            .toHashSet()
         if (seenNumbers.isEmpty()) return emptySet()
         return episodes
-            .filter { !it.seen && it.episodeNumber >= 0.0 && it.episodeNumber in seenNumbers }
+            .filter { !it.seen && effectiveNumber(it).let { n -> n >= 0.0 && n in seenNumbers } }
             .mapTo(linkedSetOf()) { it.id }
     }
 
     /**
-     * Returns IDs of unread chapters whose positive `chapterNumber` matches another already-read chapter
-     * (Android `pref_mark_duplicate_read_chapter_read` parity).
+     * Returns IDs of unread chapters whose positive `chapterNumber` (or recognized number from title via
+     * [ChapterRecognition]) matches another already-read chapter (`pref_mark_duplicate_read_chapter_read` parity).
      */
-    fun computeDuplicateReadChapterIds(chapters: List<ChapterItem>): Set<Long> {
+    fun computeDuplicateReadChapterIds(chapters: List<ChapterItem>, mangaTitle: String = ""): Set<Long> {
+        fun effectiveNumber(ch: ChapterItem): Double =
+            if (ch.chapterNumber >= 0.0) {
+                ch.chapterNumber
+            } else {
+                ChapterRecognition.parseChapterNumber(mangaTitle, ch.name, ch.chapterNumber).toDouble()
+            }
         val readNumbers = chapters
-            .filter { it.read && it.chapterNumber >= 0.0 }
-            .mapTo(hashSetOf()) { it.chapterNumber }
+            .filter { it.read }
+            .map { effectiveNumber(it) }
+            .filter { it >= 0.0 }
+            .toHashSet()
         if (readNumbers.isEmpty()) return emptySet()
         return chapters
-            .filter { !it.read && it.chapterNumber >= 0.0 && it.chapterNumber in readNumbers }
+            .filter { !it.read && effectiveNumber(it).let { n -> n >= 0.0 && n in readNumbers } }
             .mapTo(linkedSetOf()) { it.id }
     }
+
+    /** Returns true when an entry's `updateStrategy` is `ONLY_FETCH_ONCE` and it already has items fetched. */
+    fun shouldSkipOnlyFetchOnce(updateStrategy: Int, totalItemCount: Int): Boolean =
+        updateStrategy == UPDATE_STRATEGY_ONLY_FETCH_ONCE && totalItemCount > 0
 
     /**
      * Orders entries for library update: when [groupByCategoryOrSource] is true, groups entries by
@@ -219,6 +269,10 @@ class LibraryUpdater(
     @Volatile
     var onSkippedEntries: ((skippedCount: Int) -> Unit)? = null
 
+    /** Optional callback invoked when a manual update skips every entry solely due to release period (`NothingDue.kt`). */
+    @Volatile
+    var onNothingDue: ((MediaType?) -> Unit)? = null
+
     private val _progress = MutableStateFlow(LibraryUpdateProgress())
     val progress: StateFlow<LibraryUpdateProgress> = _progress.asStateFlow()
 
@@ -239,11 +293,18 @@ class LibraryUpdater(
         } else {
             emptyMap()
         }
+        val updateStrategies = runCatching { db.getEntryUpdateStrategies() }.getOrDefault(emptyMap())
         val eligible = mutableListOf<MediaEntry>()
         val skipped = mutableListOf<MediaEntry>()
+        val skippedByRelease = mutableListOf<MediaEntry>()
+        val skippedByOther = mutableListOf<MediaEntry>()
+        val zone = ZoneId.systemDefault()
+        val today = Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDate()
 
         for (entry in entries) {
-            val skip = when {
+            val strategy = updateStrategies[entry.id] ?: 0
+            val skipOther = when {
+                SmartUpdateSchedule.shouldSkipOnlyFetchOnce(strategy, entry.totalCount) -> true
                 included.isNotEmpty() && entry.categoryIds.none { it in included } -> true
                 excluded.isNotEmpty() && entry.categoryIds.any { it in excluded } -> true
                 s.libraryUpdateOnlyOngoing &&
@@ -255,34 +316,54 @@ class LibraryUpdater(
                     entry.totalCount > 0 &&
                     entry.unreadOrUnseenCount >= entry.totalCount -> true
                 s.libraryUpdateSkipWithUnread && entry.unreadOrUnseenCount > 0 -> true
-                respectReleaseInterval -> {
-                    val uploadTimestamps = if (entry.mediaType == MediaType.ANIME) {
-                        db.getEpisodes(entry.id).map { ep ->
-                            ep.dateUploadOverride.takeIf { it > 0L } ?: ep.dateUpload.takeIf { it > 0L } ?: ep.dateFetch
-                        }
-                    } else {
-                        db.getChapters(entry.id).map { ch ->
-                            ch.dateUploadOverride.takeIf { it > 0L } ?: ch.dateUpload.takeIf { it > 0L } ?: ch.dateFetch
-                        }
-                    }
-                    val airingRaw = airingTimes[entry.id]?.nextAiringTime ?: 0L
-                    SmartUpdateSchedule.shouldSkipOutsideInterval(
-                        entry = entry,
-                        uploadTimestampsMillis = uploadTimestamps,
-                        trackerAiringTimeRaw = airingRaw,
-                        smartAiringEnabled = s.libraryUpdateSmartAiring,
-                        nowMillis = nowMillis,
-                    )
-                }
                 else -> false
             }
-            if (skip) {
+            if (skipOther) {
                 skipped += entry
-            } else {
-                eligible += entry
+                skippedByOther += entry
+                continue
             }
+
+            if (respectReleaseInterval) {
+                val uploadTimestamps = if (entry.mediaType == MediaType.ANIME) {
+                    db.getEpisodes(entry.id).map { ep ->
+                        ep.dateUploadOverride.takeIf { it > 0L } ?: ep.dateUpload.takeIf { it > 0L } ?: ep.dateFetch
+                    }
+                } else {
+                    db.getChapters(entry.id).map { ch ->
+                        ch.dateUploadOverride.takeIf { it > 0L } ?: ch.dateUpload.takeIf { it > 0L } ?: ch.dateFetch
+                    }
+                }
+                val airingRaw = airingTimes[entry.id]?.nextAiringTime ?: 0L
+                val newestRelease = uploadTimestamps
+                    .asSequence()
+                    .map(SmartUpdateSchedule::normalizeEpochMillis)
+                    .maxOrNull() ?: 0L
+                val intervalDays = SmartUpdateSchedule.estimateIntervalDays(uploadTimestamps, zone) ?: 0
+                val isExpectedDay = isManual &&
+                    SmartUpdateSchedule.isExpectedReleaseDay(newestRelease, intervalDays, today, zone)
+                val skipBySchedule = !isExpectedDay && SmartUpdateSchedule.shouldSkipOutsideInterval(
+                    entry = entry,
+                    uploadTimestampsMillis = uploadTimestamps,
+                    trackerAiringTimeRaw = airingRaw,
+                    smartAiringEnabled = s.libraryUpdateSmartAiring,
+                    nowMillis = nowMillis,
+                    zoneId = zone,
+                )
+                if (skipBySchedule) {
+                    skipped += entry
+                    skippedByRelease += entry
+                    continue
+                }
+            }
+            eligible += entry
         }
-        return RestrictionFilterResult(eligible = eligible, skipped = skipped)
+        return RestrictionFilterResult(
+            eligible = eligible,
+            skipped = skipped,
+            skippedByReleasePeriod = skippedByRelease,
+            skippedByOtherRestrictions = skippedByOther,
+        )
     }
 
     fun applyRestrictions(
@@ -301,6 +382,9 @@ class LibraryUpdater(
             null -> (s?.animeLibraryGroupUpdates == true) || (s?.mangaLibraryGroupUpdates == true)
         }
         val ordered = SmartUpdateSchedule.orderEntriesForUpdate(result.eligible, shouldGroup)
+        if (isManual && SmartUpdateSchedule.isNothingDue(ordered.size, result.skippedByReleasePeriod.size)) {
+            onNothingDue?.invoke(mediaType)
+        }
         launchUpdate(ordered, skippedCount = result.skipped.size)
     }
 
@@ -320,7 +404,40 @@ class LibraryUpdater(
             s?.mangaLibraryGroupUpdates == true
         }
         val ordered = SmartUpdateSchedule.orderEntriesForUpdate(result.eligible, shouldGroup)
+        if (isManual && SmartUpdateSchedule.isNothingDue(ordered.size, result.skippedByReleasePeriod.size)) {
+            onNothingDue?.invoke(mediaType)
+        }
         launchUpdate(ordered, skippedCount = result.skipped.size)
+    }
+
+    /** Manual override matching Android `library_menu_check_every_entry`: checks all entries ignoring release interval. */
+    fun startCheckEverythingUpdate(mediaType: MediaType? = null) {
+        val s = settingsProvider?.invoke()
+        val allEntries = db.getLibraryEntries(mediaType)
+        val included = s?.libraryUpdateIncludedCategories.orEmpty()
+        val excluded = s?.libraryUpdateExcludedCategories.orEmpty()
+        val eligible = allEntries.filter { entry ->
+            if (included.isNotEmpty() && entry.categoryIds.none { it in included }) return@filter false
+            if (excluded.isNotEmpty() && entry.categoryIds.any { it in excluded }) return@filter false
+            if (s?.libraryUpdateOnlyOngoing == true &&
+                entry.status != MediaStatus.ONGOING &&
+                entry.status != MediaStatus.UPCOMING
+            ) {
+                return@filter false
+            }
+            if (s?.libraryUpdateSkipCompleted == true &&
+                (entry.status == MediaStatus.COMPLETED || entry.status == MediaStatus.PUBLISHING_FINISHED)
+            ) {
+                return@filter false
+            }
+            true
+        }
+        val shouldGroup = when (mediaType) {
+            MediaType.ANIME -> s?.animeLibraryGroupUpdates == true
+            MediaType.MANGA -> s?.mangaLibraryGroupUpdates == true
+            null -> (s?.animeLibraryGroupUpdates == true) || (s?.mangaLibraryGroupUpdates == true)
+        }
+        launchUpdate(SmartUpdateSchedule.orderEntriesForUpdate(eligible, shouldGroup), skippedCount = allEntries.size - eligible.size)
     }
 
     fun stop() {
@@ -428,7 +545,7 @@ class LibraryUpdater(
                     db.upsertEpisodes(entry.id, fetched, notify = false)
                     if (s?.markDuplicateSeenEpisodeSeen == true) {
                         val allEps = db.getEpisodes(entry.id)
-                        SmartUpdateSchedule.computeDuplicateSeenEpisodeIds(allEps).forEach { dupId ->
+                        SmartUpdateSchedule.computeDuplicateSeenEpisodeIds(allEps, entry.effectiveTitle).forEach { dupId ->
                             db.setEpisodeSeen(dupId, true)
                         }
                     }
@@ -454,7 +571,7 @@ class LibraryUpdater(
                     db.upsertChapters(entry.id, fetched, notify = false)
                     if (s?.markDuplicateReadChapterRead == true) {
                         val allChs = db.getChapters(entry.id)
-                        SmartUpdateSchedule.computeDuplicateReadChapterIds(allChs).forEach { dupId ->
+                        SmartUpdateSchedule.computeDuplicateReadChapterIds(allChs, entry.effectiveTitle).forEach { dupId ->
                             db.setChapterRead(dupId, true)
                         }
                     }

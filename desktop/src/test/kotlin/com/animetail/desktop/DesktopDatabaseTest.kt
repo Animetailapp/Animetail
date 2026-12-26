@@ -16,6 +16,8 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import tachiyomi.domain.items.chapter.service.ChapterRecognition
+import tachiyomi.domain.items.episode.service.EpisodeRecognition
 import java.io.File
 
 class DesktopDatabaseTest {
@@ -265,5 +267,63 @@ class DesktopDatabaseTest {
             // resetAllViewerFlags succeeds cleanly even when rows are 0
             db.resetAllViewerFlags() shouldBe 0
         }
+    }
+
+    @Test
+    fun `phase 2 update_strategy, secret categories, viewer_flags, and parent_id helpers`(@TempDir tempDir: File) {
+        DesktopDatabase(File(tempDir, "phase2.db")).use { db ->
+            val normalCat = db.upsertCategory(MediaType.ANIME, "Normal", 0)
+            val secretCat = db.upsertCategory(MediaType.ANIME, "Secret", 1)
+            db.setCategorySecret(secretCat, true)
+            db.getSecretCategoryIds() shouldBe setOf(secretCat)
+            db.getSecretCategoryIds(MediaType.ANIME) shouldBe setOf(secretCat)
+            db.getSecretCategoryIds(MediaType.MANGA) shouldBe emptySet()
+            db.setCategorySecret(secretCat, false)
+            db.getSecretCategoryIds() shouldBe emptySet()
+
+            val parentId = db.upsertEntry(
+                MediaEntry(mediaType = MediaType.ANIME, sourceId = 1L, url = "/p", title = "Parent", favorite = true),
+            )
+            val childId = db.upsertEntry(
+                MediaEntry(mediaType = MediaType.ANIME, sourceId = 1L, url = "/c", title = "Child", favorite = true),
+            )
+            db.updateEntryUpdateStrategy(parentId, 1)
+            db.getEntryUpdateStrategies() shouldBe mapOf(parentId to 1)
+
+            db.updateEntryViewerFlags(parentId, 5)
+            db.getEntryViewerFlags() shouldBe mapOf(parentId to 5)
+            db.resetAllViewerFlags() shouldBe 1
+            db.getEntryViewerFlags() shouldBe emptyMap()
+
+            db.updateEntryParentId(childId, parentId)
+            db.getEntryById(childId)?.parentId shouldBe parentId
+            db.updateEntryParentId(childId, null)
+            db.getEntryById(childId)?.parentId shouldBe null
+
+            // ensure normalCat remains usable
+            normalCat shouldNotBe secretCat
+        }
+    }
+
+    @Test
+    fun `chapter and episode recognition match android behavior`() {
+        ChapterRecognition.parseChapterNumber("Mokushiroku Alice", "Mokushiroku Alice Vol.1 Ch. 4: Misrepresentation") shouldBe 4.0
+        ChapterRecognition.parseChapterNumber("Bleach", "Bleach 567: Down With Snowwhite") shouldBe 567.0
+        ChapterRecognition.parseChapterNumber("Prison School", "Prison School 12 v.1 vol004 version1243 volume64") shouldBe 12.0
+        ChapterRecognition.parseChapterNumber("One Piece", "One Piece 12 special") shouldBe 12.97
+        ChapterRecognition.parseChapterNumber("One Piece", "One Piece 12 omake") shouldBe 12.98
+        ChapterRecognition.parseChapterNumber("One Piece", "One Piece 12 extra") shouldBe 12.99
+        ChapterRecognition.parseChapterNumber("Test", "Test Ch. 5.a") shouldBe 5.1
+        ChapterRecognition.parseChapterNumber("Test", "Test Ch. 5", chapterNumber = 42.0) shouldBe 42.0
+
+        EpisodeRecognition.parseEpisodeNumber(
+            "kaguya-sama wa kokurasetai",
+            "[flugel] kaguya-sama wa kokurasetai - s01e01v2 (BD 1080p HEVC) [multi audio] [80ac7b2e]",
+        ) shouldBe 1.0
+        EpisodeRecognition.parseEpisodeNumber("Frieren", "Frieren Episode 12 (1080p)") shouldBe 12.0
+        EpisodeRecognition.parseEpisodeNumber("Frieren", "Frieren Ep 07.5") shouldBe 7.5
+        EpisodeRecognition.parseEpisodeNumber("Show", "Show 03 extra") shouldBe 3.99
+        EpisodeRecognition.parseEpisodeNumber("Show", "Show 03", episodeNumber = -2.0) shouldBe -2.0
+        EpisodeRecognition.parseEpisodeNumber("Show", "Unnumbered OVA") shouldBe -1.0
     }
 }

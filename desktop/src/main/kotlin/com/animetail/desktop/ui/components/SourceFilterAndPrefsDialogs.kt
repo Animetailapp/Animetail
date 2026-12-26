@@ -333,6 +333,55 @@ private fun RenderAnimeFilter(
             )
         }
 
+        is AnimeFilter.AutoComplete -> {
+            var query by remember(pathKey) { mutableStateOf("") }
+            val filteredValues = remember(query, filter.values, filter.state) {
+                val q = query.trim().lowercase(Locale.ROOT)
+                filter.values.filter { v -> q.isEmpty() || v.lowercase(Locale.ROOT).contains(q) }.take(30)
+            }
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    label = { Text(filter.name) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (filter.state.isNotEmpty()) {
+                    Text(
+                        text = filter.state.joinToString(", "),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                filteredValues.forEach { item ->
+                    val checked = item in filter.state
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                filter.state = if (checked) filter.state - item else filter.state + item
+                                onChanged()
+                            }
+                            .padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(
+                            checked = checked,
+                            onCheckedChange = { isChecked ->
+                                filter.state = if (isChecked) filter.state + item else filter.state - item
+                                onChanged()
+                            },
+                        )
+                        Text(text = item, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        }
+
         is AnimeFilter.Select<*> -> {
             SelectFilterDropdown(
                 label = filter.name,
@@ -691,6 +740,8 @@ private fun snapshotAnimeFilters(filters: List<AnimeFilter<*>>): Map<String, Any
 
                 is AnimeFilter.Text -> out[key] = f.state
 
+                is AnimeFilter.AutoComplete -> out[key] = f.state.toList()
+
                 is AnimeFilter.Select<*> -> out[key] = f.state
 
                 is AnimeFilter.Sort -> out[key] = f.state?.copy()
@@ -718,6 +769,11 @@ private fun restoreAnimeFilters(filters: List<AnimeFilter<*>>, snapshot: Map<Str
                 is AnimeFilter.TriState -> (snapshot[key] as? Int)?.let { f.state = it }
 
                 is AnimeFilter.Text -> (snapshot[key] as? String)?.let { f.state = it }
+
+                is AnimeFilter.AutoComplete -> {
+                    @Suppress("UNCHECKED_CAST")
+                    (snapshot[key] as? List<String>)?.let { f.state = it }
+                }
 
                 is AnimeFilter.Select<*> -> (snapshot[key] as? Int)?.let { f.state = it }
 

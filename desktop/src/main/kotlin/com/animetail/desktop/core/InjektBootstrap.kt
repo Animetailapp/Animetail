@@ -1,6 +1,7 @@
 package com.animetail.desktop.core
 
 import android.app.Application
+import eu.kanade.tachiyomi.network.JavaScriptEngine
 import eu.kanade.tachiyomi.network.NetworkHelper
 import kotlinx.serialization.json.Json
 import uy.kohesive.injekt.Injekt
@@ -28,6 +29,7 @@ object InjektBootstrap {
             Injekt.addSingleton<android.content.Context>(app)
             Injekt.addSingleton<Json>(json)
             Injekt.addSingletonFactory<NetworkHelper> { network }
+            Injekt.addSingletonFactory<JavaScriptEngine> { JavaScriptEngine(app) }
             initialized = true
         }
     }
@@ -47,6 +49,7 @@ object InjektBootstrap {
             Injekt.addSingleton<android.content.Context>(app)
             Injekt.addSingleton<Json>(json)
             Injekt.addSingleton<NetworkHelper>(network)
+            Injekt.addSingletonFactory<JavaScriptEngine> { JavaScriptEngine(app) }
             initialized = true
         }
     }
