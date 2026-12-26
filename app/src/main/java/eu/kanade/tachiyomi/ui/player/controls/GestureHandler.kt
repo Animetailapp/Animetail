@@ -73,6 +73,7 @@ import mihon.app.di.appGraph
 import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.util.collectAsState
+import kotlin.math.roundToInt
 
 private const val LONG_PRESS_SPEED = 2.0
 private const val CONTROLS_FADE_RESET_DELAY_MS = 400L
@@ -115,6 +116,7 @@ fun GestureHandler(
     val preciseSeeking by gesturePreferences.playerSmoothSeek().collectAsState()
     val showSeekbar by gesturePreferences.showSeekBar().collectAsState()
     val longPressGesture by gesturePreferences.longPressGesture().collectAsState()
+    val pinchToZoom by gesturePreferences.pinchToZoom().collectAsState()
     var isLongPressing by remember { mutableStateOf(false) }
     var speedBeforeLongPress by remember { mutableFloatStateOf(1f) }
     var controlsHiddenByHold by remember { mutableStateOf(false) }
@@ -365,6 +367,13 @@ fun GestureHandler(
                     } else {
                         if (change.position.x < size.width / 2) changeBrightness() else changeVolume()
                     }
+                }
+            }
+            .pointerInput(areControlsLocked, pinchToZoom) {
+                if (!pinchToZoom || areControlsLocked) return@pointerInput
+                detectPinchGestures(onStart = viewModel.videoZoom::start) { zoomChange, pan, focus ->
+                    val scale = viewModel.videoZoom.transform(zoomChange, pan, focus)
+                    viewModel.playerUpdate.update { PlayerUpdates.ShowText("${(scale * 100).roundToInt()}%") }
                 }
             },
     )

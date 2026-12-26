@@ -90,6 +90,7 @@ import eu.kanade.tachiyomi.data.track.myanimelist.MyAnimeList
 import eu.kanade.tachiyomi.ui.player.cache.VideoCacheProxy
 import eu.kanade.tachiyomi.ui.player.cast.CastProgressSync
 import eu.kanade.tachiyomi.ui.player.cast.EpisodeProgressWrites
+import eu.kanade.tachiyomi.ui.player.controls.VideoZoom
 import eu.kanade.tachiyomi.ui.player.controls.components.IndexedSegment
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.HosterState
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.PriorityChoice
@@ -281,6 +282,8 @@ class PlayerViewModel(
         it.setOptionString("icc-cache-dir", cachePath)
         it.setOptionString("keep-open", "yes")
     }
+
+    val videoZoom = VideoZoom(mpv)
 
     // Playback opened through the video cache proxy; if it fails, it's retried once without it. Kept
     // here so a recreated activity still knows which playback to retry.
@@ -1055,6 +1058,7 @@ class PlayerViewModel(
 
     @Suppress("DEPRECATION")
     fun changeVideoAspect(aspect: VideoAspect) {
+        videoZoom.reset()
         mpv.applyVideoAspect(aspect, videoSurfaceAspect())
         playerPreferences.aspectState().set(aspect)
         playerUpdate.update { PlayerUpdates.AspectRatio }
@@ -2126,6 +2130,7 @@ class PlayerViewModel(
 
     /** Called once mpv opened the current video, which is then remembered for the episode. */
     fun onFileLoaded() {
+        videoZoom.reset()
         videoBeforeManualPick = null
         if (incognitoMode || !playerPreferences.rememberLastVideo().get()) return
         val source = currentSource.value as? AnimeHttpSource ?: return
