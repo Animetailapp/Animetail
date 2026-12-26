@@ -28,6 +28,7 @@ import mihon.app.di.appGraph
 import mihon.core.navigation.CategoryRoute
 import mihon.core.navigation.LocalNavigator
 import tachiyomi.core.common.i18n.stringResource
+import tachiyomi.core.common.preference.inverted
 import tachiyomi.domain.category.anime.interactor.GetAnimeCategories
 import tachiyomi.domain.category.manga.interactor.GetMangaCategories
 import tachiyomi.domain.category.manga.interactor.ResetMangaCategoryFlags
@@ -155,8 +156,8 @@ data object SettingsLibraryScreen : SearchableSettings {
                     },
                 ),
                 Preference.PreferenceItem.SwitchPreference(
-                    preference = libraryPreferences.hideHiddenCategoriesSettings,
-                    title = stringResource(AYMR.strings.pref_category_hide_hidden),
+                    preference = libraryPreferences.hideHiddenCategoriesSettings.inverted(),
+                    title = stringResource(TLMR.strings.pref_show_hidden_categories),
                 ),
                 Preference.PreferenceItem.SwitchPreference(
                     preference = libraryPreferences.secretCategoriesRequireAuth,
@@ -467,8 +468,8 @@ data object SettingsLibraryScreen : SearchableSettings {
                     title = stringResource(MR.strings.pref_mark_duplicate_read_chapter_read),
                 ),
                 Preference.PreferenceItem.SwitchPreference(
-                    preference = libraryPreferences.hideMissingChapters,
-                    title = stringResource(MR.strings.pref_hide_missing_chapter_indicators),
+                    preference = libraryPreferences.hideMissingChapters.inverted(),
+                    title = stringResource(TLMR.strings.pref_show_missing_chapter_indicators),
                 ),
             ),
         )

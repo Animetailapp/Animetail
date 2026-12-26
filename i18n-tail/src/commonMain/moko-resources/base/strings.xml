@@ -929,6 +929,12 @@
     <string name="cast_device_type_dlna">DLNA</string>
     <string name="cast_device_type_fire_tv">Fire TV · %1$s</string>
     <string name="cast_device_type_samsung">Samsung · %1$s</string>
+    <string name="pref_show_feed_tab">Feed tab</string>
+    <string name="pref_show_in_library_items">Show entries already in library</string>
+    <string name="pref_show_in_anime_library_items">Show anime entries already in library</string>
+    <string name="pref_show_in_manga_library_items">Show manga entries already in library</string>
+    <string name="pref_show_hidden_categories">Show hidden categories in the categories and storage screens</string>
+    <string name="pref_show_missing_chapter_indicators">Show missing chapter indicators</string>
     <string name="upcoming_this_week">This week</string>
     <string name="upcoming_next_week">Next week</string>
     <string name="upcoming_last_week">Last week</string>
