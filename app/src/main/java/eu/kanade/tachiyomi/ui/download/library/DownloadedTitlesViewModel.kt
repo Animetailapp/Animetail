@@ -20,11 +20,13 @@ import eu.kanade.tachiyomi.data.download.anime.KeptVideo
 import eu.kanade.tachiyomi.data.download.manga.MangaDownloadCache
 import eu.kanade.tachiyomi.data.download.manga.MangaDownloadManager
 import eu.kanade.tachiyomi.data.download.manga.MangaDownloadProvider
+import eu.kanade.tachiyomi.ui.download.library.data.DownloadSizeStore
 import eu.kanade.tachiyomi.ui.download.library.data.DownloadThumbnails
 import eu.kanade.tachiyomi.ui.download.library.data.DownloadedAnime
 import eu.kanade.tachiyomi.ui.download.library.data.DownloadedManga
 import eu.kanade.tachiyomi.ui.download.library.data.DownloadedMedia
 import eu.kanade.tachiyomi.ui.download.library.data.DownloadedVideoMetadata
+import eu.kanade.tachiyomi.ui.download.library.data.FolderSize
 import eu.kanade.tachiyomi.ui.download.library.data.IndexedTitle
 import eu.kanade.tachiyomi.ui.download.library.data.readVideoDuration
 import eu.kanade.tachiyomi.ui.download.library.data.readVideoMetadata
@@ -48,6 +50,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asFlow
@@ -62,6 +65,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformLatest
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.job
 import kotlinx.coroutines.plus
 import kotlinx.coroutines.withContext
@@ -82,8 +86,10 @@ import tachiyomi.domain.source.anime.service.AnimeSourceManager
 import tachiyomi.domain.source.manga.service.MangaSourceManager
 import tachiyomi.domain.storage.service.StorageManager
 import tachiyomi.i18n.tail.TLMR
+import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
 @Inject
@@ -142,9 +148,13 @@ internal class DownloadedTitlesViewModel(
     private val metadataDispatcher = Dispatchers.IO.limitedParallelism(2)
 
     private val reloads = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-    private val measuredFolders = ConcurrentHashMap<Uri, MeasuredFolder>()
-    private val animeCatalog = animeMedia.catalog().asDownloadsState()
-    private val mangaCatalog = mangaMedia.catalog().asDownloadsState()
+    private val sizeStore = DownloadSizeStore(File(context.cacheDir, "download_sizes.json"))
+    private val folderSizes by lazy { ConcurrentHashMap(sizeStore.read()) }
+    private val verifiedFolders = ConcurrentHashMap<Uri, UniFile>()
+    private val animeRecalculations = MutableStateFlow(0)
+    private val mangaRecalculations = MutableStateFlow(0)
+    private val animeCatalog = animeMedia.catalog(animeRecalculations).asDownloadsState()
+    private val mangaCatalog = mangaMedia.catalog(mangaRecalculations).asDownloadsState()
     private val titleDetails = object : LinkedHashMap<Pair<Boolean, Long>, OpenTitle>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Pair<Boolean, Long>, OpenTitle>): Boolean {
             if (size <= MAX_OPEN_TITLES) return false
@@ -156,6 +166,29 @@ internal class DownloadedTitlesViewModel(
     private fun media(anime: Boolean): DownloadedMedia = if (anime) animeMedia else mangaMedia
 
     fun titles(anime: Boolean): StateFlow<DownloadsState<DownloadCatalog>> = if (anime) animeCatalog else mangaCatalog
+
+    fun recalculate(anime: Boolean) {
+        val catalog = (titles(anime).value as? DownloadsState.Ready)?.data ?: return
+        catalog.titles.forEach { title ->
+            title.folderUri?.let {
+                folderSizes.remove(it.toString())
+                verifiedFolders.remove(it)
+            }
+        }
+        val recalculations = if (anime) animeRecalculations else mangaRecalculations
+        recalculations.update { it + 1 }
+    }
+
+    private fun isCurrent(folder: UniFile, count: Int): Boolean {
+        val size = folderSizes[folder.uri.toString()] ?: return false
+        if (size.count != count) return false
+        if (size.folderModifiedAt <= 0) return false
+        if (verifiedFolders[folder.uri] === folder) return true
+        val modifiedAt = folder.lastModified()
+        if (modifiedAt <= 0 || modifiedAt != size.folderModifiedAt) return false
+        verifiedFolders[folder.uri] = folder
+        return true
+    }
 
     /**
      * Each title stays subscribed like the catalog, but only the last [MAX_OPEN_TITLES] opened: every subscription
@@ -192,52 +225,68 @@ internal class DownloadedTitlesViewModel(
 
     /** Adds the size of each folder, measuring only the ones that changed and showing the last known size meanwhile. */
     @OptIn(ExperimentalCoroutinesApi::class)
-    private fun DownloadedMedia.catalog(): Flow<DownloadCatalog> =
-        titles().distinctUntilChanged().transformLatest { entries ->
-            val volume = downloadVolume()
-            val folders = entries
-                .mapNotNull { entry -> entry.folder?.let { it to entry } }
-                .distinctBy { (folder, _) -> folder.uri }
-            val outdated = folders
-                .filter { (folder, entry) -> measuredFolders[folder.uri]?.isCurrent(entry) != true }
-                .sortedBy { (folder, _) -> measuredFolders.containsKey(folder.uri) }
+    private fun DownloadedMedia.catalog(recalculations: Flow<Int>): Flow<DownloadCatalog> =
+        combine(titles().distinctUntilChanged(), recalculations) { entries, _ -> entries }
+            .transformLatest { entries ->
+                val volume = downloadVolume()
+                val folders = entries
+                    .mapNotNull { entry -> entry.folder?.let { it to entry } }
+                    .distinctBy { (folder, _) -> folder.uri }
 
-            fun snapshot(): DownloadCatalog {
-                val unmeasured = folders.count { (folder, _) -> !measuredFolders.containsKey(folder.uri) }
-                return DownloadCatalog(
-                    titles = entries.map(::withMeasuredSize),
-                    volume = volume,
-                    measuring = unmeasured > 0,
-                    measuredCount = folders.size - unmeasured,
-                    totalCount = folders.size,
-                )
+                fun snapshot(): DownloadCatalog {
+                    val unmeasured = folders.count { (folder, _) -> !folderSizes.containsKey(folder.uri.toString()) }
+                    return DownloadCatalog(
+                        titles = entries.map(::withMeasuredSize),
+                        volume = volume,
+                        measuring = unmeasured > 0,
+                        measuredCount = folders.size - unmeasured,
+                        totalCount = folders.size,
+                    )
+                }
+
+                emit(snapshot())
+                val outdated = folders
+                    .filterNot { (folder, entry) ->
+                        currentCoroutineContext().ensureActive()
+                        isCurrent(folder, entry.title.count)
+                    }
+                    .sortedBy { (folder, _) -> folderSizes.containsKey(folder.uri.toString()) }
+                if (outdated.isEmpty()) return@transformLatest
+
+                var lastEmit = TimeSource.Monotonic.markNow()
+                var lastSave = TimeSource.Monotonic.markNow()
+                outdated.asFlow()
+                    .flatMapMerge(concurrency = MEASURE_PARALLELISM) { (folder, entry) ->
+                        flow {
+                            val folderModifiedAt = folder.lastModified()
+                            val files = readFiles(folder, includeDetails = false)
+                            folderSizes[folder.uri.toString()] = FolderSize(
+                                count = entry.title.count,
+                                folderModifiedAt = folderModifiedAt,
+                                bytes = files?.bytes,
+                                latestModifiedAt = files?.latestModifiedAt ?: 0L,
+                            )
+                            if (folderModifiedAt > 0) verifiedFolders[folder.uri] = folder
+                            emit(Unit)
+                        }
+                    }
+                    .collect {
+                        if (lastEmit.elapsedNow() >= PROGRESS_INTERVAL) {
+                            emit(snapshot())
+                            lastEmit = TimeSource.Monotonic.markNow()
+                        }
+                        if (lastSave.elapsedNow() >= SAVE_INTERVAL) {
+                            sizeStore.write(HashMap(folderSizes))
+                            lastSave = TimeSource.Monotonic.markNow()
+                        }
+                    }
+                sizeStore.write(HashMap(folderSizes))
+                emit(snapshot())
             }
-
-            emit(snapshot())
-            if (outdated.isEmpty()) return@transformLatest
-
-            var lastEmit = TimeSource.Monotonic.markNow()
-            outdated.asFlow()
-                .flatMapMerge(concurrency = MEASURE_PARALLELISM) { (folder, entry) ->
-                    flow {
-                        val files = readFiles(folder, includeDetails = false)
-                        measuredFolders[folder.uri] =
-                            MeasuredFolder(folder, entry.title.count, files?.bytes, files?.latestModifiedAt ?: 0L)
-                        emit(Unit)
-                    }
-                }
-                .collect {
-                    if (lastEmit.elapsedNow() >= PROGRESS_INTERVAL) {
-                        emit(snapshot())
-                        lastEmit = TimeSource.Monotonic.markNow()
-                    }
-                }
-            emit(snapshot())
-        }
 
     private fun withMeasuredSize(entry: IndexedTitle): DownloadedTitle {
         val uri = entry.folder?.uri ?: return entry.title
-        val measured = measuredFolders[uri]
+        val measured = folderSizes[uri.toString()]
         return entry.title.copy(
             bytes = measured?.bytes,
             folderUri = uri,
@@ -359,13 +408,4 @@ private class OpenTitle(val scope: CoroutineScope, val state: StateFlow<Download
 private const val MAX_OPEN_TITLES = 3
 private const val MEASURE_PARALLELISM = 4
 private val PROGRESS_INTERVAL = 500.milliseconds
-
-private class MeasuredFolder(
-    private val folder: UniFile,
-    private val count: Int,
-    val bytes: Long?,
-    val latestModifiedAt: Long,
-) {
-    /** The download cache hands out new folders each time it indexes the disk. */
-    fun isCurrent(entry: IndexedTitle) = folder === entry.folder && count == entry.title.count
-}
+private val SAVE_INTERVAL = 5.seconds

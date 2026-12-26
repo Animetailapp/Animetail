@@ -129,6 +129,7 @@ fun DownloadedTitlesScreen(initialAnime: Boolean) {
                             controller.changeQuery(null)
                         },
                         onOpenQueue = { navigator.push(DownloadQueueRoute) },
+                        onRecalculate = { viewModel.recalculate(anime) },
                         onTitle = openTitle,
                         selected = controller.selected,
                         onToggle = controller::toggle,
