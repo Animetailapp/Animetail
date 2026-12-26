@@ -88,7 +88,9 @@ class DiscordRPCService : Service() {
                 DiscordRpcManager.reconnectWithToken(effectiveToken ?: "")
             }
         }
-        return START_STICKY
+        // App starts it again when it comes to the foreground. The system would do it in the background, where a
+        // foreground service isn't allowed to start.
+        return START_NOT_STICKY
     }
 
     override fun onDestroy() {
@@ -111,7 +113,13 @@ class DiscordRPCService : Service() {
             setUsesChronometer(true)
         }
 
-        startForeground(Notifications.ID_DISCORD_RPC, builder.build())
+        try {
+            startForeground(Notifications.ID_DISCORD_RPC, builder.build())
+        } catch (e: IllegalStateException) {
+            // The app went to the background before the service was created
+            Log.w(TAG, "Not allowed to start in the foreground", e)
+            stopSelf()
+        }
     }
 
     companion object {
