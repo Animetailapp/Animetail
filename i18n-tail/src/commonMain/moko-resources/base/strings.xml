@@ -493,6 +493,10 @@
     <string name="pref_remember_track_choices">Remember subtitles and audio</string>
     <string name="pref_remember_track_choices_summary">Starts other episodes and anime of the same extension with the subtitles and audio you last picked, when they offer them. Otherwise full subtitles are picked over signs and songs only</string>
     <string name="pref_video_cache">Video loading and cache</string>
+    <string name="pref_video_disk_cache">Disk cache</string>
+    <string name="pref_video_disk_cache_summary">Animetail keeps what you watched for the next time. mpv uses a temporary file: it loads up to 10 minutes ahead, takes up to the size of the video and is deleted when you close it. Applies the next time the player opens. Current: %s</string>
+    <string name="video_disk_cache_animetail">Animetail</string>
+    <string name="video_disk_cache_mpv">mpv (temporary)</string>
     <string name="pref_video_cache_size">Video cache size</string>
     <string name="pref_video_cache_size_summary">Keeps what you watched on the device so it starts instantly next time. If it fails, the video is played without it. Current: %s</string>
     <string name="pref_video_cache_off">Off</string>
@@ -509,9 +513,9 @@
     <string name="pref_player_buffer_summary">How much video the player keeps in memory ahead of and behind the current position. More helps on unstable connections but uses more RAM. Applies the next time the player opens. Current: %s</string>
     <string name="pref_player_buffer_auto">Automatic</string>
     <string name="pref_prefetch_video_segments">Download ahead</string>
-    <string name="pref_prefetch_video_segments_summary">While watching HLS videos, downloads the next 40 seconds or so in parallel to avoid pauses on slow servers. Uses more data if you stop watching early</string>
+    <string name="pref_prefetch_video_segments_summary">While watching HLS videos, downloads the next 40 seconds or so in parallel to avoid pauses on slow servers. On slow servers, also downloads other videos over several connections. Uses more data if you stop watching early</string>
     <string name="pref_fast_video_start">Fast video start</string>
-    <string name="pref_fast_video_start_summary">Analyzes less of the video before playing it so it starts sooner. If a video plays without audio, without picture or with the wrong size, turn this option off. Applies the next time the player opens</string>
+    <string name="pref_fast_video_start_summary">Analyzes less of the video before playing it so it starts sooner, and loads the subtitles it doesn\'t start with while it plays. If a video plays without audio, without picture or with the wrong size, turn this option off. Applies the next time the player opens</string>
     <string name="pref_retry_failed_video_parts">Retry parts of the video that fail</string>
     <string name="no_working_video">None of the source\'s servers gave a working link for this video. Try again later or use another source.</string>
     <string name="pref_reload_links_when_none_work">Ask the source again when no link works</string>

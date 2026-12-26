@@ -5,6 +5,7 @@ import okhttp3.Headers
 import okhttp3.HttpUrl
 import tachiyomi.core.common.util.system.logcat
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
@@ -18,10 +19,10 @@ import java.util.concurrent.TimeUnit
  * when opening a video don't trigger it, and it never competes with the segment being waited for.
  *
  * @param download stores a whole resource in the cache; it may throw, the player then simply
- * downloads that segment itself.
+ * downloads that segment itself. It calls `onResumable` once it has bytes that are kept if it is stopped.
  */
 class SegmentPrefetcher(
-    private val download: (url: HttpUrl, headers: Headers) -> Unit,
+    private val download: (url: HttpUrl, headers: Headers, onResumable: () -> Unit) -> Unit,
     private val isCached: (url: HttpUrl) -> Boolean,
     private val segmentsAhead: Int = DEFAULT_SEGMENTS_AHEAD,
     parallelism: Int = DEFAULT_PARALLELISM,
@@ -29,7 +30,30 @@ class SegmentPrefetcher(
     private val executor = Executors.newFixedThreadPool(parallelism) { task ->
         Thread(task, "VideoCachePrefetch").apply { isDaemon = true }
     }
-    private val inFlight = ConcurrentHashMap<String, Future<*>>()
+    private val inFlight = ConcurrentHashMap<String, Prefetch>()
+
+    private class Prefetch(val segments: List<HttpUrl>, val index: Int) {
+        lateinit var future: Future<*>
+
+        @Volatile
+        var isRunning = false
+
+        @Volatile
+        var isResumable = false
+        private val stopped = CountDownLatch(1)
+
+        fun run(download: () -> Unit) {
+            isRunning = true
+            try {
+                download()
+            } finally {
+                stopped.countDown()
+            }
+        }
+
+        // A cancelled Future is done at once, while its download may still be storing what it received.
+        fun awaitStopped(millis: Long): Boolean = stopped.await(millis, TimeUnit.MILLISECONDS)
+    }
 
     // Position of each known segment in its playlist; only the latest playlists are kept.
     private val positions = object : LinkedHashMap<String, Pair<List<HttpUrl>, Int>>(16, 0.75f, true) {
@@ -46,17 +70,20 @@ class SegmentPrefetcher(
     /** Starts downloading the segments that follow [url], if it belongs to a known playlist. */
     fun onSegmentPlayed(url: HttpUrl, headers: Headers) {
         val (segments, index) = synchronized(positions) { positions[url.toString()] } ?: return
-        segments.drop(index + 1).take(segmentsAhead).forEach { next ->
+        for (nextIndex in index + 1..minOf(index + segmentsAhead, segments.lastIndex)) {
+            val next = segments[nextIndex]
             val key = next.toString()
-            if (inFlight.containsKey(key) || isCached(next)) return@forEach
+            if (inFlight.containsKey(key) || isCached(next)) continue
             inFlight.computeIfAbsent(key) {
-                executor.submit {
-                    try {
-                        if (!isCached(next)) download(next, headers)
-                    } catch (e: Exception) {
-                        logcat(LogPriority.DEBUG, e) { "Couldn't prefetch $next" }
-                    } finally {
-                        inFlight.remove(key)
+                Prefetch(segments, nextIndex).apply {
+                    future = executor.submit {
+                        try {
+                            run { if (!isCached(next)) download(next, headers) { isResumable = true } }
+                        } catch (e: Exception) {
+                            logcat(LogPriority.DEBUG, e) { "Couldn't prefetch $next" }
+                        } finally {
+                            inFlight.remove(key, this)
+                        }
                     }
                 }
             }
@@ -65,19 +92,44 @@ class SegmentPrefetcher(
 
     /** Stops the running downloads and forgets the playlists, e.g. when the player closes. */
     fun cancelAll() {
-        inFlight.values.forEach { it.cancel(true) }
+        inFlight.values.forEach { it.future.cancel(true) }
         inFlight.clear()
         synchronized(positions) { positions.clear() }
     }
 
-    /** Waits for a running prefetch of [url] so the same bytes aren't downloaded twice. */
-    fun awaitPrefetch(url: HttpUrl) {
-        val future = inFlight[url.toString()] ?: return
-        try {
-            future.get(MAX_WAIT_SECONDS, TimeUnit.SECONDS)
-        } catch (_: Exception) {
-            // Timed out or failed: the caller downloads the segment on its own.
+    /**
+     * Makes way for the player, which is about to read [url]: a prefetch of it is stopped so the player goes on from
+     * the bytes it stored. The player gets nothing while a prefetch runs, and on a slow host it would give up before
+     * the whole segment is there. Prefetches the player has jumped away from are stopped too.
+     *
+     * @param hasStoredStart whether an earlier download left the start of [url] in the cache. Without it, a prefetch
+     * that hasn't received anything yet is waited for: stopping it would only make the player ask again.
+     */
+    fun onSegmentRequested(url: HttpUrl, hasStoredStart: () -> Boolean) {
+        cancelOutOfReach(url)
+        val prefetch = inFlight[url.toString()] ?: return
+        if (prefetch.isRunning) {
+            // One about to finish isn't worth another connection.
+            if (prefetch.awaitStopped(FINISH_GRACE_MILLIS)) return
+            repeat(RESUMABLE_CHECKS) {
+                if (!prefetch.isResumable && !hasStoredStart() && prefetch.awaitStopped(RESUMABLE_CHECK_MILLIS)) return
+            }
         }
+        cancel(url.toString(), prefetch)
+        if (prefetch.isRunning) prefetch.awaitStopped(STOP_WAIT_MILLIS)
+    }
+
+    private fun cancelOutOfReach(url: HttpUrl) {
+        val (segments, index) = synchronized(positions) { positions[url.toString()] } ?: return
+        inFlight.forEach { (key, prefetch) ->
+            if (prefetch.segments === segments && prefetch.index !in index..index + segmentsAhead) cancel(key, prefetch)
+        }
+    }
+
+    private fun cancel(key: String, prefetch: Prefetch) {
+        prefetch.future.cancel(true)
+        // One that hadn't started never gets to remove itself.
+        inFlight.remove(key, prefetch)
     }
 
     companion object {
@@ -85,6 +137,11 @@ class SegmentPrefetcher(
         private const val DEFAULT_SEGMENTS_AHEAD = 4
         private const val DEFAULT_PARALLELISM = 3
         private const val MAX_KNOWN_SEGMENTS = 5000
-        private const val MAX_WAIT_SECONDS = 30L
+        private const val FINISH_GRACE_MILLIS = 300L
+        private const val STOP_WAIT_MILLIS = 1000L
+
+        // 4 seconds in all, well under the player's 10 second timeout.
+        private const val RESUMABLE_CHECKS = 40
+        private const val RESUMABLE_CHECK_MILLIS = 100L
     }
 }

@@ -73,6 +73,7 @@ import eu.kanade.presentation.theme.TachiyomiTheme
 import eu.kanade.tachiyomi.animesource.model.ChapterType
 import eu.kanade.tachiyomi.animesource.model.Hoster
 import eu.kanade.tachiyomi.animesource.model.SerializableHoster.Companion.serialize
+import eu.kanade.tachiyomi.animesource.model.Track
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.data.connections.discord.DiscordRPCService
@@ -116,6 +117,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
@@ -1787,21 +1789,48 @@ class PlayerActivity : BaseActivity() {
             return
         }
 
-        // Each track is downloaded before the next one and the video waits paused meanwhile, which
-        // takes a while when a source offers dozens of subtitles: that time isn't a stall.
+        // The video waits paused while these are downloaded, one after another, and that time isn't a stall. A
+        // source can offer dozens of subtitles, so with a fast start it only waits for the ones it starts with.
+        val startSubtitles = if (playerPreferences.fastVideoStart().get()) {
+            listOfNotNull(subtitleTracks?.let(viewModel::externalSubtitleToStartWith))
+        } else {
+            subtitleTracks.orEmpty()
+        }
+        val playbackId = viewModel.playbackId
         viewModel.suspendStallWatchdog()
         try {
             audioTracks?.forEach { audio ->
                 executeMPVCommand(arrayOf("audio-add", proxiedTrackUrl(audio.url), "auto", audio.lang))
             }
-            subtitleTracks?.forEach { sub ->
-                executeMPVCommand(arrayOf("sub-add", sub.url, "auto", sub.lang))
-            }
+            startSubtitles.forEach(::addSubtitleTrack)
         } finally {
             if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) viewModel.resumeStallWatchdog()
         }
 
         viewModel.isLoadingTracks.update { _ -> false }
+        // Nothing may have been added, so no change in mpv's track list would finish loading them
+        viewModel.loadTracks()
+
+        val remainingSubtitles = subtitleTracks.orEmpty().filter { track -> startSubtitles.none { it === track } }
+        if (remainingSubtitles.isNotEmpty()) loadRemainingSubtitles(remainingSubtitles, playbackId)
+    }
+
+    private fun addSubtitleTrack(subtitle: Track) {
+        executeMPVCommand(arrayOf("sub-add", subtitle.url, "auto", subtitle.lang))
+    }
+
+    private fun loadRemainingSubtitles(subtitles: List<Track>, playbackId: Int) {
+        viewModel.viewModelScope.launchIO {
+            viewModel.isLoadingEpisode.first { !it }
+            if (player.isExiting) return@launchIO
+            val selectedAtStart = mpv.getPropertyInt("sid")
+            for (subtitle in subtitles) {
+                if (player.isExiting || viewModel.playbackId != playbackId) return@launchIO
+                addSubtitleTrack(subtitle)
+            }
+            if (player.isExiting || viewModel.playbackId != playbackId) return@launchIO
+            viewModel.onRemainingSubtitlesLoaded(selectedAtStart)
+        }
     }
 
     // An HLS audio track needs the same playlist fixes as the video (disguised segment names), so it

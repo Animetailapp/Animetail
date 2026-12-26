@@ -372,6 +372,10 @@
   <string name="pref_remember_track_choices">Recordar subtítulos y audio</string>
   <string name="pref_remember_track_choices_summary">Los demás episodios y animes de la misma extensión empiezan con los subtítulos y el audio que elegiste la última vez, si los tienen. Si no, se eligen subtítulos completos antes que los de solo carteles y canciones</string>
   <string name="pref_video_cache">Carga y caché de video</string>
+  <string name="pref_video_disk_cache">Caché en disco</string>
+  <string name="pref_video_disk_cache_summary">Animetail guarda lo que viste para la próxima vez. mpv usa un archivo temporal: carga hasta 10 minutos por adelantado, ocupa hasta el tamaño del video y se borra al cerrarlo. Se aplica la próxima vez que abras el reproductor. Actual: %s</string>
+  <string name="video_disk_cache_animetail">Animetail</string>
+  <string name="video_disk_cache_mpv">mpv (temporal)</string>
   <string name="pref_video_cache_size">Tamaño de la caché de video</string>
   <string name="pref_video_cache_size_summary">Guarda en el dispositivo lo que viste para que la próxima vez empiece al instante. Si falla, el video se reproduce sin ella. Actual: %s</string>
   <string name="pref_video_cache_off">Desactivada</string>
@@ -388,9 +392,9 @@
   <string name="pref_player_buffer_summary">Cuánto video guarda el reproductor en memoria por delante y por detrás de la posición actual. Más ayuda con conexiones inestables pero usa más RAM. Se aplica la próxima vez que abras el reproductor. Actual: %s</string>
   <string name="pref_player_buffer_auto">Automático</string>
   <string name="pref_prefetch_video_segments">Descargar por adelantado</string>
-  <string name="pref_prefetch_video_segments_summary">En videos HLS descarga en paralelo los siguientes ~40 segundos para evitar pausas en servidores lentos. Usa más datos si dejas de ver antes</string>
+  <string name="pref_prefetch_video_segments_summary">En videos HLS descarga en paralelo los siguientes ~40 segundos para evitar pausas en servidores lentos. En servidores lentos también descarga los demás videos con varias conexiones. Usa más datos si dejas de ver antes</string>
   <string name="pref_fast_video_start">Inicio rápido de video</string>
-  <string name="pref_fast_video_start_summary">Analiza menos el video antes de reproducirlo para que empiece antes. Si un video sale sin audio, sin imagen o con el tamaño incorrecto, desactiva esta opción. Se aplica la próxima vez que abras el reproductor</string>
+  <string name="pref_fast_video_start_summary">Analiza menos el video antes de reproducirlo para que empiece antes, y carga los demás subtítulos mientras ya se reproduce. Si un video sale sin audio, sin imagen o con el tamaño incorrecto, desactiva esta opción. Se aplica la próxima vez que abras el reproductor</string>
   <string name="pref_retry_failed_video_parts">Reintentar partes del video que fallan</string>
   <string name="no_working_video">Ningún servidor de la fuente dio un enlace que funcione para este video. Prueba más tarde o usa otra fuente.</string>
   <string name="pref_reload_links_when_none_work">Volver a pedir los enlaces si ninguno funciona</string>
