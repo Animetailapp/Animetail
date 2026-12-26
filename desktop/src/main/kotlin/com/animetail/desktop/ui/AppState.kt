@@ -245,6 +245,41 @@ class DesktopAppState(
 
     val migrationService: MigrationService = MigrationService(db, extensionManager)
 
+    val appGraph: mihon.app.di.AppGraph = mihon.app.di.AppGraph.also { graph ->
+        graph.initialize(
+            paths = paths,
+            db = db,
+            settingsStore = settingsStore,
+            extensionManager = extensionManager,
+            networkHelper = networkHelper,
+            scope = scope,
+        )
+    }
+    val preferenceStore: tachiyomi.core.common.preference.PreferenceStore by lazy { appGraph.resolve() }
+    val storageManager: tachiyomi.domain.storage.service.StorageManager by lazy { appGraph.resolve() }
+    val animeDatabaseHandler: tachiyomi.data.handlers.anime.AnimeDatabaseHandler by lazy { appGraph.resolve() }
+    val mangaDatabaseHandler: tachiyomi.data.handlers.manga.MangaDatabaseHandler by lazy { appGraph.resolve() }
+    val animeRepository: tachiyomi.domain.entries.anime.repository.AnimeRepository by lazy { appGraph.resolve() }
+    val mangaRepository: tachiyomi.domain.entries.manga.repository.MangaRepository by lazy { appGraph.resolve() }
+    val episodeRepository: tachiyomi.domain.items.episode.repository.EpisodeRepository by lazy { appGraph.resolve() }
+    val chapterRepository: tachiyomi.domain.items.chapter.repository.ChapterRepository by lazy { appGraph.resolve() }
+    val animeCategoryRepository: tachiyomi.domain.category.anime.repository.AnimeCategoryRepository by lazy { appGraph.resolve() }
+    val mangaCategoryRepository: tachiyomi.domain.category.manga.repository.MangaCategoryRepository by lazy { appGraph.resolve() }
+    val animeHistoryRepository: tachiyomi.domain.history.anime.repository.AnimeHistoryRepository by lazy { appGraph.resolve() }
+    val mangaHistoryRepository: tachiyomi.domain.history.manga.repository.MangaHistoryRepository by lazy { appGraph.resolve() }
+    val animeUpdatesRepository: tachiyomi.domain.updates.anime.repository.AnimeUpdatesRepository by lazy { appGraph.resolve() }
+    val mangaUpdatesRepository: tachiyomi.domain.updates.manga.repository.MangaUpdatesRepository by lazy { appGraph.resolve() }
+    val animeTrackRepository: tachiyomi.domain.track.anime.repository.AnimeTrackRepository by lazy { appGraph.resolve() }
+    val mangaTrackRepository: tachiyomi.domain.track.manga.repository.MangaTrackRepository by lazy { appGraph.resolve() }
+    val customButtonRepository: tachiyomi.domain.custombuttons.repository.CustomButtonRepository by lazy { appGraph.resolve() }
+    val episodeSegmentRepository: tachiyomi.domain.items.episode.segment.repository.EpisodeSegmentRepository by lazy { appGraph.resolve() }
+    val getLibraryAnime: tachiyomi.domain.entries.anime.interactor.GetLibraryAnime by lazy { appGraph.resolve() }
+    val getLibraryManga: tachiyomi.domain.entries.manga.interactor.GetLibraryManga by lazy { appGraph.resolve() }
+    val getAnimeCategories: tachiyomi.domain.category.anime.interactor.GetAnimeCategories by lazy { appGraph.resolve() }
+    val getMangaCategories: tachiyomi.domain.category.manga.interactor.GetMangaCategories by lazy { appGraph.resolve() }
+    val getCustomButtons: tachiyomi.domain.custombuttons.interactor.GetCustomButtons by lazy { appGraph.resolve() }
+    val getApplicationRelease: tachiyomi.domain.release.interactor.GetApplicationRelease by lazy { appGraph.resolve() }
+
     val discordRpc: DiscordRpcService = DiscordRpcService(
         scope = scope,
         configProvider = {

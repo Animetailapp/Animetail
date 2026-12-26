@@ -2,9 +2,45 @@ package mihon.app.di.injekt
 
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.addSingleton
+import uy.kohesive.injekt.api.addSingletonFactory
+import uy.kohesive.injekt.api.fullType
+import java.util.concurrent.ConcurrentHashMap
 
+/**
+ * Injekt-backed registrar mirroring Metro graph contributions for desktop.
+ */
 object MetroInjektRegistrar {
-    inline fun <reified T : Any> registerSingleton(instance: T) {
-        Injekt.addSingleton(instance)
+    private val registeredTypes = ConcurrentHashMap.newKeySet<String>()
+    private val categories = ConcurrentHashMap<String, MutableSet<String>>()
+
+    inline fun <reified T : Any> registerSingleton(instance: T, category: String = "core") {
+        Injekt.addSingleton(fullType<T>(), instance)
+        track(T::class.java.name, category)
+    }
+
+    inline fun <reified T : Any> registerSingletonFactory(category: String = "core", noinline factory: () -> T) {
+        Injekt.addSingletonFactory(fullType<T>(), factory)
+        track(T::class.java.name, category)
+    }
+
+    inline fun <reified I : Any, reified Impl : I> registerBinding(instance: Impl, category: String = "repo") {
+        Injekt.addSingleton(fullType<Impl>(), instance)
+        Injekt.addSingleton(fullType<I>(), instance)
+        track(Impl::class.java.name, category)
+        track(I::class.java.name, category)
+    }
+
+    fun track(typeName: String, category: String) {
+        registeredTypes.add(typeName)
+        categories.computeIfAbsent(category) { ConcurrentHashMap.newKeySet() }.add(typeName)
+    }
+
+    fun count(category: String): Int = categories[category]?.size ?: 0
+
+    fun totalRegistered(): Int = registeredTypes.size
+
+    fun resetTracking() {
+        registeredTypes.clear()
+        categories.clear()
     }
 }
