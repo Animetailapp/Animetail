@@ -193,7 +193,7 @@ import eu.kanade.presentation.browse.manga.components.BrowseMangaSourceComfortab
 import eu.kanade.presentation.browse.manga.components.BrowseMangaSourceListItem
 import eu.kanade.presentation.browse.manga.components.BrowseMangaSourceToolbar
 import eu.kanade.presentation.browse.BrowseSourceLoadingItem
-import com.animetail.desktop.ui.screens.SOURCE_BADGE_COLORS
+import eu.kanade.presentation.browse.SOURCE_BADGE_COLORS
 
 
 @OptIn(ExperimentalFoundationApi::class)

@@ -189,8 +189,19 @@ import eu.kanade.presentation.browse.manga.MangaExtensionsScreen
 import eu.kanade.presentation.browse.manga.MangaSourcesFilterScreen
 import eu.kanade.presentation.browse.manga.GlobalMangaSearchScreen
 import eu.kanade.presentation.browse.manga.MangaSourcesScreen
-import com.animetail.desktop.ui.screens.SOURCE_BADGE_COLORS
 
+
+
+val SOURCE_BADGE_COLORS = listOf(
+    androidx.compose.ui.graphics.Color(0xFF1565C0),
+    androidx.compose.ui.graphics.Color(0xFF2E7D32),
+    androidx.compose.ui.graphics.Color(0xFF6A1B9A),
+    androidx.compose.ui.graphics.Color(0xFFC62828),
+    androidx.compose.ui.graphics.Color(0xFF00695C),
+    androidx.compose.ui.graphics.Color(0xFFEF6C00),
+    androidx.compose.ui.graphics.Color(0xFF283593),
+    androidx.compose.ui.graphics.Color(0xFF4E342E),
+)
 
 @Composable
 fun BrowseScreen(

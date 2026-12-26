@@ -3,7 +3,7 @@ package eu.kanade.presentation.library.manga
 import androidx.compose.runtime.Composable
 import com.animetail.desktop.core.AppSettings
 import com.animetail.desktop.data.MediaType
-import com.animetail.desktop.ui.screens.EffectiveCategoryDisplay
+import eu.kanade.presentation.library.anime.EffectiveCategoryDisplay
 import eu.kanade.presentation.library.anime.LibraryFilterState
 import eu.kanade.presentation.library.anime.LibrarySettingsDialog
 

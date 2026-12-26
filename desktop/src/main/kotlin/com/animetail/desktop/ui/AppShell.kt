@@ -97,27 +97,29 @@ import com.animetail.desktop.i18n.LocalStrings
 import com.animetail.desktop.i18n.stringRes
 import com.animetail.desktop.ui.components.AnimetailLogoVector
 import com.animetail.desktop.ui.components.DesktopVerticalScrollbar
-import com.animetail.desktop.ui.screens.BrowseScreen
-import com.animetail.desktop.ui.screens.CategoriesManagerScreen
-import com.animetail.desktop.ui.screens.DownloadQueueScreen
-import com.animetail.desktop.ui.screens.DownloadsLibraryScreen
-import com.animetail.desktop.ui.screens.EmbeddedPlayerScreen
-import com.animetail.desktop.ui.screens.HistoryScreen
-import com.animetail.desktop.ui.screens.HomeFeedScreen
-import com.animetail.desktop.ui.screens.LibraryScreen
-import com.animetail.desktop.ui.screens.LibraryUpdateErrorsScreen
-import com.animetail.desktop.ui.screens.MangaReaderScreen
-import com.animetail.desktop.ui.screens.MediaDetailScreen
-import com.animetail.desktop.ui.screens.MigrationScreen
-import com.animetail.desktop.ui.screens.MoreScreen
-import com.animetail.desktop.ui.screens.OnboardingScreen
-import com.animetail.desktop.ui.screens.PlayerOverlayDialog
-import com.animetail.desktop.ui.screens.SettingsScreen
-import com.animetail.desktop.ui.screens.SourceCatalogScreen
-import com.animetail.desktop.ui.screens.SourceFeedScreen
-import com.animetail.desktop.ui.screens.StatsScreen
-import com.animetail.desktop.ui.screens.StorageScreen
-import com.animetail.desktop.ui.screens.UpdatesScreen
+import eu.kanade.presentation.browse.BrowseScreen
+import eu.kanade.presentation.browse.anime.SourceCatalogScreen
+import eu.kanade.presentation.browse.anime.SourceFeedScreen
+import eu.kanade.presentation.browse.manga.BrowseMangaSourceScreen
+import eu.kanade.presentation.category.CategoriesManagerScreen
+import eu.kanade.presentation.download.library.DownloadQueueScreen
+import eu.kanade.presentation.download.library.DownloadsLibraryScreen
+import eu.kanade.presentation.entries.anime.MediaDetailScreen as AnimeMediaDetailScreen
+import eu.kanade.presentation.entries.manga.MangaScreen as MangaMediaDetailScreen
+import eu.kanade.presentation.home.HomeFeedScreen
+import eu.kanade.presentation.libraryupdateerror.LibraryUpdateErrorsScreen
+import eu.kanade.presentation.more.MoreScreen
+import eu.kanade.presentation.more.onboarding.OnboardingScreen
+import eu.kanade.presentation.more.settings.screen.SettingsScreen
+import eu.kanade.presentation.more.stats.StatsScreen
+import eu.kanade.presentation.more.storage.StorageScreen
+import eu.kanade.tachiyomi.ui.player.EmbeddedPlayerScreen
+import eu.kanade.tachiyomi.ui.player.controls.PlayerOverlayDialog
+import eu.kanade.tachiyomi.ui.reader.MangaReaderScreen
+import mihon.feature.migration.list.MigrationScreen
+import eu.kanade.presentation.history.anime.HistoryScreen
+import eu.kanade.presentation.library.anime.LibraryScreen
+import eu.kanade.presentation.updates.anime.UpdatesScreen
 
 internal fun routeDisplayLabel(route: DesktopRoute, strings: DesktopStrings): String = when (route) {
     is DesktopRoute.Home -> strings.getOrDefault("label_home", "Home")
@@ -430,11 +432,19 @@ fun AppShell(appState: DesktopAppState) {
 
                             is DesktopRoute.CategoriesManager -> CategoriesManagerScreen(appState)
 
-                            is DesktopRoute.SourceCatalog -> SourceCatalogScreen(appState, r.source, r.initialQuery)
+                            is DesktopRoute.SourceCatalog -> if (r.source.mediaType == MediaType.MANGA) {
+                                BrowseMangaSourceScreen(appState, r.source, r.initialQuery)
+                            } else {
+                                SourceCatalogScreen(appState, r.source, r.initialQuery)
+                            }
 
                             is DesktopRoute.SourceFeed -> SourceFeedScreen(appState, r.source)
 
-                            is DesktopRoute.Detail -> MediaDetailScreen(appState, r.entry)
+                            is DesktopRoute.Detail -> if (r.entry.mediaType == MediaType.MANGA) {
+                                MangaMediaDetailScreen(appState = appState, initialEntry = r.entry)
+                            } else {
+                                AnimeMediaDetailScreen(appState = appState, initialEntry = r.entry)
+                            }
 
                             is DesktopRoute.Player -> EmbeddedPlayerScreen(
                                 appState = appState,

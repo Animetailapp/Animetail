@@ -16,8 +16,8 @@ interface SChapter : java.io.Serializable {
         get() = null
         set(_) {}
     var scanlator: String?
-    var scanlators: List<String>?
-        get() = null
+    var scanlators: List<String>
+        get() = emptyList()
         set(_) {}
     var date_upload: Long
     var memo: JsonObject
@@ -33,8 +33,8 @@ interface SChapter : java.io.Serializable {
     var note: String?
         get() = null
         set(_) {}
-    var stats: Stats?
-        get() = null
+    var stats: Stats
+        get() = Stats()
         set(_) {}
     var hasMusic: Boolean
         get() = false

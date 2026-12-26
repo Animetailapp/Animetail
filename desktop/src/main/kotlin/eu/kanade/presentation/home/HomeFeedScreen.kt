@@ -118,10 +118,10 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Locale
 import kotlin.random.Random
-import com.animetail.desktop.ui.screens.SecretCategoryLock
-import com.animetail.desktop.ui.screens.UpcomingReleaseEntry
-import com.animetail.desktop.ui.screens.computeUpcomingReleases
-import com.animetail.desktop.ui.screens.formatUpcomingDayLabel
+import eu.kanade.presentation.library.anime.SecretCategoryLock
+import eu.kanade.presentation.updates.anime.UpcomingReleaseEntry
+import eu.kanade.presentation.updates.anime.computeUpcomingReleases
+import eu.kanade.presentation.updates.anime.formatUpcomingDayLabel
 
 @Composable
 fun HomeFeedScreen(appState: DesktopAppState) {

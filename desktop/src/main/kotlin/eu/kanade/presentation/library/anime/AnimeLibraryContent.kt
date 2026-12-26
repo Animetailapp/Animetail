@@ -154,9 +154,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.Locale
 import kotlin.math.roundToInt
-import com.animetail.desktop.ui.screens.EffectiveCategoryDisplay
-import com.animetail.desktop.ui.screens.SecretCategoryLock
-import com.animetail.desktop.ui.screens.resolveCategoryDisplay
 import eu.kanade.presentation.library.DeleteLibraryEntryDialog
 import eu.kanade.presentation.library.components.BulkActionButton
 import eu.kanade.presentation.library.components.LibraryGroupHeader
@@ -169,6 +166,84 @@ import eu.kanade.presentation.library.components.LibraryTabs
 import eu.kanade.presentation.library.manga.MangaLibraryCompactGrid
 import eu.kanade.presentation.library.manga.MangaLibraryList
 import eu.kanade.presentation.updates.LibraryUpdateBanner
+
+/**
+ * Port of Android `SecretCategoryLock` (`SecretCategories.kt`):
+ * - Shared lock state across Anime and Manga libraries.
+ * - Unlocks on 5 rapid taps within 1500ms or via the overflow menu.
+ * - Auto-locks when switching away to another top-level destination (`onHomeTabShown`).
+ */
+object SecretCategoryLock {
+    private const val REQUIRED_TAPS = 5
+    private const val TAP_WINDOW_MS = 1500L
+
+    private val _unlocked = MutableStateFlow(false)
+    val unlocked: StateFlow<Boolean> = _unlocked.asStateFlow()
+
+    @Volatile
+    private var shownTabKey: String? = null
+
+    private var tapCount = 0
+    private var lastTapMs = 0L
+
+    fun unlock() {
+        _unlocked.value = true
+    }
+
+    fun lock() {
+        _unlocked.value = false
+        tapCount = 0
+    }
+
+    fun onHomeTabShown(tabKey: String) {
+        if (shownTabKey != null && tabKey != shownTabKey) {
+            lock()
+        }
+        shownTabKey = tabKey
+    }
+
+    /** Registers a tap on the Library title; returns `true` on the 5th rapid tap. */
+    fun registerTap(nowMs: Long = System.currentTimeMillis()): Boolean {
+        if (nowMs - lastTapMs > TAP_WINDOW_MS) {
+            tapCount = 1
+        } else {
+            tapCount++
+        }
+        lastTapMs = nowMs
+        if (tapCount >= REQUIRED_TAPS) {
+            tapCount = 0
+            return true
+        }
+        return false
+    }
+
+    fun isEntryLocked(entry: MediaEntry, secretCategoryIds: Set<Long>): Boolean {
+        if (_unlocked.value || secretCategoryIds.isEmpty()) return false
+        return entry.categoryIds.any { it in secretCategoryIds }
+    }
+}
+
+data class EffectiveCategoryDisplay(
+    val displayMode: LibraryDisplayMode,
+    val sortMode: LibrarySortMode,
+    val sortAsc: Boolean,
+    val columns: Int,
+    val hasOverride: Boolean = false,
+)
+
+fun resolveCategoryDisplay(
+    settings: AppSettings,
+    categoryId: Long?,
+): EffectiveCategoryDisplay {
+    val override = if (categoryId != null) settings.categorizedDisplaySettings[categoryId] else null
+    return EffectiveCategoryDisplay(
+        displayMode = override?.displayMode ?: settings.libraryDisplayMode,
+        sortMode = override?.sortMode ?: settings.librarySortMode,
+        sortAsc = override?.sortAsc ?: settings.librarySortAsc,
+        columns = override?.columns ?: settings.libraryColumns,
+        hasOverride = override != null,
+    )
+}
 
 @Composable
 fun LibraryScreen(appState: DesktopAppState, mediaType: MediaType = MediaType.ANIME) {

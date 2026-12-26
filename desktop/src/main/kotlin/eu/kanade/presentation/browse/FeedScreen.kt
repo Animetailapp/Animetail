@@ -185,7 +185,7 @@ import eu.kanade.presentation.browse.*
 import eu.kanade.presentation.browse.anime.*
 import eu.kanade.presentation.browse.components.FeedOrderListItem
 import eu.kanade.presentation.browse.components.SourceFeedAddDialog
-import com.animetail.desktop.ui.screens.SOURCE_BADGE_COLORS
+import eu.kanade.presentation.browse.SOURCE_BADGE_COLORS
 
 
 @Composable

@@ -8,11 +8,11 @@ import com.animetail.desktop.data.DesktopDatabase
 import com.animetail.desktop.extensions.ExtensionManager
 import com.animetail.desktop.extensions.LocalMangaPage
 import com.animetail.desktop.extensions.LocalSources
-import com.animetail.desktop.ui.screens.applyTappingInvert
-import com.animetail.desktop.ui.screens.computeEdgeLuminanceColor
-import com.animetail.desktop.ui.screens.loadReaderScrollOffset
-import com.animetail.desktop.ui.screens.resolveSmartFitContentScale
-import com.animetail.desktop.ui.screens.saveReaderScrollOffset
+import eu.kanade.tachiyomi.ui.reader.viewer.applyTappingInvert
+import eu.kanade.tachiyomi.ui.reader.viewer.computeEdgeLuminanceColor
+import eu.kanade.tachiyomi.ui.reader.viewer.loadReaderScrollOffset
+import eu.kanade.tachiyomi.ui.reader.viewer.resolveSmartFitContentScale
+import eu.kanade.tachiyomi.ui.reader.viewer.saveReaderScrollOffset
 import eu.kanade.tachiyomi.animesource.model.AnimeFilter
 import eu.kanade.tachiyomi.animesource.model.AnimeFilterList
 import eu.kanade.tachiyomi.source.model.SManga

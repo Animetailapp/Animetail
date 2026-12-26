@@ -155,9 +155,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import java.util.Locale
 import kotlin.random.Random
 import kotlin.math.roundToInt
-import com.animetail.desktop.ui.screens.EffectiveCategoryDisplay
-import com.animetail.desktop.ui.screens.SecretCategoryLock
-import com.animetail.desktop.ui.screens.resolveCategoryDisplay
 import eu.kanade.presentation.library.DeleteLibraryEntryDialog
 import eu.kanade.presentation.library.components.BulkActionButton
 import eu.kanade.presentation.library.components.LibraryGroupHeader

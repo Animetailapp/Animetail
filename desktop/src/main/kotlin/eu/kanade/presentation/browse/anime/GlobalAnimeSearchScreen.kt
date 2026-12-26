@@ -187,7 +187,7 @@ import eu.kanade.presentation.browse.anime.components.GlobalAnimeSearchCardRowIt
 import eu.kanade.presentation.browse.anime.components.GlobalAnimeSearchToolbar
 import eu.kanade.presentation.browse.manga.components.GlobalMangaSearchCardRowItem
 import eu.kanade.presentation.browse.manga.components.GlobalMangaSearchToolbar
-import com.animetail.desktop.ui.screens.SOURCE_BADGE_COLORS
+import eu.kanade.presentation.browse.SOURCE_BADGE_COLORS
 
 
 sealed interface GlobalSourceResult {

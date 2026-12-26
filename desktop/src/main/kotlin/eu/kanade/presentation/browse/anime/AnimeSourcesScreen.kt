@@ -187,7 +187,7 @@ import eu.kanade.presentation.browse.anime.components.BaseAnimeSourceItem
 import eu.kanade.presentation.browse.manga.components.BaseMangaSourceItem
 import eu.kanade.presentation.browse.components.ContentWarningLabel
 import eu.kanade.presentation.browse.components.ExtensionPill
-import com.animetail.desktop.ui.screens.SOURCE_BADGE_COLORS
+import eu.kanade.presentation.browse.SOURCE_BADGE_COLORS
 
 
 @Composable

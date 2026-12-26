@@ -3,7 +3,7 @@ package eu.kanade.tachiyomi.ui.updates
 import androidx.compose.runtime.Composable
 import com.animetail.desktop.i18n.stringRes
 import com.animetail.desktop.ui.DesktopAppState
-import com.animetail.desktop.ui.screens.UpdatesScreen
+import eu.kanade.presentation.updates.anime.UpdatesScreen
 
 object UpdatesTab {
     @Composable

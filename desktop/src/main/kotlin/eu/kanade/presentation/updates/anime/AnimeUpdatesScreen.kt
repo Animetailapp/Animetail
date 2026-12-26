@@ -125,17 +125,205 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.time.temporal.ChronoUnit
 import java.util.Locale
-import com.animetail.desktop.ui.screens.SecretCategoryLock
-import com.animetail.desktop.ui.screens.UpcomingReleaseEntry
-import com.animetail.desktop.ui.screens.computeUpcomingReleases
-import com.animetail.desktop.ui.screens.formatUpcomingDayLabel
-import com.animetail.desktop.ui.screens.groupUpcomingByDay
+import eu.kanade.presentation.library.anime.SecretCategoryLock
 import eu.kanade.presentation.updates.UpdatesFilterDialog
 import eu.kanade.presentation.updates.UpdatesFilterState
 import eu.kanade.presentation.updates.UpdatesSectionMode
 import eu.kanade.presentation.updates.UpdateTriState
 import eu.kanade.presentation.updates.matchesUpdateTriState
 import eu.kanade.presentation.updates.LibraryUpdateBanner
+
+data class UpcomingReleaseEntry(
+    val entry: MediaEntry,
+    val releaseDate: LocalDate,
+    val airingTimeMillis: Long? = null,
+    val episodeNumber: Int? = null,
+    val isFromTracker: Boolean = false,
+)
+
+private const val RECENT_RELEASES_WINDOW = 5
+private const val MISSED_RELEASES_LIMIT = 3
+private const val COUR_EPISODES = 13
+private const val MILLIS_PER_WEEK = 7L * 86_400_000L
+
+/**
+ * Computes release dates from [today] through [until] for [entry], matching Android commit #680:
+ * - Finished entries (or entries that reached [total]) only show on [today] if their latest item came out today.
+ * - For anime with a valid tracker airing time, places the exact episode on its exact airing day and repeats weekly
+ *   up to [total] (or estimated 13-ep cour) through [until].
+ * - Otherwise calculates the median gap between recent release days and repeats from the newest release day.
+ */
+fun computeUpcomingReleases(
+    entry: MediaEntry,
+    releases: List<Pair<Double, Long>>,
+    total: Int?,
+    today: LocalDate,
+    until: LocalDate,
+    zoneId: ZoneId = ZoneId.systemDefault(),
+    nowMillis: Long = System.currentTimeMillis(),
+    trackerAiringTimeRaw: Long = 0L,
+    trackerNextEpisode: Int = 0,
+): List<UpcomingReleaseEntry> {
+    if (until.isBefore(today)) return emptyList()
+    val releaseDays = releases
+        .asSequence()
+        .map { SmartUpdateSchedule.normalizeEpochMillis(it.second) }
+        .filter { it > 0L }
+        .map { Instant.ofEpochMilli(it).atZone(zoneId).toLocalDate() }
+        .distinct()
+        .sortedDescending()
+        .toList()
+    val lastRelease = releaseDays.firstOrNull()
+    val latestNum = releases.maxOfOrNull { it.first }?.toInt()?.coerceAtLeast(0) ?: 0
+    val effectiveTotal = total?.takeIf { it > 0 } ?: if (entry.mediaType == MediaType.ANIME && latestNum > 0) {
+        ((latestNum + COUR_EPISODES - 1) / COUR_EPISODES) * COUR_EPISODES
+    } else {
+        null
+    }
+    val remaining = effectiveTotal?.let { it - latestNum }
+    val finished = entry.status == MediaStatus.COMPLETED || entry.status == MediaStatus.PUBLISHING_FINISHED
+
+    if (finished || (total != null && total > 0 && remaining != null && remaining <= 0)) {
+        return if (lastRelease == today) {
+            listOf(
+                UpcomingReleaseEntry(
+                    entry = entry,
+                    releaseDate = today,
+                    episodeNumber = latestNum.takeIf { it > 0 },
+                ),
+            )
+        } else {
+            emptyList()
+        }
+    }
+
+    val airingMillis = SmartUpdateSchedule.normalizeEpochMillis(trackerAiringTimeRaw)
+    if (entry.mediaType == MediaType.ANIME && airingMillis > 0L) {
+        val airingDate = Instant.ofEpochMilli(airingMillis).atZone(zoneId).toLocalDate()
+        val maxItems = remaining?.coerceAtLeast(1) ?: Int.MAX_VALUE
+        if (!airingDate.isAfter(until) && !airingDate.isBefore(today)) {
+            val baseEp = trackerNextEpisode.takeIf { it > 0 } ?: (latestNum + 1).takeIf { it > 0 }
+            val result = mutableListOf<UpcomingReleaseEntry>()
+            var d = airingDate
+            var t = airingMillis
+            var offset = 0
+            while (!d.isAfter(until) && result.size < maxItems) {
+                result += UpcomingReleaseEntry(
+                    entry = entry,
+                    releaseDate = d,
+                    airingTimeMillis = t,
+                    episodeNumber = baseEp?.let { it + offset },
+                    isFromTracker = true,
+                )
+                d = d.plusDays(7)
+                t += MILLIS_PER_WEEK
+                offset++
+            }
+            return result
+        } else if (airingDate.isBefore(today) && airingMillis >= nowMillis - MILLIS_PER_WEEK) {
+            val nextDate = airingDate.plusDays(7)
+            if (!nextDate.isBefore(today) && !nextDate.isAfter(until)) {
+                val baseEp = trackerNextEpisode.takeIf { it > 0 }?.let { it + 1 }
+                    ?: (latestNum + 1).takeIf { it > 0 }
+                return listOf(
+                    UpcomingReleaseEntry(
+                        entry = entry,
+                        releaseDate = nextDate,
+                        airingTimeMillis = airingMillis + MILLIS_PER_WEEK,
+                        episodeNumber = baseEp,
+                        isFromTracker = true,
+                    ),
+                )
+            }
+        }
+    }
+
+    val interval = computeMedianIntervalDays(releaseDays) ?: return emptyList()
+    if (lastRelease == null || ChronoUnit.DAYS.between(lastRelease, today) > interval * (MISSED_RELEASES_LIMIT + 1)) {
+        return emptyList()
+    }
+    if (remaining != null && remaining <= 0) return emptyList()
+
+    val daysSinceRelease = ChronoUnit.DAYS.between(lastRelease, today).coerceAtLeast(0L).toInt()
+    val steps = (daysSinceRelease + interval - 1) / interval
+    var nextDate = lastRelease.plusDays((steps * interval).toLong())
+    val maxItems = remaining ?: Int.MAX_VALUE
+    val result = mutableListOf<UpcomingReleaseEntry>()
+    var offset = 1
+    while (!nextDate.isAfter(until) && result.size < maxItems) {
+        result += UpcomingReleaseEntry(
+            entry = entry,
+            releaseDate = nextDate,
+            episodeNumber = (latestNum + offset).takeIf { latestNum > 0 },
+            isFromTracker = false,
+        )
+        nextDate = nextDate.plusDays(interval.toLong())
+        offset++
+    }
+    return result
+}
+
+private fun computeMedianIntervalDays(releaseDaysDesc: List<LocalDate>): Int? {
+    if (releaseDaysDesc.size < 2) return null
+    val gaps = releaseDaysDesc.take(RECENT_RELEASES_WINDOW + 1)
+        .zipWithNext { newer, older -> ChronoUnit.DAYS.between(older, newer).toInt() }
+        .filter { it > 0 }
+    if (gaps.isEmpty()) return null
+    val regularGaps = gaps.filter { it > 1 }.ifEmpty { gaps }.sorted()
+    return regularGaps[(regularGaps.size - 1) / 2]
+}
+
+/**
+ * Formats an upcoming release date strictly in the active locale:
+ * - Today -> `relative_time_today`
+ * - Within 7 days -> `upcoming_relative_time` / localized weekday + short date
+ * - Further out -> localized medium date (or custom user format)
+ */
+fun formatUpcomingDayLabel(
+    date: LocalDate,
+    strings: DesktopStrings,
+    settings: AppSettings,
+    today: LocalDate = LocalDate.now(),
+): String {
+    val diff = ChronoUnit.DAYS.between(today, date).toInt()
+    return when {
+        diff == 0 -> strings.getOrDefault("relative_time_today", "Today")
+        diff == 1 -> {
+            val weekday = date.format(DateTimeFormatter.ofPattern("EEEE", strings.locale))
+                .replaceFirstChar { it.titlecase(strings.locale) }
+            "${strings.getOrDefault("desktop_tomorrow", "Tomorrow")} · $weekday"
+        }
+        diff in 2..6 -> {
+            date.format(DateTimeFormatter.ofPattern("EEEE, d MMM", strings.locale))
+                .replaceFirstChar { it.titlecase(strings.locale) }
+        }
+        settings.dateFormat.isNotBlank() -> {
+            runCatching { date.format(DateTimeFormatter.ofPattern(settings.dateFormat, strings.locale)) }
+                .getOrElse {
+                    date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(strings.locale))
+                }
+        }
+        else -> {
+            date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(strings.locale))
+        }
+    }
+}
+
+/** Groups upcoming entries strictly by exact release date (ascending). */
+fun groupUpcomingByDay(
+    items: List<UpcomingReleaseEntry>,
+): List<Pair<LocalDate, List<UpcomingReleaseEntry>>> =
+    items.groupBy { it.releaseDate }
+        .entries
+        .sortedBy { it.key }
+        .map { (date, list) ->
+            date to list.sortedWith(
+                compareBy<UpcomingReleaseEntry>(
+                    { it.airingTimeMillis ?: Long.MAX_VALUE },
+                    { it.entry.effectiveTitle.lowercase(Locale.ROOT) },
+                ),
+            )
+        }
 
 data class UpdateRowMeta(
     val entry: MediaEntry?,

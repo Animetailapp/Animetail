@@ -35,7 +35,7 @@ import com.animetail.desktop.data.MediaType
 import com.animetail.desktop.extensions.DesktopSourceDescriptor
 import com.animetail.desktop.i18n.LocalStrings
 import com.animetail.desktop.i18n.stringRes
-import com.animetail.desktop.ui.screens.SOURCE_BADGE_COLORS
+import eu.kanade.presentation.browse.SOURCE_BADGE_COLORS
 import com.animetail.desktop.ui.theme.SECONDARY_ALPHA
 import eu.kanade.presentation.browse.anime.formatLanguageGroupLabel
 import java.io.File

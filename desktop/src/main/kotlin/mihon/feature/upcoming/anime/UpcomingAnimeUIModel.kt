@@ -1,6 +1,6 @@
 package mihon.feature.upcoming.anime
 
-import com.animetail.desktop.ui.screens.UpcomingReleaseEntry
+import eu.kanade.presentation.updates.anime.UpcomingReleaseEntry
 
 /**
  * Desktop counterpart of Android `UpcomingAnimeUIModel.kt`.

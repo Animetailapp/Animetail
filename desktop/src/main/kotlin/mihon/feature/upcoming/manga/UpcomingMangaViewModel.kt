@@ -2,7 +2,7 @@ package mihon.feature.upcoming.manga
 
 import com.animetail.desktop.data.MediaType
 import com.animetail.desktop.ui.DesktopAppState
-import com.animetail.desktop.ui.screens.computeUpcomingReleases
+import eu.kanade.presentation.updates.anime.computeUpcomingReleases
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow

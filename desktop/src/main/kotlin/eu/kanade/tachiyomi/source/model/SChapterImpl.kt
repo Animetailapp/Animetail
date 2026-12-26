@@ -13,13 +13,13 @@ class SChapterImpl : SChapter {
     override var number: String? = null
     override var volume: String? = null
     override var scanlator: String? = null
-    override var scanlators: List<String>? = null
+    override var scanlators: List<String> = emptyList()
     override var date_upload: Long = 0L
     override var memo: JsonObject = EMPTY_CHAPTER_JSON
     override var language: String? = null
     override var thumbnail: SChapter.Thumbnail? = null
     override var contentAccess: SChapter.ContentAccess = SChapter.ContentAccess.Open
     override var note: String? = null
-    override var stats: SChapter.Stats? = null
+    override var stats: SChapter.Stats = SChapter.Stats()
     override var hasMusic: Boolean = false
 }

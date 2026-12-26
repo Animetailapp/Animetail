@@ -4,7 +4,7 @@ import androidx.compose.runtime.Composable
 import com.animetail.desktop.data.MediaType
 import com.animetail.desktop.i18n.stringRes
 import com.animetail.desktop.ui.DesktopAppState
-import com.animetail.desktop.ui.screens.LibraryScreen
+import eu.kanade.presentation.library.anime.LibraryScreen
 
 object AnimeLibraryTab {
     @Composable

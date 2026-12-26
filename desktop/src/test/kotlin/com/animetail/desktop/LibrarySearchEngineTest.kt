@@ -12,10 +12,10 @@ import com.animetail.desktop.data.MediaStatus
 import com.animetail.desktop.data.MediaType
 import com.animetail.desktop.extensions.SmartUpdateSchedule
 import com.animetail.desktop.i18n.LocaleManager
-import com.animetail.desktop.ui.screens.SecretCategoryLock
-import com.animetail.desktop.ui.screens.computeUpcomingReleases
-import com.animetail.desktop.ui.screens.groupUpcomingByDay
-import com.animetail.desktop.ui.screens.resolveCategoryDisplay
+import eu.kanade.presentation.library.anime.SecretCategoryLock
+import eu.kanade.presentation.updates.anime.computeUpcomingReleases
+import eu.kanade.presentation.updates.anime.groupUpcomingByDay
+import eu.kanade.presentation.library.anime.resolveCategoryDisplay
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
