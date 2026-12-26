@@ -56,6 +56,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
+import mihon.app.di.appGraph
 import mihon.core.navigation.LocalNavigator
 import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.core.common.util.lang.launchUI
@@ -75,6 +76,7 @@ import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.screens.LoadingScreen
+import tachiyomi.presentation.core.util.collectAsState
 import tachiyomi.presentation.core.util.selectedBackground
 
 @Composable
@@ -84,6 +86,16 @@ fun ClearAnimeDatabaseScreen() {
     val viewModel = metroViewModel<ClearAnimeDatabaseViewModel>()
     val state by viewModel.state.collectAsState()
     val scope = rememberCoroutineScope()
+    val confirmClear by remember { context.appGraph.libraryPreferences.confirmDatabaseClear }.collectAsState()
+
+    fun clearSelected(keepWatchedAnime: Boolean) {
+        scope.launchUI {
+            viewModel.removeAnimeBySourceId(keepWatchedAnime)
+            viewModel.clearSelection()
+            viewModel.hideConfirmation()
+            context.toast(MR.strings.clear_database_completed)
+        }
+    }
 
     when (val s = state) {
         is ClearAnimeDatabaseViewModel.State.Loading -> LoadingScreen()
@@ -98,14 +110,7 @@ fun ClearAnimeDatabaseScreen() {
                     onDismissRequest = viewModel::hideConfirmation,
                     confirmButton = {
                         TextButton(
-                            onClick = {
-                                scope.launchUI {
-                                    viewModel.removeAnimeBySourceId(keepWatchedAnime)
-                                    viewModel.clearSelection()
-                                    viewModel.hideConfirmation()
-                                    context.toast(MR.strings.clear_database_completed)
-                                }
-                            },
+                            onClick = { clearSelected(keepWatchedAnime) },
                         ) {
                             Text(text = stringResource(MR.strings.action_ok))
                         }
@@ -207,7 +212,15 @@ fun ClearAnimeDatabaseScreen() {
                             modifier = Modifier
                                 .padding(horizontal = 16.dp, vertical = 8.dp)
                                 .fillMaxWidth(),
-                            onClick = viewModel::showConfirmation,
+                            onClick = {
+                                if (confirmClear) {
+                                    viewModel.showConfirmation()
+                                } else {
+                                    clearSelected(
+                                        keepWatchedAnime = true,
+                                    )
+                                }
+                            },
                             enabled = s.selection.isNotEmpty(),
                         ) {
                             Text(

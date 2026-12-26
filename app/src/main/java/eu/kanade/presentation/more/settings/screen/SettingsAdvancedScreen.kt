@@ -211,6 +211,7 @@ data object SettingsAdvancedScreen : SearchableSettings {
     @Composable
     private fun getDataGroup(): Preference.PreferenceGroup {
         val context = LocalContext.current
+        val libraryPreferences = remember { context.appGraph.libraryPreferences }
         val navigator = LocalNavigator.current
 
         return Preference.PreferenceGroup(
@@ -234,6 +235,11 @@ data object SettingsAdvancedScreen : SearchableSettings {
                     title = stringResource(AYMR.strings.pref_clear_anime_database),
                     subtitle = stringResource(AYMR.strings.pref_clear_anime_database_summary),
                     onClick = { navigator.push(ClearAnimeDatabaseRoute) },
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = libraryPreferences.confirmDatabaseClear,
+                    title = stringResource(TLMR.strings.pref_confirm_database_clear),
+                    subtitle = stringResource(TLMR.strings.pref_confirm_database_clear_summary),
                 ),
             ),
         )

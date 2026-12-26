@@ -105,6 +105,8 @@ fun PlayerSheets(
     sleepTimerTimeRemaining: Int,
     onStartSleepTimer: (Int) -> Unit,
     buttons: ImmutableList<CustomButton>,
+    showScreenshotButton: Boolean,
+    onOpenScreenshot: () -> Unit,
 
     // Screenshot sheet
     isLocalSource: Boolean,
@@ -228,6 +230,8 @@ fun PlayerSheets(
                 onDismissRequest = onDismissRequest,
                 onEnterFiltersPanel = { onOpenPanel(Panels.VideoFilters) },
                 customButtons = buttons,
+                showScreenshotButton = showScreenshotButton,
+                onOpenScreenshot = onOpenScreenshot,
             )
         }
 
