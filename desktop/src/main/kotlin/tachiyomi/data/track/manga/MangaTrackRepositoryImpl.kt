@@ -1,0 +1,79 @@
+package tachiyomi.data.track.manga
+
+import com.animetail.desktop.data.DesktopDatabase
+import com.animetail.desktop.data.MediaType
+import com.animetail.desktop.data.TrackItem
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import tachiyomi.domain.track.manga.model.MangaTrack
+import tachiyomi.domain.track.manga.repository.MangaTrackRepository
+
+class MangaTrackRepositoryImpl(
+    private val db: DesktopDatabase,
+) : MangaTrackRepository {
+
+    override suspend fun getTrackByMangaId(id: Long): MangaTrack? =
+        getTracksByMangaId(id).firstOrNull()
+
+    override suspend fun getMangaTracks(): List<MangaTrack> =
+        db.getAllEntries(MediaType.MANGA).flatMap { getTracksByMangaId(it.id) }
+
+    override suspend fun getTracksByMangaIds(mangaIds: List<Long>): List<MangaTrack> =
+        mangaIds.flatMap { getTracksByMangaId(it) }
+
+    override suspend fun getTracksByMangaId(mangaId: Long): List<MangaTrack> =
+        db.getTracks(mangaId).filter { it.mediaType == MediaType.MANGA }.map { it.toDomain() }
+
+    override fun getMangaTracksAsFlow(): Flow<List<MangaTrack>> =
+        db.changes.map { getMangaTracks() }
+
+    override fun getTracksByMangaIdAsFlow(mangaId: Long): Flow<List<MangaTrack>> =
+        db.changes.map { getTracksByMangaId(mangaId) }
+
+    override suspend fun delete(mangaId: Long, trackerId: Long) {
+        db.deleteTrack(mangaId, trackerId)
+    }
+
+    override suspend fun upsertManga(track: MangaTrack) {
+        db.upsertTrack(
+            TrackItem(
+                id = track.id,
+                mediaType = MediaType.MANGA,
+                entryId = track.mangaId,
+                trackerId = track.trackerId,
+                remoteId = track.remoteId,
+                libraryId = track.libraryId,
+                title = track.title,
+                progress = track.lastChapterRead,
+                totalCount = track.totalChapters,
+                status = track.status,
+                score = track.score,
+                remoteUrl = track.remoteUrl,
+                startDate = track.startDate,
+                finishDate = track.finishDate,
+                isPrivate = track.private,
+            ),
+        )
+    }
+
+    override suspend fun upsertAllManga(tracks: List<MangaTrack>) {
+        tracks.forEach { upsertManga(it) }
+    }
+
+    private fun TrackItem.toDomain() = MangaTrack(
+        id = id,
+        mangaId = entryId,
+        trackerId = trackerId,
+        remoteId = remoteId,
+        libraryId = libraryId,
+        title = title,
+        lastChapterRead = progress,
+        totalChapters = totalCount,
+        status = status,
+        score = score,
+        remoteUrl = remoteUrl,
+        startDate = startDate,
+        finishDate = finishDate,
+        private = isPrivate,
+    )
+}

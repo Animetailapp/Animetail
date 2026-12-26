@@ -1,0 +1,69 @@
+package tachiyomi.data
+
+import eu.kanade.tachiyomi.animesource.model.AnimeUpdateStrategy
+import eu.kanade.tachiyomi.animesource.model.Credit
+import eu.kanade.tachiyomi.animesource.model.FetchType
+import eu.kanade.tachiyomi.source.model.UpdateStrategy
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import mihon.core.common.extensions.toByteArray
+import mihon.core.common.extensions.toJsonObject
+import java.util.Date
+
+interface ColumnAdapter<T : Any, S : Any> {
+    fun decode(databaseValue: S): T
+    fun encode(value: T): S
+}
+
+object DateColumnAdapter : ColumnAdapter<Date, Long> {
+    override fun decode(databaseValue: Long): Date = Date(databaseValue)
+    override fun encode(value: Date): Long = value.time
+}
+
+private const val LIST_OF_STRINGS_SEPARATOR = ", "
+
+object StringListColumnAdapter : ColumnAdapter<List<String>, String> {
+    override fun decode(databaseValue: String): List<String> =
+        if (databaseValue.isEmpty()) emptyList() else databaseValue.split(LIST_OF_STRINGS_SEPARATOR)
+
+    override fun encode(value: List<String>): String = value.joinToString(separator = LIST_OF_STRINGS_SEPARATOR)
+}
+
+object MangaUpdateStrategyColumnAdapter : ColumnAdapter<UpdateStrategy, Long> {
+    override fun decode(databaseValue: Long): UpdateStrategy =
+        UpdateStrategy.entries.getOrElse(databaseValue.toInt()) { UpdateStrategy.ALWAYS_UPDATE }
+
+    override fun encode(value: UpdateStrategy): Long = value.ordinal.toLong()
+}
+
+typealias UpdateStrategyColumnAdapter = MangaUpdateStrategyColumnAdapter
+
+object AnimeUpdateStrategyColumnAdapter : ColumnAdapter<AnimeUpdateStrategy, Long> {
+    override fun decode(databaseValue: Long): AnimeUpdateStrategy =
+        AnimeUpdateStrategy.entries.getOrElse(databaseValue.toInt()) { AnimeUpdateStrategy.ALWAYS_UPDATE }
+
+    override fun encode(value: AnimeUpdateStrategy): Long = value.ordinal.toLong()
+}
+
+object FetchTypeColumnAdapter : ColumnAdapter<FetchType, Long> {
+    override fun decode(databaseValue: Long): FetchType =
+        FetchType.entries.getOrElse(databaseValue.toInt()) { FetchType.Episodes }
+
+    override fun encode(value: FetchType): Long = value.ordinal.toLong()
+}
+
+object CastColumnAdapter : ColumnAdapter<List<Credit>, String> {
+    override fun decode(databaseValue: String): List<Credit> = runCatching {
+        if (databaseValue.isEmpty()) emptyList() else Json.decodeFromString(ListSerializer(Credit.serializer()), databaseValue)
+    }.getOrDefault(emptyList())
+
+    override fun encode(value: List<Credit>): String = runCatching {
+        Json.encodeToString(ListSerializer(Credit.serializer()), value)
+    }.getOrDefault("")
+}
+
+object MemoColumnAdapter : ColumnAdapter<JsonObject, ByteArray> {
+    override fun decode(databaseValue: ByteArray): JsonObject = databaseValue.toJsonObject()
+    override fun encode(value: JsonObject): ByteArray = value.toByteArray()
+}

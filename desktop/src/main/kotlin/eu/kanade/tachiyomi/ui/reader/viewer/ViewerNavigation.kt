@@ -201,33 +201,11 @@ enum class TapAction {
  * KindlishNavigation, RightAndLeftNavigation, DisabledNavigation).
  */
 fun resolveTapAction(mode: TapZoneMode, nx: Float, ny: Float): TapAction = when (mode) {
-    TapZoneMode.DISABLED -> TapAction.MENU
-
-    TapZoneMode.L_SHAPED -> when {
-        ny < 0.33f -> TapAction.PREV
-        ny >= 0.66f -> TapAction.NEXT
-        nx < 0.33f -> TapAction.PREV
-        nx >= 0.66f -> TapAction.NEXT
-        else -> TapAction.MENU
-    }
-
-    TapZoneMode.EDGE -> when {
-        nx < 0.33f || nx >= 0.66f -> TapAction.NEXT
-        ny >= 0.66f -> TapAction.PREV
-        else -> TapAction.MENU
-    }
-
-    TapZoneMode.KINDLISH -> when {
-        ny < 0.33f -> TapAction.MENU
-        nx < 0.33f -> TapAction.PREV
-        else -> TapAction.NEXT
-    }
-
-    TapZoneMode.RIGHT_AND_LEFT -> when {
-        nx < 0.33f -> TapAction.LEFT
-        nx >= 0.66f -> TapAction.RIGHT
-        else -> TapAction.MENU
-    }
+    TapZoneMode.DISABLED -> eu.kanade.tachiyomi.ui.reader.viewer.navigation.DisabledNavigation.getAction(nx, ny)
+    TapZoneMode.L_SHAPED -> eu.kanade.tachiyomi.ui.reader.viewer.navigation.LNavigation.getAction(nx, ny)
+    TapZoneMode.EDGE -> eu.kanade.tachiyomi.ui.reader.viewer.navigation.EdgeNavigation.getAction(nx, ny)
+    TapZoneMode.KINDLISH -> eu.kanade.tachiyomi.ui.reader.viewer.navigation.KindlishNavigation.getAction(nx, ny)
+    TapZoneMode.RIGHT_AND_LEFT -> eu.kanade.tachiyomi.ui.reader.viewer.navigation.RightAndLeftNavigation.getAction(nx, ny)
 }
 
 

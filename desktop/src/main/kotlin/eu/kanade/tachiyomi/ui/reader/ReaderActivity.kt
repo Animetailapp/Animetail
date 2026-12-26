@@ -387,12 +387,10 @@ fun MangaReaderScreen(
         }
         if (offlineFile != null) {
             val localPages = withContext(Dispatchers.IO) {
-                LocalSources.readLocalChapterPages(offlineFile.absolutePath).map { page ->
-                    when (page) {
-                        is LocalMangaPage.FilePage -> ReaderPageData.LocalFile(page.index, page.file)
-                        is LocalMangaPage.ZipPage -> ReaderPageData.LocalZip(page.index, page.zipFile, page.entryName)
-                    }
-                }
+                val rChapter = eu.kanade.tachiyomi.ui.reader.model.ReaderChapter(currentChapter)
+                eu.kanade.tachiyomi.ui.reader.loader.ChapterLoader()
+                    .loadChapter(rChapter, offlineFile)
+                    .mapNotNull { it.data }
             }
             if (localPages.isNotEmpty()) {
                 pages = localPages
@@ -419,18 +417,14 @@ fun MangaReaderScreen(
             return@LaunchedEffect
         }
         val detected = withContext(Dispatchers.IO) {
-            var tallCount = 0
-            val sample = pages.take(3)
-            sample.forEach { pg ->
+            val sampleDims = pages.take(3).mapNotNull { pg ->
                 runCatching {
-                    val bytes = readPageBytes(pg, networkHelper) ?: return@runCatching
-                    val img = ImageIO.read(ByteArrayInputStream(bytes)) ?: return@runCatching
-                    if (img.width > 0 && img.height.toFloat() / img.width.toFloat() >= 1.85f) {
-                        tallCount++
-                    }
-                }
+                    val bytes = readPageBytes(pg, networkHelper) ?: return@runCatching null
+                    val img = ImageIO.read(ByteArrayInputStream(bytes)) ?: return@runCatching null
+                    img.width to img.height
+                }.getOrNull()
             }
-            tallCount >= minOf(2, sample.size) && sample.isNotEmpty()
+            eu.kanade.tachiyomi.ui.reader.setting.WebtoonDetection.isWebtoonSample(sampleDims)
         }
         if (detected) {
             autoDetectedWebtoon = true

@@ -18,8 +18,8 @@ interface SManga : java.io.Serializable {
     var initialized: Boolean
     var cast: List<Credit>?
     var memo: JsonObject
-    var altTitles: List<String>?
-        get() = null
+    var altTitles: List<String>
+        get() = emptyList()
         set(_) {}
     var banner: String?
         get() = null
@@ -27,11 +27,11 @@ interface SManga : java.io.Serializable {
     var contentRating: ContentRating?
         get() = null
         set(_) {}
-    var externalLinks: List<ExternalLink>?
-        get() = null
+    var externalLinks: List<ExternalLink>
+        get() = emptyList()
         set(_) {}
-    var extraInfo: List<ExtraInfo>?
-        get() = null
+    var extraInfo: List<ExtraInfo>
+        get() = emptyList()
         set(_) {}
     var language: String?
         get() = null
@@ -45,16 +45,16 @@ interface SManga : java.io.Serializable {
     var readingMode: ReadingMode?
         get() = null
         set(_) {}
-    var stats: Stats?
-        get() = null
+    var stats: Stats
+        get() = Stats()
         set(_) {}
-    var trackers: Map<Tracker, String>?
-        get() = null
+    var trackers: Map<Tracker, String>
+        get() = emptyMap()
         set(_) {}
 
     fun getGenres(): List<String>? {
-        if (genre.isNullOrBlank()) return null
-        return genre?.split(", ")?.map { it.trim() }?.filterNot { it.isBlank() }?.distinct()
+        if (genre.isNullOrBlank()) return emptyList()
+        return genre?.split(", ")?.map { it.trim() }?.filterNot { it.isBlank() }?.distinct().orEmpty()
     }
 
     fun setGenres(genres: List<String>?) {

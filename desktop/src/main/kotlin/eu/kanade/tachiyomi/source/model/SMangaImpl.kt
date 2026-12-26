@@ -20,15 +20,15 @@ class SMangaImpl : SManga {
     override var initialized: Boolean = false
     override var cast: List<Credit>? = null
     override var memo: JsonObject = EMPTY_MANGA_JSON
-    override var altTitles: List<String>? = null
+    override var altTitles: List<String> = emptyList()
     override var banner: String? = null
     override var contentRating: SManga.ContentRating? = null
-    override var externalLinks: List<SManga.ExternalLink>? = null
-    override var extraInfo: List<SManga.ExtraInfo>? = null
+    override var externalLinks: List<SManga.ExternalLink> = emptyList()
+    override var extraInfo: List<SManga.ExtraInfo> = emptyList()
     override var language: String? = null
     override var originalLanguage: String? = null
     override var rating: SManga.Rating? = null
     override var readingMode: SManga.ReadingMode? = null
-    override var stats: SManga.Stats? = null
-    override var trackers: Map<SManga.Tracker, String>? = null
+    override var stats: SManga.Stats = SManga.Stats()
+    override var trackers: Map<SManga.Tracker, String> = emptyMap()
 }

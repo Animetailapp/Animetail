@@ -593,4 +593,28 @@ class AndroidCompatTest {
             arr[0]?.encoding shouldBe "deflate"
         }
     }
+
+    @Test
+    fun `SManga tachiyomix 1_6 collection defaults are non-null and SystemClock works`() {
+        val manga = SManga.create().apply {
+            url = "/manga/test"
+            title = "Test"
+        }
+        manga.altTitles shouldBe emptyList()
+        manga.externalLinks shouldBe emptyList()
+        manga.extraInfo shouldBe emptyList()
+        manga.trackers shouldBe emptyMap()
+        manga.stats shouldBe SManga.Stats()
+        manga.getGenres() shouldBe emptyList()
+
+        val copied = manga.copy()
+        copied.altTitles shouldBe emptyList()
+        copied.externalLinks shouldBe emptyList()
+        copied.extraInfo shouldBe emptyList()
+        copied.trackers shouldBe emptyMap()
+        copied.stats shouldBe SManga.Stats()
+
+        (android.os.SystemClock.elapsedRealtime() >= 0L) shouldBe true
+        (android.os.SystemClock.uptimeMillis() >= 0L) shouldBe true
+    }
 }

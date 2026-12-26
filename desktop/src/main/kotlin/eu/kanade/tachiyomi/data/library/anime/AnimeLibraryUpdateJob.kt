@@ -1,0 +1,23 @@
+package eu.kanade.tachiyomi.data.library.anime
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+class AnimeLibraryUpdateJob(
+    private val notifier: AnimeLibraryUpdateNotifier = AnimeLibraryUpdateNotifier(),
+) {
+    suspend fun run(
+        categoryId: Long? = null,
+        updateAction: suspend (Long?) -> List<Pair<String, Int>>,
+    ): Result<List<Pair<String, Int>>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val updates = updateAction(categoryId)
+            if (updates.isNotEmpty()) {
+                notifier.showUpdateNotifications(updates)
+            }
+            updates
+        }.onFailure {
+            notifier.showUpdateErrorNotification(1)
+        }
+    }
+}
