@@ -238,6 +238,7 @@ import tachiyomi.domain.track.manga.interactor.InsertMangaTrack
 import tachiyomi.domain.track.manga.interactor.UpsertMangaTrack
 import tachiyomi.domain.updates.anime.interactor.GetAnimeUpdates
 import tachiyomi.domain.updates.manga.interactor.GetMangaUpdates
+import tachiyomi.domain.updates.service.UpdatesPreferences
 import tachiyomi.source.local.image.anime.LocalAnimeBackgroundManager
 import tachiyomi.source.local.image.anime.LocalAnimeCoverManager
 import tachiyomi.source.local.image.anime.LocalEpisodeThumbnailManager
@@ -290,6 +291,7 @@ interface AppGraph : ViewModelGraph {
     val syncPreferences: SyncPreferences
     val networkPreferences: NetworkPreferences
     val libraryPreferences: LibraryPreferences
+    val updatesPreferences: UpdatesPreferences
 
     val libraryJobProgress: LibraryJobProgress
     val sourcePreferences: SourcePreferences

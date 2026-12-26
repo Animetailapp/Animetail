@@ -8,27 +8,13 @@ import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.preference.TriState
 import tachiyomi.core.common.preference.getEnum
 import tachiyomi.core.common.preference.getLongArray
+import tachiyomi.domain.updates.model.UpdatesQuickFilter
 
 @Inject
 @SingleIn(AppScope::class)
 class UpdatesPreferences(
     preferenceStore: PreferenceStore,
 ) {
-
-    val filterDownloaded: Preference<TriState> = preferenceStore.getEnum(
-        "pref_filter_updates_downloaded",
-        TriState.DISABLED,
-    )
-
-    val filterUnread: Preference<TriState> = preferenceStore.getEnum(
-        "pref_filter_updates_unread",
-        TriState.DISABLED,
-    )
-
-    val filterStarted: Preference<TriState> = preferenceStore.getEnum(
-        "pref_filter_updates_started",
-        TriState.DISABLED,
-    )
 
     val filterBookmarked: Preference<TriState> = preferenceStore.getEnum(
         "pref_filter_updates_bookmarked",
@@ -49,4 +35,30 @@ class UpdatesPreferences(
         "pref_filter_updates_excluded_categories",
         emptyList(),
     )
+
+    val animeFilterBookmarked: Preference<TriState> = preferenceStore.getEnum(
+        "pref_filter_updates_anime_bookmarked",
+        TriState.DISABLED,
+    )
+
+    val animeFilterFillermarked: Preference<TriState> = preferenceStore.getEnum(
+        "pref_filter_updates_anime_fillermarked",
+        TriState.DISABLED,
+    )
+
+    val animeQuickFilter: Preference<UpdatesQuickFilter> = preferenceStore.getEnum(
+        "pref_updates_anime_quick_filter",
+        UpdatesQuickFilter.ALL,
+    )
+
+    val mangaQuickFilter: Preference<UpdatesQuickFilter> = preferenceStore.getEnum(
+        "pref_updates_manga_quick_filter",
+        UpdatesQuickFilter.ALL,
+    )
+
+    /** Columns of the updates grid in portrait; 0 fits as many 120 dp cells as the width allows. */
+    val gridPortraitColumns: Preference<Int> = preferenceStore.getInt("pref_updates_grid_portrait_columns", 0)
+
+    /** Columns of the updates grid in landscape; 0 fits as many 120 dp cells as the width allows. */
+    val gridLandscapeColumns: Preference<Int> = preferenceStore.getInt("pref_updates_grid_landscape_columns", 0)
 }

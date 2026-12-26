@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.ui.player.cast
 
 import android.content.Context
+import android.os.SystemClock
 import com.google.android.gms.cast.MediaError
 import com.google.android.gms.cast.MediaInfo
 import com.google.android.gms.cast.MediaLoadRequestData
@@ -29,34 +30,52 @@ internal class GoogleCastServerRetry(
     private val sender by lazy { EpisodeCastSender(context.applicationContext) }
     private val handledItemIds = mutableSetOf<Int>()
 
-    // MediaError doesn't name the item, so the one that failed is told by which never played.
-    private var trackedItemId: Int? = null
-    private var trackedItemPlayed = false
-    private var skippedUnplayedItemId: Int? = null
+    private val failures = GoogleCastFailureTracker()
 
     override fun onStatusUpdated() {
         val status = client.mediaStatus ?: return
         val currentItemId = status.currentItemId
-        if (currentItemId != trackedItemId) {
-            skippedUnplayedItemId = trackedItemId.takeUnless { trackedItemPlayed }
-            trackedItemId = currentItemId
-            trackedItemPlayed = false
-        }
-        if (status.playerState == MediaStatus.PLAYER_STATE_PLAYING) trackedItemPlayed = true
         // A video loaded on its own ends in an IDLE/ERROR status.
         if (status.playerState == MediaStatus.PLAYER_STATE_IDLE &&
             status.idleReason == MediaStatus.IDLE_REASON_ERROR
         ) {
             onItemFailed(currentItemId)
+            return
         }
+        // Without a video the position is 0, and the one where it failed would be lost.
+        if (status.playerState == MediaStatus.PLAYER_STATE_IDLE) return
+        failures.onStatus(
+            itemId = currentItemId,
+            playing = status.playerState == MediaStatus.PLAYER_STATE_PLAYING,
+            positionMs = client.approximateStreamPosition,
+            durationMs = client.streamDuration,
+            rate = status.playbackRate,
+            nowMs = SystemClock.elapsedRealtime(),
+        )
     }
 
     // In a queue the receiver skips a failed video on its own, so only this error reports it.
     override fun onMediaError(error: MediaError) {
         if (error.type != MediaError.ERROR_TYPE_LOAD_FAILED && error.type != MediaError.ERROR_TYPE_ERROR) return
-        val failedItemId = skippedUnplayedItemId ?: trackedItemId.takeUnless { trackedItemPlayed } ?: return
-        skippedUnplayedItemId = null
-        onItemFailed(failedItemId)
+        val failure = failures.onError(SystemClock.elapsedRealtime()) ?: return
+        logcat(LogPriority.WARN) {
+            "Google Cast: item ${failure.itemId} failed at ${failure.positionMs} ms, code ${error.detailedErrorCode}"
+        }
+        if (preferences.castRetryOtherServer().get() && failures.shouldResume(failure)) {
+            resume(failure)
+        } else {
+            onItemFailed(failure.itemId)
+        }
+    }
+
+    fun onJump() = failures.onJump(SystemClock.elapsedRealtime())
+
+    // The video was already playing, so its link is good and the receiver still has it in the queue.
+    private fun resume(failure: GoogleCastFailureTracker.Failure) {
+        onJump()
+        client.queueJumpToItem(failure.itemId, failure.positionMs ?: 0L, null).setResultCallback { result ->
+            if (!result.status.isSuccess) onItemFailed(failure.itemId)
+        }
     }
 
     private fun onItemFailed(itemId: Int) {

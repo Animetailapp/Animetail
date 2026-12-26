@@ -43,7 +43,7 @@ class CastEpisodeInfoReader(context: Context) {
     /** The cover of [anime], the custom one first, the way the library shows it. */
     fun artworkOf(anime: Anime): CastArtwork? {
         val customCover = graph.animeCoverCache.getCustomCoverFile(anime.id)
-            .takeIf { anime.favorite && it.exists() }
+            .takeIf { it.exists() }
             ?.let { CastArtwork.OnDevice(Uri.fromFile(it).toString(), it.lastModified()) }
         return CastArtwork.of(anime.thumbnailUrl, anime.coverLastModified, customCover)
     }
