@@ -183,6 +183,16 @@ import java.util.Locale
 import kotlin.math.abs
 import eu.kanade.presentation.browse.*
 import eu.kanade.presentation.browse.anime.*
+import eu.kanade.presentation.browse.anime.components.BrowseAnimeSourceCompactGridItem
+import eu.kanade.presentation.browse.anime.components.BrowseAnimeSourceListItem
+import eu.kanade.presentation.browse.manga.components.BrowseMangaSourceCompactGridItem
+import eu.kanade.presentation.browse.anime.components.BrowseAnimeSourceComfortableGridItem
+import eu.kanade.presentation.browse.anime.components.BrowseAnimeSourceToolbar
+import eu.kanade.presentation.browse.anime.components.BrowseSourceFloatingActionButton
+import eu.kanade.presentation.browse.manga.components.BrowseMangaSourceComfortableGridItem
+import eu.kanade.presentation.browse.manga.components.BrowseMangaSourceListItem
+import eu.kanade.presentation.browse.manga.components.BrowseMangaSourceToolbar
+import eu.kanade.presentation.browse.BrowseSourceLoadingItem
 import com.animetail.desktop.ui.screens.SOURCE_BADGE_COLORS
 
 
@@ -376,27 +386,7 @@ fun SourceCatalogScreen(
 
     Scaffold(
         topBar = {
-            SearchTopAppBar(
-                title = source.name,
-                navigationIcon = {
-                    IconButton(onClick = { appState.pop() }) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringRes("action_webview_back", "Back"),
-                        )
-                    }
-                },
-                searchQuery = query,
-                onSearchQueryChange = { query = it },
-                searchPlaceholder = "${stringRes("action_search", "Search")} ${source.name}…",
-                initialSearchExpanded = initialQuery.isNotBlank(),
-                onSearchSubmit = { submitted ->
-                    query = submitted
-                    if (submitted.isNotBlank() || hasFilters) {
-                        if (mode == 2) load(reset = true) else mode = 2
-                    }
-                },
-                actions = {
+            val toolbarActions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
                     Box {
                         IconButton(onClick = { showDisplayMenu = true }) {
                             Icon(
@@ -502,16 +492,44 @@ fun SourceCatalogScreen(
                             }
                         }
                     }
-                },
-            )
+                }
+            if (source.mediaType == MediaType.MANGA) {
+                BrowseMangaSourceToolbar(
+                    title = source.name,
+                    searchQuery = query,
+                    searchPlaceholder = "${stringRes("action_search", "Search")} ${source.name}…",
+                    initialSearchExpanded = initialQuery.isNotBlank(),
+                    onSearchQueryChange = { query = it },
+                    onSearchSubmit = { submitted ->
+                        query = submitted
+                        if (submitted.isNotBlank() || hasFilters) {
+                            if (mode == 2) load(reset = true) else mode = 2
+                        }
+                    },
+                    onBack = { appState.pop() },
+                    actions = toolbarActions,
+                )
+            } else {
+                BrowseAnimeSourceToolbar(
+                    title = source.name,
+                    searchQuery = query,
+                    searchPlaceholder = "${stringRes("action_search", "Search")} ${source.name}…",
+                    initialSearchExpanded = initialQuery.isNotBlank(),
+                    onSearchQueryChange = { query = it },
+                    onSearchSubmit = { submitted ->
+                        query = submitted
+                        if (submitted.isNotBlank() || hasFilters) {
+                            if (mode == 2) load(reset = true) else mode = 2
+                        }
+                    },
+                    onBack = { appState.pop() },
+                    actions = toolbarActions,
+                )
+            }
         },
         floatingActionButton = {
             if (hasFilters) {
-                ExtendedFloatingActionButton(
-                    onClick = { showFiltersDialog = true },
-                    icon = { Icon(Icons.Default.FilterList, contentDescription = null) },
-                    text = { Text(stringRes("action_filter", "Filter")) },
-                )
+                BrowseSourceFloatingActionButton(onOpenFilters = { showFiltersDialog = true })
             }
         },
     ) { innerPadding ->
@@ -682,21 +700,25 @@ fun SourceCatalogScreen(
                     ) {
                         items(displayedItems, key = { "${it.sourceId}_${it.url}" }) { entry ->
                             val isFav = Triple(entry.mediaType, entry.sourceId, entry.url) in favoriteKeys
-                            SourceCatalogListItem(
-                                entry = entry,
-                                isFavorite = isFav,
-                                onClick = { appState.openOrCreateEntry(entry) },
-                                onLongClick = { toggleFavorite(entry, isFav) },
-                            )
+                            if (source.mediaType == MediaType.MANGA) {
+                                BrowseMangaSourceListItem(
+                                    entry = entry,
+                                    isFavorite = isFav,
+                                    onClick = { appState.openOrCreateEntry(entry) },
+                                    onLongClick = { toggleFavorite(entry, isFav) },
+                                )
+                            } else {
+                                BrowseAnimeSourceListItem(
+                                    entry = entry,
+                                    isFavorite = isFav,
+                                    onClick = { appState.openOrCreateEntry(entry) },
+                                    onLongClick = { toggleFavorite(entry, isFav) },
+                                )
+                            }
                         }
                         if (loading && displayedItems.isNotEmpty()) {
                             item(key = "catalog_loading_more_list") {
-                                Box(
-                                    modifier = Modifier.fillMaxWidth().padding(16.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    CircularProgressIndicator(modifier = Modifier.size(28.dp))
-                                }
+                                BrowseSourceLoadingItem()
                             }
                         }
                     }
@@ -714,22 +736,45 @@ fun SourceCatalogScreen(
                     ) {
                         items(displayedItems, key = { "${it.sourceId}_${it.url}" }) { entry ->
                             val isFav = Triple(entry.mediaType, entry.sourceId, entry.url) in favoriteKeys
-                            SourceCatalogGridItem(
-                                entry = entry,
-                                isFavorite = isFav,
-                                compact = displayMode == LibraryDisplayMode.COMPACT_GRID,
-                                onClick = { appState.openOrCreateEntry(entry) },
-                                onLongClick = { toggleFavorite(entry, isFav) },
-                            )
+                            if (source.mediaType == MediaType.MANGA) {
+                                if (displayMode == LibraryDisplayMode.COMPACT_GRID) {
+                                    BrowseMangaSourceCompactGridItem(
+                                        entry = entry,
+                                        isFavorite = isFav,
+                                        compact = true,
+                                        onClick = { appState.openOrCreateEntry(entry) },
+                                        onLongClick = { toggleFavorite(entry, isFav) },
+                                    )
+                                } else {
+                                    BrowseMangaSourceComfortableGridItem(
+                                        entry = entry,
+                                        isFavorite = isFav,
+                                        onClick = { appState.openOrCreateEntry(entry) },
+                                        onLongClick = { toggleFavorite(entry, isFav) },
+                                    )
+                                }
+                            } else {
+                                if (displayMode == LibraryDisplayMode.COMPACT_GRID) {
+                                    BrowseAnimeSourceCompactGridItem(
+                                        entry = entry,
+                                        isFavorite = isFav,
+                                        compact = true,
+                                        onClick = { appState.openOrCreateEntry(entry) },
+                                        onLongClick = { toggleFavorite(entry, isFav) },
+                                    )
+                                } else {
+                                    BrowseAnimeSourceComfortableGridItem(
+                                        entry = entry,
+                                        isFavorite = isFav,
+                                        onClick = { appState.openOrCreateEntry(entry) },
+                                        onLongClick = { toggleFavorite(entry, isFav) },
+                                    )
+                                }
+                            }
                         }
                         if (loading && displayedItems.isNotEmpty()) {
                             item(key = "catalog_loading_more_grid", span = { GridItemSpan(maxLineSpan) }) {
-                                Box(
-                                    modifier = Modifier.fillMaxWidth().padding(16.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    CircularProgressIndicator(modifier = Modifier.size(28.dp))
-                                }
+                                BrowseSourceLoadingItem()
                             }
                         }
                     }
@@ -743,64 +788,36 @@ fun SourceCatalogScreen(
         val defaultName = remember(source.name, query) {
             if (query.isNotBlank()) "${source.name}: ${query.trim()}" else source.name
         }
-        var searchName by remember(defaultName) { mutableStateOf(defaultName) }
-        var searchQueryDraft by remember(query) { mutableStateOf(query) }
-        AlertDialog(
-            onDismissRequest = { showSaveSearchDialog = false },
-            title = { Text(stringRes("desktop_save_search", "Save search"), fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
-                        value = searchName,
-                        onValueChange = { searchName = it },
-                        label = { Text(stringRes("name", "Name")) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    OutlinedTextField(
-                        value = searchQueryDraft,
-                        onValueChange = { searchQueryDraft = it },
-                        label = { Text(stringRes("action_search", "Search")) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showSaveSearchDialog = false }) { Text(stringRes("action_cancel", "Cancel")) }
-            },
-            confirmButton = {
-                Button(
-                    enabled = searchName.isNotBlank(),
-                    onClick = {
-                        val trimmedName = searchName.trim()
-                        appState.db.upsertFeedItem(
-                            FeedSavedSearchItem(
-                                mediaType = source.mediaType,
-                                sourceId = source.id,
-                                name = trimmedName,
-                                query = searchQueryDraft.trim(),
-                            ),
-                        )
-                        activeAnimeFilters?.takeIf { it.isNotEmpty() }?.let { af ->
-                            runCatching {
-                                val serialized = filterSerializer.serialize(af).toString()
-                                val obj = if (savedFiltersFile.exists()) {
-                                    runCatching { JSONObject(savedFiltersFile.readText(Charsets.UTF_8)) }
-                                        .getOrDefault(JSONObject())
-                                } else {
-                                    JSONObject()
-                                }
-                                obj.put("${source.mediaType.name}_${source.id}_$trimmedName", serialized)
-                                savedFiltersFile.parentFile?.mkdirs()
-                                savedFiltersFile.writeText(obj.toString(), Charsets.UTF_8)
-                            }
+        eu.kanade.presentation.browse.SaveSearchDialog(
+            defaultName = defaultName,
+            initialQuery = query,
+            onSave = { trimmedName, trimmedQuery ->
+                appState.db.upsertFeedItem(
+                    FeedSavedSearchItem(
+                        mediaType = source.mediaType,
+                        sourceId = source.id,
+                        name = trimmedName,
+                        query = trimmedQuery,
+                    ),
+                )
+                activeAnimeFilters?.takeIf { it.isNotEmpty() }?.let { af ->
+                    runCatching {
+                        val serialized = filterSerializer.serialize(af).toString()
+                        val obj = if (savedFiltersFile.exists()) {
+                            runCatching { JSONObject(savedFiltersFile.readText(Charsets.UTF_8)) }
+                                .getOrDefault(JSONObject())
+                        } else {
+                            JSONObject()
                         }
-                        showSaveSearchDialog = false
-                        appState.showMessage("${strings.getOrDefault("action_save", "Saved")}: $trimmedName")
-                    },
-                ) { Text(stringRes("action_save", "Save")) }
+                        obj.put("${source.mediaType.name}_${source.id}_$trimmedName", serialized)
+                        savedFiltersFile.parentFile?.mkdirs()
+                        savedFiltersFile.writeText(obj.toString(), Charsets.UTF_8)
+                    }
+                }
+                showSaveSearchDialog = false
+                appState.showMessage("${strings.getOrDefault("action_save", "Saved")}: $trimmedName")
             },
+            onDismiss = { showSaveSearchDialog = false },
         )
     }
 

@@ -21,7 +21,3 @@ sealed class AnimeFilter<T>(val name: String, var state: T) {
     abstract class AutoComplete(name: String, val values: List<String>, state: List<String> = emptyList()) :
         AnimeFilter<List<String>>(name, state)
 }
-
-data class AnimeFilterList(val list: List<AnimeFilter<*>>) : List<AnimeFilter<*>> by list {
-    constructor(vararg fs: AnimeFilter<*>) : this(if (fs.isNotEmpty()) fs.asList() else emptyList())
-}

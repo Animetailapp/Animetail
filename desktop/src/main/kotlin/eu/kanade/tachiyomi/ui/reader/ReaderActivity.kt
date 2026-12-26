@@ -165,6 +165,11 @@ import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.roundToInt
 import org.jetbrains.skia.Image as SkiaImage
+import eu.kanade.presentation.reader.PageIndicatorText
+import eu.kanade.presentation.reader.ReaderError
+import eu.kanade.presentation.reader.ReaderPageActionsDialog
+import eu.kanade.presentation.reader.appbars.BottomReaderBar
+import eu.kanade.presentation.reader.appbars.TopReaderBar
 import eu.kanade.presentation.reader.*
 import eu.kanade.presentation.reader.settings.*
 import eu.kanade.tachiyomi.ui.reader.*
@@ -353,13 +358,12 @@ fun MangaReaderScreen(
     }
 
     val pageIndicatorLabel = remember(currentPage, pages.size, effectiveReaderMode, doublePagePair) {
-        if (pages.isEmpty()) {
-            "0 / 0"
-        } else if (effectiveReaderMode == ReaderMode.DOUBLE_PAGE && doublePagePair.second != null) {
-            "${doublePagePair.first + 1}-${doublePagePair.second!! + 1} / ${pages.size}"
-        } else {
-            "${(currentPage + 1).coerceIn(1, pages.size)} / ${pages.size}"
-        }
+        val pairSecond = if (effectiveReaderMode == ReaderMode.DOUBLE_PAGE) doublePagePair.second else null
+        eu.kanade.presentation.reader.appbars.formatReaderPageIndicator(
+            currentPage = if (pairSecond != null) doublePagePair.first else currentPage,
+            totalPages = pages.size,
+            pairSecond = pairSecond,
+        )
     }
 
     LaunchedEffect(Unit) {
@@ -774,10 +778,7 @@ fun MangaReaderScreen(
         when {
             loading -> LoadingState(stringRes("transition_pages_loading", "Loading pages…"))
 
-            errorMsg != null -> EmptyState(
-                title = stringRes("transition_pages_error", "Failed to load pages", ""),
-                subtitle = errorMsg.orEmpty(),
-            )
+            errorMsg != null -> ReaderError(message = errorMsg.orEmpty())
 
             pages.isEmpty() -> EmptyState(
                 title = stringRes("page_list_empty_error", "No pages found"),
@@ -1144,33 +1145,15 @@ fun MangaReaderScreen(
         }
 
         // Non-interactive Custom Brightness, Per-Manga Preset, & Tint Color Filter Overlays
-        val effectiveBrightness = when (effectiveColorPreset) {
-            ReaderColorPreset.NIGHT -> (settings.readerCustomBrightness - 35).coerceIn(-75, 100)
-            else -> settings.readerCustomBrightness
-        }
-        if (effectiveBrightness < 0) {
-            val dimAlpha = (-effectiveBrightness / 100f).coerceIn(0f, 0.75f)
-            Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = dimAlpha)))
-        } else if (effectiveBrightness > 0) {
-            val brightAlpha = (effectiveBrightness / 100f * 0.55f).coerceIn(0f, 0.55f)
-            Box(modifier = Modifier.fillMaxSize().background(Color.White.copy(alpha = brightAlpha)))
-        }
-        if (effectiveColorPreset == ReaderColorPreset.SEPIA) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                drawRect(color = Color(0x45D4A36A), blendMode = BlendMode.Multiply)
-            }
-        }
-        if (settings.readerColorFilterEnabled) {
-            val tint = Color(
-                red = settings.readerColorFilterR.coerceIn(0, 255) / 255f,
-                green = settings.readerColorFilterG.coerceIn(0, 255) / 255f,
-                blue = settings.readerColorFilterB.coerceIn(0, 255) / 255f,
-                alpha = settings.readerColorFilterA.coerceIn(0, 255) / 255f,
+        DisplayRefreshHost(modifier = Modifier.fillMaxSize()) {
+            ReaderContentOverlay(
+            settings = settings,
+            effectiveColorPreset = effectiveColorPreset,
+        )
+            ReaderNavigationOverlay(
+                mode = tapZoneMode,
+                visible = showDirectionPill && !loading && pages.isNotEmpty() && settings.readerTapZoneMode != "DISABLED",
             )
-            val blend = settings.readerColorFilterBlend.toComposeBlendMode()
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                drawRect(color = tint, blendMode = blend)
-            }
         }
 
         // Subtle brief Reading Direction indicator pill on chapter open
@@ -1198,231 +1181,65 @@ fun MangaReaderScreen(
 
         // Page indicator when HUD is hidden
         if (!showHud && settings.readerShowPageNumber && pages.isNotEmpty()) {
-            Surface(
-                color = Color.Black.copy(alpha = 0.65f),
-                shape = RoundedCornerShape(12.dp),
+            PageIndicatorText(
+                label = pageIndicatorLabel,
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp),
-            ) {
-                Text(
-                    text = pageIndicatorLabel,
-                    color = Color.White,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                )
-            }
+            )
         }
 
         // Top HUD
         AnimatedVisibility(visible = showHud, modifier = Modifier.align(Alignment.TopCenter)) {
-            Surface(
-                color = Color.Black.copy(alpha = 0.85f),
-                contentColor = Color.White,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    IconButton(onClick = { appState.pop() }) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringRes("action_close", "Back"),
-                            tint = Color.White,
-                        )
+            TopReaderBar(
+                title = entry.effectiveTitle,
+                chapterName = activeChapterState.name,
+                bookmarked = activeChapterState.bookmark,
+                modeMenuExpanded = showModeMenu,
+                selectedMode = effectiveReaderMode,
+                isVerticalMode = isVerticalMode,
+                autoScrollActive = autoScrollActive,
+                autoScrollSpeed = autoScrollSpeed,
+                showAutoScrollBar = settings.readerShowAutoScrollBar,
+                chaptersPanelOpen = showChaptersPanel,
+                zoom = zoom,
+                onBack = { appState.pop() },
+                onToggleBookmark = {
+                    val nextBookmark = !activeChapterState.bookmark
+                    appState.db.setChapterBookmark(activeChapterState.id, nextBookmark)
+                    chapterStateMap[activeChapterState.id] = activeChapterState.copy(bookmark = nextBookmark)
+                },
+                onModeMenuExpandedChange = { showModeMenu = it },
+                onSelectMode = { mode ->
+                    appState.settingsStore.update {
+                        it.copy(perMangaReaderMode = it.perMangaReaderMode + (entry.id to mode))
                     }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            entry.effectiveTitle,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            activeChapterState.name,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.75f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-
-                    // Bookmark chapter toggle
-                    IconButton(
-                        onClick = {
-                            val nextBookmark = !activeChapterState.bookmark
-                            appState.db.setChapterBookmark(activeChapterState.id, nextBookmark)
-                            chapterStateMap[activeChapterState.id] = activeChapterState.copy(bookmark = nextBookmark)
-                        },
-                    ) {
-                        Icon(
-                            if (activeChapterState.bookmark) {
-                                Icons.Default.Bookmark
-                            } else {
-                                Icons.Default.BookmarkBorder
-                            },
-                            contentDescription = stringRes("action_bookmark", "Bookmark"),
-                            tint = if (activeChapterState.bookmark) MaterialTheme.colorScheme.primary else Color.White,
-                        )
-                    }
-
-                    // Per-manga Reading Mode dropdown
-                    Box {
-                        Button(onClick = { showModeMenu = true }) {
-                            Text(effectiveReaderMode.localizedLabel(), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        DropdownMenu(expanded = showModeMenu, onDismissRequest = { showModeMenu = false }) {
-                            ReaderMode.entries.forEach { mode ->
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            mode.localizedLabel(),
-                                            fontWeight = if (mode == effectiveReaderMode) {
-                                                FontWeight.Bold
-                                            } else {
-                                                FontWeight.Normal
-                                            },
-                                        )
-                                    },
-                                    onClick = {
-                                        appState.settingsStore.update {
-                                            it.copy(perMangaReaderMode = it.perMangaReaderMode + (entry.id to mode))
-                                        }
-                                        showModeMenu = false
-                                    },
-                                )
-                            }
-                        }
-                    }
-
-                    // Auto-scroll toggle + inline speed slider (vertical modes)
-                    if (isVerticalMode) {
-                        IconButton(onClick = { autoScrollActive = !autoScrollActive }) {
-                            Icon(
-                                if (autoScrollActive) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                contentDescription = stringRes("desktop_auto_scroll_speed", "Auto-scroll"),
-                                tint = if (autoScrollActive) MaterialTheme.colorScheme.primary else Color.White,
-                            )
-                        }
-                        if (autoScrollActive && settings.readerShowAutoScrollBar) {
-                            Slider(
-                                value = autoScrollSpeed,
-                                onValueChange = { spd ->
-                                    appState.settingsStore.update { it.copy(readerAutoScrollSpeed = spd) }
-                                },
-                                valueRange = 0.5f..10f,
-                                modifier = Modifier.width(96.dp),
-                            )
-                            Text(
-                                text = String.format(Locale.US, "%.1fx", autoScrollSpeed),
-                                color = Color.White,
-                                fontSize = 11.sp,
-                            )
-                        }
-                    }
-
-                    // Chapters list panel toggle
-                    IconButton(onClick = { showChaptersPanel = !showChaptersPanel }) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.FormatListBulleted,
-                            contentDescription = stringRes("chapters", "Chapters"),
-                            tint = if (showChaptersPanel) MaterialTheme.colorScheme.primary else Color.White,
-                        )
-                    }
-
-                    // Display & Color filter dialog button
-                    IconButton(onClick = { showDisplayDialog = true }) {
-                        Icon(
-                            Icons.Default.Tune,
-                            contentDescription = stringRes("pref_reader_summary", "Display"),
-                            tint = Color.White,
-                        )
-                    }
-
-                    IconButton(onClick = { targetZoom = (targetZoom - 0.15f).coerceAtLeast(minZoomAllowed) }) {
-                        Icon(Icons.Default.ZoomOut, contentDescription = "-", tint = Color.White)
-                    }
-                    Text(
-                        "${(zoom * 100).toInt()}%",
-                        color = Color.White,
-                        fontSize = 12.sp,
-                        modifier = Modifier.clickable { targetZoom = 1f },
-                    )
-                    IconButton(onClick = { targetZoom = (targetZoom + 0.15f).coerceAtMost(3.0f) }) {
-                        Icon(Icons.Default.ZoomIn, contentDescription = "+", tint = Color.White)
-                    }
-                }
-            }
+                },
+                onToggleAutoScroll = { autoScrollActive = !autoScrollActive },
+                onAutoScrollSpeedChange = { spd ->
+                    appState.settingsStore.update { it.copy(readerAutoScrollSpeed = spd) }
+                },
+                onToggleChaptersPanel = { showChaptersPanel = !showChaptersPanel },
+                onOpenDisplayDialog = { showDisplayDialog = true },
+                onZoomOut = { targetZoom = (targetZoom - 0.15f).coerceAtLeast(minZoomAllowed) },
+                onZoomReset = { targetZoom = 1f },
+                onZoomIn = { targetZoom = (targetZoom + 0.15f).coerceAtMost(3.0f) },
+            )
         }
 
         // Bottom HUD
         AnimatedVisibility(visible = showHud && pages.isNotEmpty(), modifier = Modifier.align(Alignment.BottomCenter)) {
-            Surface(
-                color = Color.Black.copy(alpha = 0.85f),
-                contentColor = Color.White,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    IconButton(
-                        onClick = { prevChapter?.let { currentChapter = it } },
-                        enabled = prevChapter != null,
-                    ) {
-                        Icon(
-                            Icons.Default.SkipPrevious,
-                            contentDescription = stringRes("action_previous_chapter", "Previous"),
-                            tint = Color.White,
-                        )
-                    }
-                    Text(pageIndicatorLabel, color = Color.White, fontSize = 12.sp)
-                    val isRtlSlider = effectiveReaderMode == ReaderMode.SINGLE_RTL ||
-                        (effectiveReaderMode == ReaderMode.DOUBLE_PAGE && settings.readerInvertDoublePage)
-                    val sliderLayoutDir = if (isRtlSlider) {
-                        androidx.compose.ui.unit.LayoutDirection.Rtl
-                    } else {
-                        androidx.compose.ui.unit.LayoutDirection.Ltr
-                    }
-                    androidx.compose.runtime.CompositionLocalProvider(
-                        androidx.compose.ui.platform.LocalLayoutDirection provides sliderLayoutDir,
-                    ) {
-                        Slider(
-                            value = currentPage.toFloat().coerceIn(0f, pages.lastIndex.coerceAtLeast(1).toFloat()),
-                            onValueChange = { currentPage = it.toInt() },
-                            valueRange = 0f..(pages.lastIndex.coerceAtLeast(1)).toFloat(),
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    IconButton(
-                        onClick = { nextChapter?.let { currentChapter = it } },
-                        enabled = nextChapter != null,
-                    ) {
-                        Icon(
-                            Icons.Default.SkipNext,
-                            contentDescription = stringRes("action_next_chapter", "Next"),
-                            tint = Color.White,
-                        )
-                    }
-                    IconButton(
-                        onClick = { actionTargetPage = pages.getOrNull(currentPage.coerceIn(0, pages.lastIndex)) },
-                    ) {
-                        Icon(
-                            Icons.Default.MoreVert,
-                            contentDescription = stringRes("pref_reader_actions", "Page actions"),
-                            tint = Color.White,
-                        )
-                    }
-                    Text(
-                        "A/D · Ctrl+Scroll · +/- · F · M · Esc",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.6f),
-                    )
-                }
-            }
+            BottomReaderBar(
+                currentPage = currentPage,
+                totalPages = pages.size,
+                pageIndicatorLabel = pageIndicatorLabel,
+                isRtl = effectiveReaderMode == ReaderMode.SINGLE_RTL ||
+                    (effectiveReaderMode == ReaderMode.DOUBLE_PAGE && settings.readerInvertDoublePage),
+                hasPrevChapter = prevChapter != null,
+                hasNextChapter = nextChapter != null,
+                onPrevChapter = { prevChapter?.let { currentChapter = it } },
+                onNextChapter = { nextChapter?.let { currentChapter = it } },
+                onPageChange = { currentPage = it },
+                onOpenPageActions = { actionTargetPage = pages.getOrNull(currentPage.coerceIn(0, pages.lastIndex)) },
+            )
         }
 
         // Chapters side panel with DesktopVerticalScrollbar + missing chapter gap indicators
@@ -1555,469 +1372,100 @@ fun MangaReaderScreen(
 
     // Display, Per-Manga Presets, Tap Zones & Color Filters Dialog
     if (showDisplayDialog) {
-        val dialogScroll = rememberScrollState()
         val hasPerMangaOverrides = settings.perMangaReaderMode.containsKey(entry.id) ||
             settings.perMangaScaleType.containsKey(entry.id) ||
             settings.perMangaColorPreset.containsKey(entry.id)
-        AlertDialog(
-            onDismissRequest = { showDisplayDialog = false },
-            title = { Text(stringRes("pref_reader_summary", "Display & Filters")) },
-            text = {
-                Box(modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp)) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().verticalScroll(dialogScroll).padding(end = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        // Per-manga overrides header
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                stringRes("pref_category_for_this_series", "For this series"),
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                            if (hasPerMangaOverrides) {
-                                TextButton(
-                                    onClick = {
-                                        appState.settingsStore.update {
-                                            it.copy(
-                                                perMangaReaderMode = it.perMangaReaderMode - entry.id,
-                                                perMangaScaleType = it.perMangaScaleType - entry.id,
-                                                perMangaColorPreset = it.perMangaColorPreset - entry.id,
-                                            )
-                                        }
-                                    },
-                                ) { Text(stringRes("action_reset", "Reset")) }
-                            }
-                        }
-
-                        Text(stringRes("viewer", "Reading mode"), fontWeight = FontWeight.SemiBold)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            ReaderMode.entries.forEach { mode ->
-                                FilterChip(
-                                    selected = !verticalPagerActive && effectiveReaderMode == mode,
-                                    onClick = {
-                                        verticalPagerActive = false
-                                        appState.settingsStore.update {
-                                            it.copy(perMangaReaderMode = it.perMangaReaderMode + (entry.id to mode))
-                                        }
-                                    },
-                                    label = { Text(mode.localizedLabel(), fontSize = 11.sp) },
-                                )
-                            }
-                            FilterChip(
-                                selected = verticalPagerActive,
-                                onClick = { verticalPagerActive = !verticalPagerActive },
-                                label = { Text(stringRes("vertical_viewer", "Vertical"), fontSize = 11.sp) },
-                            )
-                        }
-
-                        Text(stringRes("pref_image_scale_type", "Scale type"), fontWeight = FontWeight.SemiBold)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            ReaderScaleType.entries.forEach { st ->
-                                FilterChip(
-                                    selected = !smartFitActive && effectiveScaleType == st,
-                                    onClick = {
-                                        smartFitActive = false
-                                        appState.settingsStore.update {
-                                            it.copy(perMangaScaleType = it.perMangaScaleType + (entry.id to st))
-                                        }
-                                    },
-                                    label = { Text(st.localizedLabel(), fontSize = 11.sp) },
-                                )
-                            }
-                            FilterChip(
-                                selected = smartFitActive,
-                                onClick = { smartFitActive = !smartFitActive },
-                                label = { Text(stringRes("scale_type_smart_fit", "Smart fit"), fontSize = 11.sp) },
-                            )
-                        }
-
-                        Text(stringRes("desktop_per_manga_preset", "Color preset"), fontWeight = FontWeight.SemiBold)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            ReaderColorPreset.entries.forEach { preset ->
-                                FilterChip(
-                                    selected = effectiveColorPreset == preset,
-                                    onClick = {
-                                        appState.settingsStore.update {
-                                            val updated = if (preset == ReaderColorPreset.DEFAULT) {
-                                                it.perMangaColorPreset - entry.id
-                                            } else {
-                                                it.perMangaColorPreset + (entry.id to preset.id)
-                                            }
-                                            it.copy(perMangaColorPreset = updated)
-                                        }
-                                    },
-                                    label = { Text(preset.localizedLabel(strings), fontSize = 11.sp) },
-                                )
-                            }
-                        }
-
-                        HorizontalDivider()
-
-                        Text(
-                            stringRes("desktop_tap_zone_mode", "Tap / click navigation zone"),
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            TapZoneMode.entries.forEach { tz ->
-                                FilterChip(
-                                    selected = tapZoneMode == tz,
-                                    onClick = {
-                                        appState.settingsStore.update { it.copy(readerTapZoneMode = tz.id) }
-                                    },
-                                    label = { Text(tz.localizedLabel(strings), fontSize = 11.sp) },
-                                )
-                            }
-                        }
-
-                        Text(
-                            "${stringRes("desktop_auto_scroll_speed", "Auto-scroll speed")}: " +
-                                String.format(Locale.US, "%.1fx", autoScrollSpeed),
-                            fontSize = 12.sp,
-                        )
-                        Slider(
-                            value = autoScrollSpeed,
-                            onValueChange = { spd ->
-                                appState.settingsStore.update { it.copy(readerAutoScrollSpeed = spd) }
-                            },
-                            valueRange = 0.5f..10f,
-                        )
-
-                        Text(stringRes("pref_reader_theme", "Background color"), fontWeight = FontWeight.SemiBold)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            ReaderBackground.entries.forEach { bg ->
-                                FilterChip(
-                                    selected = !useAutoBg && settings.readerBackground == bg,
-                                    onClick = {
-                                        useAutoBg = false
-                                        appState.settingsStore.update { it.copy(readerBackground = bg) }
-                                    },
-                                    label = { Text(bg.localizedLabel(), fontSize = 11.sp) },
-                                )
-                            }
-                            FilterChip(
-                                selected = useAutoBg,
-                                onClick = { useAutoBg = !useAutoBg },
-                                label = { Text(stringRes("automatic_background", "Auto"), fontSize = 11.sp) },
-                            )
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(stringRes("pref_crop_borders", "Crop borders"))
-                            Switch(
-                                checked = settings.readerCropBorders,
-                                onCheckedChange = { v ->
-                                    appState.settingsStore.update { it.copy(readerCropBorders = v) }
-                                },
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(stringRes("split_tall_images", "Split tall images"))
-                            Switch(
-                                checked = settings.readerSplitTallImages,
-                                onCheckedChange = { v ->
-                                    appState.settingsStore.update { it.copy(readerSplitTallImages = v) }
-                                },
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(stringRes("pref_dual_page_split", "Split wide pages"))
-                            Switch(
-                                checked = settings.readerDualPageSplit,
-                                onCheckedChange = { v ->
-                                    appState.settingsStore.update { it.copy(readerDualPageSplit = v) }
-                                },
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(stringRes("pref_page_transitions", "Animate page transitions"))
-                            Switch(
-                                checked = settings.readerAnimateTransitions,
-                                onCheckedChange = { v ->
-                                    appState.settingsStore.update { it.copy(readerAnimateTransitions = v) }
-                                },
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(stringRes("pref_read_with_tapping_inverted", "Invert tap zones"))
-                            Switch(
-                                checked = settings.readerInvertTapZones,
-                                onCheckedChange = { v ->
-                                    appState.settingsStore.update { it.copy(readerInvertTapZones = v) }
-                                },
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(stringRes("pref_landscape_zoom", "Zoom wide images"))
-                            Switch(
-                                checked = settings.readerLandscapeZoom,
-                                onCheckedChange = { v ->
-                                    appState.settingsStore.update { it.copy(readerLandscapeZoom = v) }
-                                },
-                            )
-                        }
-
-                        if (effectiveReaderMode == ReaderMode.DOUBLE_PAGE) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Text(stringRes("pref_dual_page_invert", "Invert double page (RTL)"))
-                                Switch(
-                                    checked = settings.readerInvertDoublePage,
-                                    onCheckedChange = { v ->
-                                        appState.settingsStore.update { it.copy(readerInvertDoublePage = v) }
-                                    },
-                                )
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Text(stringRes("desktop_shift_double_page", "Shift double page (+1)"))
-                                Switch(
-                                    checked = shiftDoublePage,
-                                    onCheckedChange = { shiftDoublePage = it },
-                                )
-                            }
-                        }
-
-                        Text(
-                            "${stringRes("pref_webtoon_side_padding", "Side padding")}: " +
-                                "${settings.readerWebtoonSidePadding}%",
-                            fontSize = 12.sp,
-                        )
-                        Slider(
-                            value = settings.readerWebtoonSidePadding.toFloat(),
-                            onValueChange = { v ->
-                                appState.settingsStore.update { it.copy(readerWebtoonSidePadding = v.toInt()) }
-                            },
-                            valueRange = 0f..25f,
-                        )
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(stringRes("pref_show_page_number", "Show page number"))
-                            Switch(
-                                checked = settings.readerShowPageNumber,
-                                onCheckedChange = { v ->
-                                    appState.settingsStore.update { it.copy(readerShowPageNumber = v) }
-                                },
-                            )
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(stringRes("pref_always_show_chapter_transition", "Always show chapter transition"))
-                            Switch(
-                                checked = settings.readerShowTransitions,
-                                onCheckedChange = { v ->
-                                    appState.settingsStore.update { it.copy(readerShowTransitions = v) }
-                                },
-                            )
-                        }
-
-                        HorizontalDivider()
-                        Text(stringRes("custom_filter", "Custom filter"), fontWeight = FontWeight.SemiBold)
-                        Text(
-                            "${stringRes("pref_custom_brightness", "Custom brightness")}: " +
-                                "${settings.readerCustomBrightness}%",
-                            fontSize = 12.sp,
-                        )
-                        Slider(
-                            value = settings.readerCustomBrightness.toFloat(),
-                            onValueChange = { v ->
-                                appState.settingsStore.update { it.copy(readerCustomBrightness = v.toInt()) }
-                            },
-                            valueRange = -75f..100f,
-                        )
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(stringRes("pref_grayscale", "Grayscale"))
-                            Switch(
-                                checked = settings.readerGrayscale,
-                                onCheckedChange = { v ->
-                                    appState.settingsStore.update { it.copy(readerGrayscale = v) }
-                                },
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(stringRes("pref_inverted_colors", "Inverted"))
-                            Switch(
-                                checked = settings.readerInvertedColors,
-                                onCheckedChange = { v ->
-                                    appState.settingsStore.update { it.copy(readerInvertedColors = v) }
-                                },
-                            )
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(stringRes("pref_custom_color_filter", "Custom color filter"))
-                            Switch(
-                                checked = settings.readerColorFilterEnabled,
-                                onCheckedChange = { v ->
-                                    appState.settingsStore.update { it.copy(readerColorFilterEnabled = v) }
-                                },
-                            )
-                        }
-
-                        if (settings.readerColorFilterEnabled) {
-                            TintSlider("R", settings.readerColorFilterR) { v ->
-                                appState.settingsStore.update { it.copy(readerColorFilterR = v) }
-                            }
-                            TintSlider("G", settings.readerColorFilterG) { v ->
-                                appState.settingsStore.update { it.copy(readerColorFilterG = v) }
-                            }
-                            TintSlider("B", settings.readerColorFilterB) { v ->
-                                appState.settingsStore.update { it.copy(readerColorFilterB = v) }
-                            }
-                            TintSlider("A", settings.readerColorFilterA) { v ->
-                                appState.settingsStore.update { it.copy(readerColorFilterA = v) }
-                            }
-                            Text(stringRes("pref_color_filter_mode", "Blend mode"), fontSize = 12.sp)
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                ReaderBlendMode.entries.forEach { bm ->
-                                    FilterChip(
-                                        selected = settings.readerColorFilterBlend == bm,
-                                        onClick = {
-                                            appState.settingsStore.update { it.copy(readerColorFilterBlend = bm) }
-                                        },
-                                        label = { Text(bm.localizedLabel(), fontSize = 10.sp) },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    DesktopVerticalScrollbar(dialogScroll)
+        ReaderSettingsDialog(
+            settings = settings,
+            strings = strings,
+            hasPerMangaOverrides = hasPerMangaOverrides,
+            effectiveReaderMode = effectiveReaderMode,
+            effectiveScaleType = effectiveScaleType,
+            effectiveColorPreset = effectiveColorPreset,
+            tapZoneMode = tapZoneMode,
+            autoScrollSpeed = autoScrollSpeed,
+            verticalPagerActive = verticalPagerActive,
+            smartFitActive = smartFitActive,
+            useAutoBg = useAutoBg,
+            shiftDoublePage = shiftDoublePage,
+            onResetOverrides = {
+                appState.settingsStore.update {
+                    it.copy(
+                        perMangaReaderMode = it.perMangaReaderMode - entry.id,
+                        perMangaScaleType = it.perMangaScaleType - entry.id,
+                        perMangaColorPreset = it.perMangaColorPreset - entry.id,
+                    )
                 }
             },
-            confirmButton = {
-                TextButton(onClick = { showDisplayDialog = false }) { Text(stringRes("action_close", "Close")) }
+            onSelectReaderMode = { mode ->
+                verticalPagerActive = false
+                appState.settingsStore.update {
+                    it.copy(perMangaReaderMode = it.perMangaReaderMode + (entry.id to mode))
+                }
             },
+            onToggleVerticalPager = { verticalPagerActive = !verticalPagerActive },
+            onSelectScaleType = { st ->
+                smartFitActive = false
+                appState.settingsStore.update {
+                    it.copy(perMangaScaleType = it.perMangaScaleType + (entry.id to st))
+                }
+            },
+            onToggleSmartFit = { smartFitActive = !smartFitActive },
+            onSelectColorPreset = { preset ->
+                appState.settingsStore.update {
+                    val updated = if (preset == ReaderColorPreset.DEFAULT) {
+                        it.perMangaColorPreset - entry.id
+                    } else {
+                        it.perMangaColorPreset + (entry.id to preset.id)
+                    }
+                    it.copy(perMangaColorPreset = updated)
+                }
+            },
+            onSelectBackground = { bg ->
+                useAutoBg = false
+                appState.settingsStore.update { it.copy(readerBackground = bg) }
+            },
+            onToggleAutoBg = { useAutoBg = !useAutoBg },
+            onShiftDoublePageChange = { shiftDoublePage = it },
+            onUpdateSettings = { transform -> appState.settingsStore.update(transform) },
+            onDismiss = { showDisplayDialog = false },
         )
     }
 
     // Page Actions Dialog (Save, Copy Image Bitmap, Copy URL/Path, Set as Cover)
     actionTargetPage?.let { targetPage ->
-        AlertDialog(
-            onDismissRequest = { actionTargetPage = null },
-            title = {
-                Text(strings.getOrDefault("chapter_progress", "Page: %1\$d", targetPage.index + 1))
+        ReaderPageActionsDialog(
+            pageNumber = targetPage.index + 1,
+            onSave = {
+                actionTargetPage = null
+                savePageImage(targetPage, setAsCover = false)
             },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
-                        onClick = {
-                            actionTargetPage = null
-                            savePageImage(targetPage, setAsCover = false)
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringRes("desktop_save_image", "Save image"))
-                    }
-                    OutlinedButton(
-                        onClick = {
-                            actionTargetPage = null
-                            copyPageBitmapToClipboard(targetPage)
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringRes("desktop_copy_image", "Copy image"))
-                    }
-                    OutlinedButton(
-                        onClick = {
-                            val textToCopy = when (targetPage) {
-                                is ReaderPageData.Remote -> targetPage.imageUrl
-
-                                is ReaderPageData.LocalFile -> targetPage.file.absolutePath
-
-                                is ReaderPageData.LocalZip -> {
-                                    "${targetPage.zipFile.absolutePath}!/${targetPage.entryName}"
-                                }
-                            }
-                            runCatching {
-                                Toolkit.getDefaultToolkit().systemClipboard.setContents(
-                                    StringSelection(textToCopy),
-                                    null,
-                                )
-                            }
-                            actionTargetPage = null
-                            appState.showMessage(strings.getOrDefault("action_copy_link", "Copied"))
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Icon(Icons.Default.Link, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringRes("action_copy_link", "Copy link"))
-                    }
-                    OutlinedButton(
-                        onClick = {
-                            actionTargetPage = null
-                            savePageImage(targetPage, setAsCover = true)
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Icon(Icons.Default.Image, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringRes("desktop_set_as_cover", "Set as cover"))
+            onCopyImage = {
+                actionTargetPage = null
+                copyPageBitmapToClipboard(targetPage)
+            },
+            onCopyLink = {
+                val textToCopy = when (targetPage) {
+                    is ReaderPageData.Remote -> targetPage.imageUrl
+                    is ReaderPageData.LocalFile -> targetPage.file.absolutePath
+                    is ReaderPageData.LocalZip -> {
+                        "${targetPage.zipFile.absolutePath}!/${targetPage.entryName}"
                     }
                 }
+                runCatching {
+                    Toolkit.getDefaultToolkit().systemClipboard.setContents(
+                        StringSelection(textToCopy),
+                        null,
+                    )
+                }
+                actionTargetPage = null
+                appState.showMessage(strings.getOrDefault("action_copy_link", "Copied"))
             },
-            confirmButton = {
-                TextButton(onClick = { actionTargetPage = null }) { Text(stringRes("action_cancel", "Cancel")) }
+            onSetAsCover = {
+                actionTargetPage = null
+                savePageImage(targetPage, setAsCover = true)
             },
+            onDismiss = { actionTargetPage = null },
         )
     }
 }

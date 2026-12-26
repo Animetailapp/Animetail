@@ -1,9 +1,30 @@
 package eu.kanade.tachiyomi.animesource.model
 
 import android.net.Uri
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
 import kotlinx.serialization.json.JsonObject
 import okhttp3.Headers
+
+@Serializable
+data class Track(val url: String, val lang: String)
+
+@Serializable
+enum class ChapterType {
+    Opening,
+    Ending,
+    Recap,
+    MixedOp,
+    Other,
+}
+
+@Serializable
+data class TimeStamp(
+    val start: Double,
+    val end: Double,
+    val name: String,
+    val type: ChapterType = ChapterType.Other,
+)
 
 data class Video(
     var videoUrl: String = "",

@@ -183,6 +183,10 @@ import java.util.Locale
 import kotlin.math.abs
 import eu.kanade.presentation.browse.*
 import eu.kanade.presentation.browse.anime.*
+import eu.kanade.presentation.browse.anime.components.GlobalAnimeSearchCardRowItem
+import eu.kanade.presentation.browse.anime.components.GlobalAnimeSearchToolbar
+import eu.kanade.presentation.browse.manga.components.GlobalMangaSearchCardRowItem
+import eu.kanade.presentation.browse.manga.components.GlobalMangaSearchToolbar
 import com.animetail.desktop.ui.screens.SOURCE_BADGE_COLORS
 
 
@@ -303,22 +307,24 @@ fun GlobalSearchScreen(
     }
 
     Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
-        Box(modifier = Modifier.fillMaxWidth()) {
-            SearchTopAppBar(
-                title = stringRes("action_global_search", "Global search"),
-                initialSearchExpanded = true,
-                searchQuery = query,
-                onSearchQueryChange = onQueryChange,
+        if (visibleSources.any { it.mediaType == MediaType.MANGA } && visibleSources.none { it.mediaType == MediaType.ANIME }) {
+            GlobalMangaSearchToolbar(
+                query = query,
+                progressDone = progressDone,
+                progressTotal = progressTotal,
+                onQueryChange = onQueryChange,
                 onSearchSubmit = { runSearch(it) },
-                onCloseSearch = onBack,
-                searchPlaceholder = stringRes("action_search_hint", "Search…"),
+                onBack = onBack,
             )
-            if (progressTotal > 0 && progressDone in 1 until progressTotal) {
-                LinearProgressIndicator(
-                    progress = { progressDone.toFloat() / progressTotal.toFloat() },
-                    modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth(),
-                )
-            }
+        } else {
+            GlobalAnimeSearchToolbar(
+                query = query,
+                progressDone = progressDone,
+                progressTotal = progressTotal,
+                onQueryChange = onQueryChange,
+                onSearchSubmit = { runSearch(it) },
+                onBack = onBack,
+            )
         }
 
         Row(
@@ -505,7 +511,28 @@ fun GlobalSearchScreen(
                                         items(hideGlobalItems, key = { "${src.id}_${it.url}" }) { entry ->
                                             val key = Triple(entry.mediaType, entry.sourceId, entry.url)
                                             val isFav = key in favoriteKeys
-                                            GlobalSearchCard(
+                                            if (entry.mediaType == MediaType.MANGA) {
+                                                GlobalMangaSearchCardRowItem(
+                                                    title = entry.title,
+                                                    coverUrl = entry.thumbnailUrl,
+                                                    isFavorite = isFav,
+                                                    onClick = { appState.openOrCreateEntry(entry) },
+                                                    onLongClick = {
+                                                        val persistedId = appState.db.upsertEntry(entry)
+                                                        val nextFav = !isFav
+                                                        appState.db.setFavorite(persistedId, nextFav)
+                                                        appState.showMessage(
+                                                            if (nextFav) {
+                                                                "${entry.title} — " +
+                                                                    strings.getOrDefault("in_library", "In library")
+                                                            } else {
+                                                                "${entry.title} — " +
+                                                                    strings.getOrDefault("action_delete", "Removed")
+                                                            },
+                                                        )
+                                                    },
+                                                )
+                                            } else GlobalAnimeSearchCardRowItem(
                                                 title = entry.title,
                                                 coverUrl = entry.thumbnailUrl,
                                                 isFavorite = isFav,

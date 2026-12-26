@@ -82,6 +82,7 @@ class ExtensionManager(
     val repoService: ExtensionRepoService by lazy { ExtensionRepoService(networkHelper.client) }
     val hosterCache: HosterCache = HosterCache(File(paths.rootDir, "cache/hosters"))
 
+    private val reloadLock = Any()
     private val animeSourcesMap = mutableMapOf<Long, AnimeSource>()
     private val mangaSourcesMap = mutableMapOf<Long, Source>()
 
@@ -134,7 +135,7 @@ class ExtensionManager(
         return count
     }
 
-    fun reloadAll() {
+    fun reloadAll() = synchronized(reloadLock) {
         val loaded = mutableListOf<LoadedApkExtension>()
         animeSourcesMap.clear()
         mangaSourcesMap.clear()

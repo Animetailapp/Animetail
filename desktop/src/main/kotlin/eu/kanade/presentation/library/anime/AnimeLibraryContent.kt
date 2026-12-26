@@ -162,8 +162,12 @@ import eu.kanade.presentation.library.components.BulkActionButton
 import eu.kanade.presentation.library.components.LibraryGroupHeader
 import eu.kanade.presentation.library.components.LibraryOverflowMenu
 import eu.kanade.presentation.library.components.NothingDueBanner
+import eu.kanade.presentation.library.components.GlobalSearchItem
 import eu.kanade.presentation.library.components.LibraryGridCard
 import eu.kanade.presentation.library.components.LibraryListRow
+import eu.kanade.presentation.library.components.LibraryTabs
+import eu.kanade.presentation.library.manga.MangaLibraryCompactGrid
+import eu.kanade.presentation.library.manga.MangaLibraryList
 import eu.kanade.presentation.updates.LibraryUpdateBanner
 
 @Composable
@@ -643,98 +647,24 @@ fun LibraryScreen(appState: DesktopAppState, mediaType: MediaType = MediaType.AN
             settings.libraryGroupMode == LibraryGroupMode.DEFAULT &&
             visibleCategories.isNotEmpty()
         ) {
-            val selectedTabIndex = if (selectedCategoryId == null) {
-                0
-            } else {
-                val idx = visibleCategories.indexOfFirst { it.id == selectedCategoryId }
-                if (idx >= 0) idx + 1 else 0
-            }
-            PrimaryScrollableTabRow(
-                selectedTabIndex = selectedTabIndex,
-                edgePadding = 0.dp,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Tab(
-                    selected = selectedCategoryId == null,
-                    onClick = { selectedCategoryId = null },
-                    text = {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Text(stringRes("all", "All"), maxLines = 1)
-                            if (settings.showCategoryCounts) {
-                                CountPill(text = visibleEntries.size.toString(), fontSize = 10.sp)
-                            }
-                        }
-                    },
-                )
-                visibleCategories.forEach { cat ->
-                    val count = visibleEntries.count { cat.id in it.categoryIds }
-                    Tab(
-                        selected = selectedCategoryId == cat.id,
-                        onClick = {
-                            selectedCategoryId = if (selectedCategoryId == cat.id) null else cat.id
-                        },
-                        text = {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                if (cat.hidden) {
-                                    Icon(
-                                        Icons.Default.Lock,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(13.dp),
-                                    )
-                                }
-                                Text(cat.name, maxLines = 1)
-                                if (settings.showCategoryCounts) {
-                                    CountPill(text = count.toString(), fontSize = 10.sp)
-                                }
-                            }
-                        },
-                    )
-                }
-            }
+            LibraryTabs(
+                categories = visibleCategories,
+                entries = visibleEntries,
+                selectedCategoryId = selectedCategoryId,
+                showCategoryCounts = settings.showCategoryCounts,
+                secretCategoryIds = secretCategoryIds,
+                onSelectCategory = { selectedCategoryId = it },
+            )
         }
 
         if (searchQuery.isNotBlank()) {
-            val trimmedQuery = searchQuery.trim()
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable {
-                        appState.push(DesktopRoute.Browse(initialQuery = trimmedQuery, initialTab = 2))
-                    },
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Search,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Text(
-                        text = tr("desktop_search_globally", trimmedQuery),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    CountPill(text = "${filtered.size}", fontSize = 11.sp)
-                }
-            }
+            GlobalSearchItem(
+                searchQuery = searchQuery,
+                localResultCount = filtered.size,
+                onClick = {
+                    appState.push(DesktopRoute.Browse(initialQuery = searchQuery.trim(), initialTab = 2))
+                },
+            )
         }
 
         val markEntryAllSeen: (MediaEntry, Boolean) -> Unit = { entry, completed ->
@@ -908,130 +838,148 @@ fun LibraryScreen(appState: DesktopAppState, mediaType: MediaType = MediaType.AN
             } else if (effectiveDisplay.displayMode == LibraryDisplayMode.LIST) {
                 val showHeaders = settings.libraryGroupMode != LibraryGroupMode.DEFAULT &&
                     settings.libraryGroupMode != LibraryGroupMode.UNGROUPED
-                val listState = rememberLazyListState()
-                Box(modifier = Modifier.fillMaxSize()) {
-                    LazyColumn(
-                        state = listState,
-                        contentPadding = PaddingValues(bottom = 24.dp),
-                        modifier = Modifier.fillMaxSize(),
-                    ) {
-                        groups.forEach { group ->
-                            if (showHeaders) {
-                                item(key = "hdr_${group.key}") {
-                                    LibraryGroupHeader(label = group.label, count = group.entries.size)
-                                }
-                            }
-                            items(group.entries, key = { "${group.key}_${it.id}" }) { entry ->
-                                LibraryListRow(
-                                    entry = entry,
-                                    sourceName = appState.resolveEntrySourceName(entry),
-                                    sourceLang = sourceLangMap[entry.sourceId].orEmpty(),
-                                    downloadedCount = downloadedCounts[entry.id] ?: 0,
-                                    nextAiringMillis = SmartUpdateSchedule.normalizeEpochMillis(
-                                        airingTimes[entry.id]?.nextAiringTime ?: 0L,
-                                    ),
-                                    settings = settings,
-                                    selectionMode = selectionMode,
-                                    isSelected = entry.id in selectedIds,
-                                    onClick = {
-                                        if (selectionMode) {
-                                            toggleSelected(entry.id)
-                                        } else {
-                                            appState.push(DesktopRoute.Detail(entry))
-                                        }
-                                    },
-                                    onLongClick = {
-                                        selectionMode = true
-                                        selectedIds = selectedIds + entry.id
-                                    },
-                                    onContinue = { onContinueEntry(entry) },
-                                    onOpenCategories = {
-                                        selectedIds = setOf(entry.id)
-                                        showBulkCategoriesDialog = true
-                                    },
-                                    onMarkAllSeen = { markEntryAllSeen(entry, true) },
-                                    onMarkAllUnseen = { markEntryAllSeen(entry, false) },
-                                    onDownloadNext5 = { downloadNextForEntry(entry, 5) },
-                                    onMigrate = { appState.push(DesktopRoute.Migration(entry)) },
-                                    onRemoveFromLibrary = {
-                                        selectedIds = setOf(entry.id)
-                                        showBulkDeleteConfirm = true
-                                    },
-                                )
-                            }
-                        }
-                    }
-                    DesktopVerticalScrollbar(listState)
+                val onItemClick: (MediaEntry) -> Unit = { entry ->
+                    if (selectionMode) toggleSelected(entry.id) else appState.push(DesktopRoute.Detail(entry))
+                }
+                val onItemLongClick: (MediaEntry) -> Unit = { entry ->
+                    selectionMode = true
+                    selectedIds = selectedIds + entry.id
+                }
+                val onItemCategories: (MediaEntry) -> Unit = { entry ->
+                    selectedIds = setOf(entry.id)
+                    showBulkCategoriesDialog = true
+                }
+                val onItemRemove: (MediaEntry) -> Unit = { entry ->
+                    selectedIds = setOf(entry.id)
+                    showBulkDeleteConfirm = true
+                }
+                if (activeType == MediaType.ANIME) {
+                    AnimeLibraryList(
+                        groups = groups,
+                        showHeaders = showHeaders,
+                        settings = settings,
+                        sourceNameResolver = { appState.resolveEntrySourceName(it) },
+                        sourceLangMap = sourceLangMap,
+                        downloadedCounts = downloadedCounts,
+                        airingTimesMillis = airingTimes.mapValues { it.value.nextAiringTime },
+                        selectionMode = selectionMode,
+                        selectedIds = selectedIds,
+                        onClick = onItemClick,
+                        onLongClick = onItemLongClick,
+                        onContinue = onContinueEntry,
+                        onOpenCategories = onItemCategories,
+                        onMarkAllSeen = { markEntryAllSeen(it, true) },
+                        onMarkAllUnseen = { markEntryAllSeen(it, false) },
+                        onDownloadNext5 = { downloadNextForEntry(it, 5) },
+                        onMigrate = { appState.push(DesktopRoute.Migration(it)) },
+                        onRemoveFromLibrary = onItemRemove,
+                    )
+                } else {
+                    MangaLibraryList(
+                        groups = groups,
+                        showHeaders = showHeaders,
+                        settings = settings,
+                        sourceNameResolver = { appState.resolveEntrySourceName(it) },
+                        sourceLangMap = sourceLangMap,
+                        downloadedCounts = downloadedCounts,
+                        selectionMode = selectionMode,
+                        selectedIds = selectedIds,
+                        onClick = onItemClick,
+                        onLongClick = onItemLongClick,
+                        onContinue = onContinueEntry,
+                        onOpenCategories = onItemCategories,
+                        onMarkAllRead = { markEntryAllSeen(it, true) },
+                        onMarkAllUnread = { markEntryAllSeen(it, false) },
+                        onDownloadNext5 = { downloadNextForEntry(it, 5) },
+                        onMigrate = { appState.push(DesktopRoute.Migration(it)) },
+                        onRemoveFromLibrary = onItemRemove,
+                    )
                 }
             } else {
-                val columns = if (effectiveDisplay.columns > 0) {
-                    GridCells.Fixed(effectiveDisplay.columns.coerceIn(1, 10))
-                } else {
-                    GridCells.Adaptive(128.dp)
-                }
                 val showHeaders = settings.libraryGroupMode != LibraryGroupMode.DEFAULT &&
                     settings.libraryGroupMode != LibraryGroupMode.UNGROUPED
-                val gridState = rememberLazyGridState()
-                Box(modifier = Modifier.fillMaxSize()) {
-                    LazyVerticalGrid(
-                        state = gridState,
-                        columns = columns,
-                        contentPadding = PaddingValues(start = 8.dp, top = 8.dp, end = 14.dp, bottom = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                        modifier = Modifier.fillMaxSize(),
-                    ) {
-                        groups.forEach { group ->
-                            if (showHeaders) {
-                                item(
-                                    key = "hdr_${group.key}",
-                                    span = { GridItemSpan(maxLineSpan) },
-                                ) {
-                                    LibraryGroupHeader(label = group.label, count = group.entries.size)
-                                }
-                            }
-                            items(group.entries, key = { "${group.key}_${it.id}" }) { entry ->
-                                LibraryGridCard(
-                                    entry = entry,
-                                    sourceName = appState.resolveEntrySourceName(entry),
-                                    sourceLang = sourceLangMap[entry.sourceId].orEmpty(),
-                                    downloadedCount = downloadedCounts[entry.id] ?: 0,
-                                    nextAiringMillis = SmartUpdateSchedule.normalizeEpochMillis(
-                                        airingTimes[entry.id]?.nextAiringTime ?: 0L,
-                                    ),
-                                    displayMode = effectiveDisplay.displayMode,
-                                    settings = settings,
-                                    selectionMode = selectionMode,
-                                    isSelected = entry.id in selectedIds,
-                                    onClick = {
-                                        if (selectionMode) {
-                                            toggleSelected(entry.id)
-                                        } else {
-                                            appState.push(DesktopRoute.Detail(entry))
-                                        }
-                                    },
-                                    onLongClick = {
-                                        selectionMode = true
-                                        selectedIds = selectedIds + entry.id
-                                    },
-                                    onContinue = { onContinueEntry(entry) },
-                                    onOpenCategories = {
-                                        selectedIds = setOf(entry.id)
-                                        showBulkCategoriesDialog = true
-                                    },
-                                    onMarkAllSeen = { markEntryAllSeen(entry, true) },
-                                    onMarkAllUnseen = { markEntryAllSeen(entry, false) },
-                                    onDownloadNext5 = { downloadNextForEntry(entry, 5) },
-                                    onMigrate = { appState.push(DesktopRoute.Migration(entry)) },
-                                    onRemoveFromLibrary = {
-                                        selectedIds = setOf(entry.id)
-                                        showBulkDeleteConfirm = true
-                                    },
-                                )
-                            }
-                        }
-                    }
-                    DesktopVerticalScrollbar(gridState)
+                val onItemClick: (MediaEntry) -> Unit = { entry ->
+                    if (selectionMode) toggleSelected(entry.id) else appState.push(DesktopRoute.Detail(entry))
+                }
+                val onItemLongClick: (MediaEntry) -> Unit = { entry ->
+                    selectionMode = true
+                    selectedIds = selectedIds + entry.id
+                }
+                val onItemCategories: (MediaEntry) -> Unit = { entry ->
+                    selectedIds = setOf(entry.id)
+                    showBulkCategoriesDialog = true
+                }
+                val onItemRemove: (MediaEntry) -> Unit = { entry ->
+                    selectedIds = setOf(entry.id)
+                    showBulkDeleteConfirm = true
+                }
+                if (activeType == MediaType.ANIME && effectiveDisplay.displayMode == LibraryDisplayMode.COMFORTABLE_GRID) {
+                    AnimeLibraryComfortableGrid(
+                        groups = groups,
+                        showHeaders = showHeaders,
+                        columns = effectiveDisplay.columns,
+                        settings = settings,
+                        sourceNameResolver = { appState.resolveEntrySourceName(it) },
+                        sourceLangMap = sourceLangMap,
+                        downloadedCounts = downloadedCounts,
+                        airingTimesMillis = airingTimes.mapValues { it.value.nextAiringTime },
+                        selectionMode = selectionMode,
+                        selectedIds = selectedIds,
+                        onClick = onItemClick,
+                        onLongClick = onItemLongClick,
+                        onContinue = onContinueEntry,
+                        onOpenCategories = onItemCategories,
+                        onMarkAllSeen = { markEntryAllSeen(it, true) },
+                        onMarkAllUnseen = { markEntryAllSeen(it, false) },
+                        onDownloadNext5 = { downloadNextForEntry(it, 5) },
+                        onMigrate = { appState.push(DesktopRoute.Migration(it)) },
+                        onRemoveFromLibrary = onItemRemove,
+                    )
+                } else if (activeType == MediaType.ANIME) {
+                    AnimeLibraryCompactGrid(
+                        groups = groups,
+                        showHeaders = showHeaders,
+                        columns = effectiveDisplay.columns,
+                        displayMode = effectiveDisplay.displayMode,
+                        settings = settings,
+                        sourceNameResolver = { appState.resolveEntrySourceName(it) },
+                        sourceLangMap = sourceLangMap,
+                        downloadedCounts = downloadedCounts,
+                        airingTimesMillis = airingTimes.mapValues { it.value.nextAiringTime },
+                        selectionMode = selectionMode,
+                        selectedIds = selectedIds,
+                        onClick = onItemClick,
+                        onLongClick = onItemLongClick,
+                        onContinue = onContinueEntry,
+                        onOpenCategories = onItemCategories,
+                        onMarkAllSeen = { markEntryAllSeen(it, true) },
+                        onMarkAllUnseen = { markEntryAllSeen(it, false) },
+                        onDownloadNext5 = { downloadNextForEntry(it, 5) },
+                        onMigrate = { appState.push(DesktopRoute.Migration(it)) },
+                        onRemoveFromLibrary = onItemRemove,
+                    )
+                } else {
+                    MangaLibraryCompactGrid(
+                        groups = groups,
+                        showHeaders = showHeaders,
+                        columns = effectiveDisplay.columns,
+                        displayMode = effectiveDisplay.displayMode,
+                        settings = settings,
+                        sourceNameResolver = { appState.resolveEntrySourceName(it) },
+                        sourceLangMap = sourceLangMap,
+                        downloadedCounts = downloadedCounts,
+                        selectionMode = selectionMode,
+                        selectedIds = selectedIds,
+                        onClick = onItemClick,
+                        onLongClick = onItemLongClick,
+                        onContinue = onContinueEntry,
+                        onOpenCategories = onItemCategories,
+                        onMarkAllRead = { markEntryAllSeen(it, true) },
+                        onMarkAllUnread = { markEntryAllSeen(it, false) },
+                        onDownloadNext5 = { downloadNextForEntry(it, 5) },
+                        onMigrate = { appState.push(DesktopRoute.Migration(it)) },
+                        onRemoveFromLibrary = onItemRemove,
+                    )
                 }
             }
         }

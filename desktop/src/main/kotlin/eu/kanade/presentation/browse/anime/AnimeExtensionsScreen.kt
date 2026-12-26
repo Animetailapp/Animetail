@@ -183,6 +183,7 @@ import java.util.Locale
 import kotlin.math.abs
 import eu.kanade.presentation.browse.*
 import eu.kanade.presentation.browse.anime.*
+import eu.kanade.presentation.browse.components.ContentWarningLabel
 import com.animetail.desktop.ui.screens.SOURCE_BADGE_COLORS
 
 
@@ -196,6 +197,7 @@ fun ExtensionsTab(
     onOpenRepos: () -> Unit,
     onOpenDetails: (LoadedApkExtension, String?) -> Unit,
     onLanguagesAvailable: (List<String>) -> Unit,
+    onLoadingChange: (Boolean) -> Unit = {},
 ) {
     val dbVersion by appState.db.changes.collectAsState()
     val allInstalled by appState.extensionManager.loadedExtensions.collectAsState()
@@ -221,28 +223,66 @@ fun ExtensionsTab(
         remoteList.associateBy { it.entry.pkg }
     }
 
-    fun refreshRepos() {
-        if (repos.none { it.enabled }) {
-            remoteList = emptyList()
-            return
-        }
+    LaunchedEffect(loadingRepos) {
+        onLoadingChange(loadingRepos)
+    }
+
+    fun refreshRepos(isManual: Boolean) {
         scope.launch {
             loadingRepos = true
-            val all = mutableListOf<RemoteExtensionWithRepo>()
-            repos.filter { it.enabled }.forEach { repo ->
-                runCatching {
-                    all.addAll(appState.extensionManager.repoService.fetchRepoExtensions(repo))
-                }.onFailure { err ->
-                    appState.showMessage("Repo ${repo.name}: ${err.message}")
+            try {
+                if (isManual) {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        appState.extensionManager.reloadAll()
+                    }
                 }
+                val enabledRepos = repos.filter { it.enabled }
+                if (enabledRepos.isEmpty()) {
+                    remoteList = emptyList()
+                    appState.refreshExtensionUpdatesCount()
+                    if (isManual) {
+                        appState.showMessage(
+                            strings.getOrDefault("extensionStoresScreen.emptyLabel", "No extension stores added yet"),
+                        )
+                    }
+                    return@launch
+                }
+                val all = mutableListOf<RemoteExtensionWithRepo>()
+                var failedCount = 0
+                enabledRepos.forEach { repo ->
+                    runCatching {
+                        all.addAll(
+                            appState.extensionManager.repoService.fetchRepoExtensions(
+                                repo,
+                                forceRefresh = isManual,
+                            ),
+                        )
+                    }.onFailure { err ->
+                        failedCount++
+                        appState.showMessage("Repo ${repo.name}: ${err.message}")
+                    }
+                }
+                remoteList = all
+                appState.refreshExtensionUpdatesCount()
+                if (isManual && failedCount == 0) {
+                    val currentInstalled = appState.extensionManager.loadedExtensions.value
+                        .filter { it.mediaType == mediaType }
+                        .associateBy { it.pkgName }
+                    val pendingCount = all.count { rem ->
+                        val ext = currentInstalled[rem.entry.pkg]
+                        ext != null && rem.entry.code > ext.versionCode
+                    }
+                    val updatesLabel = strings.getOrDefault("ext_updates_pending", "Updates pending")
+                    appState.showMessage("$updatesLabel: $pendingCount")
+                }
+            } finally {
+                loadingRepos = false
             }
-            remoteList = all
-            loadingRepos = false
         }
     }
 
     LaunchedEffect(mediaType, repos.size, refreshTrigger) {
-        refreshRepos()
+        refreshRepos(isManual = refreshTrigger > 0)
     }
 
     val allLangs = remember(remoteList, installed) {
@@ -380,8 +420,12 @@ fun ExtensionsTab(
         }
 
         else -> {
-            Box(modifier = Modifier.fillMaxSize()) {
-                LazyColumn(
+            Column(modifier = Modifier.fillMaxSize()) {
+                if (loadingRepos) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
@@ -484,7 +528,8 @@ fun ExtensionsTab(
                         }
                     }
                 }
-                DesktopVerticalScrollbar(listState)
+                    DesktopVerticalScrollbar(listState)
+                }
             }
         }
     }
@@ -591,7 +636,7 @@ fun ExtensionFlatRow(
                     )
                 }
                 if (nsfw) {
-                    ExtensionPill(text = "18+", color = MaterialTheme.colorScheme.error)
+                    ContentWarningLabel(isNsfw = true)
                 }
                 if (!errorText.isNullOrBlank()) {
                     ExtensionPill(

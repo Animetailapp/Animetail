@@ -49,6 +49,8 @@ import com.animetail.desktop.i18n.ProvideDesktopStrings
 import com.animetail.desktop.ui.AppShell
 import com.animetail.desktop.ui.DesktopAppState
 import com.animetail.desktop.ui.DesktopRoute
+import com.animetail.desktop.ui.components.DesktopWindowFrame
+import com.animetail.desktop.ui.components.WindowsCustomFrameController
 import com.animetail.desktop.ui.isSupportedBackupFile
 import com.animetail.desktop.ui.routeDisplayLabel
 import com.animetail.desktop.ui.theme.AnimetailTheme
@@ -647,18 +649,23 @@ fun main(args: Array<String>) {
                 }
             }
 
+            val useNativeWindowsFrame = remember { WindowsCustomFrameController.isSupported }
+
+            val handleCloseRequest = {
+                when {
+                    settings.minimizeToTray && trayRegistered -> isWindowVisible = false
+                    settings.confirmExit -> showExitConfirm = true
+                    else -> performExit()
+                }
+            }
+
             Window(
-                onCloseRequest = {
-                    when {
-                        settings.minimizeToTray && trayRegistered -> isWindowVisible = false
-                        settings.confirmExit -> showExitConfirm = true
-                        else -> performExit()
-                    }
-                },
+                onCloseRequest = handleCloseRequest,
                 visible = isWindowVisible,
                 title = windowTitle,
                 icon = windowIcon,
                 state = windowState,
+                undecorated = !useNativeWindowsFrame,
                 alwaysOnTop = alwaysOnTop,
                 onPreviewKeyEvent = { keyEvent ->
                     handleGlobalShortcutEvent(keyEvent, appState, settings)
@@ -725,6 +732,7 @@ fun main(args: Array<String>) {
                 }
 
                 ProvideDesktopStrings(languageTag = settings.appLanguage) {
+                    val isDarkTheme = settings.themeMode.isDark(isSystemInDarkTheme())
                     AnimetailTheme(
                         colorTheme = settings.colorTheme,
                         themeMode = settings.themeMode,
@@ -732,7 +740,20 @@ fun main(args: Array<String>) {
                         customThemeColorHex = settings.customThemeColorHex,
                         systemIsDark = isSystemInDarkTheme(),
                     ) {
-                        AppShell(appState)
+                        DesktopWindowFrame(
+                            window = window,
+                            windowState = windowState,
+                            appState = appState,
+                            settings = settings,
+                            isDarkTheme = isDarkTheme,
+                            isFullscreen = isFullscreen,
+                            isWindowVisible = isWindowVisible,
+                            lastFloatingBounds = lastFloatingBounds,
+                            useNativeWindowsFrame = useNativeWindowsFrame,
+                            onCloseRequest = handleCloseRequest,
+                        ) {
+                            AppShell(appState)
+                        }
                         if (showExitConfirm) {
                             AlertDialog(
                                 onDismissRequest = { showExitConfirm = false },

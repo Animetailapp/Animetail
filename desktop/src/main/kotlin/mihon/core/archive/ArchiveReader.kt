@@ -6,12 +6,6 @@ import java.io.InputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 
-data class ArchiveEntry(
-    val name: String,
-    val isFile: Boolean,
-    val size: Long = -1L,
-)
-
 /**
  * Pure JVM port of Android's `mihon.core.archive.ArchiveReader` backed by `java.util.zip.ZipFile`.
  * Preserves the `useEntries` / `getInputStream` / `Closeable` contract.

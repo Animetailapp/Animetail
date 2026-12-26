@@ -199,3 +199,82 @@ fun TintSlider(label: String, value: Int, onChange: (Int) -> Unit) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ColorFilterPage(
+    settings: AppSettings,
+    strings: DesktopStrings,
+    effectiveColorPreset: ReaderColorPreset,
+    onSelectPreset: (ReaderColorPreset) -> Unit,
+    onUpdateSettings: ((AppSettings) -> AppSettings) -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(stringRes("desktop_per_manga_preset", "Color preset"), fontWeight = FontWeight.SemiBold)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            ReaderColorPreset.entries.forEach { preset ->
+                FilterChip(
+                    selected = effectiveColorPreset == preset,
+                    onClick = { onSelectPreset(preset) },
+                    label = { Text(preset.localizedLabel(strings), fontSize = 11.sp) },
+                )
+            }
+        }
+
+        HorizontalDivider()
+        Text(stringRes("custom_filter", "Custom filter"), fontWeight = FontWeight.SemiBold)
+        Text(
+            "${stringRes("pref_custom_brightness", "Custom brightness")}: ${settings.readerCustomBrightness}%",
+            fontSize = 12.sp,
+        )
+        Slider(
+            value = settings.readerCustomBrightness.toFloat(),
+            onValueChange = { v -> onUpdateSettings { it.copy(readerCustomBrightness = v.toInt()) } },
+            valueRange = -75f..100f,
+        )
+
+        ReaderSwitchRow(
+            label = stringRes("pref_grayscale", "Grayscale"),
+            checked = settings.readerGrayscale,
+            onCheckedChange = { v -> onUpdateSettings { it.copy(readerGrayscale = v) } },
+        )
+        ReaderSwitchRow(
+            label = stringRes("pref_inverted_colors", "Inverted"),
+            checked = settings.readerInvertedColors,
+            onCheckedChange = { v -> onUpdateSettings { it.copy(readerInvertedColors = v) } },
+        )
+        ReaderSwitchRow(
+            label = stringRes("pref_custom_color_filter", "Custom color filter"),
+            checked = settings.readerColorFilterEnabled,
+            onCheckedChange = { v -> onUpdateSettings { it.copy(readerColorFilterEnabled = v) } },
+        )
+
+        if (settings.readerColorFilterEnabled) {
+            TintSlider("R", settings.readerColorFilterR) { v ->
+                onUpdateSettings { it.copy(readerColorFilterR = v) }
+            }
+            TintSlider("G", settings.readerColorFilterG) { v ->
+                onUpdateSettings { it.copy(readerColorFilterG = v) }
+            }
+            TintSlider("B", settings.readerColorFilterB) { v ->
+                onUpdateSettings { it.copy(readerColorFilterB = v) }
+            }
+            TintSlider("A", settings.readerColorFilterA) { v ->
+                onUpdateSettings { it.copy(readerColorFilterA = v) }
+            }
+            Text(stringRes("pref_color_filter_mode", "Blend mode"), fontSize = 12.sp)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                ReaderBlendMode.entries.forEach { bm ->
+                    FilterChip(
+                        selected = settings.readerColorFilterBlend == bm,
+                        onClick = { onUpdateSettings { it.copy(readerColorFilterBlend = bm) } },
+                        label = { Text(bm.localizedLabel(), fontSize = 10.sp) },
+                    )
+                }
+            }
+        }
+    }
+}
+

@@ -247,27 +247,13 @@ fun ChapterRow(
         else -> Color.Transparent
     }
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(rowBg)
-            .hoverable(interaction)
-            .pointerInput(chapter.id) {
-                awaitPointerEventScope {
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed) {
-                            menuExpanded = true
-                        }
-                    }
-                }
-            }
-            .combinedClickable(
-                onClick = onRead,
-                onLongClick = onLongClick,
-            )
-            .padding(start = 16.dp, top = 10.dp, end = 12.dp, bottom = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    BaseMangaListItem(
+        itemKey = chapter.id,
+        backgroundColor = rowBg,
+        interactionSource = interaction,
+        onClick = onRead,
+        onLongClick = onLongClick,
+        onSecondaryClick = { menuExpanded = true },
     ) {
         if (selectMode) {
             Checkbox(checked = selected, onCheckedChange = { onRead() })
@@ -373,7 +359,7 @@ fun ChapterRow(
                     }
                 }
         }
-        DownloadStatusIcon(isDownloaded, task, onDownloadAction)
+        ChapterDownloadIndicator(isDownloaded, task, onDownloadAction)
         Box {
             IconButton(
                 onClick = { menuExpanded = true },

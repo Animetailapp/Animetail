@@ -193,6 +193,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.floor
+import eu.kanade.presentation.entries.components.EntryDotSeparator
 import eu.kanade.presentation.entries.anime.*
 import eu.kanade.presentation.entries.anime.components.*
 import eu.kanade.presentation.entries.manga.components.*
@@ -252,27 +253,13 @@ fun EpisodeRow(
         else -> Color.Transparent
     }
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(rowBg)
-            .hoverable(interaction)
-            .pointerInput(episode.id) {
-                awaitPointerEventScope {
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed) {
-                            menuExpanded = true
-                        }
-                    }
-                }
-            }
-            .combinedClickable(
-                onClick = onPlay,
-                onLongClick = onLongClick,
-            )
-            .padding(start = 16.dp, top = 10.dp, end = 12.dp, bottom = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    BaseAnimeListItem(
+        itemKey = episode.id,
+        backgroundColor = rowBg,
+        interactionSource = interaction,
+        onClick = onPlay,
+        onLongClick = onLongClick,
+        onSecondaryClick = { menuExpanded = true },
     ) {
         if (selectMode) {
             Checkbox(checked = selected, onCheckedChange = { onPlay() })
@@ -334,7 +321,7 @@ fun EpisodeRow(
                 }
                 if (episode.lastSecondSeen > 0 && !episode.seen) {
                     if (dateLabel.isNotBlank()) {
-                        DotSeparatorText(color = MaterialTheme.colorScheme.onSurface.copy(alpha = DISABLED_ALPHA))
+                        EntryDotSeparator(color = MaterialTheme.colorScheme.onSurface.copy(alpha = DISABLED_ALPHA))
                     }
                     val dur = if (episode.totalSeconds > 0) " / ${formatDuration(episode.totalSeconds)}" else ""
                     Text(
@@ -345,7 +332,7 @@ fun EpisodeRow(
                 }
                 if (!episode.scanlator.isNullOrBlank()) {
                     if (dateLabel.isNotBlank() || (episode.lastSecondSeen > 0 && !episode.seen)) {
-                        DotSeparatorText(color = MaterialTheme.colorScheme.onSurface.copy(alpha = DISABLED_ALPHA))
+                        EntryDotSeparator(color = MaterialTheme.colorScheme.onSurface.copy(alpha = DISABLED_ALPHA))
                     }
                     Text(
                         text = episode.scanlator.orEmpty(),

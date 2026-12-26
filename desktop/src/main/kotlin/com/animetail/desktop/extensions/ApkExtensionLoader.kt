@@ -33,6 +33,7 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
@@ -54,6 +55,8 @@ data class LoadedApkExtension(
 )
 
 class ApkExtensionLoader(private val dexCacheDir: File) {
+
+    private val dexCacheLocks = ConcurrentHashMap<String, Any>()
 
     init {
         dexCacheDir.mkdirs()
@@ -159,58 +162,132 @@ class ApkExtensionLoader(private val dexCacheDir: File) {
         }
     }
 
+    private fun isValidCachedJar(jarFile: File): Boolean {
+        if (!jarFile.exists() || jarFile.length() <= 0L) return false
+        return runCatching {
+            val buf = ByteArray(8192)
+            ZipFile(jarFile).use { zip ->
+                val entries = zip.entries()
+                var classCount = 0
+                while (entries.hasMoreElements()) {
+                    val entry = entries.nextElement()
+                    if (!entry.isDirectory && entry.name.endsWith(".class")) {
+                        classCount++
+                        zip.getInputStream(entry).use { input ->
+                            while (input.read(buf) != -1) {
+                                // Drain stream to detect corrupt CRC/deflate blocks
+                            }
+                        }
+                    }
+                }
+                classCount > 0
+            }
+        }.getOrDefault(false)
+    }
+
+    private fun findValidFallbackJar(baseName: String): File? = dexCacheDir.listFiles { f ->
+        f.isFile && f.name.startsWith("${baseName}_r") && f.name.endsWith(".jar")
+    }?.sortedByDescending { it.lastModified() }?.firstOrNull { isValidCachedJar(it) }
+
     private fun convertApkToJarCached(apkFile: File, pkgName: String, versionCode: Long): File {
         val hash = sha256Short(apkFile)
-        val outJar = File(dexCacheDir, "${pkgName}_${versionCode}_v5_$hash.jar")
-        if (outJar.exists() && outJar.length() > 0) {
+        val baseName = "${pkgName}_${versionCode}_v5_$hash"
+        val outJar = File(dexCacheDir, "$baseName.jar")
+        if (isValidCachedJar(outJar)) {
             return outJar
         }
-        val dexTmpJar = File(dexCacheDir, "${outJar.name}.dex.tmp")
-        val mergedTmpJar = File(dexCacheDir, "${outJar.name}.merged.tmp")
-        try {
-            val bytes = apkFile.readBytes()
-            val reader = R8ConstructorRepairReader(MultiDexFileReader.open(bytes))
-            val withFrames = runCatching {
-                Dex2jar.from(reader)
-                    .computeFrames(true)
-                    .dontSanitizeNames(true)
-                    .skipDebug(true)
-                    .to(dexTmpJar.toPath())
+        findValidFallbackJar(baseName)?.let { return it }
+
+        val lock = dexCacheLocks.computeIfAbsent(outJar.name) { Any() }
+        synchronized(lock) {
+            if (isValidCachedJar(outJar)) {
+                return outJar
             }
-            if (withFrames.isFailure) {
+            findValidFallbackJar(baseName)?.let { return it }
+
+            if (outJar.exists()) {
+                runCatching { outJar.delete() }
+            }
+
+            val dexTmpJar = Files.createTempFile(dexCacheDir.toPath(), "${outJar.name}.dex.", ".tmp").toFile()
+            val mergedTmpJar = Files.createTempFile(dexCacheDir.toPath(), "${outJar.name}.merged.", ".tmp").toFile()
+            try {
+                val bytes = apkFile.readBytes()
+                val reader = R8ConstructorRepairReader(MultiDexFileReader.open(bytes))
+                val withFrames = runCatching {
+                    Dex2jar.from(reader)
+                        .computeFrames(true)
+                        .dontSanitizeNames(true)
+                        .skipDebug(true)
+                        .to(dexTmpJar.toPath())
+                }
+                if (withFrames.isFailure) {
+                    dexTmpJar.delete()
+                    val fallbackReader = R8ConstructorRepairReader(MultiDexFileReader.open(bytes))
+                    Dex2jar.from(fallbackReader)
+                        .computeFrames(false)
+                        .dontSanitizeNames(true)
+                        .skipDebug(true)
+                        .to(dexTmpJar.toPath())
+                }
+
+                mergeApkResourcesIntoJar(dexTmpJar, apkFile, mergedTmpJar)
                 dexTmpJar.delete()
-                val fallbackReader = R8ConstructorRepairReader(MultiDexFileReader.open(bytes))
-                Dex2jar.from(fallbackReader)
-                    .computeFrames(false)
-                    .dontSanitizeNames(true)
-                    .skipDebug(true)
-                    .to(dexTmpJar.toPath())
-            }
 
-            mergeApkResourcesIntoJar(dexTmpJar, apkFile, mergedTmpJar)
-            dexTmpJar.delete()
+                val moved = runCatching {
+                    Files.move(
+                        mergedTmpJar.toPath(),
+                        outJar.toPath(),
+                        StandardCopyOption.REPLACE_EXISTING,
+                        StandardCopyOption.ATOMIC_MOVE,
+                    )
+                }.isSuccess ||
+                    runCatching {
+                        Files.move(
+                            mergedTmpJar.toPath(),
+                            outJar.toPath(),
+                            StandardCopyOption.REPLACE_EXISTING,
+                        )
+                    }.isSuccess ||
+                    mergedTmpJar.renameTo(outJar)
 
-            val moved = runCatching {
-                Files.move(
-                    mergedTmpJar.toPath(),
-                    outJar.toPath(),
-                    StandardCopyOption.REPLACE_EXISTING,
-                    StandardCopyOption.ATOMIC_MOVE,
-                )
-            }.isSuccess
-            if (!moved && !mergedTmpJar.renameTo(outJar)) {
-                mergedTmpJar.copyTo(outJar, overwrite = true)
+                if (moved && isValidCachedJar(outJar)) {
+                    return outJar
+                }
+
+                if (isValidCachedJar(outJar)) {
+                    return outJar
+                }
+
+                // Primary path is locked/corrupt on Windows: write to a clean recovery jar so load succeeds immediately.
+                val recoveryJar = File(dexCacheDir, "${baseName}_r${System.currentTimeMillis()}.jar")
+                val recovered = runCatching {
+                    Files.move(
+                        mergedTmpJar.toPath(),
+                        recoveryJar.toPath(),
+                        StandardCopyOption.REPLACE_EXISTING,
+                        StandardCopyOption.ATOMIC_MOVE,
+                    )
+                }.isSuccess ||
+                    runCatching {
+                        Files.move(
+                            mergedTmpJar.toPath(),
+                            recoveryJar.toPath(),
+                            StandardCopyOption.REPLACE_EXISTING,
+                        )
+                    }.isSuccess ||
+                    mergedTmpJar.renameTo(recoveryJar)
+                if (recovered) {
+                    return recoveryJar
+                }
+                mergedTmpJar.copyTo(recoveryJar, overwrite = true)
+                mergedTmpJar.delete()
+                return recoveryJar
+            } finally {
+                dexTmpJar.delete()
                 mergedTmpJar.delete()
             }
-        } catch (e: Exception) {
-            dexTmpJar.delete()
-            mergedTmpJar.delete()
-            throw e
-        } finally {
-            dexTmpJar.delete()
-            mergedTmpJar.delete()
         }
-        return outJar
     }
 
     private fun extractIconCached(apk: ApkFile, pkgName: String, versionCode: Long): String? = runCatching {

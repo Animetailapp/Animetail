@@ -183,6 +183,8 @@ import java.util.Locale
 import kotlin.math.abs
 import eu.kanade.presentation.browse.*
 import eu.kanade.presentation.browse.anime.*
+import eu.kanade.presentation.browse.components.FeedOrderListItem
+import eu.kanade.presentation.browse.components.SourceFeedAddDialog
 import com.animetail.desktop.ui.screens.SOURCE_BADGE_COLORS
 
 
@@ -275,78 +277,35 @@ fun FeedTab(appState: DesktopAppState) {
                         }
                         val entries = resultsByFeedId[item.id].orEmpty()
                         Column {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = item.name,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                    Text(
-                                        text = (src?.name ?: "#${item.sourceId}") +
-                                            if (item.query.isNotBlank()) "  •  \"${item.query}\"" else "",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                Row(verticalAlignment = Alignment.CenterVertically) {
+                            FeedOrderListItem(
+                                title = item.name,
+                                subtitle = (src?.name ?: "#${item.sourceId}") +
+                                    if (item.query.isNotBlank()) "  •  \"${item.query}\"" else "",
+                                canMoveUp = idx > 0,
+                                canMoveDown = idx < feedItems.lastIndex,
+                                showMore = src != null,
+                                onMoreClick = {
                                     if (src != null) {
-                                        TextButton(
-                                            onClick = {
-                                                appState.push(
-                                                    DesktopRoute.SourceCatalog(src, initialQuery = item.query),
-                                                )
-                                            },
-                                        ) { Text(stringRes("label_more", "More")) }
+                                        appState.push(DesktopRoute.SourceCatalog(src, initialQuery = item.query))
                                     }
-                                    IconButton(
-                                        enabled = idx > 0,
-                                        onClick = {
-                                            val ids = feedItems.map { it.id }.toMutableList()
-                                            val moved = ids.removeAt(idx)
-                                            ids.add(idx - 1, moved)
-                                            appState.db.updateFeedItemOrder(ids)
-                                        },
-                                    ) {
-                                        Icon(
-                                            Icons.Default.KeyboardArrowUp,
-                                            contentDescription = stringRes("action_move_up", "Move up"),
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    }
-                                    IconButton(
-                                        enabled = idx < feedItems.lastIndex,
-                                        onClick = {
-                                            val ids = feedItems.map { it.id }.toMutableList()
-                                            val moved = ids.removeAt(idx)
-                                            ids.add(idx + 1, moved)
-                                            appState.db.updateFeedItemOrder(ids)
-                                        },
-                                    ) {
-                                        Icon(
-                                            Icons.Default.KeyboardArrowDown,
-                                            contentDescription = stringRes("action_move_down", "Move down"),
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    }
-                                    IconButton(
-                                        onClick = {
-                                            appState.db.deleteFeedItem(item.id)
-                                            resultsByFeedId.remove(item.id)
-                                        },
-                                    ) {
-                                        Icon(
-                                            Icons.Default.Delete,
-                                            contentDescription = stringRes("action_delete", "Delete"),
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    }
-                                }
-                            }
+                                },
+                                onMoveUp = {
+                                    val ids = feedItems.map { it.id }.toMutableList()
+                                    val moved = ids.removeAt(idx)
+                                    ids.add(idx - 1, moved)
+                                    appState.db.updateFeedItemOrder(ids)
+                                },
+                                onMoveDown = {
+                                    val ids = feedItems.map { it.id }.toMutableList()
+                                    val moved = ids.removeAt(idx)
+                                    ids.add(idx + 1, moved)
+                                    appState.db.updateFeedItemOrder(ids)
+                                },
+                                onDelete = {
+                                    appState.db.deleteFeedItem(item.id)
+                                    resultsByFeedId.remove(item.id)
+                                },
+                            )
                             Spacer(Modifier.height(8.dp))
                             if (entries.isEmpty()) {
                                 Text(
@@ -380,7 +339,7 @@ fun FeedTab(appState: DesktopAppState) {
     }
 
     if (showAddDialog) {
-        AddFeedItemDialog(
+        SourceFeedAddDialog(
             sources = sources,
             onAdd = { src, name, query ->
                 appState.db.upsertFeedItem(

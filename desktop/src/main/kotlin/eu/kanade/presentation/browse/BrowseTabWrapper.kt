@@ -183,6 +183,12 @@ import java.util.Locale
 import kotlin.math.abs
 import eu.kanade.presentation.browse.*
 import eu.kanade.presentation.browse.anime.*
+import eu.kanade.presentation.browse.manga.MangaExtensionDetailsScreen
+import eu.kanade.presentation.browse.manga.MangaExtensionFilterScreen
+import eu.kanade.presentation.browse.manga.MangaExtensionsScreen
+import eu.kanade.presentation.browse.manga.MangaSourcesFilterScreen
+import eu.kanade.presentation.browse.manga.GlobalMangaSearchScreen
+import eu.kanade.presentation.browse.manga.MangaSourcesScreen
 import com.animetail.desktop.ui.screens.SOURCE_BADGE_COLORS
 
 
@@ -212,6 +218,7 @@ fun BrowseScreen(
     var repoDialogMediaType by remember { mutableStateOf<MediaType?>(null) }
     var showExtMenu by remember { mutableStateOf(false) }
     var extRefreshTrigger by remember { mutableIntStateOf(0) }
+    var extRefreshing by remember { mutableStateOf(false) }
     var availableExtLanguages by remember { mutableStateOf<List<String>>(emptyList()) }
     var activeExtDetails by remember { mutableStateOf<Pair<LoadedApkExtension, String?>?>(null) }
 
@@ -243,7 +250,21 @@ fun BrowseScreen(
 
     Column(modifier = Modifier.fillMaxSize()) {
         val detailsTarget = activeExtDetails
-        if (detailsTarget != null) {
+        if (detailsTarget != null && detailsTarget.first.mangaSources.isNotEmpty() && detailsTarget.first.animeSources.isEmpty()) {
+            MangaExtensionDetailsScreen(
+                appState = appState,
+                ext = detailsTarget.first,
+                storeName = detailsTarget.second,
+                onUninstall = {
+                    appState.extensionManager.uninstallExtension(detailsTarget.first)
+                    appState.showMessage(
+                        "${strings.getOrDefault("ext_uninstall", "Uninstalled")}: ${detailsTarget.first.name}",
+                    )
+                    activeExtDetails = null
+                },
+                onBack = { activeExtDetails = null },
+            )
+        } else if (detailsTarget != null) {
             ExtensionDetailsScreen(
                 appState = appState,
                 ext = detailsTarget.first,
@@ -267,17 +288,36 @@ fun BrowseScreen(
                     repoDialogMediaType = null
                 },
             )
+        } else if (showSourcesFilter && activeSourcesType == MediaType.MANGA) {
+            MangaSourcesFilterScreen(
+                appState = appState,
+                onBack = { showSourcesFilter = false },
+            )
         } else if (showSourcesFilter) {
             SourcesFilterScreen(
                 appState = appState,
                 mediaType = activeSourcesType,
                 onBack = { showSourcesFilter = false },
             )
+        } else if (showExtFilterDialog && activeExtType == MediaType.MANGA) {
+            MangaExtensionFilterScreen(
+                appState = appState,
+                languages = availableExtLanguages,
+                onBack = { showExtFilterDialog = false },
+            )
         } else if (showExtFilterDialog) {
             ExtensionLanguageFilterScreen(
                 appState = appState,
                 languages = availableExtLanguages,
                 onBack = { showExtFilterDialog = false },
+            )
+        } else if (showGlobalSearch && selectedTab == 1) {
+            GlobalMangaSearchScreen(
+                appState = appState,
+                query = globalQuery,
+                onQueryChange = { globalQuery = it },
+                searchTrigger = searchTrigger,
+                onBack = { showGlobalSearch = false },
             )
         } else if (showGlobalSearch) {
             GlobalSearchScreen(
@@ -344,8 +384,15 @@ fun BrowseScreen(
                                 },
                             )
                         }
-                        IconButton(onClick = { extRefreshTrigger++ }) {
-                            Icon(Icons.Default.Refresh, contentDescription = stringRes("action_retry", "Refresh"))
+                        IconButton(onClick = { if (!extRefreshing) extRefreshTrigger++ }, enabled = !extRefreshing) {
+                            if (extRefreshing) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                )
+                            } else {
+                                Icon(Icons.Default.Refresh, contentDescription = stringRes("action_retry", "Refresh"))
+                            }
                         }
                         Box {
                             IconButton(onClick = { showExtMenu = true }) {
@@ -477,7 +524,7 @@ fun BrowseScreen(
             when (selectedTab) {
                 0 -> SourcesTab(appState, MediaType.ANIME)
 
-                1 -> SourcesTab(appState, MediaType.MANGA)
+                1 -> MangaSourcesScreen(appState)
 
                 2 -> FeedTab(appState)
 
@@ -489,16 +536,17 @@ fun BrowseScreen(
                     onOpenRepos = { showExtReposDialog = true },
                     onOpenDetails = { ext, store -> activeExtDetails = ext to store },
                     onLanguagesAvailable = { availableExtLanguages = it },
+                    onLoadingChange = { extRefreshing = it },
                 )
 
-                4 -> ExtensionsTab(
+                4 -> MangaExtensionsScreen(
                     appState = appState,
-                    mediaType = MediaType.MANGA,
                     searchQuery = extensionQuery,
                     refreshTrigger = extRefreshTrigger,
                     onOpenRepos = { showExtReposDialog = true },
                     onOpenDetails = { ext, store -> activeExtDetails = ext to store },
                     onLanguagesAvailable = { availableExtLanguages = it },
+                    onLoadingChange = { extRefreshing = it },
                 )
             }
         }

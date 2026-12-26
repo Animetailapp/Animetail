@@ -35,7 +35,7 @@ internal object DesktopExtraStrings {
         }
     }
 
-    private fun buildEn(): Map<String, String> = buildMap(382) {
+    private fun buildEn(): Map<String, String> = buildMap(385) {
         put("desktop_app_title", "Animetail Desktop")
         put("desktop_clear", "Clear")
         put("desktop_apply", "Apply")
@@ -418,9 +418,12 @@ internal object DesktopExtraStrings {
         put("desktop_trust_revoked", "Revoked trust for %d extension(s)")
         put("desktop_webtoon_detected", "Long strip mode detected automatically")
         put("desktop_ext_trusted", "Trusted")
+        put("desktop_window_minimize", "Minimize")
+        put("desktop_window_maximize", "Maximize")
+        put("desktop_window_restore", "Restore")
     }
 
-    private fun buildEs(): Map<String, String> = buildMap(382) {
+    private fun buildEs(): Map<String, String> = buildMap(385) {
         put("desktop_app_title", "Animetail Desktop")
         put("desktop_clear", "Limpiar")
         put("desktop_apply", "Aplicar")
@@ -803,9 +806,12 @@ internal object DesktopExtraStrings {
         put("desktop_trust_revoked", "Confianza revocada para %d extensión(es)")
         put("desktop_webtoon_detected", "Modo webtoon detectado automáticamente")
         put("desktop_ext_trusted", "De confianza")
+        put("desktop_window_minimize", "Minimizar")
+        put("desktop_window_maximize", "Maximizar")
+        put("desktop_window_restore", "Restaurar")
     }
 
-    private fun buildPtBr(): Map<String, String> = buildMap(382) {
+    private fun buildPtBr(): Map<String, String> = buildMap(385) {
         put("desktop_app_title", "Animetail Desktop")
         put("desktop_clear", "Limpar")
         put("desktop_apply", "Aplicar")
@@ -1188,9 +1194,12 @@ internal object DesktopExtraStrings {
         put("desktop_trust_revoked", "Confiança revogada para %d extensão(ões)")
         put("desktop_webtoon_detected", "Modo tira longa detectado automaticamente")
         put("desktop_ext_trusted", "Confiável")
+        put("desktop_window_minimize", "Minimizar")
+        put("desktop_window_maximize", "Maximizar")
+        put("desktop_window_restore", "Restaurar")
     }
 
-    private fun buildFr(): Map<String, String> = buildMap(382) {
+    private fun buildFr(): Map<String, String> = buildMap(385) {
         put("desktop_app_title", "Animetail Desktop")
         put("desktop_clear", "Effacer")
         put("desktop_apply", "Appliquer")
@@ -1573,9 +1582,12 @@ internal object DesktopExtraStrings {
         put("desktop_trust_revoked", "Confiance révoquée pour %d extension(s)")
         put("desktop_webtoon_detected", "Mode webtoon détecté automatiquement")
         put("desktop_ext_trusted", "Fiable")
+        put("desktop_window_minimize", "Réduire")
+        put("desktop_window_maximize", "Agrandir")
+        put("desktop_window_restore", "Restaurer")
     }
 
-    private fun buildDe(): Map<String, String> = buildMap(382) {
+    private fun buildDe(): Map<String, String> = buildMap(385) {
         put("desktop_app_title", "Animetail Desktop")
         put("desktop_clear", "Leeren")
         put("desktop_apply", "Anwenden")
@@ -1958,9 +1970,12 @@ internal object DesktopExtraStrings {
         put("desktop_trust_revoked", "Vertrauen für %d Erweiterung(en) widerrufen")
         put("desktop_webtoon_detected", "Webtoon-Modus automatisch erkannt")
         put("desktop_ext_trusted", "Vertrauenswürdig")
+        put("desktop_window_minimize", "Minimieren")
+        put("desktop_window_maximize", "Maximieren")
+        put("desktop_window_restore", "Wiederherstellen")
     }
 
-    private fun buildIt(): Map<String, String> = buildMap(382) {
+    private fun buildIt(): Map<String, String> = buildMap(385) {
         put("desktop_app_title", "Animetail Desktop")
         put("desktop_clear", "Pulisci")
         put("desktop_apply", "Applica")
@@ -2343,9 +2358,12 @@ internal object DesktopExtraStrings {
         put("desktop_trust_revoked", "Fiducia revocata per %d estensione/i")
         put("desktop_webtoon_detected", "Modalità webtoon rilevata automaticamente")
         put("desktop_ext_trusted", "Attendibile")
+        put("desktop_window_minimize", "Riduci a icona")
+        put("desktop_window_maximize", "Ingrandisci")
+        put("desktop_window_restore", "Ripristina")
     }
 
-    private fun buildJa(): Map<String, String> = buildMap(382) {
+    private fun buildJa(): Map<String, String> = buildMap(385) {
         put("desktop_app_title", "Animetail Desktop")
         put("desktop_clear", "クリア")
         put("desktop_apply", "適用")
@@ -2728,9 +2746,12 @@ internal object DesktopExtraStrings {
         put("desktop_trust_revoked", "%d個の拡張機能の信頼を取り消しました")
         put("desktop_webtoon_detected", "縦読みモードを自動検出しました")
         put("desktop_ext_trusted", "信頼済み")
+        put("desktop_window_minimize", "最小化")
+        put("desktop_window_maximize", "最大化")
+        put("desktop_window_restore", "元のサイズに戻す")
     }
 
-    private fun buildKo(): Map<String, String> = buildMap(382) {
+    private fun buildKo(): Map<String, String> = buildMap(385) {
         put("desktop_app_title", "Animetail Desktop")
         put("desktop_clear", "지우기")
         put("desktop_apply", "적용")
@@ -3113,9 +3134,12 @@ internal object DesktopExtraStrings {
         put("desktop_trust_revoked", "%d개 확장의 신뢰가 해제되었습니다")
         put("desktop_webtoon_detected", "웹툰 모드가 자동으로 감지되었습니다")
         put("desktop_ext_trusted", "신뢰됨")
+        put("desktop_window_minimize", "최소화")
+        put("desktop_window_maximize", "최대화")
+        put("desktop_window_restore", "이전 크기로 복원")
     }
 
-    private fun buildZhCn(): Map<String, String> = buildMap(382) {
+    private fun buildZhCn(): Map<String, String> = buildMap(385) {
         put("desktop_app_title", "Animetail Desktop")
         put("desktop_clear", "清除")
         put("desktop_apply", "应用")
@@ -3498,9 +3522,12 @@ internal object DesktopExtraStrings {
         put("desktop_trust_revoked", "已撤销 %d 个扩展的信任")
         put("desktop_webtoon_detected", "已自动检测为条漫模式")
         put("desktop_ext_trusted", "已信任")
+        put("desktop_window_minimize", "最小化")
+        put("desktop_window_maximize", "最大化")
+        put("desktop_window_restore", "还原")
     }
 
-    private fun buildRu(): Map<String, String> = buildMap(382) {
+    private fun buildRu(): Map<String, String> = buildMap(385) {
         put("desktop_app_title", "Animetail Desktop")
         put("desktop_clear", "Очистить")
         put("desktop_apply", "Применить")
@@ -3883,9 +3910,12 @@ internal object DesktopExtraStrings {
         put("desktop_trust_revoked", "Доверие отозвано для %d расширений")
         put("desktop_webtoon_detected", "Автоматически включён режим вебтуна")
         put("desktop_ext_trusted", "Проверено")
+        put("desktop_window_minimize", "Свернуть")
+        put("desktop_window_maximize", "Развернуть")
+        put("desktop_window_restore", "Восстановить")
     }
 
-    private fun buildId(): Map<String, String> = buildMap(382) {
+    private fun buildId(): Map<String, String> = buildMap(385) {
         put("desktop_app_title", "Animetail Desktop")
         put("desktop_clear", "Hapus")
         put("desktop_apply", "Terapkan")
@@ -4268,9 +4298,12 @@ internal object DesktopExtraStrings {
         put("desktop_trust_revoked", "Kepercayaan dicabut untuk %d ekstensi")
         put("desktop_webtoon_detected", "Mode webtoon terdeteksi otomatis")
         put("desktop_ext_trusted", "Tepercaya")
+        put("desktop_window_minimize", "Perkecil")
+        put("desktop_window_maximize", "Perbesar")
+        put("desktop_window_restore", "Pulihkan")
     }
 
-    private fun buildTr(): Map<String, String> = buildMap(382) {
+    private fun buildTr(): Map<String, String> = buildMap(385) {
         put("desktop_app_title", "Animetail Desktop")
         put("desktop_clear", "Temizle")
         put("desktop_apply", "Uygula")
@@ -4653,9 +4686,12 @@ internal object DesktopExtraStrings {
         put("desktop_trust_revoked", "%d uzantı için güven iptal edildi")
         put("desktop_webtoon_detected", "Uzun şerit modu otomatik algılandı")
         put("desktop_ext_trusted", "Güvenilir")
+        put("desktop_window_minimize", "Simge durumuna küçült")
+        put("desktop_window_maximize", "Ekranı kapla")
+        put("desktop_window_restore", "Önceki boyut")
     }
 
-    private fun buildPl(): Map<String, String> = buildMap(382) {
+    private fun buildPl(): Map<String, String> = buildMap(385) {
         put("desktop_app_title", "Animetail Desktop")
         put("desktop_clear", "Wyczyść")
         put("desktop_apply", "Zastosuj")
@@ -5038,9 +5074,12 @@ internal object DesktopExtraStrings {
         put("desktop_trust_revoked", "Cofnięto zaufanie dla %d rozszerzeń")
         put("desktop_webtoon_detected", "Automatycznie wykryto tryb webtoon")
         put("desktop_ext_trusted", "Zaufane")
+        put("desktop_window_minimize", "Minimalizuj")
+        put("desktop_window_maximize", "Maksymalizuj")
+        put("desktop_window_restore", "Przywróć")
     }
 
-    private fun buildAr(): Map<String, String> = buildMap(382) {
+    private fun buildAr(): Map<String, String> = buildMap(385) {
         put("desktop_app_title", "Animetail Desktop")
         put("desktop_clear", "مسح")
         put("desktop_apply", "تطبيق")
@@ -5423,9 +5462,12 @@ internal object DesktopExtraStrings {
         put("desktop_trust_revoked", "تم إلغاء الثقة لـ %d إضافة")
         put("desktop_webtoon_detected", "تم اكتشاف وضع الويبتون تلقائياً")
         put("desktop_ext_trusted", "موثوق")
+        put("desktop_window_minimize", "تصغير")
+        put("desktop_window_maximize", "تكبير")
+        put("desktop_window_restore", "استعادة")
     }
 
-    private fun buildVi(): Map<String, String> = buildMap(382) {
+    private fun buildVi(): Map<String, String> = buildMap(385) {
         put("desktop_app_title", "Animetail Desktop")
         put("desktop_clear", "Xóa")
         put("desktop_apply", "Áp dụng")
@@ -5808,6 +5850,9 @@ internal object DesktopExtraStrings {
         put("desktop_trust_revoked", "Đã thu hồi tin cậy của %d tiện ích")
         put("desktop_webtoon_detected", "Đã tự động phát hiện chế độ webtoon")
         put("desktop_ext_trusted", "Đáng tin cậy")
+        put("desktop_window_minimize", "Thu nhỏ")
+        put("desktop_window_maximize", "Phóng to")
+        put("desktop_window_restore", "Khôi phục")
     }
 
 }

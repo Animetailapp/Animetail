@@ -209,13 +209,9 @@ fun EditNotesDialog(appState: DesktopAppState, entry: MediaEntry, onDismiss: () 
         onDismissRequest = onDismiss,
         title = { Text(stringRes("action_notes", "Notes")) },
         text = {
-            OutlinedTextField(
+            AnimeNotesTextArea(
                 value = notes,
                 onValueChange = { notes = it },
-                label = { Text(stringRes("action_notes", "Notes")) },
-                minLines = 5,
-                maxLines = 12,
-                modifier = Modifier.width(460.dp),
             )
         },
         confirmButton = {

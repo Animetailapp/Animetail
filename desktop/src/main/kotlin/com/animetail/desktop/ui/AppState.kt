@@ -284,6 +284,8 @@ class DesktopAppState(
     private val backStack = mutableListOf<DesktopRoute>(initialRoute)
     private val _currentRoute = MutableStateFlow<DesktopRoute>(initialRoute)
     val currentRoute: StateFlow<DesktopRoute> = _currentRoute.asStateFlow()
+    private val _canPop = MutableStateFlow(false)
+    val canPopState: StateFlow<Boolean> = _canPop.asStateFlow()
 
     @Volatile
     private var lastAutoSyncAtMs: Long = 0L
@@ -702,17 +704,20 @@ class DesktopAppState(
         backStack.clear()
         backStack.add(route)
         _currentRoute.value = route
+        _canPop.value = false
     }
 
     fun push(route: DesktopRoute) {
         backStack.add(route)
         _currentRoute.value = route
+        _canPop.value = backStack.size > 1
     }
 
     fun pop(): Boolean {
         if (backStack.size <= 1) return false
         backStack.removeAt(backStack.lastIndex)
         _currentRoute.value = backStack.last()
+        _canPop.value = backStack.size > 1
         return true
     }
 

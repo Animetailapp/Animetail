@@ -170,9 +170,16 @@ import eu.kanade.presentation.player.components.CustomButtonsFlowRow
 import eu.kanade.presentation.player.components.ShortcutRowItem
 import eu.kanade.presentation.player.components.buildPlayerShortcutsList
 import eu.kanade.tachiyomi.data.opdetect.OpeningEndingDetectionJob
+import eu.kanade.tachiyomi.ui.player.controls.BottomLeftPlayerControls
+import eu.kanade.tachiyomi.ui.player.controls.BottomRightPlayerControls
+import eu.kanade.tachiyomi.ui.player.controls.components.AutoPlaySwitch
+import eu.kanade.tachiyomi.ui.player.controls.components.SeekBarWithMarkers
+import eu.kanade.tachiyomi.ui.player.controls.components.panels.AudioDelayPanel
 import eu.kanade.tachiyomi.ui.player.controls.components.panels.FilterSlider
+import eu.kanade.tachiyomi.ui.player.controls.components.panels.SubtitleDelayPanel
 import eu.kanade.tachiyomi.ui.player.controls.components.panels.SubtitleStyleSection
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.MergedChapter
+import eu.kanade.tachiyomi.ui.player.controls.components.sheets.PlaybackSpeedSheetContent
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.SkipModeSelectorRow
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.mergeChapters
 import eu.kanade.tachiyomi.ui.player.utils.EpisodeCompletionTracker
@@ -1706,47 +1713,19 @@ fun EmbeddedPlayerScreen(
                         }
 
                         // Android-style AutoPlay pill switch
-                        Surface(
-                            shape = CircleShape,
-                            color = if (autoPlayNext) {
-                                MaterialTheme.colorScheme.secondaryContainer
-                            } else {
-                                Color.Gray.copy(alpha = 0.55f)
-                            },
-                            modifier = Modifier
-                                .size(width = 48.dp, height = 24.dp)
-                                .clip(CircleShape)
-                                .clickable {
-                                    autoPlayNext = !autoPlayNext
-                                    showOsd(
-                                        if (autoPlayNext) {
-                                            strings.getOrDefault("enable_auto_play", "Auto-play on")
-                                        } else {
-                                            strings.getOrDefault("disable_auto_play", "Auto-play off")
-                                        },
-                                    )
-                                },
-                        ) {
-                            Box(
-                                contentAlignment = if (autoPlayNext) Alignment.CenterEnd else Alignment.CenterStart,
-                                modifier = Modifier.fillMaxSize().padding(horizontal = 2.dp),
-                            ) {
-                                Icon(
-                                    imageVector = if (autoPlayNext) {
-                                        Icons.Default.PlayCircle
+                        AutoPlaySwitch(
+                            isToggled = autoPlayNext,
+                            onToggleAutoPlay = { next ->
+                                autoPlayNext = next
+                                showOsd(
+                                    if (next) {
+                                        strings.getOrDefault("enable_auto_play", "Auto-play on")
                                     } else {
-                                        Icons.Default.PauseCircle
+                                        strings.getOrDefault("disable_auto_play", "Auto-play off")
                                     },
-                                    contentDescription = stringRes("enable_auto_play", "Auto-play"),
-                                    tint = if (autoPlayNext) {
-                                        MaterialTheme.colorScheme.onSecondaryContainer
-                                    } else {
-                                        Color.White
-                                    },
-                                    modifier = Modifier.size(20.dp),
                                 )
-                            }
-                        }
+                            },
+                        )
 
                         if (videos.isNotEmpty() || videoError != null) {
                             IconButton(onClick = { togglePanel(PlayerSidePanel.SERVERS) }) {
@@ -2432,34 +2411,14 @@ fun EmbeddedPlayerScreen(
                                                 )
                                             }
                                             item {
-                                                Text(
-                                                    "${stringRes("player_sheets_audio_delay_title", "Audio delay")}: " +
-                                                        "$audioDelayMs ms",
-                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                AudioDelayPanel(
+                                                    delayMs = audioDelayMs,
+                                                    onDelayChange = { next ->
+                                                        audioDelayMs = next
+                                                        runMpv { setAudioDelayMs(next) }
+                                                        showOsd("Audio ${if (next > 0) "+" else ""}${next}ms")
+                                                    },
                                                 )
-                                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                    OutlinedButton(
-                                                        onClick = {
-                                                            audioDelayMs -= 50
-                                                            runMpv { setAudioDelayMs(audioDelayMs) }
-                                                            showOsd("Audio ${audioDelayMs}ms")
-                                                        },
-                                                    ) { Text("-50ms") }
-                                                    OutlinedButton(
-                                                        onClick = {
-                                                            audioDelayMs = 0
-                                                            runMpv { setAudioDelayMs(0) }
-                                                            showOsd("Audio 0ms")
-                                                        },
-                                                    ) { Text("0ms") }
-                                                    OutlinedButton(
-                                                        onClick = {
-                                                            audioDelayMs += 50
-                                                            runMpv { setAudioDelayMs(audioDelayMs) }
-                                                            showOsd("Audio +${audioDelayMs}ms")
-                                                        },
-                                                    ) { Text("+50ms") }
-                                                }
                                             }
                                             item {
                                                 Row(
@@ -2613,37 +2572,14 @@ fun EmbeddedPlayerScreen(
                                                 }
                                             }
                                             item {
-                                                val delayTitle = stringRes(
-                                                    "player_sheets_sub_delay_title",
-                                                    "Subtitle delay",
+                                                SubtitleDelayPanel(
+                                                    delayMs = subDelayMs,
+                                                    onDelayChange = { next ->
+                                                        subDelayMs = next
+                                                        runMpv { setSubDelayMs(next) }
+                                                        showOsd("Sub ${if (next > 0) "+" else ""}${next}ms")
+                                                    },
                                                 )
-                                                Text(
-                                                    "$delayTitle: $subDelayMs ms",
-                                                    color = MaterialTheme.colorScheme.onSurface,
-                                                )
-                                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                    OutlinedButton(
-                                                        onClick = {
-                                                            subDelayMs -= 50
-                                                            runMpv { setSubDelayMs(subDelayMs) }
-                                                            showOsd("Sub ${subDelayMs}ms")
-                                                        },
-                                                    ) { Text("-50ms") }
-                                                    OutlinedButton(
-                                                        onClick = {
-                                                            subDelayMs = 0
-                                                            runMpv { setSubDelayMs(0) }
-                                                            showOsd("Sub 0ms")
-                                                        },
-                                                    ) { Text("0ms") }
-                                                    OutlinedButton(
-                                                        onClick = {
-                                                            subDelayMs += 50
-                                                            runMpv { setSubDelayMs(subDelayMs) }
-                                                            showOsd("Sub +${subDelayMs}ms")
-                                                        },
-                                                    ) { Text("+50ms") }
-                                                }
                                             }
                                             item {
                                                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -2673,26 +2609,11 @@ fun EmbeddedPlayerScreen(
 
                                         PlayerSidePanel.SPEED -> {
                                             item {
-                                                Text(
-                                                    "${stringRes("player_sheets_speed_slider_label", "Speed")}: " +
-                                                        "${String.format(Locale.US, "%.2f", state.speed)}x",
-                                                    color = MaterialTheme.colorScheme.onSurface,
-                                                    fontWeight = FontWeight.Bold,
+                                                PlaybackSpeedSheetContent(
+                                                    speed = state.speed,
+                                                    options = SPEED_OPTIONS,
+                                                    onSpeedChange = { adjustSpeedWithOsd(it) },
                                                 )
-                                                Slider(
-                                                    value = state.speed.toFloat().coerceIn(0.25f, 3.0f),
-                                                    onValueChange = { adjustSpeedWithOsd(it.toDouble()) },
-                                                    valueRange = 0.25f..3.0f,
-                                                )
-                                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                    SPEED_OPTIONS.forEach { sp ->
-                                                        FilterChip(
-                                                            selected = abs(state.speed - sp) < 0.02,
-                                                            onClick = { adjustSpeedWithOsd(sp) },
-                                                            label = { Text("${sp}x") },
-                                                        )
-                                                    }
-                                                }
                                             }
                                         }
 
@@ -3473,95 +3394,24 @@ fun EmbeddedPlayerScreen(
                                 fontSize = 12.sp,
                                 color = Color.White.copy(alpha = 0.9f),
                             )
-                            Box(
+                            SeekBarWithMarkers(
+                                positionSeconds = displayPos,
+                                durationSeconds = duration,
+                                chapters = mergedChapters,
+                                abLoopA = abLoopA,
+                                abLoopB = abLoopB,
+                                onSeekChange = { target ->
+                                    registerActivity()
+                                    isDraggingSeek = true
+                                    dragSeekSeconds = target
+                                },
+                                onSeekFinished = {
+                                    val target = dragSeekSeconds
+                                    isDraggingSeek = false
+                                    runMpv { seekAbsolute(target) }
+                                },
                                 modifier = Modifier.weight(1f),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Slider(
-                                    value = if (duration > 0) {
-                                        (displayPos / duration).toFloat().coerceIn(0f, 1f)
-                                    } else {
-                                        0f
-                                    },
-                                    onValueChange = { fraction ->
-                                        registerActivity()
-                                        isDraggingSeek = true
-                                        dragSeekSeconds = fraction * duration
-                                    },
-                                    onValueChangeFinished = {
-                                        val target = dragSeekSeconds
-                                        isDraggingSeek = false
-                                        runMpv { seekAbsolute(target) }
-                                    },
-                                    colors = SliderDefaults.colors(
-                                        thumbColor = MaterialTheme.colorScheme.primary,
-                                        activeTrackColor = MaterialTheme.colorScheme.primary,
-                                    ),
-                                    enabled = duration > 0,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                                if (duration > 0 && (mergedChapters.isNotEmpty() || abLoopA != null || abLoopB != null)) {
-                                    val skipHighlight = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.45f)
-                                    val loopHighlight = MaterialTheme.colorScheme.secondary.copy(alpha = 0.55f)
-                                    Canvas(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(14.dp)
-                                            .padding(horizontal = 10.dp),
-                                    ) {
-                                        val w = size.width
-                                        val trackY = size.height / 2f
-                                        val loopA = abLoopA
-                                        val loopB = abLoopB
-                                        if (loopA != null && loopB != null && loopB > loopA) {
-                                            val af = (loopA / duration).toFloat().coerceIn(0f, 1f)
-                                            val bf = (loopB / duration).toFloat().coerceIn(af, 1f)
-                                            drawRect(
-                                                color = loopHighlight,
-                                                topLeft = Offset(af * w, trackY - 4.dp.toPx()),
-                                                size = Size((bf - af) * w, 8.dp.toPx()),
-                                            )
-                                        }
-                                        if (loopA != null) {
-                                            val af = (loopA / duration).toFloat().coerceIn(0f, 1f)
-                                            drawLine(
-                                                color = Color(0xFFFFD54F),
-                                                start = Offset(af * w, trackY - 6.dp.toPx()),
-                                                end = Offset(af * w, trackY + 6.dp.toPx()),
-                                                strokeWidth = 2.5.dp.toPx(),
-                                            )
-                                        }
-                                        if (loopB != null) {
-                                            val bf = (loopB / duration).toFloat().coerceIn(0f, 1f)
-                                            drawLine(
-                                                color = Color(0xFFFFD54F),
-                                                start = Offset(bf * w, trackY - 6.dp.toPx()),
-                                                end = Offset(bf * w, trackY + 6.dp.toPx()),
-                                                strokeWidth = 2.5.dp.toPx(),
-                                            )
-                                        }
-                                        mergedChapters.forEach { ch ->
-                                            val startFrac = (ch.startSeconds / duration).toFloat().coerceIn(0f, 1f)
-                                            val endFrac = (ch.endSeconds / duration).toFloat().coerceIn(startFrac, 1f)
-                                            if (ch.isSkipSegment && endFrac > startFrac) {
-                                                drawRect(
-                                                    color = skipHighlight,
-                                                    topLeft = Offset(startFrac * w, trackY - 3.dp.toPx()),
-                                                    size = Size((endFrac - startFrac) * w, 6.dp.toPx()),
-                                                )
-                                            }
-                                            if (startFrac > 0.005f) {
-                                                drawLine(
-                                                    color = Color.White.copy(alpha = 0.8f),
-                                                    start = Offset(startFrac * w, trackY - 5.dp.toPx()),
-                                                    end = Offset(startFrac * w, trackY + 5.dp.toPx()),
-                                                    strokeWidth = 2.dp.toPx(),
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
+                            )
                             Text(
                                 text = if (invertDuration && duration > 0) {
                                     "-${formatDuration((duration - displayPos).coerceAtLeast(0.0).toLong())}"
@@ -3582,161 +3432,46 @@ fun EmbeddedPlayerScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                IconButton(
-                                    onClick = { prevEp?.let { currentEpisode = it } },
-                                    enabled = prevEp != null,
-                                ) {
-                                    Icon(
-                                        Icons.Default.SkipPrevious,
-                                        contentDescription = stringRes("action_previous_episode", "Previous"),
-                                        tint = Color.White,
-                                    )
-                                }
-                                IconButton(onClick = { seekWithOsd(-10.0) }) {
-                                    Icon(Icons.Default.Replay10, contentDescription = "-10s", tint = Color.White)
-                                }
-                                FilledIconButton(onClick = { runMpv { togglePause() } }) {
-                                    Icon(
-                                        if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                        contentDescription = stringRes(
-                                            if (state.isPlaying) "action_pause" else "action_play",
-                                            "Play/Pause",
-                                        ),
-                                    )
-                                }
-                                IconButton(onClick = { seekWithOsd(10.0) }) {
-                                    Icon(Icons.Default.Forward10, contentDescription = "+10s", tint = Color.White)
-                                }
-                                IconButton(
-                                    onClick = { nextEp?.let { currentEpisode = it } },
-                                    enabled = nextEp != null,
-                                ) {
-                                    Icon(
-                                        Icons.Default.SkipNext,
-                                        contentDescription = stringRes("action_next_episode", "Next"),
-                                        tint = Color.White,
-                                    )
-                                }
-                                OutlinedButton(onClick = { performIntroSkip() }) {
-                                    Icon(
-                                        Icons.Default.FastForward,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("+${settings.playerSkipIntroLength.takeIf { it > 0 } ?: 85}s")
-                                }
-                                if (currentChapter != null) {
-                                    Surface(
-                                        color = Color.Black.copy(alpha = 0.55f),
-                                        shape = RoundedCornerShape(25),
-                                        modifier = Modifier.clickable { togglePanel(PlayerSidePanel.CHAPTERS) },
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                        ) {
-                                            Icon(
-                                                Icons.Default.Bookmarks,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.tertiary,
-                                                modifier = Modifier.size(14.dp),
-                                            )
-                                            Text(
-                                                text = formatDuration(currentChapter.startSeconds.toLong()),
-                                                color = MaterialTheme.colorScheme.tertiary,
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.ExtraBold,
-                                            )
-                                            Text("•", color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp)
-                                            Text(
-                                                text = currentChapter.title,
-                                                color = Color.White,
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                OutlinedButton(
-                                    onClick = {
-                                        val modes = PlayerAspectMode.entries
-                                        val next = modes[(modes.indexOf(state.aspectMode) + 1) % modes.size]
-                                        runMpv { applyAspectMode(next) }
-                                        showOsd(next.localizedLabel(strings))
-                                    },
-                                ) {
-                                    Icon(
-                                        Icons.Default.AspectRatio,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                    Spacer(Modifier.width(4.dp))
-                                    Text(state.aspectMode.localizedLabel(), fontSize = 11.sp)
-                                }
-                                OutlinedButton(onClick = { togglePanel(PlayerSidePanel.SPEED) }) {
-                                    Icon(
-                                        Icons.Default.Speed,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                    Spacer(Modifier.width(4.dp))
-                                    Text(
-                                        "${String.format(Locale.US, "%.2f", state.speed).trimEnd('0').trimEnd('.')}x",
-                                        fontSize = 11.sp,
-                                    )
-                                }
-                                IconButton(
-                                    onClick = {
-                                        runMpv { toggleMute() }
-                                        showOsd(
-                                            if (state.muted) {
-                                                "${state.volume}%"
-                                            } else {
-                                                strings.getOrDefault("player_sheets_tracks_off", "Muted")
-                                            },
-                                        )
-                                    },
-                                ) {
-                                    Icon(
-                                        if (state.muted || state.volume == 0) {
-                                            Icons.AutoMirrored.Filled.VolumeOff
+                            BottomLeftPlayerControls(
+                                isPlaying = state.isPlaying,
+                                hasPrevious = prevEp != null,
+                                hasNext = nextEp != null,
+                                skipIntroSeconds = settings.playerSkipIntroLength,
+                                currentChapter = currentChapter,
+                                onPrevious = { prevEp?.let { currentEpisode = it } },
+                                onRewind10 = { seekWithOsd(-10.0) },
+                                onTogglePause = { runMpv { togglePause() } },
+                                onForward10 = { seekWithOsd(10.0) },
+                                onNext = { nextEp?.let { currentEpisode = it } },
+                                onSkipIntro = { performIntroSkip() },
+                                onChapterClick = { togglePanel(PlayerSidePanel.CHAPTERS) },
+                            )
+                            BottomRightPlayerControls(
+                                aspectLabel = state.aspectMode.localizedLabel(),
+                                speed = state.speed,
+                                volume = state.volume,
+                                maxVolume = settings.playerVolumeMax,
+                                muted = state.muted,
+                                showVolumePercent = settings.playerDisplayVolumePercent,
+                                onCycleAspect = {
+                                    val modes = PlayerAspectMode.entries
+                                    val next = modes[(modes.indexOf(state.aspectMode) + 1) % modes.size]
+                                    runMpv { applyAspectMode(next) }
+                                    showOsd(next.localizedLabel(strings))
+                                },
+                                onOpenSpeed = { togglePanel(PlayerSidePanel.SPEED) },
+                                onToggleMute = {
+                                    runMpv { toggleMute() }
+                                    showOsd(
+                                        if (state.muted) {
+                                            "${state.volume}%"
                                         } else {
-                                            Icons.AutoMirrored.Filled.VolumeUp
+                                            strings.getOrDefault("player_sheets_tracks_off", "Muted")
                                         },
-                                        contentDescription = stringRes("pref_player_audio", "Audio"),
-                                        tint = Color.White,
                                     )
-                                }
-                                val maxVol = settings.playerVolumeMax.coerceIn(100, 300).toFloat()
-                                Slider(
-                                    value = state.volume.toFloat().coerceIn(0f, maxVol),
-                                    onValueChange = { vol -> adjustVolumeWithOsd(vol.toInt()) },
-                                    valueRange = 0f..maxVol,
-                                    modifier = Modifier.width(105.dp),
-                                )
-                                if (settings.playerDisplayVolumePercent) {
-                                    Text(
-                                        text = "${state.volume}%",
-                                        fontSize = 11.sp,
-                                        color = Color.White.copy(alpha = 0.75f),
-                                        modifier = Modifier.width(36.dp),
-                                    )
-                                }
-                            }
+                                },
+                                onVolumeChange = { adjustVolumeWithOsd(it) },
+                            )
                         }
                     }
                 }

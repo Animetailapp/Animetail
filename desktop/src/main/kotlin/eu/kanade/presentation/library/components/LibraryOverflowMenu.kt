@@ -54,21 +54,12 @@ fun LibraryOverflowMenu(
             expanded = expanded,
             onDismissRequest = { onExpandedChange(false) },
         ) {
-            DropdownMenuItem(
-                text = {
-                    Text(
-                        if (isUpdating) {
-                            stringRes("action_cancel", "Cancel")
-                        } else {
-                            stringRes("action_update_library", "Update library")
-                        },
-                    )
-                },
-                leadingIcon = {
-                    Icon(
-                        if (isUpdating) Icons.Default.Stop else Icons.Default.Refresh,
-                        contentDescription = null,
-                    )
+            LibraryOverflowMenuItem(
+                icon = if (isUpdating) Icons.Default.Stop else Icons.Default.Refresh,
+                title = if (isUpdating) {
+                    stringRes("action_cancel", "Cancel")
+                } else {
+                    stringRes("action_update_library", "Update library")
                 },
                 onClick = {
                     onExpandedChange(false)

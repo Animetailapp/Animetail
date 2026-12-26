@@ -183,6 +183,10 @@ import java.util.Locale
 import kotlin.math.abs
 import eu.kanade.presentation.browse.*
 import eu.kanade.presentation.browse.anime.*
+import eu.kanade.presentation.browse.anime.components.BaseAnimeSourceItem
+import eu.kanade.presentation.browse.manga.components.BaseMangaSourceItem
+import eu.kanade.presentation.browse.components.ContentWarningLabel
+import eu.kanade.presentation.browse.components.ExtensionPill
 import com.animetail.desktop.ui.screens.SOURCE_BADGE_COLORS
 
 
@@ -241,14 +245,25 @@ fun SourcesTab(appState: DesktopAppState, mediaType: MediaType) {
                     ListGroupHeader(text = stringRes("pinned_sources", "Pinned"))
                 }
                 items(pinned, key = { "pin_${it.mediaType}_${it.id}" }) { src ->
-                    SourceFlatRow(
-                        source = src,
-                        isPinned = true,
-                        showLatestButton = settings.sourceNavigation,
-                        onClick = { appState.push(DesktopRoute.SourceCatalog(src)) },
-                        onOpenLatest = { appState.push(DesktopRoute.SourceCatalog(src)) },
-                        onTogglePin = { togglePin(src) },
-                    )
+                    if (src.mediaType == MediaType.MANGA) {
+                        BaseMangaSourceItem(
+                            source = src,
+                            isPinned = true,
+                            showLatestButton = settings.sourceNavigation,
+                            onClick = { appState.push(DesktopRoute.SourceCatalog(src)) },
+                            onOpenLatest = { appState.push(DesktopRoute.SourceCatalog(src)) },
+                            onTogglePin = { togglePin(src) },
+                        )
+                    } else {
+                        BaseAnimeSourceItem(
+                            source = src,
+                            isPinned = true,
+                            showLatestButton = settings.sourceNavigation,
+                            onClick = { appState.push(DesktopRoute.SourceCatalog(src)) },
+                            onOpenLatest = { appState.push(DesktopRoute.SourceCatalog(src)) },
+                            onTogglePin = { togglePin(src) },
+                        )
+                    }
                 }
             }
 
@@ -258,14 +273,25 @@ fun SourcesTab(appState: DesktopAppState, mediaType: MediaType) {
                 }
                 items(groupSources, key = { "${it.mediaType}_${it.id}" }) { src ->
                     val isPinned = "${src.mediaType.name}_${src.id}" in pinnedKeys
-                    SourceFlatRow(
-                        source = src,
-                        isPinned = isPinned,
-                        showLatestButton = settings.sourceNavigation,
-                        onClick = { appState.push(DesktopRoute.SourceCatalog(src)) },
-                        onOpenLatest = { appState.push(DesktopRoute.SourceCatalog(src)) },
-                        onTogglePin = { togglePin(src) },
-                    )
+                    if (src.mediaType == MediaType.MANGA) {
+                        BaseMangaSourceItem(
+                            source = src,
+                            isPinned = isPinned,
+                            showLatestButton = settings.sourceNavigation,
+                            onClick = { appState.push(DesktopRoute.SourceCatalog(src)) },
+                            onOpenLatest = { appState.push(DesktopRoute.SourceCatalog(src)) },
+                            onTogglePin = { togglePin(src) },
+                        )
+                    } else {
+                        BaseAnimeSourceItem(
+                            source = src,
+                            isPinned = isPinned,
+                            showLatestButton = settings.sourceNavigation,
+                            onClick = { appState.push(DesktopRoute.SourceCatalog(src)) },
+                            onOpenLatest = { appState.push(DesktopRoute.SourceCatalog(src)) },
+                            onTogglePin = { togglePin(src) },
+                        )
+                    }
                 }
             }
 

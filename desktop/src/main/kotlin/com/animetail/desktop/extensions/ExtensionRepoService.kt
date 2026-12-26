@@ -14,6 +14,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.protobuf.ProtoBuf
 import kotlinx.serialization.protobuf.ProtoNumber
+import okhttp3.CacheControl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.ByteArrayInputStream
@@ -159,13 +160,17 @@ class ExtensionRepoService(
     private val json: Json = Json { ignoreUnknownKeys = true },
     private val protoBuf: ProtoBuf = ProtoBuf { encodeDefaults = false },
 ) {
-    suspend fun fetchRepoExtensions(repo: ExtensionRepo): List<RemoteExtensionWithRepo> = withContext(Dispatchers.IO) {
+    suspend fun fetchRepoExtensions(
+        repo: ExtensionRepo,
+        forceRefresh: Boolean = false,
+    ): List<RemoteExtensionWithRepo> = withContext(Dispatchers.IO) {
         if (!repo.enabled) return@withContext emptyList()
         val entries = fetchEntriesFromUrl(
             url = repo.indexUrl,
             baseUrl = repo.baseUrl,
             mediaType = repo.mediaType,
             depth = 0,
+            forceRefresh = forceRefresh,
         )
         val base = repo.baseUrl.trimEnd('/')
         entries.map { entry ->
@@ -189,6 +194,7 @@ class ExtensionRepoService(
         baseUrl: String,
         mediaType: MediaType,
         depth: Int,
+        forceRefresh: Boolean,
     ): List<RemoteExtensionEntry> {
         if (depth > 2) {
             error(
@@ -199,7 +205,11 @@ class ExtensionRepoService(
                 ),
             )
         }
-        val request = Request.Builder().url(url).get().build()
+        val request = Request.Builder()
+            .url(url)
+            .apply { if (forceRefresh) cacheControl(CacheControl.FORCE_NETWORK) }
+            .get()
+            .build()
         return client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) {
                 error(
@@ -219,7 +229,7 @@ class ExtensionRepoService(
                 mediaType = mediaType,
                 depth = depth,
                 followRedirect = { redirectUrl ->
-                    fetchEntriesFromUrl(redirectUrl, baseUrl, mediaType, depth + 1)
+                    fetchEntriesFromUrl(redirectUrl, baseUrl, mediaType, depth + 1, forceRefresh)
                 },
             )
         }

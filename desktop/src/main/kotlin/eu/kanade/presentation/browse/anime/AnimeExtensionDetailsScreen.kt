@@ -213,16 +213,9 @@ fun ExtensionDetailsScreen(
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        TopAppBar(
-            title = { Text(stringRes("label_extension_info", "Extension info")) },
-            navigationIcon = {
-                IconButton(onClick = onBack) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = stringRes("action_webview_back", "Back"),
-                    )
-                }
-            },
+        eu.kanade.presentation.browse.anime.components.BrowseSourceSimpleToolbar(
+            title = stringRes("label_extension_info", "Extension info"),
+            navigateUp = onBack,
             actions = {
                 Box {
                     IconButton(onClick = { showOverflow = true }) {

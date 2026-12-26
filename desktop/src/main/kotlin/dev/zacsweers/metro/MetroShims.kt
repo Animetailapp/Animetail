@@ -28,6 +28,29 @@ annotation class ContributesBinding(
     val binding: KClass<*> = Unit::class,
 )
 
+@Target(AnnotationTarget.CLASS)
+@Retention(AnnotationRetention.RUNTIME)
+annotation class ContributesIntoMap(
+    val scope: KClass<*>,
+    val binding: KClass<*> = Unit::class,
+)
+
+@Target(AnnotationTarget.CLASS)
+@Retention(AnnotationRetention.RUNTIME)
+annotation class ContributesIntoSet(
+    val scope: KClass<*>,
+    val binding: KClass<*> = Unit::class,
+)
+
+@Target(
+    AnnotationTarget.FUNCTION,
+    AnnotationTarget.PROPERTY_GETTER,
+)
+@Retention(AnnotationRetention.RUNTIME)
+annotation class Provides
+
+inline fun <reified T : Any> binding(): KClass<T> = T::class
+
 @Target(AnnotationTarget.VALUE_PARAMETER)
 @Retention(AnnotationRetention.RUNTIME)
 annotation class Assisted

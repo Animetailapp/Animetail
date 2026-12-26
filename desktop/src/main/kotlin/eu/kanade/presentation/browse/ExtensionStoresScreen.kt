@@ -197,12 +197,48 @@ fun ExtensionStoresScreen(
     val dbVersion by appState.db.changes.collectAsState()
     val strings = LocalStrings.current
     val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
     val repos = remember(dbVersion, mediaType) {
         appState.db.getExtensionRepos().filter { it.mediaType == mediaType }
     }
+    var refreshing by remember { mutableStateOf(false) }
     var showCreateDialog by remember { mutableStateOf(false) }
     var deleteTarget by remember { mutableStateOf<com.animetail.desktop.data.ExtensionRepo?>(null) }
     var repoUrlInput by remember { mutableStateOf("") }
+
+    fun refreshStoresNow() {
+        if (refreshing) return
+        scope.launch {
+            refreshing = true
+            try {
+                var totalFound = 0
+                var failedCount = 0
+                repos.filter { it.enabled }.forEach { repo ->
+                    runCatching {
+                        totalFound += appState.extensionManager.repoService
+                            .fetchRepoExtensions(repo, forceRefresh = true)
+                            .size
+                    }.onFailure { err ->
+                        failedCount++
+                        appState.showMessage("Repo ${repo.name}: ${err.message}")
+                    }
+                }
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    appState.extensionManager.reloadAll()
+                }
+                appState.refreshExtensionUpdatesCount()
+                onRefresh()
+                if (failedCount == 0) {
+                    val label = strings.getOrDefault("extensionStores", "Extension stores")
+                    val updates = appState.extensionUpdatesCount.value
+                    val updatesLabel = strings.getOrDefault("ext_updates_pending", "Updates pending")
+                    appState.showMessage("$label: $totalFound • $updatesLabel: $updates")
+                }
+            } finally {
+                refreshing = false
+            }
+        }
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -217,11 +253,21 @@ fun ExtensionStoresScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = onRefresh) {
-                        Icon(Icons.Default.Refresh, contentDescription = stringRes("action_retry", "Refresh"))
+                    IconButton(onClick = { refreshStoresNow() }, enabled = !refreshing) {
+                        if (refreshing) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                            )
+                        } else {
+                            Icon(Icons.Default.Refresh, contentDescription = stringRes("action_retry", "Refresh"))
+                        }
                     }
                 },
             )
+            if (refreshing) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
             if (repos.isEmpty()) {
                 EmptyState(
                     title = stringRes("extensionStoresScreen.emptyLabel", "You haven't added an extension store yet"),
