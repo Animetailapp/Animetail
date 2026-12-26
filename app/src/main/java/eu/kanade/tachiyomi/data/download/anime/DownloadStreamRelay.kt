@@ -73,8 +73,7 @@ class DownloadStreamRelay(
         .protocols(listOf(Protocol.HTTP_1_1))
         .build()
 
-    @Volatile
-    private var parallelRanges = PARALLEL_RANGES
+    private val connectionsByHost = ConcurrentHashMap<String, HostConnections>()
 
     private val readAheadExecutor: ExecutorService = Executors.newFixedThreadPool(READ_AHEAD_THREADS) { task ->
         Thread(task, "DownloadReadAhead").apply { isDaemon = true }
@@ -187,11 +186,12 @@ class DownloadStreamRelay(
         val body = if (downloadsAhead && (code == 206 || servesRanges(url, upstream))) {
             val start = startOffset(upstream, range)
             upstream.close()
-            ParallelRangeStream(start, start + length, RANGE_CHUNK_BYTES, { parallelRanges }, readAheadExecutor) {
+            val connections = connectionsByHost.computeIfAbsent(url.host) { HostConnections(PARALLEL_RANGES) }
+            ParallelRangeStream(start, start + length, RANGE_CHUNK_BYTES, connections::limit, readAheadExecutor) {
                     from,
                     to,
                 ->
-                fetchRange(url, from, to)
+                fetchRange(url, from, to, connections)
             }
         } else {
             ResumingInputStream(url, upstream, range)
@@ -238,9 +238,24 @@ class DownloadStreamRelay(
         return ResumingInputStream(url, response, null, reportsFailure = false).use { it.readBytes() }
     }
 
-    private fun fetchRange(url: HttpUrl, from: Long, to: Long): ByteArray {
+    /** Fetches a range, opening fewer connections from then on when the host refuses that many. */
+    private fun fetchRange(url: HttpUrl, from: Long, to: Long, connections: HostConnections): ByteArray {
+        for (attempt in 1 until MAX_ATTEMPTS) {
+            connections.withConnection { fetchRange(url, from, to, isLastAttempt = false) }?.let { return it }
+            connections.reduceTo(CAUTIOUS_PARALLEL_RANGES)
+            Thread.sleep(retryDelayMillis(attempt))
+        }
+        return connections.withConnection { fetchRange(url, from, to, isLastAttempt = true) }!!
+    }
+
+    /** Null when the host refuses one more connection, unless it [isLastAttempt], which fails. */
+    private fun fetchRange(url: HttpUrl, from: Long, to: Long, isLastAttempt: Boolean): ByteArray? {
         val range = "bytes=$from-$to"
-        val response = fetchAcceptedRange(url, range)
+        val response = fetch(url, range, rangeClient)
+        if (response.code in TOO_MANY_CONNECTIONS_CODES && !isLastAttempt) {
+            response.close()
+            return null
+        }
         val start = response.header("Content-Range")?.let(::contentRangeStart)
         if (response.code != 206 || start != from) {
             response.close()
@@ -260,19 +275,6 @@ class DownloadStreamRelay(
     /** OK.ru answers 200 to a range that covers the whole file, so [response] alone doesn't tell. */
     private fun servesRanges(url: HttpUrl, response: okhttp3.Response): Boolean =
         response.header("Accept-Ranges") == "bytes" && fetch(url, "bytes=0-0").use { it.code == 206 }
-
-    /** Fetches [range], opening fewer connections from then on when the host refuses that many. */
-    private fun fetchAcceptedRange(url: HttpUrl, range: String): okhttp3.Response {
-        var response = fetch(url, range, rangeClient)
-        for (attempt in 1 until MAX_ATTEMPTS) {
-            if (response.code !in TOO_MANY_CONNECTIONS_CODES) break
-            response.close()
-            parallelRanges = CAUTIOUS_PARALLEL_RANGES
-            Thread.sleep(retryDelayMillis(attempt))
-            response = fetch(url, range, rangeClient)
-        }
-        return response
-    }
 
     internal fun clientFor(url: HttpUrl): OkHttpClient = if (url.host in LOOPBACK_HOSTS) loopbackClient else client
 

@@ -12,6 +12,7 @@ import okhttp3.Request
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
 import java.net.InetAddress
@@ -201,7 +202,8 @@ class DownloadStreamRelayTest {
     fun `a file is downloaded over fewer connections when the host refuses many`() {
         val fileHost = downloadFrom(LimitedHost(Random(2).nextBytes(24 * 1024 * 1024), maxConnections = 4))
 
-        (fileHost.refused.get() > 0) shouldBe true
+        // Only some of the first 16 requests, sent before the host refused any, go over its limit
+        (fileHost.refused.get() in 1..12) shouldBe true
     }
 
     @Test
@@ -235,7 +237,7 @@ class DownloadStreamRelayTest {
         return fileHost
     }
 
-    /** Answers 429 to the requests over [maxConnections] at the same time. */
+    /** Answers 429 to the requests over [maxConnections] at the same time, counting each until its body is sent. */
     private class LimitedHost(
         val file: ByteArray,
         private val maxConnections: Int,
@@ -249,16 +251,30 @@ class DownloadStreamRelayTest {
             val (start, end) = session.headers.getValue("range").substringAfter("bytes=").split('-')
             // The first request is open-ended, and closed once its size is known
             if (end.isEmpty()) return part(start.toInt(), file.size - 1, wholeFileStatus)
-            try {
-                if (active.incrementAndGet() > maxConnections) {
-                    refused.incrementAndGet()
-                    return newFixedLengthResponse(Response.Status.TOO_MANY_REQUESTS, MIME_PLAINTEXT, "")
-                }
-                parts.incrementAndGet()
-                Thread.sleep(50)
-                return part(start.toInt(), end.toInt())
-            } finally {
+            if (active.incrementAndGet() > maxConnections) {
                 active.decrementAndGet()
+                refused.incrementAndGet()
+                return newFixedLengthResponse(Response.Status.TOO_MANY_REQUESTS, MIME_PLAINTEXT, "")
+            }
+            parts.incrementAndGet()
+            return part(start.toInt(), end.toInt()).apply {
+                data = SlowBody(data, end.toInt() - start.toInt() + 1) { active.decrementAndGet() }
+            }
+        }
+
+        /** Takes a while to send [length] bytes, and calls [onSent] as it gives the last one. */
+        private class SlowBody(body: InputStream, length: Int, private val onSent: () -> Unit) :
+            FilterInputStream(body) {
+            private var left = length
+
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                Thread.sleep(1)
+                val count = super.read(b, off, len)
+                if (count > 0) {
+                    left -= count
+                    if (left == 0) onSent()
+                }
+                return count
             }
         }
 
