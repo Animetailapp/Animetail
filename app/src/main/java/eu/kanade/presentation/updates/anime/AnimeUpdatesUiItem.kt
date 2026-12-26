@@ -153,13 +153,13 @@ internal fun LazyGridItemScope.AnimeUpdatesUiItem(
 }
 
 /** How much of an unseen episode was watched, or null when it was not started. */
-private fun AnimeUpdatesWithRelations.watchedFraction(): Float? {
+internal fun AnimeUpdatesWithRelations.watchedFraction(): Float? {
     if (seen || lastSecondSeen <= 0L || totalSeconds <= 0L) return null
     return (lastSecondSeen.toFloat() / totalSeconds).coerceIn(0f, 1f)
 }
 
 @Composable
-private fun AnimeUpdateDownloadIndicator(
+internal fun AnimeUpdateDownloadIndicator(
     updatesItem: AnimeUpdatesItem,
     onDownloadEpisode: ((EpisodeDownloadAction) -> Unit)?,
 ) {
@@ -205,5 +205,5 @@ private fun AnimeUpdateDownloadIndicator(
 }
 
 /** Whole minutes left in a started episode, at least 1 so a nearly finished one still reads as pending. */
-private fun AnimeUpdatesWithRelations.minutesLeft(): Int =
+internal fun AnimeUpdatesWithRelations.minutesLeft(): Int =
     ((totalSeconds - lastSecondSeen).coerceAtLeast(0L) / 60_000L).toInt().coerceAtLeast(1)

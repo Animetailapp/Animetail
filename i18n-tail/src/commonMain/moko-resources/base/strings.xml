@@ -1012,4 +1012,9 @@
     <string name="long_press_screenshot">Screenshot options</string>
     <string name="long_press_speed_2x">Hold to play at 2x speed</string>
     <string name="player_sheets_more_screenshot">Screenshot</string>
+    <string name="updates_layout_title">View</string>
+    <string name="updates_layout_cards">Cards</string>
+    <string name="updates_layout_compact">Compact list</string>
+    <string name="updates_show_cards">Show as cards</string>
+    <string name="updates_show_compact">Show as a compact list</string>
 </resources>

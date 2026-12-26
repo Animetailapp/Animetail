@@ -24,16 +24,21 @@ import androidx.compose.ui.util.fastAny
 import eu.kanade.presentation.components.calendar.rememberToday
 import eu.kanade.presentation.entries.components.EntryBottomActionMenu
 import eu.kanade.presentation.entries.manga.components.ChapterDownloadAction
+import eu.kanade.presentation.updates.components.CompactRowSpacing
 import eu.kanade.presentation.updates.components.UpdatesQuickFilterRow
+import eu.kanade.presentation.updates.components.compactUpdatesColumns
 import eu.kanade.presentation.updates.components.heroBesideWideCards
 import eu.kanade.presentation.updates.components.rememberNow
 import eu.kanade.presentation.updates.components.rememberUpdatesColumns
+import eu.kanade.presentation.updates.components.rememberUpdatesLayout
+import eu.kanade.presentation.updates.components.updatesCompactItems
 import eu.kanade.presentation.updates.components.updatesGroupedItems
 import eu.kanade.tachiyomi.data.download.manga.model.MangaDownload
 import eu.kanade.tachiyomi.ui.updates.manga.MangaUpdatesItem
 import eu.kanade.tachiyomi.ui.updates.manga.MangaUpdatesViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import tachiyomi.domain.updates.model.UpdatesLayout
 import tachiyomi.domain.updates.model.UpdatesQuickFilter
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
@@ -124,11 +129,11 @@ fun MangaUpdateScreen(
                     val today = rememberToday()
                     val now = rememberNow()
 
-                    val columns = rememberUpdatesColumns()
-
+                    val compact = rememberUpdatesLayout() == UpdatesLayout.COMPACT
+                    val columns = if (compact) compactUpdatesColumns() else rememberUpdatesColumns()
                     val heroBeside = heroBesideWideCards()
                     FastScrollLazyVerticalGrid(
-                        columns = GridCells.Fixed(columns * 2),
+                        columns = GridCells.Fixed(if (compact) columns else columns * 2),
                         contentPadding = PaddingValues(
                             start = MaterialTheme.padding.medium,
                             end = MaterialTheme.padding.medium,
@@ -136,7 +141,9 @@ fun MangaUpdateScreen(
                             top = 0.dp,
                             bottom = contentPadding.calculateBottomPadding(),
                         ),
-                        verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+                        verticalArrangement = Arrangement.spacedBy(
+                            if (compact && columns == 1) CompactRowSpacing else MaterialTheme.padding.small,
+                        ),
                         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
                     ) {
                         item(key = "updates-quickFilter", span = {
@@ -151,25 +158,48 @@ fun MangaUpdateScreen(
                             )
                         }
 
-                        updatesGroupedItems(
-                            entries = state.uiModel,
-                            today = today,
-                            firstDayOfWeek = state.firstDayOfWeek,
-                            columns = columns,
-                            heroBesideWideCards = heroBeside,
-                            itemKey = ::mangaUpdateKey,
-                        ) { group, slot ->
-                            MangaUpdatesUiItem(
-                                group = group,
-                                now = now,
-                                slot = slot,
-                                selectionMode = state.selectionMode,
-                                onUpdateSelected = onUpdateSelected,
-                                onGroupSelected = onGroupSelected,
-                                onClickCover = onClickCover,
-                                onClickUpdate = onOpenChapter,
-                                onDownloadChapter = onDownloadChapter,
-                            )
+                        if (compact) {
+                            updatesCompactItems(
+                                entries = state.uiModel,
+                                today = today,
+                                firstDayOfWeek = state.firstDayOfWeek,
+                                columns = columns,
+                                itemKey = ::mangaUpdateKey,
+                            ) { group, shape ->
+                                MangaUpdatesCompactItem(
+                                    group = group,
+                                    now = now,
+                                    shape = shape,
+                                    selectionMode = state.selectionMode,
+                                    onUpdateSelected = onUpdateSelected,
+                                    onGroupSelected = onGroupSelected,
+                                    onClickCover = onClickCover,
+                                    onClickUpdate = onOpenChapter,
+                                    onDownloadChapter = onDownloadChapter,
+                                    modifier = Modifier.animateItem(),
+                                )
+                            }
+                        } else {
+                            updatesGroupedItems(
+                                entries = state.uiModel,
+                                today = today,
+                                firstDayOfWeek = state.firstDayOfWeek,
+                                columns = columns,
+                                heroBesideWideCards = heroBeside,
+                                itemKey = ::mangaUpdateKey,
+                            ) { group, slot ->
+                                MangaUpdatesUiItem(
+                                    group = group,
+                                    now = now,
+                                    slot = slot,
+                                    selectionMode = state.selectionMode,
+                                    onUpdateSelected = onUpdateSelected,
+                                    onGroupSelected = onGroupSelected,
+                                    onClickCover = onClickCover,
+                                    onClickUpdate = onOpenChapter,
+                                    onDownloadChapter = onDownloadChapter,
+                                )
+                            }
                         }
                     }
                 }

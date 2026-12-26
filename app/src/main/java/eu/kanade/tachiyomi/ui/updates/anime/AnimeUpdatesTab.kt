@@ -31,6 +31,7 @@ import eu.kanade.tachiyomi.ui.entries.anime.cast.AnimeCastDialogs
 import eu.kanade.tachiyomi.ui.entries.anime.cast.rememberAnimeCastController
 import eu.kanade.tachiyomi.ui.home.ShowBottomNavEvent
 import eu.kanade.tachiyomi.ui.main.MainActivity
+import eu.kanade.tachiyomi.ui.updates.updatesLayoutAction
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.flow.collectLatest
 import mihon.app.di.appGraph
@@ -207,6 +208,7 @@ fun animeUpdatesTab(
             )
         } else {
             persistentListOf(
+                updatesLayoutAction(),
                 AppBar.Action(
                     title = stringResource(MR.strings.action_view_upcoming),
                     icon = Icons.Outlined.CalendarMonth,

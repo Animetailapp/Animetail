@@ -749,4 +749,9 @@
   <string name="delete_removed_downloads_message">Algunas de las entradas que vas a quitar tienen descargas.</string>
   <string name="delete_removed_downloads_keep">Conservar</string>
   <string name="track_no_services_available">Ninguno de tus servicios de seguimiento conectados admite esta entrada</string>
+  <string name="updates_layout_title">Vista</string>
+  <string name="updates_layout_cards">Tarjetas</string>
+  <string name="updates_layout_compact">Lista compacta</string>
+  <string name="updates_show_cards">Ver como tarjetas</string>
+  <string name="updates_show_compact">Ver como lista compacta</string>
 </resources>

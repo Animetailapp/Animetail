@@ -4,8 +4,11 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridItemScope
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.components.DayLabelStyle
 import eu.kanade.presentation.components.calendar.CalendarDayHeader
 import eu.kanade.presentation.components.calendar.CalendarWeekHeader
@@ -19,6 +22,11 @@ import mihon.domain.calendar.UpdateCardSlot
 import mihon.domain.calendar.dayLabel
 import mihon.domain.calendar.updateCardSlots
 import mihon.domain.calendar.weekLabel
+
+/** Rows of the same day almost touch, so they read as one block. */
+internal val CompactRowSpacing = 2.dp
+private val BlockCorner = 16.dp
+private val InnerCorner = 4.dp
 
 /**
  * Adds the week headers, day headers and updates of a grouped list. The grid has `2 * columns` cells per
@@ -37,6 +45,60 @@ internal fun <T> LazyGridScope.updatesGroupedItems(
     itemContent: @Composable LazyGridItemScope.(item: DateGroupEntry.Item<T>, slot: UpdateCardSlot) -> Unit,
 ) {
     val slots = updateCardSlots(entries)
+    groupedItems(
+        entries = entries,
+        today = today,
+        firstDayOfWeek = firstDayOfWeek,
+        itemKey = itemKey,
+        itemSpan = { index -> checkNotNull(slots[index]).span(columns, heroBesideWideCards) },
+        itemContentType = { slots[it] },
+    ) { index, group -> itemContent(group, checkNotNull(slots[index])) }
+}
+
+/**
+ * Adds the week headers, day headers and updates of a grouped list as rows, for a grid of [columns] cells per row.
+ * With a single column, the rows of a day are drawn as one block with rounded ends.
+ *
+ * @param itemKey stable list key of one update.
+ * @param itemContent draws one entry, with all of its updates of the day, in the given shape.
+ */
+internal fun <T> LazyGridScope.updatesCompactItems(
+    entries: List<DateGroupEntry<T>>,
+    today: LocalDate,
+    firstDayOfWeek: DayOfWeek,
+    columns: Int,
+    itemKey: (T) -> Any,
+    itemContent: @Composable LazyGridItemScope.(item: DateGroupEntry.Item<T>, shape: Shape) -> Unit,
+) {
+    groupedItems(
+        entries = entries,
+        today = today,
+        firstDayOfWeek = firstDayOfWeek,
+        itemKey = itemKey,
+        itemSpan = { 1 },
+        itemContentType = { "compact" },
+    ) { index, group ->
+        val isFirst = columns > 1 || entries.getOrNull(index - 1) !is DateGroupEntry.Item
+        val isLast = columns > 1 || entries.getOrNull(index + 1) !is DateGroupEntry.Item
+        itemContent(group, rowShape(isFirst, isLast))
+    }
+}
+
+private fun rowShape(isFirst: Boolean, isLast: Boolean): Shape {
+    val top = if (isFirst) BlockCorner else InnerCorner
+    val bottom = if (isLast) BlockCorner else InnerCorner
+    return RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
+}
+
+private fun <T> LazyGridScope.groupedItems(
+    entries: List<DateGroupEntry<T>>,
+    today: LocalDate,
+    firstDayOfWeek: DayOfWeek,
+    itemKey: (T) -> Any,
+    itemSpan: (index: Int) -> Int,
+    itemContentType: (index: Int) -> Any?,
+    itemContent: @Composable LazyGridItemScope.(index: Int, item: DateGroupEntry.Item<T>) -> Unit,
+) {
     itemsIndexed(
         items = entries,
         key = { _, entry ->
@@ -46,14 +108,14 @@ internal fun <T> LazyGridScope.updatesGroupedItems(
                 is DateGroupEntry.Item -> "updates-item-${itemKey(entry.newest)}"
             }
         },
-        span = { index, _ ->
-            GridItemSpan(slots[index]?.span(columns, heroBesideWideCards) ?: maxLineSpan)
+        span = { index, entry ->
+            GridItemSpan(if (entry is DateGroupEntry.Item) itemSpan(index) else maxLineSpan)
         },
         contentType = { index, entry ->
             when (entry) {
                 is DateGroupEntry.WeekHeader -> "week"
                 is DateGroupEntry.DayHeader -> "day"
-                is DateGroupEntry.Item -> "item-${slots[index]}"
+                is DateGroupEntry.Item -> "item-${itemContentType(index)}"
             }
         },
     ) { index, entry ->
@@ -70,7 +132,7 @@ internal fun <T> LazyGridScope.updatesGroupedItems(
                 modifier = Modifier.animateItem(),
             )
 
-            is DateGroupEntry.Item -> itemContent(entry, checkNotNull(slots[index]))
+            is DateGroupEntry.Item -> itemContent(index, entry)
         }
     }
 }
