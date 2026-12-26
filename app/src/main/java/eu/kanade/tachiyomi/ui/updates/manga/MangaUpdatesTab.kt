@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.ui.updates.manga
 
 import android.content.Context
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.FlipToBack
@@ -13,6 +14,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.result.LocalResultEventBus
 import dev.zacsweers.metrox.viewmodel.metroViewModel
@@ -20,6 +24,8 @@ import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.TabContent
 import eu.kanade.presentation.updates.UpdatesDeleteConfirmationDialog
 import eu.kanade.presentation.updates.UpdatesFilterDialog
+import eu.kanade.presentation.updates.components.UpdatesDisplaySheet
+import eu.kanade.presentation.updates.components.updatesSubtitle
 import eu.kanade.presentation.updates.manga.MangaUpdateScreen
 import eu.kanade.tachiyomi.data.connections.discord.DiscordRPCService
 import eu.kanade.tachiyomi.data.connections.discord.DiscordScreen
@@ -48,6 +54,7 @@ fun mangaUpdatesTab(
     val viewModel = metroViewModel<MangaUpdatesViewModel>()
     val settingsViewModel = metroViewModel<UpdatesSettingsViewModel>()
     val state by viewModel.state.collectAsStateWithLifecycle()
+    var showDisplaySheet by remember { mutableStateOf(false) }
 
     val navigateUp: (() -> Unit)? = if (fromMore) {
         { navigator.pop() }
@@ -57,12 +64,18 @@ fun mangaUpdatesTab(
 
     return TabContent(
         titleRes = AYMR.strings.label_updates,
+        icon = Icons.AutoMirrored.Outlined.MenuBook,
+        subtitle = updatesSubtitle(
+            lastUpdated = viewModel.lastUpdated,
+            newCount = state.newCount,
+        ),
         searchEnabled = false,
         content = { contentPadding, _ ->
             MangaUpdateScreen(
                 state = state,
                 snackbarHostState = viewModel.snackbarHostState,
-                lastUpdated = viewModel.lastUpdated,
+                onQuickFilterSelected = viewModel::setQuickFilter,
+                onOpenMoreFilters = viewModel::showFilterDialog,
                 onClickCover = { item -> navigator.push(MangaRoute(item.update.mangaId)) },
                 onSelectAll = viewModel::toggleAllSelection,
                 onInvertSelection = viewModel::invertSelection,
@@ -72,12 +85,15 @@ fun mangaUpdatesTab(
                 onMultiMarkAsReadClicked = viewModel::markUpdatesRead,
                 onMultiDeleteClicked = viewModel::showConfirmDeleteChapters,
                 onUpdateSelected = viewModel::toggleSelection,
+                onGroupSelected = viewModel::toggleGroupSelection,
                 onOpenChapter = {
                     val intent =
                         ReaderActivity.newIntent(context, it.update.mangaId, it.update.chapterId)
                     context.startActivity(intent)
                 },
             )
+
+            if (showDisplaySheet) UpdatesDisplaySheet(onDismissRequest = { showDisplaySheet = false })
 
             val onDismissDialog = { viewModel.setDialog(null) }
             when (val dialog = state.dialog) {
@@ -157,16 +173,6 @@ fun mangaUpdatesTab(
         } else {
             persistentListOf(
                 AppBar.Action(
-                    title = stringResource(MR.strings.action_filter),
-                    icon = Icons.Outlined.FilterList,
-                    iconTint = if (state.hasActiveFilters) {
-                        MaterialTheme.colorScheme.active
-                    } else {
-                        LocalContentColor.current
-                    },
-                    onClick = { viewModel.showFilterDialog() },
-                ),
-                AppBar.Action(
                     title = stringResource(MR.strings.action_view_upcoming),
                     icon = Icons.Outlined.CalendarMonth,
                     onClick = { navigator.push(UpcomingMangaRoute) },
@@ -175,6 +181,10 @@ fun mangaUpdatesTab(
                     title = stringResource(MR.strings.action_update_library),
                     icon = Icons.Outlined.Refresh,
                     onClick = { viewModel.updateLibrary() },
+                ),
+                AppBar.OverflowAction(
+                    title = stringResource(MR.strings.action_display),
+                    onClick = { showDisplaySheet = true },
                 ),
             )
         },

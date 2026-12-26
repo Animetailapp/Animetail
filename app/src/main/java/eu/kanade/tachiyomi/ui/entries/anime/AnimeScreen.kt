@@ -239,7 +239,7 @@ private fun AnimeDetailContent(
         downloadProgressProvider = viewModel::getDownloadProgress,
         onAddToLibraryClicked = {
             if (successState.anime.favorite) {
-                viewModel.showRemoveFromLibraryDialog()
+                viewModel.requestRemoval()
             } else {
                 viewModel.toggleFavorite()
             }

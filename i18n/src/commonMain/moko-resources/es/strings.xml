@@ -2,15 +2,10 @@
 <resources>
     <string name="name">Nombre</string>
     <string name="label_settings">Ajustes</string>
-    <string name="label_home">Inicio</string>
     <string name="label_download_queue">Cola de descargas</string>
     <string name="label_library">Biblioteca</string>
     <string name="label_recent_manga">Historial</string>
     <string name="label_recent_updates">Novedades</string>
-    <string name="label_movies">Películas</string>
-    <string name="label_series">Series</string>
-    <string name="label_all_media">Todo</string>
-    <string name="label_continue_watching_reading">Continuar viendo y leyendo</string>
     <string name="label_popular_this_week">Populares esta semana</string>
     <string name="label_backup">Copia de seguridad y restauración</string>
     <string name="action_settings">Ajustes</string>

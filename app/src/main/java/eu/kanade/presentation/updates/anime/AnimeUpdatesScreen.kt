@@ -1,8 +1,14 @@
 package eu.kanade.presentation.updates.anime
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
@@ -12,21 +18,31 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastAll
 import androidx.compose.ui.util.fastAny
+import eu.kanade.presentation.components.calendar.rememberToday
 import eu.kanade.presentation.entries.anime.components.EpisodeDownloadAction
 import eu.kanade.presentation.entries.components.EntryBottomActionMenu
+import eu.kanade.presentation.updates.components.UpdatesQuickFilterRow
+import eu.kanade.presentation.updates.components.heroBesideWideCards
+import eu.kanade.presentation.updates.components.rememberNow
+import eu.kanade.presentation.updates.components.rememberUpdatesColumns
+import eu.kanade.presentation.updates.components.updatesGroupedItems
 import eu.kanade.tachiyomi.data.download.anime.model.AnimeDownload
 import eu.kanade.tachiyomi.ui.updates.anime.AnimeUpdatesItem
 import eu.kanade.tachiyomi.ui.updates.anime.AnimeUpdatesViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.datetime.LocalDate
 import mihon.app.di.appGraph
+import tachiyomi.domain.updates.model.UpdatesQuickFilter
 import tachiyomi.i18n.MR
-import tachiyomi.presentation.core.components.FastScrollLazyColumn
+import tachiyomi.i18n.aniyomi.AYMR
+import tachiyomi.presentation.core.components.FastScrollLazyVerticalGrid
 import tachiyomi.presentation.core.components.material.PullRefresh
 import tachiyomi.presentation.core.components.material.Scaffold
+import tachiyomi.presentation.core.components.material.padding
+import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.screens.LoadingScreen
 import kotlin.time.Duration.Companion.seconds
@@ -35,7 +51,6 @@ import kotlin.time.Duration.Companion.seconds
 fun AnimeUpdateScreen(
     state: AnimeUpdatesViewModel.State,
     snackbarHostState: SnackbarHostState,
-    lastUpdated: Long,
     onClickCover: (AnimeUpdatesItem) -> Unit,
     onSelectAll: (Boolean) -> Unit,
     onInvertSelection: () -> Unit,
@@ -45,11 +60,16 @@ fun AnimeUpdateScreen(
     onMultiFillermarkClicked: (List<AnimeUpdatesItem>, fillermark: Boolean) -> Unit,
     onMultiMarkAsSeenClicked: (List<AnimeUpdatesItem>, seen: Boolean) -> Unit,
     onMultiDeleteClicked: (List<AnimeUpdatesItem>) -> Unit,
+    onGroupSelected: (List<AnimeUpdatesItem>, Boolean) -> Unit,
     onUpdateSelected: (AnimeUpdatesItem, Boolean, Boolean, Boolean) -> Unit,
     onOpenEpisode: (AnimeUpdatesItem, altPlayer: Boolean) -> Unit,
     onCastClicked: ((List<AnimeUpdatesItem>) -> Unit)?,
+    onQuickFilterSelected: (UpdatesQuickFilter) -> Unit,
+    onOpenMoreFilters: () -> Unit,
 ) {
     BackHandler(enabled = state.selectionMode, onBack = { onSelectAll(false) })
+
+    val unseenLabel = stringResource(AYMR.strings.unseen)
 
     Scaffold(
         bottomBar = {
@@ -69,10 +89,24 @@ fun AnimeUpdateScreen(
         when {
             state.isLoading -> LoadingScreen(Modifier.padding(contentPadding))
 
-            state.items.isEmpty() -> EmptyScreen(
+            state.items.isEmpty() &&
+                state.quickFilter == UpdatesQuickFilter.ALL &&
+                state.activeFilterCount == 0 -> EmptyScreen(
                 stringRes = MR.strings.information_no_recent,
                 modifier = Modifier.padding(contentPadding),
             )
+
+            state.items.isEmpty() -> Column(Modifier.padding(bottom = contentPadding.calculateBottomPadding())) {
+                UpdatesQuickFilterRow(
+                    selected = state.quickFilter,
+                    activeMoreFilters = state.activeFilterCount,
+                    onOpenMoreFilters = onOpenMoreFilters,
+                    unseenLabel = unseenLabel,
+                    onSelect = onQuickFilterSelected,
+                    modifier = Modifier.padding(horizontal = MaterialTheme.padding.medium),
+                )
+                EmptyScreen(stringRes = MR.strings.information_no_recent)
+            }
 
             else -> {
                 val scope = rememberCoroutineScope()
@@ -93,19 +127,56 @@ fun AnimeUpdateScreen(
                     enabled = !state.selectionMode,
                     indicatorPadding = contentPadding,
                 ) {
-                    FastScrollLazyColumn(
-                        contentPadding = contentPadding,
-                    ) {
-                        animeUpdatesLastUpdatedItem(lastUpdated)
+                    val today = rememberToday()
+                    val now = rememberNow()
 
-                        animeUpdatesUiItems(
-                            uiModels = state.getUiModel(),
-                            selectionMode = state.selectionMode,
-                            onUpdateSelected = onUpdateSelected,
-                            onClickCover = onClickCover,
-                            onClickUpdate = onOpenEpisode,
-                            onDownloadEpisode = onDownloadEpisode,
-                        )
+                    val columns = rememberUpdatesColumns()
+
+                    val heroBeside = heroBesideWideCards()
+                    FastScrollLazyVerticalGrid(
+                        columns = GridCells.Fixed(columns * 2),
+                        contentPadding = PaddingValues(
+                            start = MaterialTheme.padding.medium,
+                            end = MaterialTheme.padding.medium,
+                            // The parent TabbedScreen already sits below the status bar and tabs.
+                            top = 0.dp,
+                            bottom = contentPadding.calculateBottomPadding(),
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+                        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+                    ) {
+                        item(key = "updates-quickFilter", span = {
+                            GridItemSpan(maxLineSpan)
+                        }, contentType = "filters") {
+                            UpdatesQuickFilterRow(
+                                selected = state.quickFilter,
+                                activeMoreFilters = state.activeFilterCount,
+                                onOpenMoreFilters = onOpenMoreFilters,
+                                unseenLabel = unseenLabel,
+                                onSelect = onQuickFilterSelected,
+                            )
+                        }
+
+                        updatesGroupedItems(
+                            entries = state.uiModel,
+                            today = today,
+                            firstDayOfWeek = state.firstDayOfWeek,
+                            columns = columns,
+                            heroBesideWideCards = heroBeside,
+                            itemKey = ::animeUpdateKey,
+                        ) { group, slot ->
+                            AnimeUpdatesUiItem(
+                                group = group,
+                                now = now,
+                                slot = slot,
+                                selectionMode = state.selectionMode,
+                                onUpdateSelected = onUpdateSelected,
+                                onGroupSelected = onGroupSelected,
+                                onClickCover = onClickCover,
+                                onClickUpdate = onOpenEpisode,
+                                onDownloadEpisode = onDownloadEpisode,
+                            )
+                        }
                     }
                 }
             }
@@ -164,9 +235,4 @@ private fun AnimeUpdatesBottomBar(
         onCastClicked = onCastClicked?.let { { it(selected) } },
         isManga = false,
     )
-}
-
-sealed interface AnimeUpdatesUiModel {
-    data class Header(val date: LocalDate) : AnimeUpdatesUiModel
-    data class Item(val item: AnimeUpdatesItem) : AnimeUpdatesUiModel
 }
