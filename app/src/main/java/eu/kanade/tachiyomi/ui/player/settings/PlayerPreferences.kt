@@ -81,6 +81,7 @@ class PlayerPreferences(
     fun clearVideoCacheWhenDone() = preferenceStore.getBoolean("pref_clear_video_cache_when_done", true)
     fun fastVideoStart() = preferenceStore.getBoolean("pref_fast_video_start", true)
     fun retryFailedVideoParts() = preferenceStore.getBoolean("pref_retry_failed_video_parts", true)
+    fun reloadLinksWhenNoneWork() = preferenceStore.getBoolean("pref_reload_links_when_none_work", true)
 
     // Display
 
@@ -161,6 +162,9 @@ class PlayerPreferences(
     fun castQueueAutoplay() = preferenceStore.getBoolean("pref_cast_queue_autoplay", true)
 
     fun castRetryOtherServer() = preferenceStore.getBoolean("pref_cast_retry_other_server", true)
+
+    /** Sending the episode the device already plays opens its controls instead of loading it again. */
+    fun castContinueSameEpisode() = preferenceStore.getBoolean("pref_cast_continue_same_episode", true)
 
     /** Keeps the Google Cast queue when the connection drops on its own, so it can be resumed. */
     fun castKeepQueueOnDrop() = preferenceStore.getBoolean("pref_cast_keep_queue_on_drop", true)

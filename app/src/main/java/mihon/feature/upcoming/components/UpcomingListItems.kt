@@ -1,0 +1,73 @@
+package mihon.feature.upcoming.components
+
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import eu.kanade.presentation.components.DayLabelStyle
+import eu.kanade.presentation.components.calendar.CalendarDayHeader
+import eu.kanade.presentation.components.calendar.CalendarWeekHeader
+import eu.kanade.presentation.components.dayLabelText
+import eu.kanade.presentation.components.weekLabelText
+import eu.kanade.presentation.components.weekRangeText
+import kotlinx.datetime.DayOfWeek
+import kotlinx.datetime.LocalDate
+import mihon.domain.calendar.dayLabel
+import mihon.domain.calendar.weekLabel
+import mihon.feature.upcoming.UpcomingUiModel
+
+/**
+ * Adds the week headers, day headers and releases of an upcoming list.
+ *
+ * @param highlightedDay day whose header is flashed after jumping to it.
+ * @param releaseKey stable list key of one release, unique within a day.
+ * @param releaseContent draws one release.
+ */
+fun <T> LazyListScope.upcomingItems(
+    items: List<UpcomingUiModel<T>>,
+    today: LocalDate,
+    firstDayOfWeek: DayOfWeek,
+    releaseKey: (T) -> Any,
+    highlightedDay: LocalDate? = null,
+    releaseContent: @Composable (UpcomingUiModel.Item<T>) -> Unit,
+) {
+    items(
+        items = items,
+        key = {
+            when (it) {
+                is UpcomingUiModel.WeekHeader -> "upcoming-week-${it.weekStart}"
+                is UpcomingUiModel.DayHeader -> "upcoming-day-${it.date}"
+                is UpcomingUiModel.Item -> "upcoming-item-${it.releaseDate}-${releaseKey(it.value)}"
+            }
+        },
+        contentType = {
+            when (it) {
+                is UpcomingUiModel.WeekHeader -> "week"
+                is UpcomingUiModel.DayHeader -> "day"
+                is UpcomingUiModel.Item -> "item"
+            }
+        },
+    ) { item ->
+        when (item) {
+            is UpcomingUiModel.WeekHeader -> CalendarWeekHeader(
+                modifier = Modifier.padding(horizontal = 16.dp),
+                contentPadding = PaddingValues(top = 24.dp, bottom = 8.dp),
+                title = weekLabelText(weekLabel(item.weekStart, today, firstDayOfWeek)),
+                range = weekRangeText(item.weekStart, item.weekEnd),
+            )
+
+            is UpcomingUiModel.DayHeader -> CalendarDayHeader(
+                modifier = Modifier.padding(horizontal = 16.dp),
+                contentPadding = PaddingValues(top = 12.dp, bottom = 8.dp),
+                title = dayLabelText(dayLabel(item.date, today), DayLabelStyle.Full),
+                count = item.count,
+                highlighted = item.date == highlightedDay,
+            )
+
+            is UpcomingUiModel.Item -> releaseContent(item)
+        }
+    }
+}

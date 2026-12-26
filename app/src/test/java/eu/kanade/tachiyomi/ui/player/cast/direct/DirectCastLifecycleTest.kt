@@ -9,6 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.newSingleThreadContext
 import kotlinx.coroutines.runBlocking
@@ -138,6 +139,77 @@ class DirectCastLifecycleTest {
                 controller.state.first { it == null }
             }
         }
+    }
+
+    @Test
+    fun `ending the session forgets it at once and closes the connection`() = withReceiver { receiver ->
+        val controller =
+            DirectCastController(mockk<Context>(relaxed = true), PlayerPreferences(InMemoryPreferenceStore()))
+        val device = DirectCastDevice(id = "tv", name = "TV", host = LOCALHOST, port = receiver.port)
+        controller.connect(device)
+
+        controller.endSession()
+
+        assertEquals(null, controller.session.value)
+        assertEquals(null, controller.device.value)
+        assertTrue(receiver.awaitSenderClosed(seconds = 15), "the connection stayed open")
+    }
+
+    @Test
+    fun `ending while connecting closes the connection without waiting for the receiver`() = withReceiver { _ ->
+        FakeCastReceiver(FakeCastReceiver.Mode.SILENT).use { silent ->
+            val controller =
+                DirectCastController(mockk<Context>(relaxed = true), PlayerPreferences(InMemoryPreferenceStore()))
+            val slow = DirectCastDevice(id = "slow", name = "Slow", host = LOCALHOST, port = silent.port)
+            val connecting = async(Dispatchers.IO, start = CoroutineStart.UNDISPATCHED) {
+                runCatching { controller.connect(slow) }
+            }
+            assertTrue(silent.awaitConnection())
+
+            controller.endSession()
+            assertEquals(null, controller.device.value)
+
+            assertTrue(silent.awaitSenderClosed(seconds = 3), "the connection stayed open")
+            assertTrue(withTimeout(3_000) { connecting.await() }.isFailure)
+            assertEquals(null, controller.session.value)
+        }
+    }
+
+    @Test
+    fun `a video the receiver plays at 1x is set to its speed`() = withReceiver { receiver ->
+        receiver.appliesLoadedSpeed = false
+        val session = DirectCastSession.connect(LOCALHOST, receiver.port)
+
+        session.load("{}", playbackRate = 2.0)
+
+        withTimeout(15_000) { while (receiver.speedChanges.size < 2) delay(50) }
+        assertEquals(listOf(1.99, 2.0), receiver.speedChanges)
+        assertEquals(2.0, receiver.actualSpeed)
+        session.disconnect()
+    }
+
+    @Test
+    fun `a video that already plays at its speed never drops to 1x`() = withReceiver { receiver ->
+        val session = DirectCastSession.connect(LOCALHOST, receiver.port)
+
+        session.load("{}", playbackRate = 2.0)
+        delay(5_000)
+
+        assertEquals(listOf(1.99, 2.0), receiver.speedChanges)
+        session.disconnect()
+    }
+
+    @Test
+    fun `a speed chosen while the video starts is kept`() = withReceiver { receiver ->
+        val session = DirectCastSession.connect(LOCALHOST, receiver.port)
+
+        session.load("{}", playbackRate = 2.0)
+        session.setPlaybackRate(1.5)
+        delay(4_000)
+
+        assertEquals(1.5, receiver.speedChanges.last())
+        assertEquals(1.5, receiver.actualSpeed)
+        session.disconnect()
     }
 
     private fun withReceiver(block: suspend kotlinx.coroutines.CoroutineScope.(FakeCastReceiver) -> Unit) {

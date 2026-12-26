@@ -8,7 +8,6 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
-import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -19,6 +18,7 @@ import com.google.android.gms.cast.framework.CastContext
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.ui.player.cache.VideoCacheProxy
 import eu.kanade.tachiyomi.ui.player.cast.direct.DirectCastActivity
+import eu.kanade.tachiyomi.util.CastStreamLocks
 import logcat.LogPriority
 import mihon.app.di.appGraph
 import tachiyomi.core.common.i18n.stringResource
@@ -59,7 +59,7 @@ class CastProxyService : Service() {
     }
 
     private val handler = Handler(Looper.getMainLooper())
-    private var wifiLock: WifiManager.WifiLock? = null
+    private val locks by lazy { CastStreamLocks(this, "cast_proxy") }
 
     private val idleCheck = object : Runnable {
         override fun run() {
@@ -93,7 +93,7 @@ class CastProxyService : Service() {
         } else {
             startForeground(NOTIFICATION_ID, buildNotification())
         }
-        acquireWifiLock()
+        locks.acquire()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -104,36 +104,11 @@ class CastProxyService : Service() {
 
     override fun onDestroy() {
         handler.removeCallbacks(idleCheck)
-        releaseWifiLock()
+        locks.release()
         super.onDestroy()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
-
-    private fun acquireWifiLock() {
-        runCatching {
-            val wifiManager = getSystemService(WIFI_SERVICE) as? WifiManager ?: return
-            val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                WifiManager.WIFI_MODE_FULL_LOW_LATENCY
-            } else {
-                @Suppress("DEPRECATION")
-                WifiManager.WIFI_MODE_FULL_HIGH_PERF
-            }
-            wifiLock = wifiManager.createWifiLock(mode, "animetail_cast_proxy_wifi_lock").apply {
-                setReferenceCounted(false)
-                acquire()
-            }
-        }.onFailure { e ->
-            logcat(LogPriority.WARN, e) { "Couldn't acquire Wi-Fi lock for CastProxyService" }
-        }
-    }
-
-    private fun releaseWifiLock() {
-        runCatching {
-            if (wifiLock?.isHeld == true) wifiLock?.release()
-            wifiLock = null
-        }
-    }
 
     private fun buildNotification() = NotificationCompat.Builder(this, CHANNEL_ID)
         .setContentText(stringResource(TLMR.strings.cast_now_casting))

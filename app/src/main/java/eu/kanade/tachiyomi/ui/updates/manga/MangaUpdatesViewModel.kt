@@ -5,7 +5,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.ui.util.fastFilter
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.zacsweers.metro.AppScope
@@ -15,10 +14,9 @@ import dev.zacsweers.metro.binding
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import eu.kanade.core.preference.asState
 import eu.kanade.core.util.addOrRemove
-import eu.kanade.core.util.insertSeparators
 import eu.kanade.domain.items.chapter.interactor.SetReadStatus
+import eu.kanade.presentation.components.calendar.firstDayOfWeekOf
 import eu.kanade.presentation.entries.manga.components.ChapterDownloadAction
-import eu.kanade.presentation.updates.manga.MangaUpdatesUiModel
 import eu.kanade.tachiyomi.data.download.manga.MangaDownloadCache
 import eu.kanade.tachiyomi.data.download.manga.MangaDownloadManager
 import eu.kanade.tachiyomi.data.download.manga.model.MangaDownload
@@ -44,14 +42,17 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.minus
 import logcat.LogPriority
+import mihon.domain.calendar.DateGroupEntry
+import mihon.domain.calendar.groupByDay
+import mihon.domain.calendar.itemsInDisplayOrder
 import tachiyomi.core.common.preference.TriState
 import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.core.common.util.lang.launchNonCancellable
 import tachiyomi.core.common.util.system.logcat
-import tachiyomi.domain.entries.applyFilter
 import tachiyomi.domain.entries.manga.interactor.GetCustomMangaInfo
 import tachiyomi.domain.entries.manga.interactor.GetManga
 import tachiyomi.domain.items.chapter.interactor.GetChapter
@@ -61,7 +62,10 @@ import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.source.manga.service.MangaSourceManager
 import tachiyomi.domain.updates.manga.interactor.GetMangaUpdates
 import tachiyomi.domain.updates.manga.model.MangaUpdatesWithRelations
+import tachiyomi.domain.updates.model.UpdatesQuickFilter
+import tachiyomi.domain.updates.model.toBooleanOrNull
 import tachiyomi.domain.updates.service.UpdatesPreferences
+import java.util.Locale
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
 
@@ -135,33 +139,24 @@ class MangaUpdatesViewModel(
         }
     }
 
-    private val hasActiveFilters = getUpdatesItemPreferenceFlow()
+    private val activeFilterCount = getUpdatesItemPreferenceFlow()
         .map { prefs ->
             listOf(
-                prefs.filterUnread,
-                prefs.filterDownloaded,
-                prefs.filterStarted,
-                prefs.filterBookmarked,
-            )
-                .any { it != TriState.DISABLED } ||
-                prefs.filterExcludedScanlators ||
-                listOf(
-                    prefs.filterIncludedCategories,
-                    prefs.filterExcludedCategories,
-                )
-                    .any { it.isNotEmpty() }
+                prefs.filterBookmarked != TriState.DISABLED,
+                prefs.filterExcludedScanlators,
+                prefs.filterIncludedCategories.isNotEmpty() || prefs.filterExcludedCategories.isNotEmpty(),
+            ).count { it }
         }
         .distinctUntilChanged()
 
     private val updateItems = combine(
-        // needed for SQL filters (unread, started, bookmarked, etc)
         getUpdatesItemPreferenceFlow()
             .distinctUntilChanged()
             .flatMapLatest {
                 getUpdates.subscribe(
-                    Clock.System.now().minus(3, DateTimeUnit.MONTH, TimeZone.currentSystemDefault()),
-                    unread = it.filterUnread.toBooleanOrNull(),
-                    started = it.filterStarted.toBooleanOrNull(),
+                    threeMonthsAgo(),
+                    unread = if (it.quickFilter == UpdatesQuickFilter.UNSEEN) true else null,
+                    started = if (it.quickFilter == UpdatesQuickFilter.STARTED) true else null,
                     bookmarked = it.filterBookmarked.toBooleanOrNull(),
                     hideExcludedScanlators = it.filterExcludedScanlators,
                     includedCategories = it.filterIncludedCategories,
@@ -170,28 +165,30 @@ class MangaUpdatesViewModel(
             },
         downloadCache.changes,
         downloadManager.queueState,
-        // needed for Kotlin filters (downloaded)
-        getUpdatesItemPreferenceFlow().distinctUntilChanged { old, new ->
-            old.filterDownloaded == new.filterDownloaded
-        },
-    ) { updates, _, _, itemPreferences ->
-        updates
-            .toUpdateItems()
-            .applyFilters(itemPreferences)
+    ) { updates, _, _ ->
+        updates.toUpdateItems()
     }
         .flowOn(Dispatchers.IO)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5.seconds), null)
+
+    // Counted apart from the list so the quick filter doesn't change the number of new chapters
+    private val newCount = getUpdates.subscribe(read = false, after = threeMonthsAgo().toEpochMilliseconds())
+        .map { it.size }
+        .distinctUntilChanged()
+        .flowOn(Dispatchers.IO)
 
     val state: StateFlow<State> = combine(
         updateItems,
         selectedChapterIds,
         downloadStates,
         dialog,
-        hasActiveFilters,
-    ) { items, selectedIds, downloads, dialog, hasActiveFilters ->
+        combine(activeFilterCount, updatesPreferences.mangaQuickFilter.changes(), newCount, ::Triple),
+    ) { items, selectedIds, downloads, dialog, (activeFilterCount, quickFilter, newCount) ->
         State(
             isLoading = items == null,
-            hasActiveFilters = hasActiveFilters,
+            activeFilterCount = activeFilterCount,
+            quickFilter = quickFilter,
+            newCount = newCount,
             items = items.orEmpty().map { item ->
                 val downloadState = downloads[item.update.chapterId]
                 item.copy(
@@ -204,26 +201,24 @@ class MangaUpdatesViewModel(
                         item.downloadStateProvider
                     },
                 )
-            },
+            }.filter { it.matches(quickFilter) },
             dialog = dialog,
         )
     }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5.seconds), State())
 
-    private fun List<MangaUpdatesItem>.applyFilters(
-        preferences: ItemPreferences,
-    ): List<MangaUpdatesItem> {
-        val filterDownloaded = preferences.filterDownloaded
+    private fun threeMonthsAgo() = Clock.System.now().minus(3, DateTimeUnit.MONTH, TimeZone.currentSystemDefault())
 
-        val filterFnDownloaded: (MangaUpdatesItem) -> Boolean = {
-            applyFilter(filterDownloaded) {
-                it.downloadStateProvider() == MangaDownload.State.DOWNLOADED
-            }
-        }
+    // The query already narrows to unread and started; repeating them here keeps the list right in the
+    // moment between picking a chip and the query answering. Downloaded is only known here.
+    private fun MangaUpdatesItem.matches(filter: UpdatesQuickFilter): Boolean = filter.matches(
+        seen = update.read,
+        started = update.lastPageRead > 0L,
+        downloaded = downloadStateProvider() == MangaDownload.State.DOWNLOADED,
+    )
 
-        return fastFilter {
-            filterFnDownloaded(it)
-        }
+    fun setQuickFilter(filter: UpdatesQuickFilter) {
+        updatesPreferences.mangaQuickFilter.set(filter)
     }
 
     private fun List<MangaUpdatesWithRelations>.toUpdateItems(): List<MangaUpdatesItem> {
@@ -376,7 +371,7 @@ class MangaUpdatesViewModel(
         selected: Boolean,
         fromLongPress: Boolean = false,
     ) {
-        val items = state.value.items
+        val items = state.value.itemsInDisplayOrder
         val selectedIndex = items.indexOfFirst { it.update.chapterId == item.update.chapterId }
         if (selectedIndex < 0) return
 
@@ -428,6 +423,17 @@ class MangaUpdatesViewModel(
         selectedChapterIds.update { newSelection }
     }
 
+    /** Selects or deselects every update of a group at once, as one tap on its card. */
+    fun toggleGroupSelection(group: List<MangaUpdatesItem>, selected: Boolean) {
+        val groupIds = group.map { it.update.chapterId }
+        selectedChapterIds.update { current -> if (selected) current + groupIds else current - groupIds.toSet() }
+
+        val items = state.value.itemsInDisplayOrder
+        val selectedIds = selectedChapterIds.value
+        selectedPositions[0] = items.indexOfFirst { it.update.chapterId in selectedIds }
+        selectedPositions[1] = items.indexOfLast { it.update.chapterId in selectedIds }
+    }
+
     fun toggleAllSelection(selected: Boolean) {
         val ids = if (selected) state.value.items.map { it.update.chapterId }.toSet() else emptySet()
         selectedChapterIds.update { ids }
@@ -458,23 +464,19 @@ class MangaUpdatesViewModel(
 
     private fun getUpdatesItemPreferenceFlow(): Flow<ItemPreferences> {
         return combine(
-            updatesPreferences.filterDownloaded.changes(),
-            updatesPreferences.filterUnread.changes(),
-            updatesPreferences.filterStarted.changes(),
             updatesPreferences.filterBookmarked.changes(),
             updatesPreferences.filterExcludedScanlators.changes(),
             updatesPreferences.filterIncludedCategories.changes(),
             updatesPreferences.filterExcludedCategories.changes(),
+            updatesPreferences.mangaQuickFilter.changes(),
         ) {
             @Suppress("UNCHECKED_CAST")
             ItemPreferences(
-                filterDownloaded = it[0] as TriState,
-                filterUnread = it[1] as TriState,
-                filterStarted = it[2] as TriState,
-                filterBookmarked = it[3] as TriState,
-                filterExcludedScanlators = it[4] as Boolean,
-                filterIncludedCategories = it[5] as List<Long>,
-                filterExcludedCategories = it[6] as List<Long>,
+                filterBookmarked = it[0] as TriState,
+                filterExcludedScanlators = it[1] as Boolean,
+                filterIncludedCategories = it[2] as List<Long>,
+                filterExcludedCategories = it[3] as List<Long>,
+                quickFilter = it[4] as UpdatesQuickFilter,
             )
         }
     }
@@ -485,39 +487,38 @@ class MangaUpdatesViewModel(
 
     @Immutable
     private data class ItemPreferences(
-        val filterDownloaded: TriState,
-        val filterUnread: TriState,
-        val filterStarted: TriState,
         val filterBookmarked: TriState,
         val filterExcludedScanlators: Boolean,
         val filterIncludedCategories: List<Long>,
         val filterExcludedCategories: List<Long>,
+        val quickFilter: UpdatesQuickFilter,
     )
 
     @Immutable
     data class State(
         val isLoading: Boolean = true,
-        val hasActiveFilters: Boolean = false,
+        val activeFilterCount: Int = 0,
         val items: List<MangaUpdatesItem> = listOf(),
+        val quickFilter: UpdatesQuickFilter = UpdatesQuickFilter.ALL,
+        val newCount: Int = 0,
         val dialog: Dialog? = null,
     ) {
         val selected = items.filter { it.selected }
         val selectionMode = selected.isNotEmpty()
 
-        fun getUiModel(): List<MangaUpdatesUiModel> {
-            return items
-                .map { MangaUpdatesUiModel.Item(it) }
-                .insertSeparators { before, after ->
-                    val beforeDate = before?.item?.update?.dateFetch?.toLocalDate()
-                    val afterDate = after?.item?.update?.dateFetch?.toLocalDate()
-                    when {
-                        beforeDate != afterDate && afterDate != null -> MangaUpdatesUiModel.Header(afterDate)
+        val firstDayOfWeek: DayOfWeek = firstDayOfWeekOf(Locale.getDefault())
 
-                        // Return null to avoid adding a separator between two items.
-                        else -> null
-                    }
-                }
+        val uiModel: List<DateGroupEntry<MangaUpdatesItem>> by lazy {
+            groupByDay(
+                items = items,
+                dateOf = { it.update.dateFetch.toLocalDate() },
+                entryOf = { it.update.mangaId },
+                firstDayOfWeek = firstDayOfWeek,
+            )
         }
+
+        /** The items in the order the grid draws them, which range selection follows. */
+        val itemsInDisplayOrder: List<MangaUpdatesItem> by lazy { uiModel.itemsInDisplayOrder() }
     }
 
     sealed interface Dialog {
@@ -528,14 +529,6 @@ class MangaUpdatesViewModel(
     sealed interface Event {
         data object InternalError : Event
         data class LibraryUpdateTriggered(val started: Boolean) : Event
-    }
-}
-
-private fun TriState.toBooleanOrNull(): Boolean? {
-    return when (this) {
-        TriState.DISABLED -> null
-        TriState.ENABLED_IS -> true
-        TriState.ENABLED_NOT -> false
     }
 }
 

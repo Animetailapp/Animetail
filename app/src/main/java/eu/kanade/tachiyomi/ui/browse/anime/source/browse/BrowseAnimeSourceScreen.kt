@@ -306,9 +306,7 @@ fun BrowseAnimeSourceScreen(
                 scope.launchIO {
                     val duplicateAnime = viewModel.getDuplicateAnimelibAnime(anime)
                     when {
-                        anime.favorite -> viewModel.setDialog(
-                            BrowseAnimeSourceViewModel.Dialog.RemoveAnime(anime),
-                        )
+                        anime.favorite -> viewModel.requestRemoval(anime)
 
                         duplicateAnime != null -> viewModel.setDialog(
                             BrowseAnimeSourceViewModel.Dialog.AddDuplicateAnime(

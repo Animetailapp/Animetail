@@ -18,6 +18,7 @@ fun MigrateMangaSearchScreen(
     onSearch: (String) -> Unit,
     onChangeSearchFilter: (MangaSourceFilter) -> Unit,
     onToggleResults: () -> Unit,
+    onRefresh: () -> Unit,
     getManga: @Composable (Manga) -> State<Manga>,
     onClickSource: (CatalogueSource) -> Unit,
     onClickItem: (Manga) -> Unit,
@@ -36,6 +37,7 @@ fun MigrateMangaSearchScreen(
                 onChangeSearchFilter = onChangeSearchFilter,
                 onlyShowHasResults = state.onlyShowHasResults,
                 onToggleResults = onToggleResults,
+                onRefresh = onRefresh,
                 scrollBehavior = scrollBehavior,
             )
         },
@@ -43,6 +45,9 @@ fun MigrateMangaSearchScreen(
         GlobalSearchContent(
             fromSourceId = fromSourceId,
             items = state.filteredItems,
+            isRefreshing = state.isRefreshing,
+            canRefresh = state.total > 0,
+            onRefresh = onRefresh,
             contentPadding = paddingValues,
             getManga = getManga,
             onClickSource = onClickSource,

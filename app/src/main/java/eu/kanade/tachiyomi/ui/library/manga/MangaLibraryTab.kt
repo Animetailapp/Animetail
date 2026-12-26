@@ -32,6 +32,7 @@ import eu.kanade.presentation.category.visualName
 import eu.kanade.presentation.components.SwipeableSnackbar
 import eu.kanade.presentation.entries.components.LibraryBottomActionMenu
 import eu.kanade.presentation.library.DeleteLibraryEntryDialog
+import eu.kanade.presentation.library.DeleteRemovedDownloadsDialog
 import eu.kanade.presentation.library.components.LibraryToolbar
 import eu.kanade.presentation.library.components.NothingDueSnackbarEffect
 import eu.kanade.presentation.library.manga.MangaLibraryContent
@@ -164,6 +165,11 @@ fun MangaLibraryTab() {
                     )
                 },
                 onClickFilter = viewModel::showSettingsDialog,
+                onClickReshuffle = if (state.isRandomSortActive(viewModel.activeCategoryIndex)) {
+                    viewModel::reshuffle
+                } else {
+                    null
+                },
                 categoryName = state.categories.takeIf { it.size > 1 }
                     ?.getOrNull(viewModel.activeCategoryIndex)
                     ?.visualName,
@@ -203,6 +209,10 @@ fun MangaLibraryTab() {
                     }
                 } else {
                     null
+                },
+                onClickReindexDownloads = {
+                    context.appGraph.mangaDownloadCache.invalidateCache()
+                    context.toast(MR.strings.download_cache_invalidated)
                 },
                 searchQuery = state.searchQuery,
                 onSearchQueryChange = viewModel::search,
@@ -344,6 +354,16 @@ fun MangaLibraryTab() {
                 onConfirm = { include, exclude ->
                     viewModel.clearSelection()
                     viewModel.setMangaCategories(dialog.manga, include, exclude)
+                },
+            )
+        }
+
+        is MangaLibraryViewModel.Dialog.DeleteDownloads -> {
+            DeleteRemovedDownloadsDialog(
+                onDismissRequest = onDismissRequest,
+                onConfirm = { deleteDownloads ->
+                    viewModel.removeMangas(dialog.manga, deleteFromLibrary = true, deleteChapters = deleteDownloads)
+                    viewModel.clearSelection()
                 },
             )
         }

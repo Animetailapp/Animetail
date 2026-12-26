@@ -28,7 +28,7 @@ android {
     defaultConfig {
         applicationId = "com.dark.animetailv2"
 
-        versionCode = 147
+        versionCode = 148
         versionName = "0.21.2.0"
 
         buildConfigField("boolean", "UPDATER_ENABLED", "${Config.enableUpdater}")
@@ -363,6 +363,8 @@ dependencies {
     implementation(libs.nanohttpd)
     // Discord Partner SDK
     implementation(files("libs/discord_partner_sdk.aar"))
+    // The SDK opens the login in a browser tab when the Discord app isn't installed
+    implementation(libs.androidx.browser)
 
     // GraphQL generation
     implementation(libs.apollo)

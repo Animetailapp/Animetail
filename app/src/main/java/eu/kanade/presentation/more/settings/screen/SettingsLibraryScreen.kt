@@ -80,6 +80,7 @@ data object SettingsLibraryScreen : SearchableSettings {
             getSeasonBehaviorGroup(libraryPreferences),
             getAnimeBehaviorGroup(libraryPreferences),
             getBehaviorGroup(libraryPreferences),
+            getRemovalGroup(libraryPreferences),
         )
     }
 
@@ -380,6 +381,22 @@ data object SettingsLibraryScreen : SearchableSettings {
                     ),
                     title = stringResource(TLMR.strings.pref_library_progress_banner_style),
                     enabled = showProgressBanner,
+                ),
+            ),
+        )
+    }
+
+    @Composable
+    private fun getRemovalGroup(
+        libraryPreferences: LibraryPreferences,
+    ): Preference.PreferenceGroup {
+        return Preference.PreferenceGroup(
+            title = stringResource(TLMR.strings.pref_library_removal),
+            preferenceItems = listOf(
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = libraryPreferences.confirmLibraryRemoval,
+                    title = stringResource(TLMR.strings.pref_confirm_library_removal),
+                    subtitle = stringResource(TLMR.strings.pref_confirm_library_removal_summary),
                 ),
             ),
         )

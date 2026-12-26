@@ -71,8 +71,10 @@ fun PlayerSheets(
     expandedState: List<Boolean>,
     selectedVideoIndex: Pair<Int, Int>,
     onClickHoster: (Int) -> Unit,
+    onReloadHoster: (Int) -> Unit,
     onClickVideo: (Int, Int) -> Unit,
     onDownloadVideo: (Int, Int) -> Unit,
+    onCheckVideo: (Int, Int) -> Unit,
     videoDownload: VideoDownloadState?,
     onCancelDownload: () -> Unit,
     onReloadHosters: () -> Unit,
@@ -103,6 +105,8 @@ fun PlayerSheets(
     sleepTimerTimeRemaining: Int,
     onStartSleepTimer: (Int) -> Unit,
     buttons: ImmutableList<CustomButton>,
+    showScreenshotButton: Boolean,
+    onOpenScreenshot: () -> Unit,
 
     // Screenshot sheet
     isLocalSource: Boolean,
@@ -164,8 +168,10 @@ fun PlayerSheets(
                 expandedState = expandedState,
                 selectedVideoIndex = selectedVideoIndex,
                 onClickHoster = onClickHoster,
+                onReloadHoster = onReloadHoster,
                 onClickVideo = onClickVideo,
                 onDownloadVideo = onDownloadVideo,
+                onCheckVideo = onCheckVideo,
                 videoDownload = videoDownload,
                 onCancelDownload = onCancelDownload,
                 onReload = onReloadHosters,
@@ -224,6 +230,8 @@ fun PlayerSheets(
                 onDismissRequest = onDismissRequest,
                 onEnterFiltersPanel = { onOpenPanel(Panels.VideoFilters) },
                 customButtons = buttons,
+                showScreenshotButton = showScreenshotButton,
+                onOpenScreenshot = onOpenScreenshot,
             )
         }
 

@@ -76,6 +76,14 @@ enum class HorizontalSwipeGesture(val stringRes: StringResource) {
 }
 
 /**
+ * What a long press on the player does.
+ */
+enum class LongPressGesture(val stringRes: StringResource) {
+    Screenshot(stringRes = TLMR.strings.long_press_screenshot),
+    Speed(stringRes = TLMR.strings.long_press_speed_2x),
+}
+
+/**
  * Action performed by a button, like double tap or media controls
  */
 enum class SingleActionGesture(val stringRes: StringResource) {
