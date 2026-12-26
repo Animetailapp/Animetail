@@ -29,7 +29,12 @@ class SetSortModeForMangaCategory(
         val category = categoryId?.let { categoryRepository.getMangaCategory(it) }
         val flags = (category?.flags ?: 0) + type + direction
         if (type == MangaLibrarySort.Type.Random) {
-            preferences.randomMangaSortSeed.set(Random.nextInt())
+            if (category != null && preferences.categorizedDisplaySettings.get()) {
+                preferences.reshuffleMangaCategory(category.id)
+            } else {
+                preferences.randomMangaSortSeed.set(Random.nextInt())
+                preferences.randomMangaCategorySeeds.set(emptyMap())
+            }
         }
         if (category != null && preferences.categorizedDisplaySettings.get()) {
             categoryRepository.updateMangaCategoryFlags(categoryId = category.id, flags = flags)

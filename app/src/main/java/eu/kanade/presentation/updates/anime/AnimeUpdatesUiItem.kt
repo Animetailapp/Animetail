@@ -1,328 +1,209 @@
 package eu.kanade.presentation.updates.anime
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.sizeIn
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Label
-import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.Circle
-import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+
+import androidx.compose.foundation.lazy.grid.LazyGridItemScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import eu.kanade.presentation.components.relativeDateText
-import eu.kanade.presentation.entries.anime.components.EpisodeConversionText
+import androidx.compose.ui.platform.LocalContext
 import eu.kanade.presentation.entries.anime.components.EpisodeDownloadAction
 import eu.kanade.presentation.entries.anime.components.EpisodeDownloadIndicator
-import eu.kanade.presentation.entries.components.DotSeparatorText
-import eu.kanade.presentation.entries.components.ItemCover
-import eu.kanade.presentation.util.relativeTimeSpanString
-import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadProvider
+import eu.kanade.presentation.updates.components.UpdateFeatureCard
+import eu.kanade.presentation.updates.components.UpdateFeatureSize
+import eu.kanade.presentation.updates.components.UpdateGridCard
+import eu.kanade.presentation.updates.components.fetchTimeText
 import eu.kanade.tachiyomi.data.download.anime.model.AnimeDownload
-import eu.kanade.tachiyomi.data.download.anime.model.EpisodeDownloadProgress
 import eu.kanade.tachiyomi.ui.updates.anime.AnimeUpdatesItem
 import mihon.app.di.appGraph
+import mihon.domain.calendar.DateGroupEntry
+import mihon.domain.calendar.UpdateCardSlot
 import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.domain.updates.anime.model.AnimeUpdatesWithRelations
-import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
-import tachiyomi.presentation.core.components.ListGroupHeader
-import tachiyomi.presentation.core.components.material.DISABLED_ALPHA
-import tachiyomi.presentation.core.components.material.padding
+import tachiyomi.i18n.tail.TLMR
+import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
-import tachiyomi.presentation.core.util.selectedBackground
-import java.util.concurrent.TimeUnit
+import kotlin.time.Instant
 
-internal fun LazyListScope.animeUpdatesLastUpdatedItem(
-    lastUpdated: Long,
-) {
-    item(key = "animeUpdates-lastUpdated") {
-        Box(
-            modifier = Modifier
-                .animateItem(fadeInSpec = null, fadeOutSpec = null)
-                .padding(
-                    horizontal = MaterialTheme.padding.medium,
-                    vertical = MaterialTheme.padding.small,
-                ),
-        ) {
-            Text(
-                text = stringResource(MR.strings.updates_last_update_info, relativeTimeSpanString(lastUpdated)),
-                fontStyle = FontStyle.Italic,
-            )
-        }
-    }
-}
+/** The key that identifies one update in the grid. */
+internal fun animeUpdateKey(item: AnimeUpdatesItem) = "${item.update.animeId}-${item.update.episodeId}"
 
-internal fun LazyListScope.animeUpdatesUiItems(
-    uiModels: List<AnimeUpdatesUiModel>,
+/**
+ * Draws the updates of one anime on one day: the newest entry of the list as the hero card, the others as
+ * grid cards. A group of several episodes shows the newest one and counts the rest.
+ */
+@Composable
+internal fun LazyGridItemScope.AnimeUpdatesUiItem(
+    group: DateGroupEntry.Item<AnimeUpdatesItem>,
+    now: Instant,
+    slot: UpdateCardSlot,
     selectionMode: Boolean,
     onUpdateSelected: (AnimeUpdatesItem, Boolean, Boolean, Boolean) -> Unit,
+    onGroupSelected: (List<AnimeUpdatesItem>, Boolean) -> Unit,
     onClickCover: (AnimeUpdatesItem) -> Unit,
     onClickUpdate: (AnimeUpdatesItem, altPlayer: Boolean) -> Unit,
     onDownloadEpisode: (List<AnimeUpdatesItem>, EpisodeDownloadAction) -> Unit,
 ) {
-    items(
-        items = uiModels,
-        contentType = {
-            when (it) {
-                is AnimeUpdatesUiModel.Header -> "header"
-                is AnimeUpdatesUiModel.Item -> "item"
-            }
-        },
-        key = {
-            when (it) {
-                is AnimeUpdatesUiModel.Header -> "animeUpdatesHeader-${it.hashCode()}"
-                is AnimeUpdatesUiModel.Item -> "animeUpdates-${it.item.update.animeId}-${it.item.update.episodeId}"
-            }
-        },
-    ) { item ->
-        when (item) {
-            is AnimeUpdatesUiModel.Header -> {
-                ListGroupHeader(
-                    modifier = Modifier.animateItem(),
-                    text = relativeDateText(item.date),
-                )
-            }
+    val updatesItem = group.newest
+    val update = updatesItem.update
+    val selected = group.items.all { it.selected }
+    val seen = group.items.all { it.update.seen }
+    val onClick = when {
+        group.isGroup && selectionMode -> {
+            { onGroupSelected(group.items, !selected) }
+        }
 
-            is AnimeUpdatesUiModel.Item -> {
-                val updatesItem = item.item
-                AnimeUpdatesUiItem(
-                    modifier = Modifier.animateItem(),
-                    update = updatesItem.update,
-                    selected = updatesItem.selected,
-                    watchProgress = updatesItem.update.lastSecondSeen
-                        .takeIf { !updatesItem.update.seen && it > 0L }
-                        ?.let {
-                            stringResource(
-                                AYMR.strings.episode_progress,
-                                formatProgress(it),
-                                formatProgress(updatesItem.update.totalSeconds),
-                            )
-                        },
-                    onLongClick = {
-                        onUpdateSelected(updatesItem, !updatesItem.selected, true, true)
-                    },
-                    onClick = {
-                        when {
-                            selectionMode -> onUpdateSelected(
-                                updatesItem,
-                                !updatesItem.selected,
-                                true,
-                                false,
-                            )
+        group.isGroup -> {
+            { onClickCover(updatesItem) }
+        }
 
-                            else -> onClickUpdate(updatesItem, false)
-                        }
-                    },
-                    onClickCover = { onClickCover(updatesItem) }.takeIf { !selectionMode },
-                    onDownloadEpisode = { action: EpisodeDownloadAction ->
-                        onDownloadEpisode(listOf(updatesItem), action)
-                    }.takeIf { !selectionMode },
-                    downloadStateProvider = updatesItem.downloadStateProvider,
-                    downloadProgressProvider = updatesItem.downloadProgressProvider,
-                    // AM (FILE_SIZE) -->
-                    updatesItem = updatesItem,
-                    // <-- AM (FILE_SIZE)
-                )
-            }
+        selectionMode -> {
+            { onUpdateSelected(updatesItem, !updatesItem.selected, true, false) }
+        }
+
+        else -> {
+            { onClickUpdate(updatesItem, false) }
         }
     }
+    val onLongClick = if (group.isGroup) {
+        { onGroupSelected(group.items, !selected) }
+    } else {
+        { onUpdateSelected(updatesItem, !updatesItem.selected, true, true) }
+    }
+    val onClickTitle = { onClickCover(updatesItem) }.takeIf { !selectionMode }
+    val progress = update.watchedFraction().takeIf { !group.isGroup }
+    val conversion = updatesItem.downloadProgressProvider().takeIf { it.isConverting && !group.isGroup }
+    val progressText = if (conversion != null) {
+        stringResource(TLMR.strings.download_converting_progress, conversion.percent)
+    } else {
+        progress?.let { stringResource(TLMR.strings.updates_time_left, update.minutesLeft()) }
+    }
+    val downloadIndicator: (@Composable () -> Unit)? = if (group.isGroup) {
+        null
+    } else {
+        {
+            AnimeUpdateDownloadIndicator(
+                updatesItem = updatesItem,
+                onDownloadEpisode = { action: EpisodeDownloadAction ->
+                    onDownloadEpisode(listOf(updatesItem), action)
+                }.takeIf { !selectionMode },
+            )
+        }
+    }
+    val extraCount = group.items.size - 1
+    val extraCountText = if (group.isGroup) {
+        pluralStringResource(TLMR.plurals.updates_group_more_episodes, extraCount, extraCount)
+    } else {
+        ""
+    }
+    val fetchTime = fetchTimeText(update.dateFetch, now)
+    val seenText = stringResource(TLMR.strings.updates_seen_badge)
+
+    val featureSize = when (slot) {
+        UpdateCardSlot.HERO, UpdateCardSlot.LONE_HERO -> UpdateFeatureSize.HERO
+        UpdateCardSlot.WIDE -> UpdateFeatureSize.WIDE
+        UpdateCardSlot.TILE -> null
+    }
+
+    if (featureSize != null) {
+        UpdateFeatureCard(
+            size = featureSize,
+            cover = update.coverData,
+            title = update.animeTitle,
+            subtitle = update.episodeName,
+            progressText = progressText,
+            fetchTime = fetchTime,
+            seen = seen,
+            seenText = seenText,
+            selected = selected,
+            progress = progress,
+            onClick = onClick,
+            onLongClick = onLongClick,
+            onClickTitle = onClickTitle,
+            modifier = Modifier.animateItem(),
+            extraCount = extraCount,
+            extraCountText = extraCountText,
+            downloadIndicator = downloadIndicator,
+        )
+    } else {
+        UpdateGridCard(
+            cover = update.coverData,
+            title = update.animeTitle,
+            subtitle = update.episodeName,
+            progressText = progressText,
+            fetchTime = fetchTime,
+            seen = seen,
+            seenText = seenText,
+            selected = selected,
+            progress = progress,
+            bookmarked = update.bookmark,
+            fillermarked = update.fillermark,
+            onClick = onClick,
+            onLongClick = onLongClick,
+            onClickTitle = onClickTitle,
+            modifier = Modifier.animateItem(),
+            extraCount = extraCount,
+            extraCountText = extraCountText,
+            downloadIndicator = downloadIndicator,
+        )
+    }
+}
+
+/** How much of an unseen episode was watched, or null when it was not started. */
+private fun AnimeUpdatesWithRelations.watchedFraction(): Float? {
+    if (seen || lastSecondSeen <= 0L || totalSeconds <= 0L) return null
+    return (lastSecondSeen.toFloat() / totalSeconds).coerceIn(0f, 1f)
 }
 
 @Composable
-private fun AnimeUpdatesUiItem(
-    update: AnimeUpdatesWithRelations,
-    selected: Boolean,
-    watchProgress: String?,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit,
-    onClickCover: (() -> Unit)?,
-    onDownloadEpisode: ((EpisodeDownloadAction) -> Unit)?,
-    // Download Indicator
-    downloadStateProvider: () -> AnimeDownload.State,
-    downloadProgressProvider: () -> EpisodeDownloadProgress,
-    // AM (FILE_SIZE) -->
+private fun AnimeUpdateDownloadIndicator(
     updatesItem: AnimeUpdatesItem,
-    // <-- AM (FILE_SIZE)
-    modifier: Modifier = Modifier,
+    onDownloadEpisode: ((EpisodeDownloadAction) -> Unit)?,
 ) {
-    val haptic = LocalHapticFeedback.current
-    val textAlpha = if (update.seen) DISABLED_ALPHA else 1f
-
-    Row(
-        modifier = modifier
-            .selectedBackground(selected)
-            .combinedClickable(
-                onClick = onClick,
-                onLongClick = {
-                    onLongClick()
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                },
-            )
-            .height(56.dp)
-            .padding(horizontal = MaterialTheme.padding.medium),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        ItemCover.Square(
-            modifier = Modifier
-                .padding(vertical = 6.dp)
-                .fillMaxHeight(),
-            data = update.coverData,
-            onClick = onClickCover,
-        )
-        Column(
-            modifier = Modifier
-                .padding(horizontal = MaterialTheme.padding.medium)
-                .weight(1f),
-        ) {
-            Text(
-                text = update.animeTitle,
-                maxLines = 1,
-                style = MaterialTheme.typography.bodyMedium,
-                color = LocalContentColor.current.copy(alpha = textAlpha),
-                overflow = TextOverflow.Ellipsis,
-            )
-
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                var textHeight by remember { mutableIntStateOf(0) }
-                if (!update.seen) {
-                    Icon(
-                        imageVector = Icons.Filled.Circle,
-                        contentDescription = stringResource(MR.strings.unread),
-                        modifier = Modifier
-                            .height(8.dp)
-                            .padding(end = 4.dp),
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
-                }
-                if (update.bookmark) {
-                    Icon(
-                        imageVector = Icons.Filled.Bookmark,
-                        contentDescription = stringResource(MR.strings.action_filter_bookmarked),
-                        modifier = Modifier
-                            .sizeIn(
-                                maxHeight = with(LocalDensity.current) { textHeight.toDp() - 2.dp },
-                            ),
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
-                    Spacer(modifier = Modifier.width(2.dp))
-                }
-                if (update.fillermark) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.Label,
-                        contentDescription = stringResource(AYMR.strings.action_filter_fillermarked),
-                        modifier = Modifier
-                            .sizeIn(
-                                maxHeight = with(LocalDensity.current) { textHeight.toDp() - 2.dp },
-                            ),
-                        tint = MaterialTheme.colorScheme.tertiary,
-                    )
-                    Spacer(modifier = Modifier.width(2.dp))
-                }
-                Text(
-                    text = update.episodeName,
-                    maxLines = 1,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = LocalContentColor.current.copy(alpha = textAlpha),
-                    overflow = TextOverflow.Ellipsis,
-                    onTextLayout = { textHeight = it.size.height },
-                    modifier = Modifier
-                        .weight(weight = 1f, fill = false),
-                )
-                if (watchProgress != null) {
-                    DotSeparatorText()
-                    Text(
-                        text = watchProgress,
-                        maxLines = 1,
-                        color = LocalContentColor.current.copy(alpha = DISABLED_ALPHA),
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
+    val update = updatesItem.update
 // AM (FILE_SIZE) -->
-        val context = androidx.compose.ui.platform.LocalContext.current
-        val appGraph = remember(context) { context.appGraph }
-        val downloadState = downloadStateProvider()
-        // Keyed on the download state: a deleted or re-downloaded episode has a different file
-        var fileSizeAsync: Long? by remember(update.episodeId, downloadState) {
-            mutableStateOf(updatesItem.fileSize)
-        }
-        if (downloadState == AnimeDownload.State.DOWNLOADED &&
-            appGraph.storagePreferences.showEpisodeFileSize.get() &&
-            fileSizeAsync == null
-        ) {
-            LaunchedEffect(update, Unit) {
-                fileSizeAsync = withIOContext {
-                    appGraph.animeDownloadProvider.getEpisodeFileSize(
-                        update.episodeName,
-                        null,
-                        update.scanlator,
-                        // AM (CUSTOM_INFORMATION) -->
-                        update.animeTitle,
-                        // <-- AM (CUSTOM_INFORMATION)
-                        appGraph.animeSourceManager.getOrStub(update.sourceId),
-                    )
-                }
-                updatesItem.fileSize = fileSizeAsync
+    val context = LocalContext.current
+    val appGraph = remember(context) { context.appGraph }
+    val downloadState = updatesItem.downloadStateProvider()
+    // Keyed on the download state: a deleted or re-downloaded episode has a different file
+    var fileSizeAsync: Long? by remember(update.episodeId, downloadState) {
+        mutableStateOf(updatesItem.fileSize)
+    }
+    if (downloadState == AnimeDownload.State.DOWNLOADED &&
+        appGraph.storagePreferences.showEpisodeFileSize.get() &&
+        fileSizeAsync == null
+    ) {
+        LaunchedEffect(update, Unit) {
+            fileSizeAsync = withIOContext {
+                appGraph.animeDownloadProvider.getEpisodeFileSize(
+                    update.episodeName,
+                    null,
+                    update.scanlator,
+                    // AM (CUSTOM_INFORMATION) -->
+                    update.animeTitle,
+                    // <-- AM (CUSTOM_INFORMATION)
+                    appGraph.animeSourceManager.getOrStub(update.sourceId),
+                )
             }
+            updatesItem.fileSize = fileSizeAsync
         }
+    }
+    // <-- AM (FILE_SIZE)
+
+    EpisodeDownloadIndicator(
+        enabled = onDownloadEpisode != null,
+        downloadStateProvider = updatesItem.downloadStateProvider,
+        downloadProgressProvider = updatesItem.downloadProgressProvider,
+        onClick = { onDownloadEpisode?.invoke(it) },
+        // AM (FILE_SIZE) -->
+        fileSize = fileSizeAsync,
         // <-- AM (FILE_SIZE)
-
-        EpisodeConversionText(downloadProgressProvider)
-        EpisodeDownloadIndicator(
-            enabled = onDownloadEpisode != null,
-            modifier = Modifier.padding(start = 4.dp),
-            downloadStateProvider = downloadStateProvider,
-            downloadProgressProvider = downloadProgressProvider,
-            onClick = { onDownloadEpisode?.invoke(it) },
-            // AM (FILE_SIZE) -->
-            fileSize = fileSizeAsync,
-            // <-- AM (FILE_SIZE)
-        )
-    }
+    )
 }
 
-private fun formatProgress(milliseconds: Long): String {
-    return if (milliseconds > 3600000L) {
-        String.format(
-            "%d:%02d:%02d",
-            TimeUnit.MILLISECONDS.toHours(milliseconds),
-            TimeUnit.MILLISECONDS.toMinutes(milliseconds) -
-                TimeUnit.HOURS.toMinutes(TimeUnit.MILLISECONDS.toHours(milliseconds)),
-            TimeUnit.MILLISECONDS.toSeconds(milliseconds) -
-                TimeUnit.MINUTES.toSeconds(TimeUnit.MILLISECONDS.toMinutes(milliseconds)),
-        )
-    } else {
-        String.format(
-            "%d:%02d",
-            TimeUnit.MILLISECONDS.toMinutes(milliseconds),
-            TimeUnit.MILLISECONDS.toSeconds(milliseconds) -
-                TimeUnit.MINUTES.toSeconds(TimeUnit.MILLISECONDS.toMinutes(milliseconds)),
-        )
-    }
-}
+/** Whole minutes left in a started episode, at least 1 so a nearly finished one still reads as pending. */
+private fun AnimeUpdatesWithRelations.minutesLeft(): Int =
+    ((totalSeconds - lastSecondSeen).coerceAtLeast(0L) / 60_000L).toInt().coerceAtLeast(1)
