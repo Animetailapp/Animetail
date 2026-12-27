@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -79,7 +80,7 @@ fun UpcomingCompactRow(
                     style = design.titleStyle,
                     fontWeight = FontWeight.SemiBold,
                 )
-                ReleaseDetails(subtitle, genres.takeIf { design.showGenres }.orEmpty(), design.singleDetailLine)
+                ReleaseDetails(subtitle, genres, design)
             }
             if (time != null) {
                 Text(
@@ -93,24 +94,24 @@ fun UpcomingCompactRow(
 }
 
 @Composable
-private fun ReleaseDetails(subtitle: String?, genres: List<String>, singleLine: Boolean) {
-    val genreText = genres.joinToString(" · ")
-    if (singleLine) {
-        DetailLine(listOfNotNull(subtitle, genreText.ifEmpty { null }).joinToString(" · "))
+private fun ReleaseDetails(subtitle: String?, genres: List<String>, design: CompactRowDesign) {
+    val genreText = if (design.showGenres) genres.joinToString(" · ") else ""
+    if (design.singleDetailLine) {
+        DetailLine(listOfNotNull(subtitle, genreText.ifEmpty { null }).joinToString(" · "), design.detailColor)
     } else {
         if (subtitle != null) Text(text = subtitle, maxLines = 1, style = MaterialTheme.typography.bodySmall)
-        DetailLine(genreText)
+        DetailLine(genreText, design.detailColor)
     }
 }
 
 @Composable
-private fun DetailLine(text: String) {
+private fun DetailLine(text: String, color: Color) {
     if (text.isEmpty()) return
     Text(
         text = text,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        color = color,
     )
 }

@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
@@ -75,6 +76,14 @@ data class CompactRowDesign(
         @Composable
         @ReadOnlyComposable
         get() = with(MaterialTheme.typography) { if (size == CompactRowSize.LARGE) titleMedium else titleSmall }
+
+    /** Color of the texts under the title, which need more contrast over a cover. */
+    val detailColor: Color
+        @Composable
+        @ReadOnlyComposable
+        get() = with(MaterialTheme.colorScheme) {
+            if (blurredBackground) onSurface.copy(alpha = 0.8f) else onSurfaceVariant
+        }
 
     private val innerCorner: Dp = when (style) {
         CompactRowStyle.JOINED -> 4.dp

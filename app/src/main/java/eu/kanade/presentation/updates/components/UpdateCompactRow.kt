@@ -30,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
@@ -179,9 +180,9 @@ private fun UpdateTexts(text: UpdateRowText, design: CompactRowDesign) {
             overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.bodySmall,
         )
-        if (design.singleDetailLine) UpdateDetails(text.details, alpha)
+        if (design.singleDetailLine) UpdateDetails(text.details, design.detailColor, alpha)
     }
-    if (!design.singleDetailLine) UpdateDetails(text.details, alpha)
+    if (!design.singleDetailLine) UpdateDetails(text.details, design.detailColor, alpha)
     text.progress?.let { progress ->
         LinearProgressIndicator(
             progress = { progress },
@@ -192,14 +193,14 @@ private fun UpdateTexts(text: UpdateRowText, design: CompactRowDesign) {
 }
 
 @Composable
-private fun UpdateDetails(details: String, alpha: Float) {
+private fun UpdateDetails(details: String, color: Color, alpha: Float) {
     Text(
         text = details,
         modifier = Modifier.alpha(alpha),
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        color = color,
     )
 }
 

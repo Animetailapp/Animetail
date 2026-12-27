@@ -14,7 +14,7 @@ import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.components.BlurredCover
 
 // Tinted with the surface instead of black, so the texts and icons keep the colors of the theme.
-private const val BLUR_SCRIM_ALPHA = 0.62f
+private const val BLUR_SCRIM_ALPHA = 0.7f
 
 /** What a compact row is drawn on: a plain surface or the blurred [cover], shaped for its [position] in the day. */
 @Composable
