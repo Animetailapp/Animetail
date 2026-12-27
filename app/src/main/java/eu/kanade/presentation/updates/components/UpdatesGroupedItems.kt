@@ -80,11 +80,11 @@ internal fun <T> LazyGridScope.updatesCompactItems(
     ) { index, group ->
         val isFirst = columns > 1 || entries.getOrNull(index - 1) !is DateGroupEntry.Item
         val isLast = columns > 1 || entries.getOrNull(index + 1) !is DateGroupEntry.Item
-        itemContent(group, rowShape(isFirst, isLast))
+        itemContent(group, compactRowShape(isFirst, isLast))
     }
 }
 
-private fun rowShape(isFirst: Boolean, isLast: Boolean): Shape {
+internal fun compactRowShape(isFirst: Boolean, isLast: Boolean): Shape {
     val top = if (isFirst) BlockCorner else InnerCorner
     val bottom = if (isLast) BlockCorner else InnerCorner
     return RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)

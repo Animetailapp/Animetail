@@ -8,6 +8,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -47,10 +48,11 @@ import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.presentation.core.i18n.stringResource
 
 private const val SEEN_ALPHA = 0.5f
-private val CoverShape = RoundedCornerShape(8.dp)
-private val RowPadding = 8.dp
-private val CoverWidth = 48.dp
-private val CoverHeight = 68.dp
+private val CoverShape = RoundedCornerShape(6.dp)
+private val RowSpacing = 10.dp
+private val CoverWidth = 34.dp
+private val CoverHeight = 48.dp
+internal val CompactRowPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
 
 /**
  * What a compact row tells about one update.
@@ -101,12 +103,12 @@ fun UpdateCompactRow(
         Row(
             modifier = Modifier
                 .selectableUpdate(selected, clicks)
-                .padding(RowPadding),
+                .padding(CompactRowPadding),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(RowSpacing),
         ) {
-            RowCover(cover, seen = text.seen, selected = selected, onClick = onClickCover)
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            CompactRowCover(cover, seen = text.seen, selected = selected, onClick = onClickCover)
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text(
                     text = title,
                     modifier = Modifier.alpha(if (text.seen) SEEN_ALPHA else 1f),
@@ -124,7 +126,7 @@ fun UpdateCompactRow(
             }
         }
         AnimatedVisibility(visible = expanded) {
-            Column(modifier = Modifier.padding(bottom = RowPadding)) { groupUpdates() }
+            Column(modifier = Modifier.padding(bottom = 4.dp)) { groupUpdates() }
         }
     }
 }
@@ -141,13 +143,13 @@ fun UpdateCompactChildRow(
         modifier = Modifier
             .fillMaxWidth()
             .selectableUpdate(selected, clicks)
-            .heightIn(min = 52.dp)
+            .heightIn(min = 48.dp)
             // Lined up with the texts beside the cover
-            .padding(start = RowPadding + CoverWidth + 12.dp, end = RowPadding),
+            .padding(start = 8.dp + CoverWidth + RowSpacing, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(RowSpacing),
     ) {
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) { UpdateTexts(text) }
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) { UpdateTexts(text) }
         downloadIndicator()
     }
 }
@@ -165,24 +167,24 @@ private fun UpdateTexts(text: UpdateRowText) {
         }
         Text(
             text = text.name,
-            modifier = Modifier.alpha(alpha),
+            // Only the name is cut short, so the details always stay readable.
+            modifier = Modifier.weight(1f, fill = false).alpha(alpha),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.bodySmall,
         )
+        Text(
+            text = text.details,
+            modifier = Modifier.alpha(alpha),
+            maxLines = 1,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
-    Text(
-        text = text.details,
-        modifier = Modifier.alpha(alpha),
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
     text.progress?.let { progress ->
         LinearProgressIndicator(
             progress = { progress },
-            modifier = Modifier.fillMaxWidth().padding(top = 2.dp).heightIn(max = 3.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(max = 2.dp),
             drawStopIndicator = {},
         )
     }
@@ -194,7 +196,12 @@ private fun Mark(icon: ImageVector, description: String) {
 }
 
 @Composable
-private fun RowCover(cover: Any?, seen: Boolean, selected: Boolean, onClick: (() -> Unit)?) {
+internal fun CompactRowCover(
+    cover: Any?,
+    seen: Boolean = false,
+    selected: Boolean = false,
+    onClick: (() -> Unit)? = null,
+) {
     Box(
         modifier = Modifier
             .size(width = CoverWidth, height = CoverHeight)

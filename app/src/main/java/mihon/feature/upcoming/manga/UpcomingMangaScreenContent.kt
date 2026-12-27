@@ -21,7 +21,9 @@ import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.components.calendar.firstDayOfWeekOf
 import eu.kanade.presentation.components.calendar.rememberToday
+import eu.kanade.presentation.updates.components.rememberUpdatesLayout
 import eu.kanade.tachiyomi.core.common.Constants
+import eu.kanade.tachiyomi.ui.updates.updatesLayoutAction
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
@@ -31,8 +33,10 @@ import mihon.domain.upcoming.manga.model.UpcomingManga
 import mihon.feature.upcoming.UpcomingUiModel
 import mihon.feature.upcoming.components.CalendarPanelState
 import mihon.feature.upcoming.components.CollapseOnScroll
+import mihon.feature.upcoming.components.DayPosition
 import mihon.feature.upcoming.components.UpcomingCalendarPanel
 import mihon.feature.upcoming.components.UpcomingCard
+import mihon.feature.upcoming.components.UpcomingCompactRow
 import mihon.feature.upcoming.components.rememberCalendarPanelState
 import mihon.feature.upcoming.components.smoothScrollToItem
 import mihon.feature.upcoming.components.upcomingItems
@@ -42,6 +46,7 @@ import mihon.icons.materialsymbols.rounded.FilterList
 import mihon.presentation.core.util.isTabletUi
 import tachiyomi.domain.entries.manga.model.Manga
 import tachiyomi.domain.entries.manga.model.asMangaCover
+import tachiyomi.domain.updates.model.UpdatesLayout
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.FastScrollLazyColumn
 import tachiyomi.presentation.core.components.TwoPanelBox
@@ -133,6 +138,7 @@ private fun UpcomingToolbar(
         actions = {
             AppBarActions(
                 listOf(
+                    updatesLayoutAction(),
                     AppBar.Action(
                         title = stringResource(MR.strings.action_filter),
                         icon = MaterialSymbols.Rounded.FilterList,
@@ -164,6 +170,7 @@ private fun UpcomingMangaScreenSmallImpl(
     onClickUpcoming: (manga: Manga) -> Unit,
 ) {
     val today = rememberToday()
+    val compact = rememberUpdatesLayout() == UpdatesLayout.COMPACT
     val firstDayOfWeek = firstDayOfWeekOf(LocalLocale.current.platformLocale)
 
     Column(modifier = Modifier.padding(top = paddingValues.calculateTopPadding())) {
@@ -185,16 +192,8 @@ private fun UpcomingMangaScreenSmallImpl(
                 firstDayOfWeek = firstDayOfWeek,
                 highlightedDay = highlightedDay,
                 releaseKey = { it.manga.id },
-            ) { item ->
-                val manga = item.value.manga
-                UpcomingCard(
-                    coverData = manga.asMangaCover(),
-                    title = manga.title,
-                    time = null,
-                    subtitle = null,
-                    genres = manga.genre.orEmpty().take(MAX_GENRES),
-                    onClick = { onClickUpcoming(manga) },
-                )
+            ) { item, dayPosition ->
+                MangaRelease(item, dayPosition, compact, onClickUpcoming)
             }
         }
     }
@@ -226,6 +225,7 @@ private fun UpcomingMangaScreenLargeImpl(
         },
         endContent = {
             val today = rememberToday()
+            val compact = rememberUpdatesLayout() == UpdatesLayout.COMPACT
             val firstDayOfWeek = firstDayOfWeekOf(LocalLocale.current.platformLocale)
 
             FastScrollLazyColumn(state = listState) {
@@ -235,18 +235,40 @@ private fun UpcomingMangaScreenLargeImpl(
                     firstDayOfWeek = firstDayOfWeek,
                     highlightedDay = highlightedDay,
                     releaseKey = { it.manga.id },
-                ) { item ->
-                    val manga = item.value.manga
-                    UpcomingCard(
-                        coverData = manga.asMangaCover(),
-                        title = manga.title,
-                        time = null,
-                        subtitle = null,
-                        genres = manga.genre.orEmpty().take(MAX_GENRES),
-                        onClick = { onClickUpcoming(manga) },
-                    )
+                ) { item, dayPosition ->
+                    MangaRelease(item, dayPosition, compact, onClickUpcoming)
                 }
             }
         },
     )
+}
+
+@Composable
+private fun MangaRelease(
+    item: UpcomingUiModel.Item<UpcomingManga>,
+    dayPosition: DayPosition,
+    compact: Boolean,
+    onClickUpcoming: (manga: Manga) -> Unit,
+) {
+    val manga = item.value.manga
+    val genres = manga.genre.orEmpty().take(MAX_GENRES)
+    if (compact) {
+        UpcomingCompactRow(
+            coverData = manga.asMangaCover(),
+            title = manga.title,
+            time = null,
+            details = genres.joinToString(" · "),
+            dayPosition = dayPosition,
+            onClick = { onClickUpcoming(manga) },
+        )
+    } else {
+        UpcomingCard(
+            coverData = manga.asMangaCover(),
+            title = manga.title,
+            time = null,
+            subtitle = null,
+            genres = genres,
+            onClick = { onClickUpcoming(manga) },
+        )
+    }
 }
