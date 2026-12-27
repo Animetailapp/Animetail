@@ -6,8 +6,8 @@ import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
 import fi.iki.elonen.NanoHTTPD
 import logcat.LogPriority
 import mihon.app.di.appGraph
+import okhttp3.Call
 import okhttp3.ConnectionPool
-import okhttp3.Dispatcher
 import okhttp3.Headers
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -77,10 +77,6 @@ class VideoCacheProxy(
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Headers>) = size > MAX_RESOURCE_OWNERS
     }
 
-    // Its own dispatcher, so the downloads ahead can be cancelled: interrupting a thread doesn't
-    // stop a blocking read of a running call.
-    private val prefetchClient = client.newBuilder().dispatcher(Dispatcher()).build()
-
     // HTTP/2 would send every part over one connection, and slow hosts limit each connection.
     private val partClient = client.newBuilder()
         .protocols(listOf(Protocol.HTTP_1_1))
@@ -97,8 +93,9 @@ class VideoCacheProxy(
     ) { task -> Thread(task, "VideoCacheParts").apply { isDaemon = true } }.apply { allowCoreThreadTimeOut(true) }
 
     private val prefetcher = SegmentPrefetcher(
-        download = { url, headers, onResumable ->
-            downloadToCache(url, headers, httpClient = prefetchClient, onResumable = onResumable)
+        client = client,
+        download = { url, headers, calls, onResumable ->
+            downloadToCache(url, headers, calls = calls, onResumable = onResumable)
         },
         isCached = { store.resource(it.storageKey()).isComplete() },
     )
@@ -537,11 +534,11 @@ class VideoCacheProxy(
         headers: Headers,
         resource: VideoCacheStore.Resource = store.resource(url.storageKey()),
         maxBytes: Long = Long.MAX_VALUE,
-        httpClient: OkHttpClient = client,
+        calls: Call.Factory = client,
         onResumable: () -> Unit = {},
     ) {
         ownerOf(url)?.let(resource::setOwner)
-        val response = httpClient.newCall(upstreamRequest(url, headers, 0)).execute()
+        val response = calls.newCall(upstreamRequest(url, headers, 0)).execute()
         val length = when (response.code) {
             PARTIAL_CONTENT -> ByteRange.totalLength(response.header("Content-Range"))
             OK -> response.body.contentLength().takeIf { it >= 0 }
@@ -563,7 +560,7 @@ class VideoCacheProxy(
             length,
             0,
             end,
-            { openUpstream(url, headers, it, length, resource, httpClient) },
+            { openUpstream(url, headers, it, length, resource, calls) },
             upstream,
             retryDelaysMillis = retryDelays(),
         ).use { stream ->
@@ -714,9 +711,9 @@ class VideoCacheProxy(
         offset: Long,
         expectedLength: Long,
         resource: VideoCacheStore.Resource,
-        httpClient: OkHttpClient = client,
+        calls: Call.Factory = client,
     ): UpstreamBody {
-        val response = httpClient.newCall(upstreamRequest(url, headers, offset)).execute()
+        val response = calls.newCall(upstreamRequest(url, headers, offset)).execute()
         if (response.code == OK && offset > 0 && response.body.contentLength() in setOf(-1L, expectedLength)) {
             return ignoredRangeBody(response, offset)
         }
@@ -835,7 +832,6 @@ class VideoCacheProxy(
     /** Stops downloading segments ahead, e.g. when the player closes or moves to another episode. */
     fun stopPrefetching() {
         prefetcher.cancelAll()
-        prefetchClient.dispatcher.cancelAll()
     }
 
     private fun forwardedHeaders(requestHeaders: Map<String, String>): Headers {
