@@ -1090,6 +1090,8 @@ class PlayerViewModel(
         val previousSpeed = speedBeforeHold ?: return
         speedBeforeHold = null
         mpv.setPropertyDouble("speed", previousSpeed.toDouble())
+        // Leaving the player stops listening to mpv, and the next hold would restore the old speed.
+        playbackSpeed.update { previousSpeed }
         playerUpdate.update { PlayerUpdates.None }
     }
 
