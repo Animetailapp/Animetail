@@ -329,7 +329,10 @@ fun TimePickerDialog(
     val haptics = currentAppleHaptics()
     Dialog(
         onDismissRequest = onDismissRequest,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+        ),
     ) {
         PlayerDarkOverlayTheme {
             Box(
