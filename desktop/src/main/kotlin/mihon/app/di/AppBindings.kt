@@ -79,6 +79,12 @@ import eu.kanade.tachiyomi.data.cache.AnimeCoverCache
 import eu.kanade.tachiyomi.data.cache.MangaCoverCache
 import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadManager
 import eu.kanade.tachiyomi.data.download.manga.MangaDownloadManager
+import eu.kanade.tachiyomi.data.library.anime.AnimeLibraryUpdateJob
+import eu.kanade.tachiyomi.data.library.anime.AnimeLibraryUpdateNotifier
+import eu.kanade.tachiyomi.data.library.anime.AnimeMetadataUpdateJob
+import eu.kanade.tachiyomi.data.library.manga.MangaLibraryUpdateJob
+import eu.kanade.tachiyomi.data.library.manga.MangaLibraryUpdateNotifier
+import eu.kanade.tachiyomi.data.library.manga.MangaMetadataUpdateJob
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.extension.ExtensionUpdateNotifier
 import eu.kanade.tachiyomi.extension.anime.AnimeExtensionManager
@@ -152,6 +158,71 @@ import eu.kanade.tachiyomi.ui.reader.SaveImageNotifier
 import eu.kanade.tachiyomi.ui.reader.loader.ChapterLoader
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderSettingsViewModel
+import eu.kanade.tachiyomi.ui.category.anime.AnimeCategoryScreenModel
+import eu.kanade.tachiyomi.ui.category.manga.MangaCategoryScreenModel
+import eu.kanade.tachiyomi.ui.history.anime.AnimeHistoryViewModel
+import eu.kanade.tachiyomi.ui.history.manga.MangaHistoryViewModel
+import eu.kanade.tachiyomi.ui.home.HomeFeedScreenModel
+import eu.kanade.tachiyomi.ui.library.anime.AnimeLibrarySettingsViewModel
+import eu.kanade.tachiyomi.ui.library.anime.AnimeLibraryViewModel
+import eu.kanade.tachiyomi.ui.library.manga.MangaLibrarySettingsViewModel
+import eu.kanade.tachiyomi.ui.library.manga.MangaLibraryViewModel
+import eu.kanade.tachiyomi.ui.libraryupdateerror.LibraryUpdateErrorsViewModel
+import eu.kanade.tachiyomi.ui.updates.UpdatesSettingsViewModel
+import eu.kanade.tachiyomi.ui.updates.anime.AnimeUpdatesViewModel
+import eu.kanade.tachiyomi.ui.updates.manga.MangaUpdatesViewModel
+import mihon.core.migration.Migration
+import mihon.core.migration.Migrator
+import mihon.core.migration.migrations.AddAllLangMigration
+import mihon.core.migration.migrations.CategoryPreferencesCleanupMigration
+import mihon.core.migration.migrations.CombineUpdateRestrictionMigration
+import mihon.core.migration.migrations.ContentWarningMigration
+import mihon.core.migration.migrations.CoverToExternalFileMigration
+import mihon.core.migration.migrations.DOHMigration
+import mihon.core.migration.migrations.DeleteExternalChapterCacheDirMigration
+import mihon.core.migration.migrations.DontRunJobsMigration
+import mihon.core.migration.migrations.EnableAutoBackupMigration
+import mihon.core.migration.migrations.EnumsMigration
+import mihon.core.migration.migrations.ExternalRepoMigration
+import mihon.core.migration.migrations.ForceMALLogOutMigration
+import mihon.core.migration.migrations.ForceSubtitleAssOverrideMigration
+import mihon.core.migration.migrations.HorizontalSwipeGestureMigration
+import mihon.core.migration.migrations.InstallationIdMigration
+import mihon.core.migration.migrations.InternalChapterCacheDirMigration
+import mihon.core.migration.migrations.LogOutMALMigration
+import mihon.core.migration.migrations.LogOutSimklAuthV1Migration
+import mihon.core.migration.migrations.MergeSortTypeDirectionMigration
+import mihon.core.migration.migrations.MigrateRotationViewerValuesMigration
+import mihon.core.migration.migrations.MigrateSecureScreenMigration
+import mihon.core.migration.migrations.MigrateSortingModeMigration
+import mihon.core.migration.migrations.MigrateToTriStateMigration
+import mihon.core.migration.migrations.MigrateTriStateMigration
+import mihon.core.migration.migrations.MoveChapterPreferencesMigration
+import mihon.core.migration.migrations.MovePlayerPreferencesMigration
+import mihon.core.migration.migrations.NavigationOptionsMigration
+import mihon.core.migration.migrations.NoAppStateMigration
+import mihon.core.migration.migrations.PermaTrustExtensionsMigration
+import mihon.core.migration.migrations.PlayerPreferenceMigration
+import mihon.core.migration.migrations.PrefLangMigration
+import mihon.core.migration.migrations.PrivatePreferenceMigration
+import mihon.core.migration.migrations.RelativeTimestampMigration
+import mihon.core.migration.migrations.RemoveBackgroundJobsMigration
+import mihon.core.migration.migrations.RemoveOneTwoHourUpdateMigration
+import mihon.core.migration.migrations.RemoveQuickUpdateMigration
+import mihon.core.migration.migrations.RemoveReaderTapMigration
+import mihon.core.migration.migrations.RenameEnumMigration
+import mihon.core.migration.migrations.ResetRotationMigration
+import mihon.core.migration.migrations.ResetSortPreferenceRemovedMigration
+import mihon.core.migration.migrations.SetupAnimeLibraryUpdateMigration
+import mihon.core.migration.migrations.SetupBackgroundTasksMigration
+import mihon.core.migration.migrations.SetupBackupCreateMigration
+import mihon.core.migration.migrations.SetupMangaLibraryUpdateMigration
+import mihon.core.migration.migrations.SplitPreferencesMigration
+import mihon.core.migration.migrations.SubtitleAssEnumMigration
+import mihon.core.migration.migrations.TrustExtensionRepositoryMigration
+import mihon.core.migration.migrations.VerticalNavigatorMigration
+import mihon.core.migration.migrations.VideoOrientationMigration
+import mihon.core.migration.migrations.VideoPlayerPreferenceMigration
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.serialization.json.Json
 import mihon.app.di.injekt.MetroInjektRegistrar
@@ -903,7 +974,100 @@ object AppBindings {
         MetroInjektRegistrar.registerSingleton(SaveImageNotifier(), "core")
         MetroInjektRegistrar.registerSingleton(ChapterLoader(), "core")
         viewModelFactory.register { ReaderSettingsViewModel(settingsStore) }
+
+        // 8. Flow 6: Library update jobs/notifiers, ViewModels & all 50 Android App Migrations
+        val animeLibraryUpdateNotifier = AnimeLibraryUpdateNotifier()
+        val mangaLibraryUpdateNotifier = MangaLibraryUpdateNotifier()
+        MetroInjektRegistrar.registerSingleton(animeLibraryUpdateNotifier, "core")
+        MetroInjektRegistrar.registerSingleton(AnimeLibraryUpdateJob(animeLibraryUpdateNotifier), "core")
+        MetroInjektRegistrar.registerSingleton(AnimeMetadataUpdateJob(animeLibraryUpdateNotifier), "core")
+        MetroInjektRegistrar.registerSingleton(mangaLibraryUpdateNotifier, "core")
+        MetroInjektRegistrar.registerSingleton(MangaLibraryUpdateJob(mangaLibraryUpdateNotifier), "core")
+        MetroInjektRegistrar.registerSingleton(MangaMetadataUpdateJob(mangaLibraryUpdateNotifier), "core")
+
+        viewModelFactory.register { AnimeLibraryViewModel(db) }
+        viewModelFactory.register { AnimeLibrarySettingsViewModel() }
+        viewModelFactory.register { MangaLibraryViewModel(db) }
+        viewModelFactory.register { MangaLibrarySettingsViewModel() }
+        viewModelFactory.register { AnimeUpdatesViewModel(db) }
+        viewModelFactory.register { MangaUpdatesViewModel(db) }
+        viewModelFactory.register { UpdatesSettingsViewModel() }
+        viewModelFactory.register { AnimeHistoryViewModel(db) }
+        viewModelFactory.register { MangaHistoryViewModel(db) }
+        viewModelFactory.register { AnimeCategoryScreenModel(db) }
+        viewModelFactory.register { MangaCategoryScreenModel(db) }
+        viewModelFactory.register { HomeFeedScreenModel(db) }
+        viewModelFactory.register { LibraryUpdateErrorsViewModel(db) }
+
         MetroInjektRegistrar.registerSingleton(viewModelFactory, "core")
+
+        val migrations: List<Migration> = listOf(
+            // Direct appPureJvm migrations (15)
+            TrustExtensionRepositoryMigration(sourcePreferences, animeExtStoreRepo, mangaExtStoreRepo),
+            ContentWarningMigration(preferenceStore, sourcePreferences),
+            ResetSortPreferenceRemovedMigration(context, libraryPreferences),
+            MigrateToTriStateMigration(context, libraryPreferences),
+            ResetRotationMigration(context),
+            MigrateSortingModeMigration(context, libraryPreferences),
+            AddAllLangMigration(sourcePreferences),
+            RenameEnumMigration(context, libraryPreferences),
+            MergeSortTypeDirectionMigration(context, libraryPreferences),
+            MoveChapterPreferencesMigration(context, libraryPreferences),
+            DontRunJobsMigration(libraryPreferences),
+            ExternalRepoMigration(sourcePreferences),
+            PrivatePreferenceMigration(preferenceStore),
+            PermaTrustExtensionsMigration(context),
+            CategoryPreferencesCleanupMigration(libraryPreferences, downloadPreferences, getAnimeCategories, getMangaCategories),
+            // Ported desktop migrations (35)
+            InternalChapterCacheDirMigration(context),
+            CoverToExternalFileMigration(context),
+            VerticalNavigatorMigration(preferenceStore),
+            DeleteExternalChapterCacheDirMigration(context),
+            ForceMALLogOutMigration(preferenceStore),
+            DOHMigration(context, networkPreferences),
+            MigrateRotationViewerValuesMigration(preferenceStore),
+            RemoveOneTwoHourUpdateMigration(preferenceStore),
+            SetupBackgroundTasksMigration(preferenceStore),
+            RemoveQuickUpdateMigration(preferenceStore),
+            CombineUpdateRestrictionMigration(context, libraryPreferences),
+            MigrateSecureScreenMigration(preferenceStore),
+            RemoveReaderTapMigration(preferenceStore),
+            EnableAutoBackupMigration(preferenceStore),
+            SplitPreferencesMigration(preferenceStore),
+            PlayerPreferenceMigration(preferenceStore),
+            MovePlayerPreferencesMigration(preferenceStore),
+            RemoveBackgroundJobsMigration(preferenceStore),
+            MigrateTriStateMigration(preferenceStore),
+            RelativeTimestampMigration(preferenceStore),
+            NoAppStateMigration(context, preferenceStore),
+            NavigationOptionsMigration(preferenceStore),
+            LogOutMALMigration(preferenceStore),
+            EnumsMigration(preferenceStore),
+            VideoPlayerPreferenceMigration(preferenceStore),
+            VideoOrientationMigration(preferenceStore),
+            PrefLangMigration(preferenceStore),
+            SubtitleAssEnumMigration(preferenceStore),
+            ForceSubtitleAssOverrideMigration(preferenceStore),
+            HorizontalSwipeGestureMigration(preferenceStore),
+            LogOutSimklAuthV1Migration(preferenceStore),
+            InstallationIdMigration(preferenceStore),
+            SetupAnimeLibraryUpdateMigration(preferenceStore),
+            SetupBackupCreateMigration(preferenceStore),
+            SetupMangaLibraryUpdateMigration(preferenceStore),
+        )
+        val lastVersionPref = preferenceStore.getInt("last_version_code", 0)
+        val oldVersion = lastVersionPref.get()
+        val targetVersion = 150
+        runCatching {
+            Migrator.initialize(
+                old = oldVersion,
+                new = targetVersion,
+                migrations = migrations,
+                dryrun = false,
+                onMigrationComplete = { lastVersionPref.set(targetVersion) },
+            )
+        }
+        MetroInjektRegistrar.registerSingleton(migrations, "migration")
     }
 }
 

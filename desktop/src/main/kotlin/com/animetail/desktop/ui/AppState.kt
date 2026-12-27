@@ -338,6 +338,65 @@ class DesktopAppState(
     fun createReaderSettingsViewModel(): eu.kanade.tachiyomi.ui.reader.setting.ReaderSettingsViewModel =
         viewModelFactory.create()
 
+    // Flow 6: Library update jobs/notifiers & ViewModels
+    val animeLibraryUpdateNotifier: eu.kanade.tachiyomi.data.library.anime.AnimeLibraryUpdateNotifier by lazy { appGraph.resolve() }
+    val animeLibraryUpdateJob: eu.kanade.tachiyomi.data.library.anime.AnimeLibraryUpdateJob by lazy { appGraph.resolve() }
+    val animeMetadataUpdateJob: eu.kanade.tachiyomi.data.library.anime.AnimeMetadataUpdateJob by lazy { appGraph.resolve() }
+    val mangaLibraryUpdateNotifier: eu.kanade.tachiyomi.data.library.manga.MangaLibraryUpdateNotifier by lazy { appGraph.resolve() }
+    val mangaLibraryUpdateJob: eu.kanade.tachiyomi.data.library.manga.MangaLibraryUpdateJob by lazy { appGraph.resolve() }
+    val mangaMetadataUpdateJob: eu.kanade.tachiyomi.data.library.manga.MangaMetadataUpdateJob by lazy { appGraph.resolve() }
+
+    fun createAnimeLibraryViewModel(): eu.kanade.tachiyomi.ui.library.anime.AnimeLibraryViewModel =
+        viewModelFactory.create()
+
+    fun createAnimeLibrarySettingsViewModel(): eu.kanade.tachiyomi.ui.library.anime.AnimeLibrarySettingsViewModel =
+        viewModelFactory.create()
+
+    fun createMangaLibraryViewModel(): eu.kanade.tachiyomi.ui.library.manga.MangaLibraryViewModel =
+        viewModelFactory.create()
+
+    fun createMangaLibrarySettingsViewModel(): eu.kanade.tachiyomi.ui.library.manga.MangaLibrarySettingsViewModel =
+        viewModelFactory.create()
+
+    fun createAnimeUpdatesViewModel(): eu.kanade.tachiyomi.ui.updates.anime.AnimeUpdatesViewModel =
+        viewModelFactory.create()
+
+    fun createMangaUpdatesViewModel(): eu.kanade.tachiyomi.ui.updates.manga.MangaUpdatesViewModel =
+        viewModelFactory.create()
+
+    fun createUpdatesSettingsViewModel(): eu.kanade.tachiyomi.ui.updates.UpdatesSettingsViewModel =
+        viewModelFactory.create()
+
+    fun createAnimeHistoryViewModel(): eu.kanade.tachiyomi.ui.history.anime.AnimeHistoryViewModel =
+        viewModelFactory.create()
+
+    fun createMangaHistoryViewModel(): eu.kanade.tachiyomi.ui.history.manga.MangaHistoryViewModel =
+        viewModelFactory.create()
+
+    fun createAnimeCategoryScreenModel(): eu.kanade.tachiyomi.ui.category.anime.AnimeCategoryScreenModel =
+        viewModelFactory.create()
+
+    fun createMangaCategoryScreenModel(): eu.kanade.tachiyomi.ui.category.manga.MangaCategoryScreenModel =
+        viewModelFactory.create()
+
+    fun createHomeFeedScreenModel(): eu.kanade.tachiyomi.ui.home.HomeFeedScreenModel =
+        viewModelFactory.create()
+
+    fun createLibraryUpdateErrorsViewModel(): eu.kanade.tachiyomi.ui.libraryupdateerror.LibraryUpdateErrorsViewModel =
+        viewModelFactory.create()
+
+    fun createMigrateAnimeViewModel(): eu.kanade.tachiyomi.ui.browse.anime.migration.anime.MigrateAnimeViewModel =
+        eu.kanade.tachiyomi.ui.browse.anime.migration.anime.MigrateAnimeViewModel(this)
+
+    fun createMigrateMangaViewModel(): eu.kanade.tachiyomi.ui.browse.manga.migration.manga.MigrateMangaViewModel =
+        eu.kanade.tachiyomi.ui.browse.manga.migration.manga.MigrateMangaViewModel(this)
+
+    fun createUpcomingAnimeViewModel(): mihon.feature.upcoming.anime.UpcomingAnimeViewModel =
+        mihon.feature.upcoming.anime.UpcomingAnimeViewModel(this)
+
+    fun createUpcomingMangaViewModel(): mihon.feature.upcoming.manga.UpcomingMangaViewModel =
+        mihon.feature.upcoming.manga.UpcomingMangaViewModel(this)
+
     val discordRpc: DiscordRpcService = DiscordRpcService(
         scope = scope,
         configProvider = {
