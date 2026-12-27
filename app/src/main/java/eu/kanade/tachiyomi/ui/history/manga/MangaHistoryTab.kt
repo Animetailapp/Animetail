@@ -24,6 +24,7 @@ import eu.kanade.tachiyomi.data.connections.discord.DiscordScreen
 import eu.kanade.tachiyomi.ui.browse.manga.migration.search.MigrateMangaDialog
 import eu.kanade.tachiyomi.ui.browse.manga.migration.search.MigrateMangaDialogScreenModel
 import eu.kanade.tachiyomi.ui.category.CategoriesShowMangaEvent
+import eu.kanade.tachiyomi.ui.history.historyLayoutAction
 import eu.kanade.tachiyomi.ui.history.showHistoryRemoved
 import eu.kanade.tachiyomi.ui.main.MainActivity
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
@@ -188,6 +189,7 @@ fun mangaHistoryTab(
         },
         actions =
         persistentListOf(
+            historyLayoutAction(),
             AppBar.Action(
                 title = stringResource(MR.strings.pref_clear_history),
                 icon = Icons.Outlined.DeleteSweep,

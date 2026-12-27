@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.MaterialTheme
@@ -25,14 +26,18 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.unit.dp
 import eu.kanade.domain.history.HistoryContent
+import eu.kanade.domain.history.HistoryLayout
 import eu.kanade.domain.history.HistoryMedia
 import eu.kanade.domain.history.HistoryRow
 import eu.kanade.domain.history.bannerArt
+import eu.kanade.domain.history.segmentPosition
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.presentation.components.LocalOverlayTabsHeight
 import eu.kanade.presentation.components.OverlayTabsBottomSpace
 import eu.kanade.presentation.history.components.HistoryRowSheet
 import eu.kanade.presentation.history.components.card.HistoryTitleCard
+import eu.kanade.presentation.history.components.card.segmentShape
+import eu.kanade.presentation.history.components.compact.HistoryCompactTitle
 import eu.kanade.presentation.history.components.hero.HeroTabsGap
 import eu.kanade.presentation.history.components.hero.HistoryHero
 import eu.kanade.presentation.history.components.hero.ShareHero
@@ -59,8 +64,10 @@ private val HeroCardMargins = 24.dp
 fun HistoryList(
     content: HistoryContent,
     media: HistoryMedia,
+    layout: HistoryLayout,
     showContinue: Boolean,
     actions: HistoryActions,
+    selection: HistorySelectionState,
     contentPadding: PaddingValues,
 ) {
     val context = LocalContext.current
@@ -73,7 +80,9 @@ fun HistoryList(
     }
 
     var sheetRow by remember { mutableStateOf<HistoryRow?>(null) }
-    val heroEntries = content.continueEntries.takeIf { showContinue && it.isNotEmpty() }
+    val heroEntries = content.continueEntries.takeIf {
+        layout == HistoryLayout.Detailed && showContinue && it.isNotEmpty()
+    }
     val listState = rememberLazyListState()
     val heroScroll = rememberHeroScrollState(listState)
     val heroPager = rememberPagerState(pageCount = { heroEntries?.size ?: 0 })
@@ -131,6 +140,7 @@ fun HistoryList(
                         titleCount = day.rows.size,
                         insets = insets,
                         isFirstDay = index == 0,
+                        singleLine = layout == HistoryLayout.Compact,
                         modifier = Modifier.stickBelowTabs(
                             listState = listState,
                             key = "day-${day.date}",
@@ -140,6 +150,29 @@ fun HistoryList(
                             isHeaderKey = { (it as? String)?.startsWith("day-") == true },
                         ),
                     )
+                }
+                if (layout == HistoryLayout.Compact) {
+                    itemsIndexed(
+                        items = day.rows,
+                        key = { _, row -> "row-${day.date}-${row.latest.titleId}" },
+                        contentType = { _, _ -> "compactRow" },
+                    ) { rowIndex, row ->
+                        HistoryCompactTitle(
+                            modifier = Modifier
+                                .animateItem()
+                                .timelineRail(insets, railColor)
+                                .padding(insets.horizontal)
+                                .padding(top = 1.dp, bottom = if (rowIndex == day.rows.lastIndex) 12.dp else 1.dp),
+                            row = row,
+                            media = media,
+                            shape = segmentShape(segmentPosition(rowIndex, day.rows.size)),
+                            timeFormatter = timeFormatter,
+                            actions = actions,
+                            selection = selection,
+                            onOpenMenu = { sheetRow = row },
+                        )
+                    }
+                    return@forEachIndexed
                 }
                 items(
                     items = day.rows,
@@ -156,8 +189,9 @@ fun HistoryList(
                         media = media,
                         timeFormatter = timeFormatter,
                         actions = actions,
-                        onLongClickTitle = { sheetRow = row },
-                        onLongClickEntry = { sheetRow = HistoryRow(listOf(it)) },
+                        selection = selection,
+                        onOpenTitleMenu = { sheetRow = row },
+                        onOpenEntryMenu = { sheetRow = HistoryRow(listOf(it)) },
                     )
                 }
             }
@@ -170,6 +204,7 @@ fun HistoryList(
             media = media,
             timeFormatter = timeFormatter,
             actions = actions,
+            onSelect = { selection.toggle(row.entryIds) },
             onDismissRequest = { sheetRow = null },
         )
     }

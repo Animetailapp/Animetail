@@ -16,6 +16,7 @@ import eu.kanade.domain.history.HistoryEntry
 import eu.kanade.domain.history.toHistoryEntry
 import eu.kanade.domain.items.episode.interactor.SetSeenStatus
 import eu.kanade.domain.track.anime.interactor.AddAnimeTracks
+import eu.kanade.presentation.entries.anime.components.cast.CastEpisode
 import eu.kanade.tachiyomi.ui.history.PendingHistoryRemoval
 import eu.kanade.tachiyomi.ui.player.cache.VideoCacheProxy
 import kotlinx.collections.immutable.ImmutableList
@@ -140,6 +141,19 @@ class AnimeHistoryViewModel(
     }
 
     suspend fun getAnime(animeId: Long): Anime? = withIOContext { getAnime.await(animeId) }
+
+    suspend fun getEpisode(episodeId: Long): Episode? = withIOContext { getEpisode.await(episodeId) }
+
+    /** The episodes of [entries] with their anime, in the same order. */
+    suspend fun castEpisodes(entries: List<HistoryEntry>): List<CastEpisode> = withIOContext {
+        val animeById = entries.map { it.titleId }.distinct()
+            .mapNotNull { getAnime.await(it) }
+            .associateBy { it.id }
+        entries.mapNotNull { entry ->
+            val anime = animeById[entry.titleId] ?: return@mapNotNull null
+            getEpisode.await(entry.itemId)?.let { CastEpisode(anime, it) }
+        }
+    }
 
     /** Marks the episodes as seen like the updates screen does, then drops their cached video. */
     fun markEpisodesSeen(animeId: Long, episodeIds: List<Long>) {

@@ -11,7 +11,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -21,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,7 +77,9 @@ fun ClearDatabaseScreen() {
     val scope = rememberCoroutineScope()
     val confirmClear by remember { context.appGraph.libraryPreferences.confirmDatabaseClear }.collectAsState()
 
-    fun clearSelected(keepReadManga: Boolean) {
+    var keepReadManga by rememberSaveable { mutableStateOf(true) }
+
+    fun clearSelected() {
         scope.launchUI {
             viewModel.removeMangaBySourceId(keepReadManga)
             viewModel.clearSelection()
@@ -91,7 +93,6 @@ fun ClearDatabaseScreen() {
 
         is ClearDatabaseViewModel.State.Ready -> {
             if (s.showConfirmation) {
-                var keepReadManga by remember { mutableStateOf(true) }
                 AlertDialog(
                     title = {
                         Text(text = stringResource(MR.strings.are_you_sure))
@@ -99,7 +100,7 @@ fun ClearDatabaseScreen() {
                     onDismissRequest = viewModel::hideConfirmation,
                     confirmButton = {
                         TextButton(
-                            onClick = { clearSelected(keepReadManga) },
+                            onClick = { clearSelected() },
                         ) {
                             Text(text = stringResource(MR.strings.action_ok))
                         }
@@ -114,20 +115,6 @@ fun ClearDatabaseScreen() {
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Text(text = stringResource(MR.strings.clear_database_text))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = stringResource(MR.strings.clear_db_exclude_read),
-                                    modifier = Modifier.weight(1f),
-                                )
-                                Switch(
-                                    checked = keepReadManga,
-                                    onCheckedChange = { keepReadManga = it },
-                                )
-                            }
                             if (!keepReadManga) {
                                 Text(
                                     text = stringResource(MR.strings.clear_database_history_warning),
@@ -178,9 +165,17 @@ fun ClearDatabaseScreen() {
                         actionLabel = stringResource(MR.strings.action_delete),
                         actionEnabled = s.selection.isNotEmpty(),
                         onClickAction = {
-                            if (confirmClear) viewModel.showConfirmation() else clearSelected(keepReadManga = true)
+                            if (confirmClear) viewModel.showConfirmation() else clearSelected()
                         },
                     ) {
+                        item(key = "keep-seen") {
+                            KeepSeenEntriesSwitch(
+                                label = MR.strings.clear_db_exclude_read,
+                                warning = MR.strings.clear_database_history_warning,
+                                checked = keepReadManga,
+                                onCheckedChange = { keepReadManga = it },
+                            )
+                        }
                         items(s.items) { sourceWithCount ->
                             ClearDatabaseItem(
                                 source = sourceWithCount.source,

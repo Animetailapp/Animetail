@@ -1,5 +1,6 @@
 package tachiyomi.data.history.anime
 
+import tachiyomi.domain.entries.anime.model.Anime
 import tachiyomi.domain.entries.anime.model.AnimeCover
 import tachiyomi.domain.history.anime.model.AnimeHistory
 import tachiyomi.domain.history.anime.model.AnimeHistoryEntry
@@ -61,6 +62,8 @@ object AnimeHistoryMapper {
         episodeSeen: Boolean,
         lastSecondSeen: Long,
         totalSeconds: Long,
+        previewUrl: String?,
+        episodeFlags: Long,
     ): AnimeHistoryEntry = AnimeHistoryEntry(
         id = historyId,
         episodeId = episodeId,
@@ -81,5 +84,8 @@ object AnimeHistoryMapper {
         ),
         backgroundUrl = backgroundUrl,
         backgroundLastModified = backgroundLastModified,
+        previewUrl = previewUrl?.takeIf {
+            it.isNotBlank() && episodeFlags and Anime.EPISODE_PREVIEWS_MASK == Anime.EPISODE_SHOW_PREVIEWS
+        },
     )
 }

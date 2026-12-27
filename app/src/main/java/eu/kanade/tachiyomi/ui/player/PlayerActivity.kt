@@ -73,6 +73,7 @@ import eu.kanade.presentation.theme.TachiyomiTheme
 import eu.kanade.tachiyomi.animesource.model.ChapterType
 import eu.kanade.tachiyomi.animesource.model.Hoster
 import eu.kanade.tachiyomi.animesource.model.SerializableHoster.Companion.serialize
+import eu.kanade.tachiyomi.animesource.model.Track
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.data.connections.discord.DiscordRPCService
@@ -116,6 +117,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
@@ -243,13 +245,19 @@ class PlayerActivity : BaseActivity() {
             }
         }
 
-        internal fun newDownloadQueueIntent(context: Context, queue: List<Pair<Long, Long>>): Intent {
+        /** Plays [queue], pairs of anime and episode ids, one after another. */
+        internal fun newQueueIntent(context: Context, queue: List<Pair<Long, Long>>): Intent {
             val (animeId, episodeId) = queue.first()
             return newIntent(context, animeId, episodeId)
-                .putExtra(DOWNLOAD_QUEUE, queue.flatMap { (title, item) -> listOf(title, item) }.toLongArray())
+                .putExtra(PLAYBACK_QUEUE, queue.flatMap { (title, item) -> listOf(title, item) }.toLongArray())
         }
 
-        private const val DOWNLOAD_QUEUE = "download_queue"
+        /** Like [newQueueIntent], but never loads an episode from its source. */
+        internal fun newDownloadQueueIntent(context: Context, queue: List<Pair<Long, Long>>): Intent =
+            newQueueIntent(context, queue).putExtra(QUEUE_DOWNLOADS_ONLY, true)
+
+        private const val PLAYBACK_QUEUE = "playback_queue"
+        private const val QUEUE_DOWNLOADS_ONLY = "queue_downloads_only"
         internal const val MPV_DIR = "mpv"
         private const val MPV_FONTS_DIR = "fonts"
     }
@@ -302,10 +310,18 @@ class PlayerActivity : BaseActivity() {
             viewModel.updateIsLoadingEpisode(true)
             viewModel.updateIsLoadingHosters(true)
 
-            val queue = intent.getLongArrayExtra(DOWNLOAD_QUEUE)
+            val queue = intent.getLongArrayExtra(PLAYBACK_QUEUE)
                 ?.asList()?.chunked(2)?.mapNotNull { pair -> if (pair.size == 2) pair[0] to pair[1] else null }
                 .orEmpty()
-            val initResult = viewModel.init(animeId, episodeId, hostList, hostIndex, vidIndex, queue)
+            val initResult = viewModel.init(
+                animeId,
+                episodeId,
+                hostList,
+                hostIndex,
+                vidIndex,
+                queue,
+                queueDownloadsOnly = intent.getBooleanExtra(QUEUE_DOWNLOADS_ONLY, false),
+            )
             if (!initResult.second.getOrDefault(false)) {
                 val exception = initResult.second.exceptionOrNull() ?: IllegalStateException(
                     "Unknown error",
@@ -396,7 +412,7 @@ class PlayerActivity : BaseActivity() {
                         changeEpisode(event.episodeId, event.autoPlay)
                     }
 
-                    is PlayerViewModel.Event.ChangeDownloadTitle -> {
+                    is PlayerViewModel.Event.ChangeQueueTitle -> {
                         if (viewModel.isLoadingEpisode.value) return@onEach
                         viewModel.pause()
                         viewModel.isLoading.update { true }
@@ -404,7 +420,8 @@ class PlayerActivity : BaseActivity() {
                         viewModel.cancelHosterVideoLinksJob()
                         onNewIntent(
                             newIntent(this@PlayerActivity, event.animeId, event.episodeId)
-                                .putExtra(DOWNLOAD_QUEUE, intent.getLongArrayExtra(DOWNLOAD_QUEUE)),
+                                .putExtra(PLAYBACK_QUEUE, intent.getLongArrayExtra(PLAYBACK_QUEUE))
+                                .putExtra(QUEUE_DOWNLOADS_ONLY, intent.getBooleanExtra(QUEUE_DOWNLOADS_ONLY, false)),
                         )
                     }
 
@@ -529,10 +546,11 @@ class PlayerActivity : BaseActivity() {
         }
 
         if (!isRecreated) {
-            val savedQueue = savedInstanceState?.getLongArray(DOWNLOAD_QUEUE)
+            val savedQueue = savedInstanceState?.getLongArray(PLAYBACK_QUEUE)
             val playbackIntent = if (savedQueue != null) {
                 newIntent(this, savedInstanceState.getLong("animeId"), savedInstanceState.getLong("episodeId"))
-                    .putExtra(DOWNLOAD_QUEUE, savedQueue)
+                    .putExtra(PLAYBACK_QUEUE, savedQueue)
+                    .putExtra(QUEUE_DOWNLOADS_ONLY, savedInstanceState.getBoolean(QUEUE_DOWNLOADS_ONLY))
             } else {
                 intent
             }
@@ -1348,8 +1366,9 @@ class PlayerActivity : BaseActivity() {
         if (!isChangingConfigurations) {
             viewModel.onSaveInstanceStateNonConfigurationChange()
         }
-        intent.getLongArrayExtra(DOWNLOAD_QUEUE)?.let { queue ->
-            outState.putLongArray(DOWNLOAD_QUEUE, queue)
+        intent.getLongArrayExtra(PLAYBACK_QUEUE)?.let { queue ->
+            outState.putLongArray(PLAYBACK_QUEUE, queue)
+            outState.putBoolean(QUEUE_DOWNLOADS_ONLY, intent.getBooleanExtra(QUEUE_DOWNLOADS_ONLY, false))
             outState.putLong("animeId", intent.getLongExtra("animeId", -1L))
             outState.putLong("episodeId", intent.getLongExtra("episodeId", -1L))
         }
@@ -1412,7 +1431,7 @@ class PlayerActivity : BaseActivity() {
                     }
 
                     viewModel.updateEpisodeNavigation()
-                    if (intent.hasExtra(DOWNLOAD_QUEUE) && episodeId != null) {
+                    if (intent.hasExtra(PLAYBACK_QUEUE) && episodeId != null) {
                         intent.putExtra("episodeId", episodeId)
                     }
                     if (isInPictureInPictureMode && pipEpisodeToasts) {
@@ -1787,21 +1806,48 @@ class PlayerActivity : BaseActivity() {
             return
         }
 
-        // Each track is downloaded before the next one and the video waits paused meanwhile, which
-        // takes a while when a source offers dozens of subtitles: that time isn't a stall.
+        // The video waits paused while these are downloaded, one after another, and that time isn't a stall. A
+        // source can offer dozens of subtitles, so with a fast start it only waits for the ones it starts with.
+        val startSubtitles = if (playerPreferences.fastVideoStart().get()) {
+            listOfNotNull(subtitleTracks?.let(viewModel::externalSubtitleToStartWith))
+        } else {
+            subtitleTracks.orEmpty()
+        }
+        val playbackId = viewModel.playbackId
         viewModel.suspendStallWatchdog()
         try {
             audioTracks?.forEach { audio ->
                 executeMPVCommand(arrayOf("audio-add", proxiedTrackUrl(audio.url), "auto", audio.lang))
             }
-            subtitleTracks?.forEach { sub ->
-                executeMPVCommand(arrayOf("sub-add", sub.url, "auto", sub.lang))
-            }
+            startSubtitles.forEach(::addSubtitleTrack)
         } finally {
             if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) viewModel.resumeStallWatchdog()
         }
 
         viewModel.isLoadingTracks.update { _ -> false }
+        // Nothing may have been added, so no change in mpv's track list would finish loading them
+        viewModel.loadTracks()
+
+        val remainingSubtitles = subtitleTracks.orEmpty().filter { track -> startSubtitles.none { it === track } }
+        if (remainingSubtitles.isNotEmpty()) loadRemainingSubtitles(remainingSubtitles, playbackId)
+    }
+
+    private fun addSubtitleTrack(subtitle: Track) {
+        executeMPVCommand(arrayOf("sub-add", subtitle.url, "auto", subtitle.lang))
+    }
+
+    private fun loadRemainingSubtitles(subtitles: List<Track>, playbackId: Int) {
+        viewModel.viewModelScope.launchIO {
+            viewModel.isLoadingEpisode.first { !it }
+            if (player.isExiting) return@launchIO
+            val selectedAtStart = mpv.getPropertyInt("sid")
+            for (subtitle in subtitles) {
+                if (player.isExiting || viewModel.playbackId != playbackId) return@launchIO
+                addSubtitleTrack(subtitle)
+            }
+            if (player.isExiting || viewModel.playbackId != playbackId) return@launchIO
+            viewModel.onRemainingSubtitlesLoaded(selectedAtStart)
+        }
     }
 
     // An HLS audio track needs the same playlist fixes as the video (disguised segment names), so it
