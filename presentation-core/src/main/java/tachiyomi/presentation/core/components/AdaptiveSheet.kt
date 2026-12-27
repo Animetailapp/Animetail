@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -146,6 +147,7 @@ fun AdaptiveSheet(
                         onClick = {},
                     )
                     .systemBarsPadding()
+                    .imePadding()
                     .padding(vertical = 16.dp)
                     .then(modifier),
                 shape = AppleShapes.Dialog,
@@ -374,8 +376,8 @@ fun AdaptiveSheet(
                             settleSheet(velocity)
                         },
                     )
-                    .navigationBarsPadding()
-                    .statusBarsPadding(),
+                    .statusBarsPadding()
+                    .imePadding(),
                 shape = AppleShapes.Sheet,
                 color = appleColors.secondaryGroupedBackground,
                 contentColor = MaterialTheme.colorScheme.onSurface,
@@ -385,7 +387,11 @@ fun AdaptiveSheet(
                         enabled = enableImplicitDismiss && !isDismissing && hasMeasured,
                         onBack = { commitDismiss(0f) },
                     )
-                    Column(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding(),
+                    ) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
