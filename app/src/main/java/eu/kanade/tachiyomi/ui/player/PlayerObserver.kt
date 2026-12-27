@@ -52,6 +52,7 @@ class PlayerObserver(val activity: PlayerActivity, private val viewModel: Player
         }
 
         val logPriority = when (level) {
+            MPV.mpvLogLevel.MPV_LOG_LEVEL_ERROR if text.contains(NO_DECODER_SURFACE) -> LogPriority.WARN
             MPV.mpvLogLevel.MPV_LOG_LEVEL_FATAL, MPV.mpvLogLevel.MPV_LOG_LEVEL_ERROR -> LogPriority.ERROR
             MPV.mpvLogLevel.MPV_LOG_LEVEL_WARN -> LogPriority.WARN
             MPV.mpvLogLevel.MPV_LOG_LEVEL_INFO -> LogPriority.INFO
@@ -64,5 +65,8 @@ class PlayerObserver(val activity: PlayerActivity, private val viewModel: Player
 
     companion object {
         const val TRACK_LOAD_FAILURE = "Can not open external file "
+
+        /** FFmpeg reports this as an error each time mediacodec-copy starts, which never has a surface. */
+        private const val NO_DECODER_SURFACE = "Both surface and native_window are NULL"
     }
 }

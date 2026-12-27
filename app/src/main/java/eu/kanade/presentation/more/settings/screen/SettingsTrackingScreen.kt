@@ -166,6 +166,11 @@ data object SettingsTrackingScreen : SearchableSettings {
                 title = stringResource(AYMR.strings.pref_track_on_add_library),
             ),
             Preference.PreferenceItem.SwitchPreference(
+                preference = trackPreferences.useTrackerInfo,
+                title = stringResource(TLMR.strings.pref_use_tracker_info),
+                subtitle = stringResource(TLMR.strings.pref_use_tracker_info_summary),
+            ),
+            Preference.PreferenceItem.SwitchPreference(
                 preference = trackPreferences.showNextEpisodeAiringTime,
                 title = stringResource(AYMR.strings.pref_show_next_episode_airing_time),
             ),

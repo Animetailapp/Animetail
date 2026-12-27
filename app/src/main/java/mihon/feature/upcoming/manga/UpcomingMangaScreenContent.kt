@@ -191,7 +191,7 @@ private fun UpcomingMangaScreenSmallImpl(
                     coverData = manga.asMangaCover(),
                     title = manga.title,
                     time = null,
-                    subtitle = null,
+                    subtitle = chapterText(item.value.chapterNumber),
                     genres = manga.genre.orEmpty().take(MAX_GENRES),
                     onClick = { onClickUpcoming(manga) },
                 )
@@ -241,7 +241,7 @@ private fun UpcomingMangaScreenLargeImpl(
                         coverData = manga.asMangaCover(),
                         title = manga.title,
                         time = null,
-                        subtitle = null,
+                        subtitle = chapterText(item.value.chapterNumber),
                         genres = manga.genre.orEmpty().take(MAX_GENRES),
                         onClick = { onClickUpcoming(manga) },
                     )
@@ -250,3 +250,7 @@ private fun UpcomingMangaScreenLargeImpl(
         },
     )
 }
+
+@Composable
+private fun chapterText(number: Int?): String? =
+    number?.let { stringResource(MR.strings.display_mode_chapter, it.toString()) }
