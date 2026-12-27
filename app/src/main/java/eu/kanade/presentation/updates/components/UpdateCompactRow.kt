@@ -30,7 +30,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
@@ -82,7 +81,7 @@ fun UpdateCompactRow(
     clicks: UpdateRowClicks,
     onClickCover: (() -> Unit)?,
     design: CompactRowDesign,
-    shape: Shape,
+    position: DayPosition,
     modifier: Modifier = Modifier,
     extraCount: Int = 0,
     extraCountText: String = "",
@@ -90,7 +89,7 @@ fun UpdateCompactRow(
     downloadIndicator: (@Composable () -> Unit)? = null,
     groupUpdates: @Composable () -> Unit = {},
 ) {
-    CompactRowSurface(cover, design, shape, modifier) {
+    CompactRowSurface(cover, design, position, modifier) {
         Column {
             Row(
                 modifier = Modifier
@@ -114,7 +113,7 @@ fun UpdateCompactRow(
                     Text(
                         text = title,
                         modifier = Modifier.alpha(if (text.seen) SEEN_ALPHA else 1f),
-                        maxLines = 1,
+                        maxLines = design.titleMaxLines,
                         overflow = TextOverflow.Ellipsis,
                         style = design.titleStyle,
                         fontWeight = FontWeight.SemiBold,

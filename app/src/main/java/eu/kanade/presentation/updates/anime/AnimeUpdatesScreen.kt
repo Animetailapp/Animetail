@@ -169,14 +169,13 @@ fun AnimeUpdateScreen(
                                 today = today,
                                 firstDayOfWeek = state.firstDayOfWeek,
                                 columns = columns,
-                                design = compactDesign,
                                 itemKey = ::animeUpdateKey,
-                            ) { group, shape ->
+                            ) { group, position ->
                                 AnimeUpdatesCompactItem(
                                     group = group,
                                     now = now,
                                     design = compactDesign,
-                                    shape = shape,
+                                    position = position,
                                     selectionMode = state.selectionMode,
                                     onUpdateSelected = onUpdateSelected,
                                     onGroupSelected = onGroupSelected,

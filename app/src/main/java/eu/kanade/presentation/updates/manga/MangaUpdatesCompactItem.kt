@@ -6,10 +6,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Shape
 import eu.kanade.presentation.entries.manga.components.ChapterDownloadAction
 import eu.kanade.presentation.entries.manga.components.ChapterDownloadIndicator
 import eu.kanade.presentation.updates.components.CompactRowDesign
+import eu.kanade.presentation.updates.components.DayPosition
 import eu.kanade.presentation.updates.components.UpdateCompactChildRow
 import eu.kanade.presentation.updates.components.UpdateCompactRow
 import eu.kanade.presentation.updates.components.UpdateRowClicks
@@ -28,7 +28,7 @@ internal fun MangaUpdatesCompactItem(
     group: DateGroupEntry.Item<MangaUpdatesItem>,
     now: Instant,
     design: CompactRowDesign,
-    shape: Shape,
+    position: DayPosition,
     selectionMode: Boolean,
     onUpdateSelected: (MangaUpdatesItem, Boolean, Boolean) -> Unit,
     onGroupSelected: (List<MangaUpdatesItem>, Boolean) -> Unit,
@@ -70,7 +70,7 @@ internal fun MangaUpdatesCompactItem(
         },
         onClickCover = { onClickCover(newest) }.takeIf { !selectionMode },
         design = design,
-        shape = shape,
+        position = position,
         modifier = modifier,
         extraCount = extraCount,
         extraCountText = if (group.isGroup) {

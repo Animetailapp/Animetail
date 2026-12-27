@@ -1028,6 +1028,7 @@
     <string name="updates_compact_style">Rows</string>
     <string name="updates_compact_style_joined">Joined</string>
     <string name="updates_compact_style_separated">Separate</string>
+    <string name="updates_compact_style_divided">With dividers</string>
     <string name="updates_compact_blur">Blurred cover background</string>
     <string name="updates_compact_covers">Show covers</string>
     <string name="updates_compact_genres">Show genres in Upcoming</string>

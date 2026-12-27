@@ -19,8 +19,7 @@ import tachiyomi.domain.updates.model.UpdatesLayout
 import tachiyomi.domain.updates.service.ReleaseListPreferences
 import tachiyomi.presentation.core.util.collectAsState
 
-private val BlockCorner = 16.dp
-private val InnerCorner = 4.dp
+private val OuterCorner = 16.dp
 
 /** Measures and look of the rows of a compact list, as chosen by the user. */
 data class CompactRowDesign(
@@ -67,19 +66,30 @@ data class CompactRowDesign(
     val rowSpacing: Dp = when (style) {
         CompactRowStyle.JOINED -> 2.dp
         CompactRowStyle.SEPARATED -> 8.dp
+        CompactRowStyle.DIVIDED -> 0.dp
     }
+
+    val titleMaxLines: Int = if (size == CompactRowSize.LARGE) 2 else 1
 
     val titleStyle: TextStyle
         @Composable
         @ReadOnlyComposable
         get() = with(MaterialTheme.typography) { if (size == CompactRowSize.LARGE) titleMedium else titleSmall }
 
-    /** Shape of a row that [isFirst] or [isLast] of its day. */
-    fun rowShape(isFirst: Boolean, isLast: Boolean): Shape {
-        val top = if (isFirst || style != CompactRowStyle.JOINED) BlockCorner else InnerCorner
-        val bottom = if (isLast || style != CompactRowStyle.JOINED) BlockCorner else InnerCorner
+    private val innerCorner: Dp = when (style) {
+        CompactRowStyle.JOINED -> 4.dp
+        CompactRowStyle.SEPARATED -> OuterCorner
+        CompactRowStyle.DIVIDED -> 0.dp
+    }
+
+    fun rowShape(position: DayPosition): Shape {
+        val top = if (position.isFirst) OuterCorner else innerCorner
+        val bottom = if (position.isLast) OuterCorner else innerCorner
         return RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
     }
+
+    /** Whether a line separates the row from the next one. */
+    fun hasDivider(position: DayPosition): Boolean = style == CompactRowStyle.DIVIDED && !position.isLast
 }
 
 /** The preferences that hold the design of [screen], which may be the ones of the updates. */

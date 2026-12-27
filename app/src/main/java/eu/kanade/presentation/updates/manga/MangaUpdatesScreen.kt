@@ -163,14 +163,13 @@ fun MangaUpdateScreen(
                                 today = today,
                                 firstDayOfWeek = state.firstDayOfWeek,
                                 columns = columns,
-                                design = compactDesign,
                                 itemKey = ::mangaUpdateKey,
-                            ) { group, shape ->
+                            ) { group, position ->
                                 MangaUpdatesCompactItem(
                                     group = group,
                                     now = now,
                                     design = compactDesign,
-                                    shape = shape,
+                                    position = position,
                                     selectionMode = state.selectionMode,
                                     onUpdateSelected = onUpdateSelected,
                                     onGroupSelected = onGroupSelected,

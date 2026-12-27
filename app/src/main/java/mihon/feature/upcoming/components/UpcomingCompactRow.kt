@@ -21,10 +21,8 @@ import coil3.compose.AsyncImage
 import eu.kanade.presentation.components.timeText
 import eu.kanade.presentation.updates.components.CompactRowDesign
 import eu.kanade.presentation.updates.components.CompactRowSurface
+import eu.kanade.presentation.updates.components.DayPosition
 import kotlinx.datetime.LocalTime
-
-/** Where a release stands among those of its day, which are joined into one block. */
-data class DayPosition(val isFirst: Boolean, val isLast: Boolean)
 
 /**
  * A release as one short row, like the compact updates.
@@ -47,7 +45,7 @@ fun UpcomingCompactRow(
     CompactRowSurface(
         cover = coverData,
         design = design,
-        shape = design.rowShape(dayPosition.isFirst, dayPosition.isLast),
+        position = dayPosition,
         modifier = modifier.padding(horizontal = 16.dp, vertical = design.rowSpacing / 2),
     ) {
         Row(
@@ -76,7 +74,7 @@ fun UpcomingCompactRow(
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(design.textSpacing)) {
                 Text(
                     text = title,
-                    maxLines = 1,
+                    maxLines = design.titleMaxLines,
                     overflow = TextOverflow.Ellipsis,
                     style = design.titleStyle,
                     fontWeight = FontWeight.SemiBold,

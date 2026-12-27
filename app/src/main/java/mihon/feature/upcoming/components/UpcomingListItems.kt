@@ -13,6 +13,7 @@ import eu.kanade.presentation.components.calendar.CalendarWeekHeader
 import eu.kanade.presentation.components.dayLabelText
 import eu.kanade.presentation.components.weekLabelText
 import eu.kanade.presentation.components.weekRangeText
+import eu.kanade.presentation.updates.components.DayPosition
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import mihon.domain.calendar.dayLabel

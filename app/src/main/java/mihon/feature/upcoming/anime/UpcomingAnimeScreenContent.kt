@@ -26,6 +26,7 @@ import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.components.calendar.firstDayOfWeekOf
 import eu.kanade.presentation.components.calendar.rememberToday
 import eu.kanade.presentation.updates.components.CompactRowDesign
+import eu.kanade.presentation.updates.components.DayPosition
 import eu.kanade.presentation.updates.components.UpdatesDisplaySheet
 import eu.kanade.presentation.updates.components.rememberCompactRowDesign
 import eu.kanade.tachiyomi.core.common.Constants
@@ -39,7 +40,6 @@ import mihon.domain.upcoming.anime.model.UpcomingAnime
 import mihon.feature.upcoming.UpcomingUiModel
 import mihon.feature.upcoming.components.CalendarPanelState
 import mihon.feature.upcoming.components.CollapseOnScroll
-import mihon.feature.upcoming.components.DayPosition
 import mihon.feature.upcoming.components.UpcomingCalendarPanel
 import mihon.feature.upcoming.components.UpcomingCard
 import mihon.feature.upcoming.components.UpcomingCompactRow

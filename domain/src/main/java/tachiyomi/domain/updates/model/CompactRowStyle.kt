@@ -7,4 +7,7 @@ enum class CompactRowStyle {
 
     /** A card per row. */
     SEPARATED,
+
+    /** One container per day, with a line between its rows. */
+    DIVIDED,
 }

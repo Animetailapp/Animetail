@@ -14,6 +14,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -91,6 +92,7 @@ private val CompactRowStyle.label: StringResource
     get() = when (this) {
         CompactRowStyle.JOINED -> TLMR.strings.updates_compact_style_joined
         CompactRowStyle.SEPARATED -> TLMR.strings.updates_compact_style_separated
+        CompactRowStyle.DIVIDED -> TLMR.strings.updates_compact_style_divided
     }
 
 @Composable
@@ -151,10 +153,11 @@ internal fun DesignSwitch(
 private fun DesignPreview(design: CompactRowDesign, hasGenres: Boolean) {
     Column(verticalArrangement = Arrangement.spacedBy(design.rowSpacing)) {
         repeat(PREVIEW_ROWS) { index ->
+            val position = DayPosition(isFirst = index == 0, isLast = index == PREVIEW_ROWS - 1)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(design.rowShape(isFirst = index == 0, isLast = index == PREVIEW_ROWS - 1))
+                    .clip(design.rowShape(position))
                     .background(MaterialTheme.colorScheme.surfaceContainerLow)
                     .then(if (design.blurredBackground) Modifier.background(blurSketch()) else Modifier)
                     .padding(horizontal = design.startPadding, vertical = design.verticalPadding),
@@ -174,6 +177,9 @@ private fun DesignPreview(design: CompactRowDesign, hasGenres: Boolean) {
                         PreviewBlock(Modifier.fillMaxWidth(0.45f).height(8.dp))
                     }
                 }
+            }
+            if (design.hasDivider(position)) {
+                HorizontalDivider(modifier = Modifier.padding(start = design.textStart, end = 16.dp))
             }
         }
     }
