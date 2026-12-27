@@ -21,7 +21,9 @@ import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.components.calendar.firstDayOfWeekOf
 import eu.kanade.presentation.components.calendar.rememberToday
-import eu.kanade.presentation.updates.components.rememberUpdatesLayout
+import eu.kanade.presentation.updates.components.CompactRowDesign
+import eu.kanade.presentation.updates.components.UpdatesDisplaySheet
+import eu.kanade.presentation.updates.components.rememberCompactRowDesign
 import eu.kanade.tachiyomi.core.common.Constants
 import eu.kanade.tachiyomi.ui.updates.updatesLayoutAction
 import kotlinx.coroutines.delay
@@ -46,7 +48,7 @@ import mihon.icons.materialsymbols.rounded.FilterList
 import mihon.presentation.core.util.isTabletUi
 import tachiyomi.domain.entries.manga.model.Manga
 import tachiyomi.domain.entries.manga.model.asMangaCover
-import tachiyomi.domain.updates.model.UpdatesLayout
+import tachiyomi.domain.updates.model.ReleaseScreen
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.FastScrollLazyColumn
 import tachiyomi.presentation.core.components.TwoPanelBox
@@ -131,14 +133,16 @@ private fun UpcomingToolbar(
 ) {
     val navigator = LocalNavigator.current
     val uriHandler = LocalUriHandler.current
+    var showDisplaySheet by remember { mutableStateOf(false) }
 
+    if (showDisplaySheet) UpdatesDisplaySheet(ReleaseScreen.UPCOMING, onDismissRequest = { showDisplaySheet = false })
     AppBar(
         title = stringResource(MR.strings.label_upcoming),
         navigateUp = navigator::pop,
         actions = {
             AppBarActions(
                 listOf(
-                    updatesLayoutAction(),
+                    updatesLayoutAction(ReleaseScreen.UPCOMING),
                     AppBar.Action(
                         title = stringResource(MR.strings.action_filter),
                         icon = MaterialSymbols.Rounded.FilterList,
@@ -149,6 +153,10 @@ private fun UpcomingToolbar(
                         title = stringResource(MR.strings.upcoming_guide),
                         icon = MaterialSymbols.AutoMirroredRounded.Help,
                         onClick = { uriHandler.openUri(Constants.URL_HELP_UPCOMING) },
+                    ),
+                    AppBar.OverflowAction(
+                        title = stringResource(MR.strings.action_display),
+                        onClick = { showDisplaySheet = true },
                     ),
                 ),
             )
@@ -170,7 +178,7 @@ private fun UpcomingMangaScreenSmallImpl(
     onClickUpcoming: (manga: Manga) -> Unit,
 ) {
     val today = rememberToday()
-    val compact = rememberUpdatesLayout() == UpdatesLayout.COMPACT
+    val compactDesign = rememberCompactRowDesign(ReleaseScreen.UPCOMING)
     val firstDayOfWeek = firstDayOfWeekOf(LocalLocale.current.platformLocale)
 
     Column(modifier = Modifier.padding(top = paddingValues.calculateTopPadding())) {
@@ -193,7 +201,7 @@ private fun UpcomingMangaScreenSmallImpl(
                 highlightedDay = highlightedDay,
                 releaseKey = { it.manga.id },
             ) { item, dayPosition ->
-                MangaRelease(item, dayPosition, compact, onClickUpcoming)
+                MangaRelease(item, dayPosition, compactDesign, onClickUpcoming)
             }
         }
     }
@@ -225,7 +233,7 @@ private fun UpcomingMangaScreenLargeImpl(
         },
         endContent = {
             val today = rememberToday()
-            val compact = rememberUpdatesLayout() == UpdatesLayout.COMPACT
+            val compactDesign = rememberCompactRowDesign(ReleaseScreen.UPCOMING)
             val firstDayOfWeek = firstDayOfWeekOf(LocalLocale.current.platformLocale)
 
             FastScrollLazyColumn(state = listState) {
@@ -236,7 +244,7 @@ private fun UpcomingMangaScreenLargeImpl(
                     highlightedDay = highlightedDay,
                     releaseKey = { it.manga.id },
                 ) { item, dayPosition ->
-                    MangaRelease(item, dayPosition, compact, onClickUpcoming)
+                    MangaRelease(item, dayPosition, compactDesign, onClickUpcoming)
                 }
             }
         },
@@ -247,12 +255,12 @@ private fun UpcomingMangaScreenLargeImpl(
 private fun MangaRelease(
     item: UpcomingUiModel.Item<UpcomingManga>,
     dayPosition: DayPosition,
-    compact: Boolean,
+    compactDesign: CompactRowDesign?,
     onClickUpcoming: (manga: Manga) -> Unit,
 ) {
     val manga = item.value.manga
     val genres = manga.genre.orEmpty().take(MAX_GENRES)
-    if (compact) {
+    if (compactDesign != null) {
         UpcomingCompactRow(
             coverData = manga.asMangaCover(),
             title = manga.title,
@@ -260,6 +268,7 @@ private fun MangaRelease(
             subtitle = null,
             genres = genres,
             dayPosition = dayPosition,
+            design = compactDesign,
             onClick = { onClickUpcoming(manga) },
         )
     } else {

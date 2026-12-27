@@ -8,7 +8,6 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import mihon.app.di.appGraph
 import mihon.domain.calendar.updatesColumnsFor
-import tachiyomi.domain.updates.model.UpdatesLayout
 import tachiyomi.presentation.core.util.collectAsState
 
 /** Tiles per row of the updates grid for the current orientation and width. */
@@ -39,10 +38,3 @@ fun heroBesideWideCards(): Boolean = LocalConfiguration.current.screenWidthDp >=
 @ReadOnlyComposable
 internal fun compactUpdatesColumns(): Int =
     if (LocalConfiguration.current.screenWidthDp >= COMPACT_TWO_COLUMNS_MIN_WIDTH_DP) 2 else 1
-
-/** How the user wants the updates listed. */
-@Composable
-fun rememberUpdatesLayout(): UpdatesLayout {
-    val layout by LocalContext.current.appGraph.updatesPreferences.layout.collectAsState()
-    return layout
-}

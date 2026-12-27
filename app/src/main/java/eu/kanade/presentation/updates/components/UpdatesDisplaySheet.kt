@@ -35,7 +35,9 @@ import mihon.app.di.appGraph
 import mihon.domain.calendar.AUTOMATIC_COLUMNS
 import mihon.domain.calendar.updatesColumnOptions
 import mihon.domain.calendar.updatesPreviewColumns
+import tachiyomi.domain.updates.model.ReleaseScreen
 import tachiyomi.domain.updates.model.UpdatesLayout
+import tachiyomi.domain.updates.service.UpdatesPreferences
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.tail.TLMR
 import tachiyomi.presentation.core.components.material.padding
@@ -44,14 +46,13 @@ import tachiyomi.presentation.core.util.collectAsState
 
 private val PreviewHeight = 40.dp
 
-/** Sheet to choose between cards and compact rows and, for the cards, how many small covers fit in a row. */
+/** Lets the user choose how [screen] lists its releases, and whether Upcoming looks like Updates. */
 @Composable
-fun UpdatesDisplaySheet(onDismissRequest: () -> Unit) {
+fun UpdatesDisplaySheet(screen: ReleaseScreen, onDismissRequest: () -> Unit) {
     val preferences = LocalContext.current.appGraph.updatesPreferences
-    val portraitColumns by preferences.gridPortraitColumns.collectAsState()
-    val landscapeColumns by preferences.gridLandscapeColumns.collectAsState()
-    val layout by preferences.layout.collectAsState()
-    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val upcomingFollowsUpdates by preferences.upcomingFollowsUpdates.collectAsState()
+    val list = preferences.releaseList(screen, upcomingFollowsUpdates)
+    val layout by list.layout.collectAsState()
 
     AdaptiveSheet(onDismissRequest = onDismissRequest) {
         Column(
@@ -61,44 +62,64 @@ fun UpdatesDisplaySheet(onDismissRequest: () -> Unit) {
             ),
             verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.medium),
         ) {
+            DesignSwitch(
+                label = stringResource(TLMR.strings.updates_same_design),
+                summary = stringResource(TLMR.strings.updates_same_design_summary),
+                checked = upcomingFollowsUpdates,
+                onCheckedChange = preferences.upcomingFollowsUpdates::set,
+            )
             Text(
                 text = stringResource(TLMR.strings.updates_layout_title),
                 style = MaterialTheme.typography.titleMedium,
             )
-            UpdatesLayoutPicker(layout = layout, onChange = preferences.layout::set)
-            if (layout == UpdatesLayout.CARDS) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        text = stringResource(TLMR.strings.updates_grid_title),
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    Text(
-                        text = stringResource(TLMR.strings.updates_grid_description),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                ColumnsSection(
-                    icon = Icons.Outlined.StayCurrentPortrait,
-                    label = stringResource(TLMR.strings.updates_grid_portrait),
-                    caption = stringResource(TLMR.strings.updates_grid_portrait_caption),
-                    landscape = false,
-                    columns = portraitColumns,
-                    active = !isLandscape,
-                    onChange = preferences.gridPortraitColumns::set,
-                )
-                ColumnsSection(
-                    icon = Icons.Outlined.StayCurrentLandscape,
-                    label = stringResource(TLMR.strings.updates_grid_landscape),
-                    caption = stringResource(TLMR.strings.updates_grid_landscape_caption),
-                    landscape = true,
-                    columns = landscapeColumns,
-                    active = isLandscape,
-                    onChange = preferences.gridLandscapeColumns::set,
+            UpdatesLayoutPicker(layout = layout, onChange = list.layout::set)
+            when (layout) {
+                UpdatesLayout.CARDS -> if (screen == ReleaseScreen.UPDATES) GridColumnsSections(preferences)
+
+                UpdatesLayout.COMPACT -> CompactDesignSection(
+                    list = list,
+                    hasGenres = screen == ReleaseScreen.UPCOMING || upcomingFollowsUpdates,
                 )
             }
         }
     }
+}
+
+@Composable
+private fun GridColumnsSections(preferences: UpdatesPreferences) {
+    val portraitColumns by preferences.gridPortraitColumns.collectAsState()
+    val landscapeColumns by preferences.gridLandscapeColumns.collectAsState()
+    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            text = stringResource(TLMR.strings.updates_grid_title),
+            style = MaterialTheme.typography.titleMedium,
+        )
+        Text(
+            text = stringResource(TLMR.strings.updates_grid_description),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    ColumnsSection(
+        icon = Icons.Outlined.StayCurrentPortrait,
+        label = stringResource(TLMR.strings.updates_grid_portrait),
+        caption = stringResource(TLMR.strings.updates_grid_portrait_caption),
+        landscape = false,
+        columns = portraitColumns,
+        active = !isLandscape,
+        onChange = preferences.gridPortraitColumns::set,
+    )
+    ColumnsSection(
+        icon = Icons.Outlined.StayCurrentLandscape,
+        label = stringResource(TLMR.strings.updates_grid_landscape),
+        caption = stringResource(TLMR.strings.updates_grid_landscape_caption),
+        landscape = true,
+        columns = landscapeColumns,
+        active = isLandscape,
+        onChange = preferences.gridLandscapeColumns::set,
+    )
 }
 
 @Composable

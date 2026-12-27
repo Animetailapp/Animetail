@@ -1019,4 +1019,16 @@
     <string name="updates_layout_compact">Compact list</string>
     <string name="updates_show_cards">Show as cards</string>
     <string name="updates_show_compact">Show as a compact list</string>
+    <string name="updates_same_design">Same design in Updates and Upcoming</string>
+    <string name="updates_same_design_summary">Upcoming uses the design of Updates. Turn it off to design each one separately</string>
+    <string name="updates_compact_size">Size</string>
+    <string name="updates_compact_size_small">Small</string>
+    <string name="updates_compact_size_medium">Medium</string>
+    <string name="updates_compact_size_large">Large</string>
+    <string name="updates_compact_style">Rows</string>
+    <string name="updates_compact_style_joined">Joined</string>
+    <string name="updates_compact_style_separated">Separate</string>
+    <string name="updates_compact_style_plain">No background</string>
+    <string name="updates_compact_covers">Show covers</string>
+    <string name="updates_compact_genres">Show genres in Upcoming</string>
 </resources>

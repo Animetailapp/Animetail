@@ -24,13 +24,12 @@ import androidx.compose.ui.util.fastAny
 import eu.kanade.presentation.components.calendar.rememberToday
 import eu.kanade.presentation.entries.components.EntryBottomActionMenu
 import eu.kanade.presentation.entries.manga.components.ChapterDownloadAction
-import eu.kanade.presentation.updates.components.CompactRowSpacing
 import eu.kanade.presentation.updates.components.UpdatesQuickFilterRow
 import eu.kanade.presentation.updates.components.compactUpdatesColumns
 import eu.kanade.presentation.updates.components.heroBesideWideCards
+import eu.kanade.presentation.updates.components.rememberCompactRowDesign
 import eu.kanade.presentation.updates.components.rememberNow
 import eu.kanade.presentation.updates.components.rememberUpdatesColumns
-import eu.kanade.presentation.updates.components.rememberUpdatesLayout
 import eu.kanade.presentation.updates.components.updatesCompactItems
 import eu.kanade.presentation.updates.components.updatesGroupedItems
 import eu.kanade.tachiyomi.data.download.manga.model.MangaDownload
@@ -38,7 +37,7 @@ import eu.kanade.tachiyomi.ui.updates.manga.MangaUpdatesItem
 import eu.kanade.tachiyomi.ui.updates.manga.MangaUpdatesViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import tachiyomi.domain.updates.model.UpdatesLayout
+import tachiyomi.domain.updates.model.ReleaseScreen
 import tachiyomi.domain.updates.model.UpdatesQuickFilter
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
@@ -129,11 +128,11 @@ fun MangaUpdateScreen(
                     val today = rememberToday()
                     val now = rememberNow()
 
-                    val compact = rememberUpdatesLayout() == UpdatesLayout.COMPACT
-                    val columns = if (compact) compactUpdatesColumns() else rememberUpdatesColumns()
+                    val compactDesign = rememberCompactRowDesign(ReleaseScreen.UPDATES)
+                    val columns = if (compactDesign != null) compactUpdatesColumns() else rememberUpdatesColumns()
                     val heroBeside = heroBesideWideCards()
                     FastScrollLazyVerticalGrid(
-                        columns = GridCells.Fixed(if (compact) columns else columns * 2),
+                        columns = GridCells.Fixed(if (compactDesign != null) columns else columns * 2),
                         contentPadding = PaddingValues(
                             start = MaterialTheme.padding.medium,
                             end = MaterialTheme.padding.medium,
@@ -142,7 +141,7 @@ fun MangaUpdateScreen(
                             bottom = contentPadding.calculateBottomPadding(),
                         ),
                         verticalArrangement = Arrangement.spacedBy(
-                            if (compact && columns == 1) CompactRowSpacing else MaterialTheme.padding.small,
+                            compactDesign?.rowSpacing?.takeIf { columns == 1 } ?: MaterialTheme.padding.small,
                         ),
                         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
                     ) {
@@ -158,17 +157,19 @@ fun MangaUpdateScreen(
                             )
                         }
 
-                        if (compact) {
+                        if (compactDesign != null) {
                             updatesCompactItems(
                                 entries = state.uiModel,
                                 today = today,
                                 firstDayOfWeek = state.firstDayOfWeek,
                                 columns = columns,
+                                design = compactDesign,
                                 itemKey = ::mangaUpdateKey,
                             ) { group, shape ->
                                 MangaUpdatesCompactItem(
                                     group = group,
                                     now = now,
+                                    design = compactDesign,
                                     shape = shape,
                                     selectionMode = state.selectionMode,
                                     onUpdateSelected = onUpdateSelected,

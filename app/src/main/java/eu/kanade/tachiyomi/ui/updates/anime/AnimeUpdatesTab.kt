@@ -42,6 +42,7 @@ import mihon.core.navigation.UpcomingAnimeRoute
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.core.common.util.lang.withUIContext
+import tachiyomi.domain.updates.model.ReleaseScreen
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.presentation.core.i18n.stringResource
@@ -114,7 +115,12 @@ fun animeUpdatesTab(
             )
             AnimeCastDialogs(cast)
 
-            if (showDisplaySheet) UpdatesDisplaySheet(onDismissRequest = { showDisplaySheet = false })
+            if (showDisplaySheet) {
+                UpdatesDisplaySheet(ReleaseScreen.UPDATES, onDismissRequest = {
+                    showDisplaySheet =
+                        false
+                })
+            }
 
             val onDismissDialog = { viewModel.setDialog(null) }
             when (val dialog = state.dialog) {
@@ -208,7 +214,7 @@ fun animeUpdatesTab(
             )
         } else {
             persistentListOf(
-                updatesLayoutAction(),
+                updatesLayoutAction(ReleaseScreen.UPDATES),
                 AppBar.Action(
                     title = stringResource(MR.strings.action_view_upcoming),
                     icon = Icons.Outlined.CalendarMonth,

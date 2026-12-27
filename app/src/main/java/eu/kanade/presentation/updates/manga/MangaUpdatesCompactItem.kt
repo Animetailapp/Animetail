@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
 import eu.kanade.presentation.entries.manga.components.ChapterDownloadAction
 import eu.kanade.presentation.entries.manga.components.ChapterDownloadIndicator
+import eu.kanade.presentation.updates.components.CompactRowDesign
 import eu.kanade.presentation.updates.components.UpdateCompactChildRow
 import eu.kanade.presentation.updates.components.UpdateCompactRow
 import eu.kanade.presentation.updates.components.UpdateRowClicks
@@ -26,6 +27,7 @@ import kotlin.time.Instant
 internal fun MangaUpdatesCompactItem(
     group: DateGroupEntry.Item<MangaUpdatesItem>,
     now: Instant,
+    design: CompactRowDesign,
     shape: Shape,
     selectionMode: Boolean,
     onUpdateSelected: (MangaUpdatesItem, Boolean, Boolean) -> Unit,
@@ -67,6 +69,7 @@ internal fun MangaUpdatesCompactItem(
             clicksOf(newest)
         },
         onClickCover = { onClickCover(newest) }.takeIf { !selectionMode },
+        design = design,
         shape = shape,
         modifier = modifier,
         extraCount = extraCount,
@@ -80,6 +83,7 @@ internal fun MangaUpdatesCompactItem(
     ) {
         group.items.forEach { item ->
             UpdateCompactChildRow(
+                design = design,
                 text = item.rowText(now, read = item.update.read),
                 selected = item.selected,
                 clicks = clicksOf(item),

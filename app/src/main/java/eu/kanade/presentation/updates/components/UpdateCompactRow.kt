@@ -8,14 +8,13 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material.icons.filled.Bookmark
@@ -48,11 +47,7 @@ import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.presentation.core.i18n.stringResource
 
 private const val SEEN_ALPHA = 0.5f
-private val CoverShape = RoundedCornerShape(6.dp)
-private val RowSpacing = 10.dp
-private val CoverWidth = 34.dp
-private val CoverHeight = 48.dp
-private val RowPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+private val EndPadding = 8.dp
 
 /**
  * What a compact row tells about one update.
@@ -86,6 +81,7 @@ fun UpdateCompactRow(
     selected: Boolean,
     clicks: UpdateRowClicks,
     onClickCover: (() -> Unit)?,
+    design: CompactRowDesign,
     shape: Shape,
     modifier: Modifier = Modifier,
     extraCount: Int = 0,
@@ -98,26 +94,36 @@ fun UpdateCompactRow(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceContainerLow),
+            .background(design.background),
     ) {
         Row(
             modifier = Modifier
                 .selectableUpdate(selected, clicks)
-                .padding(RowPadding),
+                .padding(
+                    start = design.startPadding,
+                    top = design.verticalPadding,
+                    end = EndPadding,
+                    bottom = design.verticalPadding,
+                ),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(RowSpacing),
+            horizontalArrangement = Arrangement.spacedBy(design.contentSpacing),
         ) {
-            RowCover(cover, seen = text.seen, selected = selected, onClick = onClickCover)
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            if (design.showCover) {
+                RowCover(cover, design, seen = text.seen, selected = selected, onClick = onClickCover)
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(design.textSpacing),
+            ) {
                 Text(
                     text = title,
                     modifier = Modifier.alpha(if (text.seen) SEEN_ALPHA else 1f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = design.titleStyle,
                     fontWeight = FontWeight.SemiBold,
                 )
-                UpdateTexts(text)
+                UpdateTexts(text, design)
             }
             if (extraCount > 0) {
                 ExtraCountPill(count = extraCount, description = extraCountText, expanded = expanded)
@@ -134,6 +140,7 @@ fun UpdateCompactRow(
 /** An update listed under its title once the row is expanded. */
 @Composable
 fun UpdateCompactChildRow(
+    design: CompactRowDesign,
     text: UpdateRowText,
     selected: Boolean,
     clicks: UpdateRowClicks,
@@ -145,17 +152,20 @@ fun UpdateCompactChildRow(
             .selectableUpdate(selected, clicks)
             .heightIn(min = 48.dp)
             // Lined up with the texts beside the cover
-            .padding(start = 8.dp + CoverWidth + RowSpacing, end = 8.dp),
+            .padding(start = design.textStart, end = EndPadding),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(RowSpacing),
+        horizontalArrangement = Arrangement.spacedBy(design.contentSpacing),
     ) {
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) { UpdateTexts(text) }
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(design.textSpacing),
+        ) { UpdateTexts(text, design) }
         downloadIndicator()
     }
 }
 
 @Composable
-private fun UpdateTexts(text: UpdateRowText) {
+private fun UpdateTexts(text: UpdateRowText, design: CompactRowDesign) {
     val alpha = if (text.seen) SEEN_ALPHA else 1f
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         if (!text.seen) {
@@ -173,14 +183,9 @@ private fun UpdateTexts(text: UpdateRowText) {
             overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.bodySmall,
         )
-        Text(
-            text = text.details,
-            modifier = Modifier.alpha(alpha),
-            maxLines = 1,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        if (design.singleDetailLine) UpdateDetails(text.details, alpha)
     }
+    if (!design.singleDetailLine) UpdateDetails(text.details, alpha)
     text.progress?.let { progress ->
         LinearProgressIndicator(
             progress = { progress },
@@ -191,16 +196,34 @@ private fun UpdateTexts(text: UpdateRowText) {
 }
 
 @Composable
+private fun UpdateDetails(details: String, alpha: Float) {
+    Text(
+        text = details,
+        modifier = Modifier.alpha(alpha),
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+@Composable
 private fun Mark(icon: ImageVector, description: String) {
     Icon(icon, description, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
 }
 
 @Composable
-private fun RowCover(cover: Any?, seen: Boolean, selected: Boolean, onClick: (() -> Unit)?) {
+private fun RowCover(
+    cover: Any?,
+    design: CompactRowDesign,
+    seen: Boolean,
+    selected: Boolean,
+    onClick: (() -> Unit)?,
+) {
     Box(
         modifier = Modifier
-            .size(width = CoverWidth, height = CoverHeight)
-            .clip(CoverShape)
+            .size(width = design.coverWidth, height = design.coverHeight)
+            .clip(design.coverShape)
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
             .then(
                 if (onClick != null) {
@@ -218,7 +241,7 @@ private fun RowCover(cover: Any?, seen: Boolean, selected: Boolean, onClick: (()
         AsyncImage(
             model = cover,
             contentDescription = null,
-            modifier = Modifier.size(width = CoverWidth, height = CoverHeight).alpha(if (seen) SEEN_ALPHA else 1f),
+            modifier = Modifier.fillMaxSize().alpha(if (seen) SEEN_ALPHA else 1f),
             contentScale = ContentScale.Crop,
         )
         if (selected) {

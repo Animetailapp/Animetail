@@ -756,4 +756,16 @@
   <string name="updates_layout_compact">Lista compacta</string>
   <string name="updates_show_cards">Ver como tarjetas</string>
   <string name="updates_show_compact">Ver como lista compacta</string>
+  <string name="updates_same_design">Mismo diseño en Novedades y Próximamente</string>
+  <string name="updates_same_design_summary">Próximamente usa el diseño de Novedades. Desactívalo para personalizar cada una por separado</string>
+  <string name="updates_compact_size">Tamaño</string>
+  <string name="updates_compact_size_small">Pequeño</string>
+  <string name="updates_compact_size_medium">Mediano</string>
+  <string name="updates_compact_size_large">Grande</string>
+  <string name="updates_compact_style">Filas</string>
+  <string name="updates_compact_style_joined">Unidas</string>
+  <string name="updates_compact_style_separated">Separadas</string>
+  <string name="updates_compact_style_plain">Sin fondo</string>
+  <string name="updates_compact_covers">Mostrar portadas</string>
+  <string name="updates_compact_genres">Mostrar géneros en Próximamente</string>
 </resources>
