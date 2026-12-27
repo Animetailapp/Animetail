@@ -933,6 +933,10 @@
     <string name="cast_device_type_dlna">DLNA</string>
     <string name="cast_device_type_fire_tv">Fire TV · %1$s</string>
     <string name="cast_device_type_samsung">Samsung · %1$s</string>
+    <string name="pref_use_tracker_info">Use the tracker\'s info</string>
+    <string name="pref_use_tracker_info_summary">When you start tracking an entry, show the tracker\'s title, author, artist and description. Anything missing comes from the extension. Your own edits and the tags don\'t change</string>
+    <string name="pref_swipe_seek_live_video">Move the video while swiping to seek</string>
+    <string name="pref_swipe_seek_live_video_summary">Pauses and seeks the video itself instead of showing a small preview above the seekbar. Online videos may take a moment to catch up</string>
     <string name="upcoming_this_week">This week</string>
     <string name="upcoming_next_week">Next week</string>
     <string name="upcoming_last_week">Last week</string>
@@ -1001,6 +1005,10 @@
     <string name="download_converting_progress">Converting (%d%%)</string>
     <string name="download_state_converting">Converting to the format picked in the settings…</string>
     <string name="download_conversion_failed">A download couldn\'t be converted, so the original video was kept</string>
+    <string name="history_layout_compact">Compact view</string>
+    <string name="history_layout_detailed">Detailed view</string>
+    <string name="history_select">Select</string>
+    <string name="history_play_selected">Play</string>
     <string name="pref_library_removal">Removing entries</string>
     <string name="pref_confirm_library_removal">Confirm before removing from library</string>
     <string name="pref_confirm_library_removal_summary">When off, entries are removed right away. The library and the entry\'s page still ask what to do with their downloads</string>
@@ -1016,4 +1024,6 @@
     <string name="long_press_screenshot">Screenshot options</string>
     <string name="long_press_speed_2x">Hold to play at 2x speed</string>
     <string name="player_sheets_more_screenshot">Screenshot</string>
+    <string name="clear_db_keep_seen">Keep entries with watched episodes</string>
+    <string name="clear_db_seen_warning">Watched episodes and progress of non-library entries will be lost</string>
 </resources>

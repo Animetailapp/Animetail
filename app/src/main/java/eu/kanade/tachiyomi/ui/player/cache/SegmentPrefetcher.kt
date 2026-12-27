@@ -1,8 +1,10 @@
 package eu.kanade.tachiyomi.ui.player.cache
 
 import logcat.LogPriority
+import okhttp3.Call
 import okhttp3.Headers
 import okhttp3.HttpUrl
+import okhttp3.Request
 import tachiyomi.core.common.util.system.logcat
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
@@ -19,10 +21,12 @@ import java.util.concurrent.TimeUnit
  * when opening a video don't trigger it, and it never competes with the segment being waited for.
  *
  * @param download stores a whole resource in the cache; it may throw, the player then simply
- * downloads that segment itself. It calls `onResumable` once it has bytes that are kept if it is stopped.
+ * downloads that segment itself. It has to make its requests with `calls`, which are cancelled when it is stopped, and
+ * calls `onResumable` once it has bytes that are kept in that case.
  */
 class SegmentPrefetcher(
-    private val download: (url: HttpUrl, headers: Headers, onResumable: () -> Unit) -> Unit,
+    private val client: Call.Factory,
+    private val download: (url: HttpUrl, headers: Headers, calls: Call.Factory, onResumable: () -> Unit) -> Unit,
     private val isCached: (url: HttpUrl) -> Boolean,
     private val segmentsAhead: Int = DEFAULT_SEGMENTS_AHEAD,
     parallelism: Int = DEFAULT_PARALLELISM,
@@ -32,8 +36,9 @@ class SegmentPrefetcher(
     }
     private val inFlight = ConcurrentHashMap<String, Prefetch>()
 
-    private class Prefetch(val segments: List<HttpUrl>, val index: Int) {
+    private class Prefetch(val segments: List<HttpUrl>, val index: Int, client: Call.Factory) {
         lateinit var future: Future<*>
+        val calls = CancellableCalls(client)
 
         @Volatile
         var isRunning = false
@@ -51,8 +56,31 @@ class SegmentPrefetcher(
             }
         }
 
+        fun cancel() {
+            // Interrupted first, so the failed read of a cancelled call isn't retried.
+            future.cancel(true)
+            calls.cancel()
+        }
+
         // A cancelled Future is done at once, while its download may still be storing what it received.
         fun awaitStopped(millis: Long): Boolean = stopped.await(millis, TimeUnit.MILLISECONDS)
+    }
+
+    // Interrupting a thread doesn't stop a blocking read of a running call.
+    private class CancellableCalls(private val client: Call.Factory) : Call.Factory {
+        private val calls = mutableListOf<Call>()
+        private var isCancelled = false
+
+        @Synchronized
+        override fun newCall(request: Request): Call = client.newCall(request).also { call ->
+            if (isCancelled) call.cancel() else calls += call
+        }
+
+        @Synchronized
+        fun cancel() {
+            isCancelled = true
+            calls.forEach(Call::cancel)
+        }
     }
 
     // Position of each known segment in its playlist; only the latest playlists are kept.
@@ -75,10 +103,10 @@ class SegmentPrefetcher(
             val key = next.toString()
             if (inFlight.containsKey(key) || isCached(next)) continue
             inFlight.computeIfAbsent(key) {
-                Prefetch(segments, nextIndex).apply {
+                Prefetch(segments, nextIndex, client).apply {
                     future = executor.submit {
                         try {
-                            run { if (!isCached(next)) download(next, headers) { isResumable = true } }
+                            run { if (!isCached(next)) download(next, headers, calls) { isResumable = true } }
                         } catch (e: Exception) {
                             logcat(LogPriority.DEBUG, e) { "Couldn't prefetch $next" }
                         } finally {
@@ -92,7 +120,7 @@ class SegmentPrefetcher(
 
     /** Stops the running downloads and forgets the playlists, e.g. when the player closes. */
     fun cancelAll() {
-        inFlight.values.forEach { it.future.cancel(true) }
+        inFlight.values.forEach(Prefetch::cancel)
         inFlight.clear()
         synchronized(positions) { positions.clear() }
     }
@@ -127,7 +155,7 @@ class SegmentPrefetcher(
     }
 
     private fun cancel(key: String, prefetch: Prefetch) {
-        prefetch.future.cancel(true)
+        prefetch.cancel()
         // One that hadn't started never gets to remove itself.
         inFlight.remove(key, prefetch)
     }

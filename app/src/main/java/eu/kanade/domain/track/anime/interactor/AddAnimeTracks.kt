@@ -35,6 +35,7 @@ class AddAnimeTracks(
     private val updateAnime: UpdateAnime,
     private val getAnime: GetAnime,
     private val getAnimeHistory: GetAnimeHistory,
+    private val fillCustomInfo: FillCustomAnimeInfoFromTracker,
     // <-- AM
 ) {
 
@@ -50,6 +51,7 @@ class AddAnimeTracks(
             var track = item.toDomainTrack(idRequired = false) ?: return@withIOContext
 
             insertTrack.await(track)
+            fillCustomInfo.await(tracker, track)
 
             // After successfully inserting the track, try to fetch cast from the tracker if available and persist it
             try {
