@@ -68,6 +68,11 @@ class AnimeDownload(
             _failureFlow.value = value
         }
 
+    fun fail(failure: Failure) {
+        this.failure = failure
+        status = State.ERROR
+    }
+
     /**
      * Queues the failed download again. With [video], one of the episode's other videos picked by
      * the user, the videos that failed so far stay listed as failed; without it, the download
