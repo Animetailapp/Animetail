@@ -37,6 +37,9 @@ interface ChapterRepository {
     /** Library manga chapters released from [since] until now, by manga id. */
     fun getRecentReleasesOfLibrary(since: Long): Flow<Map<Long, List<Release>>>
 
+    /** The highest chapter number of each library manga, by manga id. */
+    fun getLatestChapterNumbersOfLibrary(): Flow<Map<Long, Double>>
+
     fun getChapterByMangaIdAsFlow(mangaId: Long, applyScanlatorFilter: Boolean = false): Flow<List<Chapter>>
 
     suspend fun getChapterByUrlAndMangaId(url: String, mangaId: Long): Chapter?
