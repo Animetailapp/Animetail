@@ -52,7 +52,7 @@ private val CoverShape = RoundedCornerShape(6.dp)
 private val RowSpacing = 10.dp
 private val CoverWidth = 34.dp
 private val CoverHeight = 48.dp
-internal val CompactRowPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+private val RowPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
 
 /**
  * What a compact row tells about one update.
@@ -103,11 +103,11 @@ fun UpdateCompactRow(
         Row(
             modifier = Modifier
                 .selectableUpdate(selected, clicks)
-                .padding(CompactRowPadding),
+                .padding(RowPadding),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(RowSpacing),
         ) {
-            CompactRowCover(cover, seen = text.seen, selected = selected, onClick = onClickCover)
+            RowCover(cover, seen = text.seen, selected = selected, onClick = onClickCover)
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text(
                     text = title,
@@ -196,12 +196,7 @@ private fun Mark(icon: ImageVector, description: String) {
 }
 
 @Composable
-internal fun CompactRowCover(
-    cover: Any?,
-    seen: Boolean = false,
-    selected: Boolean = false,
-    onClick: (() -> Unit)? = null,
-) {
+private fun RowCover(cover: Any?, seen: Boolean, selected: Boolean, onClick: (() -> Unit)?) {
     Box(
         modifier = Modifier
             .size(width = CoverWidth, height = CoverHeight)

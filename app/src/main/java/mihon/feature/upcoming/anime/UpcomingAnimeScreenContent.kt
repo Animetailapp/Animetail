@@ -276,7 +276,8 @@ private fun AnimeRelease(
             coverData = anime.asAnimeCover(),
             title = anime.title,
             time = anime.airingTimeOn(item.releaseDate),
-            details = (listOfNotNull(episode) + genres).joinToString(" · "),
+            subtitle = episode,
+            genres = genres,
             dayPosition = dayPosition,
             onClick = { onClickUpcoming(anime) },
         )

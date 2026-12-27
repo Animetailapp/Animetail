@@ -257,7 +257,8 @@ private fun MangaRelease(
             coverData = manga.asMangaCover(),
             title = manga.title,
             time = null,
-            details = genres.joinToString(" · "),
+            subtitle = null,
+            genres = genres,
             dayPosition = dayPosition,
             onClick = { onClickUpcoming(manga) },
         )
