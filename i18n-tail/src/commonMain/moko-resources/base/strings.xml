@@ -698,4 +698,6 @@
     <string name="delete_removed_downloads_keep">Keep</string>
     <string name="track_no_services_available">None of your connected tracking services can track this entry</string>
     <string name="action_reshuffle_library">Reshuffle library</string>
+    <string name="pref_use_tracker_info">Use the tracker\'s info</string>
+    <string name="pref_use_tracker_info_summary">When you start tracking an entry, show the tracker\'s title, author, artist and description. Anything missing comes from the extension. Your own edits and the tags don\'t change</string>
 </resources>

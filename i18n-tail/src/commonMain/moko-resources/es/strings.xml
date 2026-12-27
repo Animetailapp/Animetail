@@ -470,4 +470,6 @@
   <string name="delete_removed_downloads_keep">Conservar</string>
   <string name="track_no_services_available">Ninguno de tus servicios de seguimiento conectados admite esta entrada</string>
   <string name="action_reshuffle_library">Mezclar biblioteca</string>
+  <string name="pref_use_tracker_info">Usar la información del servicio de seguimiento</string>
+  <string name="pref_use_tracker_info_summary">Al empezar a seguir una entrada, muestra el título, autor, artista y descripción del servicio de seguimiento. Lo que falte sale de la extensión. Tus ediciones y las etiquetas no cambian</string>
 </resources>
