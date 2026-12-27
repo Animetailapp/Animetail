@@ -15,6 +15,7 @@ import eu.kanade.domain.entries.manga.model.toSManga
 import eu.kanade.domain.items.chapter.interactor.SyncChaptersWithSource
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.source.CatalogueSource
+import eu.kanade.tachiyomi.source.MangaSource
 import eu.kanade.tachiyomi.source.manga.getNameForMangaInfo
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
@@ -191,23 +192,28 @@ class MangaMigrationListViewModel(
             if (searchResult == null || (searchResult.url == manga.url && source.id == manga.source)) return null
 
             val localManga = networkToLocalManga.await(searchResult)
-            try {
-                val chapters = source.getMangaUpdate(
-                    manga = localManga.toSManga(),
-                    chapters = emptyList(),
-                    fetchDetails = false,
-                    fetchChapters = true,
-                ).chapters
-                syncChaptersWithSource.await(chapters, localManga, source)
-            } catch (e: Throwable) {
-                if (e is CancellationException) throw e
-                logcat(LogPriority.ERROR, e)
-            }
+            fetchChapters(localManga, source)
             localManga to getChapterInfo(localManga.id)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
             null
+        }
+    }
+
+    /** Saves the chapters the source lists for [manga], so the list can tell how far it goes. */
+    private suspend fun fetchChapters(manga: Manga, source: MangaSource) {
+        try {
+            val chapters = source.getMangaUpdate(
+                manga = manga.toSManga(),
+                chapters = emptyList(),
+                fetchDetails = false,
+                fetchChapters = true,
+            ).chapters
+            syncChaptersWithSource.await(chapters, manga, source)
+        } catch (e: Throwable) {
+            if (e is CancellationException) throw e
+            logcat(LogPriority.ERROR, e)
         }
     }
 
@@ -292,6 +298,7 @@ class MangaMigrationListViewModel(
             updateMigrationProgress()
             val targetManga = getManga.await(targetMangaId)
             if (targetManga != null) {
+                sourceManager.get(targetManga.source)?.let { fetchChapters(targetManga, it) }
                 val successResult = targetManga.toSuccessSearchResult()
                 item.searchResult.value = successResult
             } else {
