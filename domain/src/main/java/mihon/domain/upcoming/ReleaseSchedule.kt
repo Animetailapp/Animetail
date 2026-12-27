@@ -59,10 +59,10 @@ fun releaseSchedule(
  * The number of the item released on [day], the first day of the schedule, or `null` when it can't be told. The source's
  * own numbering comes first: trackers may count differently or be ahead of it.
  *
- * @param trackerNext the next item number a tracker reports, 0 when unknown.
+ * @param fallbackNext the next item number when the [releases] have none, 0 when unknown.
  */
-fun releaseNumberOn(day: LocalDate, releases: List<Release>, trackerNext: Int, timeZone: TimeZone): Int? {
-    val next = latestNumber(releases).takeIf { it > 0 }?.plus(1) ?: trackerNext
+fun releaseNumberOn(day: LocalDate, releases: List<Release>, fallbackNext: Int, timeZone: TimeZone): Int? {
+    val next = latestNumber(releases).takeIf { it > 0 }?.plus(1) ?: fallbackNext
     val alreadyReleased = releases.any { it.uploadedAt.toLocalDate(timeZone) == day }
     return (if (alreadyReleased) next - 1 else next).takeIf { it > 0 }
 }

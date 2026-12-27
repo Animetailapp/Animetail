@@ -262,12 +262,13 @@ private fun MangaRelease(
     val manga = item.value.manga
     val showGenres = rememberShowGenres(ReleaseScreen.UPCOMING)
     val genres = if (showGenres) manga.genre.orEmpty().take(MAX_GENRES) else emptyList()
+    val chapter = chapterText(item.value.chapterNumber)
     if (compactDesign != null) {
         UpcomingCompactRow(
             coverData = manga.asMangaCover(),
             title = manga.title,
             time = null,
-            subtitle = null,
+            subtitle = chapter,
             genres = genres,
             dayPosition = dayPosition,
             design = compactDesign,
@@ -278,9 +279,13 @@ private fun MangaRelease(
             coverData = manga.asMangaCover(),
             title = manga.title,
             time = null,
-            subtitle = null,
+            subtitle = chapter,
             genres = genres,
             onClick = { onClickUpcoming(manga) },
         )
     }
 }
+
+@Composable
+private fun chapterText(number: Int?): String? =
+    number?.let { stringResource(MR.strings.display_mode_chapter, it.toString()) }

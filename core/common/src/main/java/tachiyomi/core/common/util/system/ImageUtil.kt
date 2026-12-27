@@ -57,7 +57,7 @@ object ImageUtil {
                 else -> null
             }
         } catch (e: Exception) {
-            logcat(LogPriority.ERROR) { "findImageType: ${e.message}" }
+            logcat(LogPriority.WARN) { "findImageType: ${e.message}" }
             null
         }
     }

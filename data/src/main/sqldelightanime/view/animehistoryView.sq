@@ -105,7 +105,9 @@ SELECT
     animehistory.last_seen AS seenAt,
     episodes.seen AS episodeSeen,
     episodes.last_second_seen AS lastSecondSeen,
-    episodes.total_seconds AS totalSeconds
+    episodes.total_seconds AS totalSeconds,
+    episodes.preview_url AS previewUrl,
+    animes.episode_flags AS episodeFlags
 FROM animehistory
 JOIN episodes
 ON episodes._id = animehistory.episode_id
