@@ -184,7 +184,7 @@ private fun UpdateTexts(text: UpdateRowText) {
     text.progress?.let { progress ->
         LinearProgressIndicator(
             progress = { progress },
-            modifier = Modifier.fillMaxWidth().heightIn(max = 2.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 5.dp, bottom = 2.dp).heightIn(max = 2.dp),
             drawStopIndicator = {},
         )
     }
