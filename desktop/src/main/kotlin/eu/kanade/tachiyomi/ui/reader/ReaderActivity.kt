@@ -197,6 +197,10 @@ fun MangaReaderScreen(
         }
     }
     val sortedChapters = remember(allChapters) { allChapters.sortedBy { it.chapterNumber } }
+    val readerViewModel = remember(entry.id, sortedChapters) {
+        appState.createReaderViewModel(entry, sortedChapters)
+    }
+    val readerSettingsViewModel = remember { appState.createReaderSettingsViewModel() }
     var currentChapter by remember(initialChapter.id) { mutableStateOf(initialChapter) }
     var pages by remember(currentChapter.id) { mutableStateOf<List<ReaderPageData>>(emptyList()) }
     var loading by remember(currentChapter.id) { mutableStateOf(true) }
@@ -379,6 +383,7 @@ fun MangaReaderScreen(
 
     // Load chapter pages (offline resolver first, then extension source)
     LaunchedEffect(currentChapter.id) {
+        readerViewModel.openChapter(currentChapter)
         loading = true
         errorMsg = null
         autoScrollActive = false
@@ -388,7 +393,7 @@ fun MangaReaderScreen(
         if (offlineFile != null) {
             val localPages = withContext(Dispatchers.IO) {
                 val rChapter = eu.kanade.tachiyomi.ui.reader.model.ReaderChapter(currentChapter)
-                eu.kanade.tachiyomi.ui.reader.loader.ChapterLoader()
+                appState.chapterLoader
                     .loadChapter(rChapter, offlineFile)
                     .mapNotNull { it.data }
             }
@@ -650,12 +655,12 @@ fun MangaReaderScreen(
                     withContext(Dispatchers.IO) {
                         targetInSub.writeBytes(bytes)
                     }
-                    appState.showMessage("${s.getOrDefault("action_save", "Save")}: ${safeSeries}/${targetInSub.name}")
+                    appState.showMessage(appState.saveImageNotifier.formatSavedMessage(targetInSub))
                 } else {
                     withContext(Dispatchers.IO) {
                         dest.writeBytes(bytes)
                     }
-                    appState.showMessage("${s.getOrDefault("action_save", "Save")}: ${dest.name}")
+                    appState.showMessage(appState.saveImageNotifier.formatSavedMessage(dest))
                 }
             }
         }
@@ -772,7 +777,7 @@ fun MangaReaderScreen(
         when {
             loading -> LoadingState(stringRes("transition_pages_loading", "Loading pages…"))
 
-            errorMsg != null -> ReaderError(message = errorMsg.orEmpty())
+            errorMsg != null -> eu.kanade.tachiyomi.ui.reader.viewer.ReaderPageError(message = errorMsg.orEmpty())
 
             pages.isEmpty() -> EmptyState(
                 title = stringRes("page_list_empty_error", "No pages found"),
@@ -1383,26 +1388,16 @@ fun MangaReaderScreen(
             useAutoBg = useAutoBg,
             shiftDoublePage = shiftDoublePage,
             onResetOverrides = {
-                appState.settingsStore.update {
-                    it.copy(
-                        perMangaReaderMode = it.perMangaReaderMode - entry.id,
-                        perMangaScaleType = it.perMangaScaleType - entry.id,
-                        perMangaColorPreset = it.perMangaColorPreset - entry.id,
-                    )
-                }
+                readerSettingsViewModel.resetPerMangaOverrides(entry.id)
             },
             onSelectReaderMode = { mode ->
                 verticalPagerActive = false
-                appState.settingsStore.update {
-                    it.copy(perMangaReaderMode = it.perMangaReaderMode + (entry.id to mode))
-                }
+                readerSettingsViewModel.setPerMangaReaderMode(entry.id, mode)
             },
             onToggleVerticalPager = { verticalPagerActive = !verticalPagerActive },
             onSelectScaleType = { st ->
                 smartFitActive = false
-                appState.settingsStore.update {
-                    it.copy(perMangaScaleType = it.perMangaScaleType + (entry.id to st))
-                }
+                readerSettingsViewModel.setPerMangaScaleType(entry.id, st)
             },
             onToggleSmartFit = { smartFitActive = !smartFitActive },
             onSelectColorPreset = { preset ->

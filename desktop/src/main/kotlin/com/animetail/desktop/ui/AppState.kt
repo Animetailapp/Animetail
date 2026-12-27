@@ -326,6 +326,18 @@ class DesktopAppState(
     fun createMangaCoverViewModel(entry: MediaEntry): eu.kanade.tachiyomi.ui.entries.manga.MangaCoverViewModel =
         eu.kanade.tachiyomi.ui.entries.manga.MangaCoverViewModel(this, entry)
 
+    val saveImageNotifier: eu.kanade.tachiyomi.ui.reader.SaveImageNotifier by lazy { appGraph.resolve() }
+    val chapterLoader: eu.kanade.tachiyomi.ui.reader.loader.ChapterLoader by lazy { appGraph.resolve() }
+
+    fun createReaderViewModel(
+        entry: MediaEntry,
+        allChapters: List<ChapterItem>,
+    ): eu.kanade.tachiyomi.ui.reader.ReaderViewModel =
+        eu.kanade.tachiyomi.ui.reader.ReaderViewModel(this, entry, allChapters)
+
+    fun createReaderSettingsViewModel(): eu.kanade.tachiyomi.ui.reader.setting.ReaderSettingsViewModel =
+        viewModelFactory.create()
+
     val discordRpc: DiscordRpcService = DiscordRpcService(
         scope = scope,
         configProvider = {

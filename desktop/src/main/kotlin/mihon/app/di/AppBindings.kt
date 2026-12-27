@@ -148,7 +148,10 @@ import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
 import eu.kanade.tachiyomi.ui.player.settings.SubtitlePreferences
 import eu.kanade.tachiyomi.ui.player.utils.AniSkipApi
 import eu.kanade.tachiyomi.ui.player.utils.TrackSelect
+import eu.kanade.tachiyomi.ui.reader.SaveImageNotifier
+import eu.kanade.tachiyomi.ui.reader.loader.ChapterLoader
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
+import eu.kanade.tachiyomi.ui.reader.setting.ReaderSettingsViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.serialization.json.Json
 import mihon.app.di.injekt.MetroInjektRegistrar
@@ -897,6 +900,11 @@ object AppBindings {
             }
         }
         MetroInjektRegistrar.registerSingleton(AnimeCastController(), "core")
+        MetroInjektRegistrar.registerSingleton(SaveImageNotifier(), "core")
+        MetroInjektRegistrar.registerSingleton(ChapterLoader(), "core")
+        viewModelFactory.register { ReaderSettingsViewModel(settingsStore) }
         MetroInjektRegistrar.registerSingleton(viewModelFactory, "core")
     }
 }
+
+
