@@ -137,10 +137,17 @@ data class DownloadProgress(
 
 /** What a row of the anime download queue shows. */
 sealed interface AnimeDownloadItemState {
+    /** With the whole downloader paused there is nothing to pause. */
+    val canBePaused: Boolean
+        get() = this == Queued || this == Starting || this is Downloading || this is Converting
+
     data object Queued : AnimeDownloadItemState
 
     /** Queued while the downloader is not running. */
     data object Paused : AnimeDownloadItemState
+
+    /** Paused alone by the user, whether or not the downloader is running. */
+    data object PausedAlone : AnimeDownloadItemState
 
     /** Being worked on before the transfer starts: finding a working video, probing it. */
     data object Starting : AnimeDownloadItemState
@@ -164,24 +171,29 @@ sealed interface AnimeDownloadItemState {
         fun of(
             status: AnimeDownload.State,
             failure: AnimeDownload.Failure?,
+            paused: Boolean,
             active: Boolean,
             estimate: TransferEstimate?,
             conversion: Float? = null,
             downloaderRunning: Boolean,
             nowMs: Long,
-        ): AnimeDownloadItemState = when (status) {
-            AnimeDownload.State.DOWNLOADED -> Finished
+        ): AnimeDownloadItemState = when {
+            status == AnimeDownload.State.DOWNLOADED -> Finished
 
-            AnimeDownload.State.ERROR -> failure?.let(::Failed) ?: Unfinished
+            failure != null -> Failed(failure)
 
-            AnimeDownload.State.DOWNLOADING -> conversion?.let(::Converting)
+            paused -> PausedAlone
+
+            status == AnimeDownload.State.ERROR -> Unfinished
+
+            status == AnimeDownload.State.DOWNLOADING -> conversion?.let(::Converting)
                 ?: Downloading(estimate?.let { TransferEstimator.progress(it, nowMs) })
 
-            AnimeDownload.State.QUEUE, AnimeDownload.State.NOT_DOWNLOADED -> when {
-                active -> Starting
-                !downloaderRunning -> Paused
-                else -> Queued
-            }
+            active -> Starting
+
+            !downloaderRunning -> Paused
+
+            else -> Queued
         }
     }
 }
@@ -219,6 +231,7 @@ data class AnimeDownloadQueueSummary(
                 // Continue starts the stopped and the failed ones again
                 paused = !downloaderRunning && states.any {
                     it == AnimeDownloadItemState.Paused ||
+                        it == AnimeDownloadItemState.PausedAlone ||
                         it == AnimeDownloadItemState.Unfinished ||
                         it is AnimeDownloadItemState.Failed
                 },

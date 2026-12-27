@@ -139,14 +139,14 @@ class AnimeDownloader(
 
     private val converter by lazy { DownloadConverter(context, preferences, ffmpegOutputCache) }
 
-    /** Counts retries, so the running downloader picks up retried downloads. */
-    private val retries = MutableStateFlow(0)
+    /** Counts retries and pauses, so the running downloader selects the active downloads again. */
+    private val selectionChanges = MutableStateFlow(0)
 
     /**
      * Held while retrying downloads and while the downloader decides to stop, so a retry either
      * comes before that decision and keeps it running, or after it and starts it again.
      */
-    private val retryLock = Any()
+    private val selectionLock = Any()
 
     /** Held while an episode downloads, see [launchDownloadJob]. */
     private val episodeLocks = ConcurrentHashMap<Long, Mutex>()
@@ -235,8 +235,7 @@ class AnimeDownloader(
             return false
         }
 
-        // Failed downloads stay failed, with their reason, until they're retried
-        val pending = queueState.value.filter { it.status != AnimeDownload.State.DOWNLOADED && it.failure == null }
+        val pending = startableDownloads()
         if (pending.isEmpty()) return false
         pending.forEach { if (it.status != AnimeDownload.State.QUEUE) it.status = AnimeDownload.State.QUEUE }
 
@@ -253,13 +252,36 @@ class AnimeDownloader(
         return true
     }
 
+    /** Failed downloads stay failed, with their reason, until they're retried, and paused ones until they're resumed. */
+    private fun startableDownloads() = queueState.value.filter {
+        it.status != AnimeDownload.State.DOWNLOADED && it.failure == null && !it.paused
+    }
+
+    /** Pauses or resumes [downloads] alone; the rest of the queue goes on. */
+    fun setPaused(downloads: List<AnimeDownload>, paused: Boolean) {
+        synchronized(selectionLock) {
+            downloads.forEach { it.paused = paused }
+            store.updateStates(downloads)
+            selectionChanges.update { it + 1 }
+        }
+    }
+
+    /** Resumes the downloads paused alone when they're all that is left, so continuing the queue does something. */
+    fun resumePausedIfNothingElseToStart() {
+        if (startableDownloads().isEmpty()) setPaused(queueState.value.filter { it.paused }, paused = false)
+    }
+
     fun setHolds(holds: AnimeDownloadConditions.Holds) {
         this.holds.value = holds
     }
 
-    /** The queued downloads the downloader would start: not downloaded, and not failed. */
+    /** The queued downloads the downloader would start: not downloaded, failed or paused. */
     fun pendingDownloads(): List<AnimeDownload> {
-        return queueState.value.filter { it.status.value <= AnimeDownload.State.DOWNLOADING.value }
+        return queueState.value.filter(::isPending)
+    }
+
+    private fun isPending(download: AnimeDownload): Boolean {
+        return download.status.value <= AnimeDownload.State.DOWNLOADING.value && !download.paused
     }
 
     /**
@@ -272,7 +294,7 @@ class AnimeDownloader(
         val interrupted = if (reason != null) AnimeDownload.State.QUEUE else AnimeDownload.State.ERROR
         queueState.value
             .filter { it.status == AnimeDownload.State.DOWNLOADING }
-            .forEach { it.status = interrupted }
+            .forEach { it.status = if (it.paused) AnimeDownload.State.QUEUE else interrupted }
 
         if (reason != null) {
             notifier.onWarning(reason)
@@ -342,8 +364,8 @@ class AnimeDownloader(
                 // "Maximum downloads": how many sources download at once
                 preferences.numberOfDownloads.changes(),
                 preferences.parallelDownloadsAnySource.changes(),
-                // A retry changes statuses only, so it restarts the selection of active downloads too
-                retries,
+                // Retries and pauses leave the queue as it is, so they restart the selection of active downloads too
+                selectionChanges,
             ) { queue, holds, slots, sameSource, _ ->
                 DownloadSelection(queue, holds, slots, sameSource)
             }.transformLatest { (queue, holds, slots, sameSource) ->
@@ -353,9 +375,7 @@ class AnimeDownloader(
                         slots = slots,
                         anySource = sameSource,
                         // Ignore completed downloads and leave held ones queued
-                        isRunnable = {
-                            it.status.value <= AnimeDownload.State.DOWNLOADING.value && holds.of(it.automatic) == null
-                        },
+                        isRunnable = { isPending(it) && holds.of(it.automatic) == null },
                         source = { it.source },
                     )
                     emit(activeDownloads)
@@ -370,7 +390,7 @@ class AnimeDownloader(
                     activeDownloadsErroredFlow.first()
                 }
 
-                synchronized(retryLock) {
+                synchronized(selectionLock) {
                     if (areAllAnimeDownloadsFinished()) stop()
                 }
             }.distinctUntilChanged()
@@ -467,8 +487,8 @@ class AnimeDownloader(
         val source = sourceManager.get(anime.source) as? AnimeHttpSource ?: return
         // New episodes held back by the auto-download restrictions can wait for hours, so a queue
         // of only those counts as empty: the downloader isn't running for them. Nor is it for the
-        // failed ones, which wait to be retried
-        val wasEmpty = queueState.value.all { it.automatic || it.failure != null }
+        // failed or paused ones, which wait for the user
+        val wasEmpty = queueState.value.all { it.automatic || it.failure != null || it.paused }
 
         val episodesToQueue = episodes.asSequence()
             // Filter out those already downloaded.
@@ -765,7 +785,7 @@ class AnimeDownloader(
     private fun fail(download: AnimeDownload, reason: String, failedVideos: List<String>) {
         val failure = AnimeDownload.Failure(reason, failedVideos)
         download.fail(failure)
-        store.updateFailures(listOf(download))
+        store.updateStates(listOf(download))
         issueLog.add(download, failure, AnimeDownloadIssue.Outcome.FAILED)
     }
 
@@ -776,10 +796,10 @@ class AnimeDownloader(
      * @param videoLabel how [video] is shown in the queue, see [videoLabel].
      */
     fun retry(downloads: List<AnimeDownload>, video: Video? = null, videoLabel: String? = null) {
-        synchronized(retryLock) {
+        synchronized(selectionLock) {
             downloads.forEach { it.resetForRetry(video, videoLabel) }
-            store.updateFailures(downloads)
-            retries.update { it + 1 }
+            store.updateStates(downloads)
+            selectionChanges.update { it + 1 }
         }
     }
 
@@ -1460,10 +1480,10 @@ class AnimeDownloader(
     }
 
     /**
-     * Returns true if all the queued downloads are in DOWNLOADED or ERROR state.
+     * Returns true if all the queued downloads are in DOWNLOADED or ERROR state, or paused.
      */
     private fun areAllAnimeDownloadsFinished(): Boolean {
-        return queueState.value.none { it.status.value <= AnimeDownload.State.DOWNLOADING.value }
+        return queueState.value.none(::isPending)
     }
 
     private fun addAllToQueue(downloads: List<AnimeDownload>) {
