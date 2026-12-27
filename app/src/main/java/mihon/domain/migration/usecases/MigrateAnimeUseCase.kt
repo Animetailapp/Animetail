@@ -51,7 +51,12 @@ class MigrateAnimeUseCase(
 
         try {
             val episodes = try {
-                targetSource.getEpisodeList(target.toSAnime())
+                targetSource.getAnimeEpisodeUpdate(
+                    anime = target.toSAnime(),
+                    episodes = emptyList(),
+                    fetchDetails = false,
+                    fetchEpisodes = true,
+                ).episodes
             } catch (e: Throwable) {
                 if (e is CancellationException) throw e
                 logcat(LogPriority.ERROR, e)
