@@ -179,7 +179,7 @@ private fun DesignPreview(design: CompactRowDesign, hasGenres: Boolean) {
                 }
             }
             if (design.hasDivider(position)) {
-                HorizontalDivider(modifier = Modifier.padding(start = design.textStart, end = 16.dp))
+                HorizontalDivider()
             }
         }
     }
