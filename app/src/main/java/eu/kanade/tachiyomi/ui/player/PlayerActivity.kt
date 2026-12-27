@@ -1045,6 +1045,7 @@ class PlayerActivity : BaseActivity() {
 
             MPV.mpvEvent.MPV_EVENT_PLAYBACK_RESTART -> {
                 player.isExiting = false
+                player.restoreSeekPrecision()
                 // A seek served from the demuxer cache can finish before "seeking" is observed
                 // as true, so its change never arrives and the spinner from the seek event stayed.
                 viewModel.isLoading.update { false }
@@ -1466,6 +1467,7 @@ class PlayerActivity : BaseActivity() {
 
         setHttpOptions(video)
         player.resetTrackSelection()
+        if (playerPreferences.startAtKeyframe().get()) player.startAtKeyframe()
         // mpv's initial audio pick follows the show's language; TrackSelect confirms it once tracks load
         viewModel.audioTarget?.languages?.takeIf { it.isNotEmpty() }?.let { languages ->
             mpv.setPropertyString("alang", LanguageTags.toMpvAlang(languages))
