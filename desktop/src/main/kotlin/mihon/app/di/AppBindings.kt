@@ -117,7 +117,28 @@ import eu.kanade.tachiyomi.ui.browse.manga.source.MangaSourcesFilterViewModel
 import eu.kanade.tachiyomi.ui.browse.manga.source.MangaSourcesViewModel
 import eu.kanade.tachiyomi.ui.browse.manga.source.globalsearch.GlobalMangaSearchViewModel
 import eu.kanade.tachiyomi.ui.browse.manga.source.globalsearch.MangaSearchViewModel
+import com.animetail.desktop.player.CastSessionManager
+import com.animetail.desktop.player.DlnaCastService
+import com.animetail.desktop.player.LanStreamRelay
+import com.animetail.desktop.player.TorrentStreamService
+import eu.kanade.tachiyomi.data.opdetect.EpisodeAudioReader
+import eu.kanade.tachiyomi.data.opdetect.OpeningEndingDetectionJob
 import eu.kanade.tachiyomi.ui.entries.anime.cast.AnimeCastController
+import eu.kanade.tachiyomi.ui.player.CastManager
+import eu.kanade.tachiyomi.ui.player.PlayerObserver
+import eu.kanade.tachiyomi.ui.player.PlayerViewModel
+import eu.kanade.tachiyomi.ui.player.PlayerWindowLayoutObserver
+import eu.kanade.tachiyomi.ui.player.cache.VideoCacheProxy
+import eu.kanade.tachiyomi.ui.player.cast.CastProgressSync
+import eu.kanade.tachiyomi.ui.player.cast.EpisodeCastSender
+import eu.kanade.tachiyomi.ui.player.cast.GoogleCastServerRetry
+import eu.kanade.tachiyomi.ui.player.cast.HlsFormatProbe
+import eu.kanade.tachiyomi.ui.player.cast.dlna.DlnaPlayback
+import eu.kanade.tachiyomi.ui.player.loader.HosterCacheStore
+import eu.kanade.tachiyomi.ui.player.loader.HosterStateWriter
+import eu.kanade.tachiyomi.ui.player.loader.LastPlayedVideoStore
+import eu.kanade.tachiyomi.ui.player.loader.RememberedTracksStore
+import eu.kanade.tachiyomi.ui.player.loader.SourceServerNames
 import eu.kanade.tachiyomi.ui.player.settings.AdvancedPlayerPreferences
 import eu.kanade.tachiyomi.ui.player.settings.AudioPreferences
 import eu.kanade.tachiyomi.ui.player.settings.CastSubtitlePreferences
@@ -125,6 +146,8 @@ import eu.kanade.tachiyomi.ui.player.settings.DecoderPreferences
 import eu.kanade.tachiyomi.ui.player.settings.GesturePreferences
 import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
 import eu.kanade.tachiyomi.ui.player.settings.SubtitlePreferences
+import eu.kanade.tachiyomi.ui.player.utils.AniSkipApi
+import eu.kanade.tachiyomi.ui.player.utils.TrackSelect
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.serialization.json.Json
@@ -793,7 +816,54 @@ object AppBindings {
             MetroInjektRegistrar.registerSingleton(GetMangaUpdates(mangaUpdatesRepo), "interactor")
         }
 
-        // 6. ViewModel Factory (Flow 2: Browse & Extensions)
+        // 6. Flow 4: Player, Cast, opdetect & Torrent stack
+        val playerCacheDir = File(paths.rootDir, "cache")
+        val episodeAudioReader = EpisodeAudioReader(playerCacheDir)
+        val opDetectJob = OpeningEndingDetectionJob(playerCacheDir, episodeAudioReader)
+        val castManager = CastManager()
+        val dlnaCastService = DlnaCastService()
+        val lanStreamRelay = LanStreamRelay()
+        val dlnaPlayback = DlnaPlayback()
+        val castProgressSync = CastProgressSync()
+        val googleCastServerRetry = GoogleCastServerRetry()
+        val episodeCastSender = EpisodeCastSender()
+        val hlsFormatProbe = HlsFormatProbe(networkHelper.client)
+        val torrentStreamService = TorrentStreamService()
+        val playerWindowLayoutObserver = PlayerWindowLayoutObserver()
+        val playerObserver = PlayerObserver()
+        val hosterStateWriter = HosterStateWriter()
+        val trackSelect = TrackSelect()
+        val aniSkipApi = AniSkipApi(json, networkHelper.client)
+        val hosterCacheStore = HosterCacheStore(File(paths.rootDir, "hoster_cache.json"), json)
+        val sourceServerNames = SourceServerNames(File(paths.rootDir, "source_server_names.json"))
+        val lastPlayedVideoStore = LastPlayedVideoStore(File(paths.rootDir, "last_played_videos.json"))
+        val rememberedTracksStore = RememberedTracksStore(File(paths.rootDir, "remembered_tracks.json"))
+        val getCustomButtons = GetCustomButtons(customButtonRepo)
+        VideoCacheProxy.init(File(playerCacheDir, "video")) { 256L * 1024L * 1024L }
+
+        MetroInjektRegistrar.registerSingleton(episodeAudioReader, "core")
+        MetroInjektRegistrar.registerSingleton(opDetectJob, "core")
+        MetroInjektRegistrar.registerSingleton(castManager, "core")
+        MetroInjektRegistrar.registerSingleton(dlnaCastService, "core")
+        MetroInjektRegistrar.registerSingleton(lanStreamRelay, "core")
+        MetroInjektRegistrar.registerSingleton(dlnaPlayback, "core")
+        MetroInjektRegistrar.registerSingleton(castProgressSync, "core")
+        MetroInjektRegistrar.registerSingleton(googleCastServerRetry, "core")
+        MetroInjektRegistrar.registerSingleton(episodeCastSender, "core")
+        MetroInjektRegistrar.registerSingleton(CastSessionManager.directCastController, "core")
+        MetroInjektRegistrar.registerSingleton(hlsFormatProbe, "core")
+        MetroInjektRegistrar.registerSingleton(torrentStreamService, "core")
+        MetroInjektRegistrar.registerSingleton(playerWindowLayoutObserver, "core")
+        MetroInjektRegistrar.registerSingleton(playerObserver, "core")
+        MetroInjektRegistrar.registerSingleton(hosterStateWriter, "core")
+        MetroInjektRegistrar.registerSingleton(trackSelect, "core")
+        MetroInjektRegistrar.registerSingleton(aniSkipApi, "core")
+        MetroInjektRegistrar.registerSingleton(hosterCacheStore, "core")
+        MetroInjektRegistrar.registerSingleton(sourceServerNames, "core")
+        MetroInjektRegistrar.registerSingleton(lastPlayedVideoStore, "core")
+        MetroInjektRegistrar.registerSingleton(rememberedTracksStore, "core")
+
+        // 7. ViewModel Factory (Flow 2: Browse & Extensions, Flow 4: Player)
         val viewModelFactory = MihonViewModelFactory().apply {
             register { AnimeSourcesViewModel(extensionManager, settingsStore) }
             register { MangaSourcesViewModel(extensionManager, settingsStore) }
@@ -809,6 +879,22 @@ object AppBindings {
             register { MangaSearchViewModel(extensionManager) }
             register { MigrateAnimeSearchViewModel(extensionManager) }
             register { MigrateMangaSearchViewModel(extensionManager) }
+            register {
+                PlayerViewModel(
+                    playerPreferences = playerPreferences,
+                    audioPreferences = audioPreferences,
+                    subtitlePreferences = subtitlePreferences,
+                    decoderPreferences = decoderPreferences,
+                    gesturePreferences = gesturePreferences,
+                    castSubtitlePreferences = castSubtitlePreferences,
+                    episodeRepository = episodeRepo,
+                    episodeSegmentRepository = episodeSegmentRepo,
+                    getCustomButtons = getCustomButtons,
+                    castManager = castManager,
+                    torrentStreamService = torrentStreamService,
+                    opDetectJob = opDetectJob,
+                )
+            }
         }
         MetroInjektRegistrar.registerSingleton(AnimeCastController(), "core")
         MetroInjektRegistrar.registerSingleton(viewModelFactory, "core")

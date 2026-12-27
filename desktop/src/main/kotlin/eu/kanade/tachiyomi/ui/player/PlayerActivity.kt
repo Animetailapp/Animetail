@@ -379,8 +379,10 @@ fun EmbeddedPlayerScreen(
     var subFont by remember(settings.playerSubFont) { mutableStateOf(settings.playerSubFont) }
     var subMarginY by remember(settings.playerSubMarginY) { mutableIntStateOf(settings.playerSubMarginY) }
     var customAspectRatio by remember { mutableStateOf("no") }
-    val lanRelay = remember { LanStreamRelay() }
-    val torrentService = remember { TorrentStreamService() }
+    val lanRelay = remember { appState.lanStreamRelay }
+    val torrentService = remember { appState.torrentStreamService }
+    val playerViewModel = remember(entry.id) { appState.createPlayerViewModel() }
+    val playerObserver = remember { PlayerObserver() }
     var lanRelayUrl by remember { mutableStateOf<String?>(null) }
     var lanRelayError by remember { mutableStateOf<String?>(null) }
     var showCastDialog by remember { mutableStateOf(false) }
@@ -450,10 +452,8 @@ fun EmbeddedPlayerScreen(
 
     val activeVideo = videos.getOrNull(selectedVideoIdx)
 
-    // Real FFT audio-fingerprint Opening/Ending detection job (replaces old heuristic)
-    val opDetectJob = remember(appState.paths.rootDir) {
-        OpeningEndingDetectionJob(File(appState.paths.rootDir, "cache"))
-    }
+    // Real FFT audio-fingerprint Opening/Ending detection job (from AppGraph)
+    val opDetectJob = remember(appState.paths.rootDir) { appState.opDetectJob }
     var detectedSegments by remember(currentEpisode.id) { mutableStateOf<List<TimeStamp>>(emptyList()) }
 
     LaunchedEffect(entry.id, currentEpisode.id, settings.playerDetectOpEd, downloadedEpisodeIds) {
@@ -1418,6 +1418,7 @@ fun EmbeddedPlayerScreen(
         while (true) {
             val snap = withContext(Dispatchers.IO) { engine.pollState() }
             state = snap
+            playerObserver.observe(snap)
             tick++
             val pos = snap.positionSeconds.toLong()
             val dur = snap.durationSeconds.toLong()
@@ -1837,17 +1838,27 @@ fun EmbeddedPlayerScreen(
                                 val v = activeVideo
                                 if (v != null) {
                                     CastSessionManager.applySettings(settings)
+                                    val castableAlternates = playerViewModel.prepareForCast(videos, settings.castSkipAv1Videos)
                                     val queue = sortedEpisodes.map { ep ->
-                                        CastQueueItem(
-                                            id = "${entry.id}:${ep.id}",
-                                            title = "${entry.effectiveTitle} - ${ep.name}",
-                                            subtitle = if (ep.id == currentEpisode.id) v.videoTitle else "",
-                                            episodeId = ep.id,
-                                            entryId = entry.id,
-                                            coverUrl = entry.customCoverPath ?: entry.thumbnailUrl,
-                                            video = if (ep.id == currentEpisode.id) v else null,
-                                            alternateVideos = if (ep.id == currentEpisode.id) videos else emptyList(),
-                                        )
+                                        if (ep.id == currentEpisode.id) {
+                                            playerViewModel.buildCastItem(
+                                                id = "${entry.id}:${ep.id}",
+                                                title = "${entry.effectiveTitle} - ${ep.name}",
+                                                subtitle = v.videoTitle,
+                                                video = v,
+                                                episodeId = ep.id,
+                                                entryId = entry.id,
+                                                coverUrl = entry.customCoverPath ?: entry.thumbnailUrl,
+                                            ).copy(alternateVideos = castableAlternates)
+                                        } else {
+                                            CastQueueItem(
+                                                id = "${entry.id}:${ep.id}",
+                                                title = "${entry.effectiveTitle} - ${ep.name}",
+                                                episodeId = ep.id,
+                                                entryId = entry.id,
+                                                coverUrl = entry.customCoverPath ?: entry.thumbnailUrl,
+                                            )
+                                        }
                                     }.filter { it.video != null }
                                     if (queue.isNotEmpty()) {
                                         CastSessionManager.enqueue(queue, replace = true)

@@ -292,6 +292,27 @@ class DesktopAppState(
     val getEnabledAnimeSources: eu.kanade.domain.source.anime.interactor.GetEnabledAnimeSources by lazy { appGraph.resolve() }
     val getEnabledMangaSources: eu.kanade.domain.source.manga.interactor.GetEnabledMangaSources by lazy { appGraph.resolve() }
     val animeCastController: eu.kanade.tachiyomi.ui.entries.anime.cast.AnimeCastController by lazy { appGraph.resolve() }
+    val playerPreferences: eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences by lazy { appGraph.resolve() }
+    val audioPreferences: eu.kanade.tachiyomi.ui.player.settings.AudioPreferences by lazy { appGraph.resolve() }
+    val subtitlePreferences: eu.kanade.tachiyomi.ui.player.settings.SubtitlePreferences by lazy { appGraph.resolve() }
+    val decoderPreferences: eu.kanade.tachiyomi.ui.player.settings.DecoderPreferences by lazy { appGraph.resolve() }
+    val gesturePreferences: eu.kanade.tachiyomi.ui.player.settings.GesturePreferences by lazy { appGraph.resolve() }
+    val castSubtitlePreferences: eu.kanade.tachiyomi.ui.player.settings.CastSubtitlePreferences by lazy { appGraph.resolve() }
+    val castManager: eu.kanade.tachiyomi.ui.player.CastManager by lazy { appGraph.resolve() }
+    val dlnaCastService: com.animetail.desktop.player.DlnaCastService by lazy { appGraph.resolve() }
+    val lanStreamRelay: com.animetail.desktop.player.LanStreamRelay by lazy { appGraph.resolve() }
+    val dlnaPlayback: eu.kanade.tachiyomi.ui.player.cast.dlna.DlnaPlayback by lazy { appGraph.resolve() }
+    val directCastController: eu.kanade.tachiyomi.ui.player.cast.direct.DirectCastController by lazy { appGraph.resolve() }
+    val torrentStreamService: com.animetail.desktop.player.TorrentStreamService by lazy { appGraph.resolve() }
+    val torrentServerUtils: aniyomi.core.common.torrent.TorrentServerUtils by lazy { appGraph.resolve() }
+    val opDetectJob: eu.kanade.tachiyomi.data.opdetect.OpeningEndingDetectionJob by lazy { appGraph.resolve() }
+    val trackSelect: eu.kanade.tachiyomi.ui.player.utils.TrackSelect by lazy { appGraph.resolve() }
+    val aniSkipApi: eu.kanade.tachiyomi.ui.player.utils.AniSkipApi by lazy { appGraph.resolve() }
+
+    fun createPlayerViewModel(): eu.kanade.tachiyomi.ui.player.PlayerViewModel =
+        viewModelFactory.create<eu.kanade.tachiyomi.ui.player.PlayerViewModel>().also { vm ->
+            vm.mpvController = mpvController
+        }
 
     fun createAnimeViewModel(entry: MediaEntry): eu.kanade.tachiyomi.ui.entries.anime.AnimeViewModel =
         eu.kanade.tachiyomi.ui.entries.anime.AnimeViewModel(this, entry)
