@@ -757,4 +757,6 @@
   <string name="delete_removed_downloads_message">Algunas de las entradas que vas a quitar tienen descargas.</string>
   <string name="delete_removed_downloads_keep">Conservar</string>
   <string name="track_no_services_available">Ninguno de tus servicios de seguimiento conectados admite esta entrada</string>
+  <string name="clear_db_keep_seen">Conservar títulos con episodios vistos</string>
+  <string name="clear_db_seen_warning">Se perderán los episodios vistos y el progreso de los títulos fuera de tu biblioteca</string>
 </resources>

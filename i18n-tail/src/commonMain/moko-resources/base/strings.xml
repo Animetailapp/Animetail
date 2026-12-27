@@ -1020,4 +1020,6 @@
     <string name="long_press_screenshot">Screenshot options</string>
     <string name="long_press_speed_2x">Hold to play at 2x speed</string>
     <string name="player_sheets_more_screenshot">Screenshot</string>
+    <string name="clear_db_keep_seen">Keep entries with watched episodes</string>
+    <string name="clear_db_seen_warning">Watched episodes and progress of non-library entries will be lost</string>
 </resources>
