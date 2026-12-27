@@ -67,6 +67,16 @@ class PlaybackEarlyEndDetectorTest {
     }
 
     @Test
+    fun `the last position of the previous video is not a jump of the next one`() {
+        detector.start()
+        detector.onStartPosition(159f)
+        detector.onPosition(1419f)
+        detector.onPlaybackRestart(159f)
+
+        assertTrue(detector.onPosition(160f))
+    }
+
+    @Test
     fun `a new video starts clean`() {
         detector.onPosition(1419f)
         detector.start()

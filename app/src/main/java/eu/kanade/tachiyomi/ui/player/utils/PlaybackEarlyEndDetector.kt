@@ -45,6 +45,8 @@ class PlaybackEarlyEndDetector(
     /** mpv is ready to play from [position], after loading the file or a seek. */
     @Synchronized
     fun onPlaybackRestart(position: Float) {
+        // The jump was the previous video's last position, which arrived after this one was started
+        if (jumpedFrom?.let { position - it <= maxJumpSeconds } == true) jumpedFrom = null
         if (!isUnaskedJump(position)) {
             seekRequested = false
             lastPosition = position
