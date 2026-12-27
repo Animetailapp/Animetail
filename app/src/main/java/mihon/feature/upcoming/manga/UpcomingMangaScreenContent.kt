@@ -25,6 +25,7 @@ import eu.kanade.presentation.updates.components.CompactRowDesign
 import eu.kanade.presentation.updates.components.DayPosition
 import eu.kanade.presentation.updates.components.UpdatesDisplaySheet
 import eu.kanade.presentation.updates.components.rememberCompactRowDesign
+import eu.kanade.presentation.updates.components.rememberShowGenres
 import eu.kanade.tachiyomi.core.common.Constants
 import eu.kanade.tachiyomi.ui.updates.updatesLayoutAction
 import kotlinx.coroutines.delay
@@ -259,7 +260,8 @@ private fun MangaRelease(
     onClickUpcoming: (manga: Manga) -> Unit,
 ) {
     val manga = item.value.manga
-    val genres = manga.genre.orEmpty().take(MAX_GENRES)
+    val showGenres = rememberShowGenres(ReleaseScreen.UPCOMING)
+    val genres = if (showGenres) manga.genre.orEmpty().take(MAX_GENRES) else emptyList()
     if (compactDesign != null) {
         UpcomingCompactRow(
             coverData = manga.asMangaCover(),

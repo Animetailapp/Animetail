@@ -95,7 +95,7 @@ fun UpcomingCompactRow(
 
 @Composable
 private fun ReleaseDetails(subtitle: String?, genres: List<String>, design: CompactRowDesign) {
-    val genreText = if (design.showGenres) genres.joinToString(" · ") else ""
+    val genreText = genres.joinToString(" · ")
     if (design.singleDetailLine) {
         DetailLine(listOfNotNull(subtitle, genreText.ifEmpty { null }).joinToString(" · "), design.detailColor)
     } else {

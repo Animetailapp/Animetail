@@ -72,13 +72,6 @@ internal fun CompactDesignSection(list: ReleaseListPreferences, hasGenres: Boole
         checked = design.showCover,
         onCheckedChange = list.showCovers::set,
     )
-    if (hasGenres) {
-        DesignSwitch(
-            label = stringResource(TLMR.strings.updates_compact_genres),
-            checked = design.showGenres,
-            onCheckedChange = list.showGenres::set,
-        )
-    }
 }
 
 private val CompactRowSize.label: StringResource

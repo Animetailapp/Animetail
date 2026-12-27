@@ -1031,5 +1031,5 @@
     <string name="updates_compact_style_divided">With dividers</string>
     <string name="updates_compact_blur">Blurred cover background</string>
     <string name="updates_compact_covers">Show covers</string>
-    <string name="updates_compact_genres">Show genres in Upcoming</string>
+    <string name="updates_show_genres">Show genres in Upcoming</string>
 </resources>

@@ -118,6 +118,13 @@ fun rememberCompactRowDesign(screen: ReleaseScreen): CompactRowDesign? {
     return if (layout == UpdatesLayout.COMPACT) list.rememberRowDesign() else null
 }
 
+/** Whether [screen] shows the genres of its releases, as cards or as compact rows. */
+@Composable
+fun rememberShowGenres(screen: ReleaseScreen): Boolean {
+    val showGenres by rememberReleaseList(screen).showGenres.collectAsState()
+    return showGenres
+}
+
 @Composable
 internal fun ReleaseListPreferences.rememberRowDesign(): CompactRowDesign {
     val size by rowSize.collectAsState()

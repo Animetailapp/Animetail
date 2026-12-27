@@ -24,5 +24,5 @@ class ReleaseListPreferences(
 
     val showCovers: Preference<Boolean> = preferenceStore.getBoolean("${prefix}_compact_covers", true)
 
-    val showGenres: Preference<Boolean> = preferenceStore.getBoolean("${prefix}_compact_genres", true)
+    val showGenres: Preference<Boolean> = preferenceStore.getBoolean("${prefix}_genres", true)
 }

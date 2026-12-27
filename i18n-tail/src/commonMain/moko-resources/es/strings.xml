@@ -768,5 +768,5 @@
   <string name="updates_compact_style_divided">Con divisores</string>
   <string name="updates_compact_blur">Fondo difuminado con la portada</string>
   <string name="updates_compact_covers">Mostrar portadas</string>
-  <string name="updates_compact_genres">Mostrar géneros en Próximamente</string>
+  <string name="updates_show_genres">Mostrar géneros y etiquetas en Próximamente</string>
 </resources>

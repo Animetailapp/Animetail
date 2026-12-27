@@ -53,6 +53,8 @@ fun UpdatesDisplaySheet(screen: ReleaseScreen, onDismissRequest: () -> Unit) {
     val upcomingFollowsUpdates by preferences.upcomingFollowsUpdates.collectAsState()
     val list = preferences.releaseList(screen, upcomingFollowsUpdates)
     val layout by list.layout.collectAsState()
+    val showGenres by list.showGenres.collectAsState()
+    val hasGenres = screen == ReleaseScreen.UPCOMING || upcomingFollowsUpdates
 
     AdaptiveSheet(onDismissRequest = onDismissRequest) {
         Column(
@@ -75,10 +77,13 @@ fun UpdatesDisplaySheet(screen: ReleaseScreen, onDismissRequest: () -> Unit) {
             UpdatesLayoutPicker(layout = layout, onChange = list.layout::set)
             when (layout) {
                 UpdatesLayout.CARDS -> if (screen == ReleaseScreen.UPDATES) GridColumnsSections(preferences)
-
-                UpdatesLayout.COMPACT -> CompactDesignSection(
-                    list = list,
-                    hasGenres = screen == ReleaseScreen.UPCOMING || upcomingFollowsUpdates,
+                UpdatesLayout.COMPACT -> CompactDesignSection(list = list, hasGenres = hasGenres)
+            }
+            if (hasGenres) {
+                DesignSwitch(
+                    label = stringResource(TLMR.strings.updates_show_genres),
+                    checked = showGenres,
+                    onCheckedChange = list.showGenres::set,
                 )
             }
         }
