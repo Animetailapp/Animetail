@@ -21,7 +21,7 @@ internal class ParallelRangeStream(
     start: Long,
     private val end: Long,
     private val chunkSize: Long,
-    private val parallelism: Int,
+    private val parallelism: () -> Int,
     private val executor: ExecutorService,
     private val fetchChunk: (Long, Long) -> ByteArray,
 ) : InputStream() {
@@ -66,7 +66,7 @@ internal class ParallelRangeStream(
     }
 
     private fun fillQueue() {
-        while (pending.size < parallelism && nextChunkStart < end) {
+        while (pending.size < parallelism() && nextChunkStart < end) {
             val from = nextChunkStart
             val to = minOf(from + chunkSize, end) - 1
             pending.addLast(executor.submit<ByteArray> { fetchChunk(from, to) })
