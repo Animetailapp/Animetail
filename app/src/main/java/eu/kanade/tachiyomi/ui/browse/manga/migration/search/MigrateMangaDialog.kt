@@ -211,7 +211,12 @@ class MigrateMangaDialogScreenModel(
 
         try {
             val chapters = try {
-                source.getChapterList(newManga.toSManga())
+                source.getMangaUpdate(
+                    manga = newManga.toSManga(),
+                    chapters = emptyList(),
+                    fetchDetails = false,
+                    fetchChapters = true,
+                ).chapters
             } catch (e: Throwable) {
                 if (e is CancellationException) throw e
                 logcat(LogPriority.ERROR, e)

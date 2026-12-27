@@ -978,6 +978,8 @@
     <string name="discord_log_summary_title">Summary of the week</string>
     <string name="discord_log_summary_empty">Nothing watched or read this week</string>
     <string name="discord_log_summary_more">and %1$d more</string>
+    <string name="pref_swipe_seek_live_video">Move the video while swiping to seek</string>
+    <string name="pref_swipe_seek_live_video_summary">Pauses and seeks the video itself instead of showing a small preview above the seekbar. Online videos may take a moment to catch up</string>
     <string name="upcoming_this_week">This week</string>
     <string name="upcoming_next_week">Next week</string>
     <string name="upcoming_last_week">Last week</string>
