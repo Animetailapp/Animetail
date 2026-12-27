@@ -81,6 +81,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -173,7 +174,17 @@ import eu.kanade.presentation.reader.appbars.TopReaderBar
 import eu.kanade.presentation.reader.*
 import eu.kanade.presentation.reader.settings.*
 import eu.kanade.tachiyomi.ui.reader.*
+import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
+import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
+import eu.kanade.tachiyomi.ui.reader.model.ViewerChapters
 import eu.kanade.tachiyomi.ui.reader.viewer.*
+import eu.kanade.tachiyomi.ui.reader.viewer.pager.PagerItem
+import eu.kanade.tachiyomi.ui.reader.viewer.pager.PagerViewer
+import eu.kanade.tachiyomi.ui.reader.viewer.pager.PagerViewerAdapter
+import eu.kanade.tachiyomi.ui.reader.viewer.pager.PagerViewers
+import eu.kanade.tachiyomi.ui.reader.viewer.webtoon.SimpleLongStripSettings
+import eu.kanade.tachiyomi.ui.reader.viewer.webtoon.WebtoonItem
+import eu.kanade.tachiyomi.ui.reader.viewer.webtoon.WebtoonViewer
 
 
 @OptIn(ExperimentalComposeUiApi::class, ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
@@ -356,6 +367,69 @@ fun MangaReaderScreen(
         effectiveReaderMode == ReaderMode.WEBTOON ||
             effectiveReaderMode == ReaderMode.CONTINUOUS_VERTICAL
         )
+
+    // Real Android Viewer drivers: WebtoonViewer (long-strip) and PagerViewer (LTR/RTL/Double/Vertical)
+    val webtoonSettings = remember(
+        settings.readerWebtoonSidePadding,
+        settings.readerCropBorders,
+        settings.readerSplitTallImages,
+        settings.readerWebtoonDisableZoomOut,
+        settings.readerAutoScrollSpeed,
+    ) {
+        SimpleLongStripSettings.fromAppSettings(settings)
+    }
+    val webtoonViewer = remember(entry.id, webtoonSettings) {
+        WebtoonViewer(settings = webtoonSettings)
+    }
+    val pagerViewer: PagerViewer = remember(
+        entry.id,
+        effectiveReaderMode,
+        settings.readerInvertDoublePage,
+        settings.readerCropBorders,
+        settings.readerTapZoneMode,
+    ) {
+        when (effectiveReaderMode) {
+            ReaderMode.SINGLE_RTL -> PagerViewers.createRtl(settings)
+            ReaderMode.DOUBLE_PAGE -> PagerViewers.createDoublePage(settings)
+            ReaderMode.CONTINUOUS_VERTICAL, ReaderMode.WEBTOON -> PagerViewers.createVertical(settings)
+            else -> PagerViewers.createLtr(settings)
+        }
+    }
+    val pagerAdapter = remember(entry.id, effectiveReaderMode) { PagerViewerAdapter() }
+    val activeViewer: Viewer = if (isVerticalMode) webtoonViewer else pagerViewer
+
+    val viewerChapters = remember(currentChapter, pages, prevChapter, nextChapter) {
+        val curr = ReaderChapter(currentChapter).apply {
+            this.state = ReaderChapter.State.Loaded(
+                pages.mapIndexed { idx, data -> ReaderPage(index = idx, data = data) },
+            )
+            this.requestedPage = currentPage.coerceIn(0, (pages.size - 1).coerceAtLeast(0))
+        }
+        ViewerChapters(
+            currChapter = curr,
+            prevChapter = prevChapter?.let { ReaderChapter(it) },
+            nextChapter = nextChapter?.let { ReaderChapter(it) },
+        )
+    }
+
+    LaunchedEffect(activeViewer, viewerChapters) {
+        activeViewer.setChapters(viewerChapters)
+        if (!isVerticalMode) {
+            pagerAdapter.setChapters(viewerChapters)
+        }
+    }
+    LaunchedEffect(activeViewer, currentPage, pages.size, webtoonState.firstVisibleItemScrollOffset) {
+        val safeIdx = currentPage.coerceIn(0, (pages.size - 1).coerceAtLeast(0))
+        if (isVerticalMode) {
+            webtoonViewer.tracker.update(safeIdx, webtoonState.firstVisibleItemScrollOffset.coerceAtLeast(0))
+        } else {
+            val pageObj = viewerChapters.currChapter.pages?.getOrNull(safeIdx)
+            if (pageObj != null) pagerViewer.moveToPage(pageObj)
+        }
+    }
+    DisposableEffect(activeViewer) {
+        onDispose { activeViewer.destroy() }
+    }
 
     val doublePagePair = remember(currentPage, pages.size, shiftDoublePage) {
         computeDoublePagePair(currentPage, pages.size, shiftDoublePage)
@@ -775,7 +849,9 @@ fun MangaReaderScreen(
             },
     ) {
         when {
-            loading -> LoadingState(stringRes("transition_pages_loading", "Loading pages…"))
+            loading -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                ReaderProgressIndicator()
+            }
 
             errorMsg != null -> eu.kanade.tachiyomi.ui.reader.viewer.ReaderPageError(message = errorMsg.orEmpty())
 
@@ -785,9 +861,12 @@ fun MangaReaderScreen(
             )
 
             isVerticalMode -> {
-                val sidePadFraction = (settings.readerWebtoonSidePadding.coerceIn(0, 25) / 100f)
+                val sidePadFraction = (webtoonViewer.settings.sidePaddingPercent / 100f)
                 val maxWidthFraction = ((1f - sidePadFraction * 2f) * zoom).coerceIn(0.35f, 1f)
                 val itemGap = if (effectiveReaderMode == ReaderMode.CONTINUOUS_VERTICAL) 14.dp else 0.dp
+                val webtoonPages = webtoonViewer.adapter.items.filterIsInstance<WebtoonItem.Page>()
+                    .mapNotNull { it.page.data }
+                    .ifEmpty { pages }
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -809,9 +888,10 @@ fun MangaReaderScreen(
                         contentPadding = PaddingValues(vertical = 52.dp),
                         verticalArrangement = Arrangement.spacedBy(itemGap),
                     ) {
-                        itemsIndexed(pages, key = { idx, _ -> idx }) { idx, page ->
+                        itemsIndexed(webtoonPages, key = { idx, _ -> idx }) { idx, page ->
                             LaunchedEffect(idx) {
                                 currentPage = idx
+                                webtoonViewer.tracker.update(idx, webtoonState.firstVisibleItemScrollOffset.coerceAtLeast(0))
                             }
                             Box(
                                 modifier = Modifier
@@ -1005,7 +1085,7 @@ fun MangaReaderScreen(
                     }
 
                     if (atEnd && settings.readerShowTransitions && !showHud) {
-                        ChapterTransitionCard(
+                        ReaderTransitionView(
                             currentChapter = activeChapterState,
                             prevChapter = prevChapter,
                             nextChapter = nextChapter,
@@ -1017,10 +1097,13 @@ fun MangaReaderScreen(
             }
 
             else -> {
-                val safeIdx = currentPage.coerceIn(0, pages.lastIndex)
-                val activePage = pages[safeIdx]
-                val atEnd = safeIdx >= pages.lastIndex
-                val isRtlSingle = effectiveReaderMode == ReaderMode.SINGLE_RTL
+                val pagerPages = pagerAdapter.items.filterIsInstance<PagerItem.Page>()
+                    .mapNotNull { it.page.data }
+                    .ifEmpty { pages }
+                val safeIdx = currentPage.coerceIn(0, pagerPages.lastIndex)
+                val activePage = pagerPages[safeIdx]
+                val atEnd = safeIdx >= pagerPages.lastIndex
+                val isRtlSingle = pagerViewer.config.isRtl
                 val dualSplitSide = if (settings.readerDualPageSplit) {
                     val wantRightHalf = if (isRtlSingle) splitHalfIndex == 0 else splitHalfIndex == 1
                     if (wantRightHalf) 1 else 0
@@ -1131,7 +1214,7 @@ fun MangaReaderScreen(
                     }
 
                     if (atEnd && settings.readerShowTransitions && !showHud) {
-                        ChapterTransitionCard(
+                        ReaderTransitionView(
                             currentChapter = activeChapterState,
                             prevChapter = prevChapter,
                             nextChapter = nextChapter,
