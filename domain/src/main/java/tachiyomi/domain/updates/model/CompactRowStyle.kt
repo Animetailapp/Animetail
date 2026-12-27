@@ -7,7 +7,4 @@ enum class CompactRowStyle {
 
     /** A card per row. */
     SEPARATED,
-
-    /** Rows without a background. */
-    PLAIN,
 }

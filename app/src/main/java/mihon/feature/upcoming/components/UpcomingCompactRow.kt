@@ -5,7 +5,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
@@ -21,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import eu.kanade.presentation.components.timeText
 import eu.kanade.presentation.updates.components.CompactRowDesign
+import eu.kanade.presentation.updates.components.CompactRowSurface
 import kotlinx.datetime.LocalTime
 
 /** Where a release stands among those of its day, which are joined into one block. */
@@ -44,49 +44,52 @@ fun UpcomingCompactRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = design.rowSpacing / 2)
-            .clip(design.rowShape(dayPosition.isFirst, dayPosition.isLast))
-            .background(design.background)
-            .clickable(onClick = onClick)
-            .padding(
-                start = design.startPadding,
-                top = design.verticalPadding,
-                end = 18.dp,
-                bottom = design.verticalPadding,
-            ),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(design.contentSpacing),
+    CompactRowSurface(
+        cover = coverData,
+        design = design,
+        shape = design.rowShape(dayPosition.isFirst, dayPosition.isLast),
+        modifier = modifier.padding(horizontal = 16.dp, vertical = design.rowSpacing / 2),
     ) {
-        if (design.showCover) {
-            AsyncImage(
-                model = coverData,
-                contentDescription = null,
-                modifier = Modifier
-                    .size(width = design.coverWidth, height = design.coverHeight)
-                    .clip(design.coverShape)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-                contentScale = ContentScale.Crop,
-            )
-        }
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(design.textSpacing)) {
-            Text(
-                text = title,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = design.titleStyle,
-                fontWeight = FontWeight.SemiBold,
-            )
-            ReleaseDetails(subtitle, genres.takeIf { design.showGenres }.orEmpty(), design.singleDetailLine)
-        }
-        if (time != null) {
-            Text(
-                text = timeText(time),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary,
-            )
+        Row(
+            modifier = Modifier
+                .clickable(onClick = onClick)
+                .padding(
+                    start = design.startPadding,
+                    top = design.verticalPadding,
+                    end = 18.dp,
+                    bottom = design.verticalPadding,
+                ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(design.contentSpacing),
+        ) {
+            if (design.showCover) {
+                AsyncImage(
+                    model = coverData,
+                    contentDescription = null,
+                    modifier = Modifier
+                        .size(width = design.coverWidth, height = design.coverHeight)
+                        .clip(design.coverShape)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                    contentScale = ContentScale.Crop,
+                )
+            }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(design.textSpacing)) {
+                Text(
+                    text = title,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = design.titleStyle,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                ReleaseDetails(subtitle, genres.takeIf { design.showGenres }.orEmpty(), design.singleDetailLine)
+            }
+            if (time != null) {
+                Text(
+                    text = timeText(time),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
         }
     }
 }

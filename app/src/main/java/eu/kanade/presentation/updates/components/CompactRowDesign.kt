@@ -6,7 +6,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
@@ -27,6 +26,7 @@ private val InnerCorner = 4.dp
 data class CompactRowDesign(
     val size: CompactRowSize,
     val style: CompactRowStyle,
+    val blurredBackground: Boolean,
     val showCover: Boolean,
     val showGenres: Boolean,
 ) {
@@ -67,18 +67,12 @@ data class CompactRowDesign(
     val rowSpacing: Dp = when (style) {
         CompactRowStyle.JOINED -> 2.dp
         CompactRowStyle.SEPARATED -> 8.dp
-        CompactRowStyle.PLAIN -> 0.dp
     }
 
     val titleStyle: TextStyle
         @Composable
         @ReadOnlyComposable
         get() = with(MaterialTheme.typography) { if (size == CompactRowSize.LARGE) titleMedium else titleSmall }
-
-    val background: Color
-        @Composable
-        @ReadOnlyComposable
-        get() = if (style == CompactRowStyle.PLAIN) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerLow
 
     /** Shape of a row that [isFirst] or [isLast] of its day. */
     fun rowShape(isFirst: Boolean, isLast: Boolean): Shape {
@@ -109,7 +103,10 @@ fun rememberCompactRowDesign(screen: ReleaseScreen): CompactRowDesign? {
 internal fun ReleaseListPreferences.rememberRowDesign(): CompactRowDesign {
     val size by rowSize.collectAsState()
     val style by rowStyle.collectAsState()
+    val blurred by blurredBackground.collectAsState()
     val covers by showCovers.collectAsState()
     val genres by showGenres.collectAsState()
-    return remember(size, style, covers, genres) { CompactRowDesign(size, style, covers, genres) }
+    return remember(size, style, blurred, covers, genres) {
+        CompactRowDesign(size, style, blurred, covers, genres)
+    }
 }

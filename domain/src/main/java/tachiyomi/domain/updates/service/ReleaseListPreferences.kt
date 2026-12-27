@@ -20,6 +20,8 @@ class ReleaseListPreferences(
     val rowStyle: Preference<CompactRowStyle> =
         preferenceStore.getEnum("${prefix}_compact_style", CompactRowStyle.JOINED)
 
+    val blurredBackground: Preference<Boolean> = preferenceStore.getBoolean("${prefix}_compact_blur", true)
+
     val showCovers: Preference<Boolean> = preferenceStore.getBoolean("${prefix}_compact_covers", true)
 
     val showGenres: Preference<Boolean> = preferenceStore.getBoolean("${prefix}_compact_genres", true)

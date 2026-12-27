@@ -34,17 +34,7 @@ fun BlurredCoverBackground(
     sharpFraction: Float = 0.45f,
 ) {
     Box(modifier = modifier.fillMaxSize()) {
-        // Below API 31 there is no blur; the scrim alone keeps the text readable.
-        val blur = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Modifier.blur(32.dp) else Modifier
-        AsyncImage(
-            model = coverData,
-            contentDescription = null,
-            modifier = Modifier
-                .fillMaxSize()
-                .then(blur),
-            contentScale = ContentScale.Crop,
-        )
-        Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)))
+        BlurredCover(coverData, scrim = Color.Black.copy(alpha = 0.55f), modifier = Modifier.fillMaxSize())
         AsyncImage(
             model = coverData,
             contentDescription = null,
@@ -62,5 +52,21 @@ fun BlurredCoverBackground(
                 },
             contentScale = ContentScale.Crop,
         )
+    }
+}
+
+/** The cover blurred over the whole area, under a [scrim] that keeps what is drawn on top readable. */
+@Composable
+fun BlurredCover(coverData: Any?, scrim: Color, modifier: Modifier = Modifier) {
+    Box(modifier = modifier) {
+        // Below API 31 there is no blur; the scrim alone keeps the text readable.
+        val blur = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Modifier.blur(32.dp) else Modifier
+        AsyncImage(
+            model = coverData,
+            contentDescription = null,
+            modifier = Modifier.fillMaxSize().then(blur),
+            contentScale = ContentScale.Crop,
+        )
+        Box(modifier = Modifier.fillMaxSize().background(scrim))
     }
 }

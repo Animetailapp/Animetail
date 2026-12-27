@@ -22,6 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -61,6 +62,11 @@ internal fun CompactDesignSection(list: ReleaseListPreferences, hasGenres: Boole
         onSelect = list.rowStyle::set,
     )
     DesignSwitch(
+        label = stringResource(TLMR.strings.updates_compact_blur),
+        checked = design.blurredBackground,
+        onCheckedChange = list.blurredBackground::set,
+    )
+    DesignSwitch(
         label = stringResource(TLMR.strings.updates_compact_covers),
         checked = design.showCover,
         onCheckedChange = list.showCovers::set,
@@ -85,7 +91,6 @@ private val CompactRowStyle.label: StringResource
     get() = when (this) {
         CompactRowStyle.JOINED -> TLMR.strings.updates_compact_style_joined
         CompactRowStyle.SEPARATED -> TLMR.strings.updates_compact_style_separated
-        CompactRowStyle.PLAIN -> TLMR.strings.updates_compact_style_plain
     }
 
 @Composable
@@ -150,7 +155,8 @@ private fun DesignPreview(design: CompactRowDesign, hasGenres: Boolean) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(design.rowShape(isFirst = index == 0, isLast = index == PREVIEW_ROWS - 1))
-                    .background(design.background)
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                    .then(if (design.blurredBackground) Modifier.background(blurSketch()) else Modifier)
                     .padding(horizontal = design.startPadding, vertical = design.verticalPadding),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(design.contentSpacing),
@@ -171,6 +177,11 @@ private fun DesignPreview(design: CompactRowDesign, hasGenres: Boolean) {
             }
         }
     }
+}
+
+@Composable
+private fun blurSketch(): Brush = with(MaterialTheme.colorScheme) {
+    Brush.horizontalGradient(listOf(primary.copy(alpha = 0.35f), tertiary.copy(alpha = 0.2f)))
 }
 
 @Composable

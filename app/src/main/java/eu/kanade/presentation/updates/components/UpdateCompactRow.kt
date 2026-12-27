@@ -90,49 +90,46 @@ fun UpdateCompactRow(
     downloadIndicator: (@Composable () -> Unit)? = null,
     groupUpdates: @Composable () -> Unit = {},
 ) {
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(design.background),
-    ) {
-        Row(
-            modifier = Modifier
-                .selectableUpdate(selected, clicks)
-                .padding(
-                    start = design.startPadding,
-                    top = design.verticalPadding,
-                    end = EndPadding,
-                    bottom = design.verticalPadding,
-                ),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(design.contentSpacing),
-        ) {
-            if (design.showCover) {
-                RowCover(cover, design, seen = text.seen, selected = selected, onClick = onClickCover)
-            }
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(design.textSpacing),
+    CompactRowSurface(cover, design, shape, modifier) {
+        Column {
+            Row(
+                modifier = Modifier
+                    .selectableUpdate(selected, clicks)
+                    .padding(
+                        start = design.startPadding,
+                        top = design.verticalPadding,
+                        end = EndPadding,
+                        bottom = design.verticalPadding,
+                    ),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(design.contentSpacing),
             ) {
-                Text(
-                    text = title,
-                    modifier = Modifier.alpha(if (text.seen) SEEN_ALPHA else 1f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = design.titleStyle,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                UpdateTexts(text, design)
+                if (design.showCover) {
+                    RowCover(cover, design, seen = text.seen, selected = selected, onClick = onClickCover)
+                }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(design.textSpacing),
+                ) {
+                    Text(
+                        text = title,
+                        modifier = Modifier.alpha(if (text.seen) SEEN_ALPHA else 1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = design.titleStyle,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    UpdateTexts(text, design)
+                }
+                if (extraCount > 0) {
+                    ExtraCountPill(count = extraCount, description = extraCountText, expanded = expanded)
+                } else {
+                    downloadIndicator?.invoke()
+                }
             }
-            if (extraCount > 0) {
-                ExtraCountPill(count = extraCount, description = extraCountText, expanded = expanded)
-            } else {
-                downloadIndicator?.invoke()
+            AnimatedVisibility(visible = expanded) {
+                Column(modifier = Modifier.padding(bottom = 4.dp)) { groupUpdates() }
             }
-        }
-        AnimatedVisibility(visible = expanded) {
-            Column(modifier = Modifier.padding(bottom = 4.dp)) { groupUpdates() }
         }
     }
 }
