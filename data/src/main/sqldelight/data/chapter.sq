@@ -130,8 +130,20 @@ WHERE id = :id;
 
 
 getRecentReleasesOfLibrary:
-SELECT chapter.manga_id, chapter.remote_chapter_number, chapter.remote_date_upload
+SELECT
+    chapter.manga_id,
+    manga.remote_title,
+    chapter.remote_name,
+    chapter.remote_chapter_number,
+    chapter.remote_date_upload
 FROM chapter
 JOIN manga ON manga.id = chapter.manga_id
 WHERE manga.user_favorite_at IS NOT NULL
 AND chapter.remote_date_upload BETWEEN :since AND :now;
+
+getLatestChapterNumbersOfLibrary:
+SELECT chapter.manga_id, coalesce(max(chapter.remote_chapter_number), 0.0) AS latest_number
+FROM chapter
+JOIN manga ON manga.id = chapter.manga_id
+WHERE manga.user_favorite_at IS NOT NULL
+GROUP BY chapter.manga_id;

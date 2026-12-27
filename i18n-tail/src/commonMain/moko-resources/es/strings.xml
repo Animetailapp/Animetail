@@ -388,9 +388,9 @@
   <string name="pref_player_buffer_summary">Cuánto video guarda el reproductor en memoria por delante y por detrás de la posición actual. Más ayuda con conexiones inestables pero usa más RAM. Se aplica la próxima vez que abras el reproductor. Actual: %s</string>
   <string name="pref_player_buffer_auto">Automático</string>
   <string name="pref_prefetch_video_segments">Descargar por adelantado</string>
-  <string name="pref_prefetch_video_segments_summary">En videos HLS descarga en paralelo los siguientes ~40 segundos para evitar pausas en servidores lentos. Usa más datos si dejas de ver antes</string>
+  <string name="pref_prefetch_video_segments_summary">En videos HLS descarga en paralelo los siguientes ~40 segundos para evitar pausas en servidores lentos. En servidores lentos también descarga los demás videos con varias conexiones. Usa más datos si dejas de ver antes</string>
   <string name="pref_fast_video_start">Inicio rápido de video</string>
-  <string name="pref_fast_video_start_summary">Analiza menos el video antes de reproducirlo para que empiece antes. Si un video sale sin audio, sin imagen o con el tamaño incorrecto, desactiva esta opción. Se aplica la próxima vez que abras el reproductor</string>
+  <string name="pref_fast_video_start_summary">Analiza menos el video antes de reproducirlo para que empiece antes, y carga los demás subtítulos mientras ya se reproduce. Si un video sale sin audio, sin imagen o con el tamaño incorrecto, desactiva esta opción. Se aplica la próxima vez que abras el reproductor</string>
   <string name="pref_retry_failed_video_parts">Reintentar partes del video que fallan</string>
   <string name="no_working_video">Ningún servidor de la fuente dio un enlace que funcione para este video. Prueba más tarde o usa otra fuente.</string>
   <string name="pref_reload_links_when_none_work">Volver a pedir los enlaces si ninguno funciona</string>
@@ -672,6 +672,8 @@
     <string name="cast_device_type_dlna">DLNA</string>
     <string name="cast_device_type_fire_tv">Fire TV · %1$s</string>
     <string name="cast_device_type_samsung">Samsung · %1$s</string>
+    <string name="pref_use_tracker_info">Usar la información del servicio de seguimiento</string>
+    <string name="pref_use_tracker_info_summary">Al empezar a seguir una entrada, muestra el título, autor, artista y descripción del servicio de seguimiento. Lo que falte sale de la extensión. Tus ediciones y las etiquetas no cambian</string>
     <string name="pref_show_feed_tab">Pestaña de Feed</string>
     <string name="pref_show_in_library_items">Mostrar las entradas que ya están en la biblioteca</string>
     <string name="pref_show_in_anime_library_items">Mostrar las entradas de anime que ya están en la biblioteca</string>
@@ -748,6 +750,10 @@
   <string name="download_converting_progress">Convirtiendo (%d%%)</string>
   <string name="download_state_converting">Convirtiendo al formato elegido en los ajustes…</string>
   <string name="download_conversion_failed">No se pudo convertir una descarga; se conservó el video original</string>
+  <string name="history_layout_compact">Vista compacta</string>
+  <string name="history_layout_detailed">Vista detallada</string>
+  <string name="history_select">Seleccionar</string>
+  <string name="history_play_selected">Reproducir</string>
   <string name="pref_library_removal">Quitar entradas</string>
   <string name="pref_confirm_library_removal">Confirmar antes de quitar de la biblioteca</string>
   <string name="pref_confirm_library_removal_summary">Si está desactivado, las entradas se quitan al momento. La biblioteca y la ficha siguen preguntando qué hacer con sus descargas</string>
@@ -757,4 +763,6 @@
   <string name="delete_removed_downloads_message">Algunas de las entradas que vas a quitar tienen descargas.</string>
   <string name="delete_removed_downloads_keep">Conservar</string>
   <string name="track_no_services_available">Ninguno de tus servicios de seguimiento conectados admite esta entrada</string>
+  <string name="clear_db_keep_seen">Conservar títulos con episodios vistos</string>
+  <string name="clear_db_seen_warning">Se perderán los episodios vistos y el progreso de los títulos fuera de tu biblioteca</string>
 </resources>

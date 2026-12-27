@@ -61,6 +61,22 @@ class TrackSelect(
         }?.value ?: filtered.getOrNull(0)?.value
     }
 
+    /**
+     * The subtitles of [tracks] to show when a video starts: the ones like [remembered], else the ones in a
+     * preferred language, else the first. Null when they were turned off.
+     *
+     * @param completeFirst avoids the ones that only cover signs or songs when there are others.
+     */
+    fun getInitialSubtitle(
+        tracks: List<VideoTrack>,
+        remembered: RememberedTrack?,
+        completeFirst: Boolean,
+    ): VideoTrack? {
+        if (remembered?.off == true) return null
+        val subtitles = if (completeFirst) PartialSubtitles.completeFirst(tracks) else tracks
+        return remembered?.findIn(subtitles) ?: getPreferredTrackIndex(subtitles) ?: subtitles.firstOrNull()
+    }
+
     private fun containsLang(track: VideoTrack, locale: Locale): Boolean {
         val localName = locale.getDisplayName(locale)
         val englishName = locale.getDisplayName(Locale.ENGLISH).substringBefore(" (")

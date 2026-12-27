@@ -18,6 +18,7 @@ fun AnimeHistoryEntry.toHistoryEntry(sourceName: String): HistoryEntry = History
     isInLibrary = coverData.isAnimeFavorite,
     isSeen = episodeSeen,
     progress = if (!episodeSeen) HistoryProgress(lastSecondSeen, totalSeconds) else null,
+    previewUrl = previewUrl,
 )
 
 // The background fetcher and its cache key take a whole Anime, so only the fields they read are filled in.

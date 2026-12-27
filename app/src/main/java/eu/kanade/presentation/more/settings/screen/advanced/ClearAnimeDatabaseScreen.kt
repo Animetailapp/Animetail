@@ -18,7 +18,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -28,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,6 +71,7 @@ import tachiyomi.domain.source.anime.model.StubAnimeSource
 import tachiyomi.domain.source.anime.service.AnimeSourceManager
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
+import tachiyomi.i18n.tail.TLMR
 import tachiyomi.mi.data.AnimeDatabase
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
@@ -88,7 +89,9 @@ fun ClearAnimeDatabaseScreen() {
     val scope = rememberCoroutineScope()
     val confirmClear by remember { context.appGraph.libraryPreferences.confirmDatabaseClear }.collectAsState()
 
-    fun clearSelected(keepWatchedAnime: Boolean) {
+    var keepWatchedAnime by rememberSaveable { mutableStateOf(true) }
+
+    fun clearSelected() {
         scope.launchUI {
             viewModel.removeAnimeBySourceId(keepWatchedAnime)
             viewModel.clearSelection()
@@ -102,7 +105,6 @@ fun ClearAnimeDatabaseScreen() {
 
         is ClearAnimeDatabaseViewModel.State.Ready -> {
             if (s.showConfirmation) {
-                var keepWatchedAnime by remember { mutableStateOf(true) }
                 AlertDialog(
                     title = {
                         Text(text = stringResource(MR.strings.are_you_sure))
@@ -110,7 +112,7 @@ fun ClearAnimeDatabaseScreen() {
                     onDismissRequest = viewModel::hideConfirmation,
                     confirmButton = {
                         TextButton(
-                            onClick = { clearSelected(keepWatchedAnime) },
+                            onClick = { clearSelected() },
                         ) {
                             Text(text = stringResource(MR.strings.action_ok))
                         }
@@ -125,23 +127,9 @@ fun ClearAnimeDatabaseScreen() {
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Text(text = stringResource(MR.strings.clear_database_text))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = stringResource(MR.strings.clear_db_exclude_read),
-                                    modifier = Modifier.weight(1f),
-                                )
-                                Switch(
-                                    checked = keepWatchedAnime,
-                                    onCheckedChange = { keepWatchedAnime = it },
-                                )
-                            }
                             if (!keepWatchedAnime) {
                                 Text(
-                                    text = stringResource(MR.strings.clear_database_history_warning),
+                                    text = stringResource(TLMR.strings.clear_db_seen_warning),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.error,
                                 )
@@ -192,6 +180,14 @@ fun ClearAnimeDatabaseScreen() {
                         LazyColumn(
                             modifier = Modifier.weight(1f),
                         ) {
+                            item(key = "keep-seen") {
+                                KeepSeenEntriesSwitch(
+                                    label = TLMR.strings.clear_db_keep_seen,
+                                    warning = TLMR.strings.clear_db_seen_warning,
+                                    checked = keepWatchedAnime,
+                                    onCheckedChange = { keepWatchedAnime = it },
+                                )
+                            }
                             items(s.items) { sourceWithCount ->
                                 ClearDatabaseItem(
                                     source = sourceWithCount.source,
@@ -216,9 +212,7 @@ fun ClearAnimeDatabaseScreen() {
                                 if (confirmClear) {
                                     viewModel.showConfirmation()
                                 } else {
-                                    clearSelected(
-                                        keepWatchedAnime = true,
-                                    )
+                                    clearSelected()
                                 }
                             },
                             enabled = s.selection.isNotEmpty(),
