@@ -672,6 +672,8 @@
     <string name="cast_device_type_dlna">DLNA</string>
     <string name="cast_device_type_fire_tv">Fire TV · %1$s</string>
     <string name="cast_device_type_samsung">Samsung · %1$s</string>
+    <string name="pref_swipe_seek_live_video">Mover el video al deslizar para buscar</string>
+    <string name="pref_swipe_seek_live_video_summary">Pausa y mueve el propio video en lugar de mostrar una vista previa pequeña sobre la barra. Los videos en línea pueden tardar un momento en responder</string>
     <string name="upcoming_this_week">Esta semana</string>
     <string name="upcoming_next_week">Próxima semana</string>
     <string name="upcoming_last_week">Semana pasada</string>
