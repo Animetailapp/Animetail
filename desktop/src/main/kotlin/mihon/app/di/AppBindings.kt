@@ -79,6 +79,8 @@ import eu.kanade.tachiyomi.data.cache.AnimeCoverCache
 import eu.kanade.tachiyomi.data.cache.MangaCoverCache
 import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadManager
 import eu.kanade.tachiyomi.data.download.manga.MangaDownloadManager
+import eu.kanade.tachiyomi.ui.download.anime.AnimeDownloadQueueViewModel
+import eu.kanade.tachiyomi.ui.download.manga.MangaDownloadQueueViewModel
 import eu.kanade.tachiyomi.data.library.anime.AnimeLibraryUpdateJob
 import eu.kanade.tachiyomi.data.library.anime.AnimeLibraryUpdateNotifier
 import eu.kanade.tachiyomi.data.library.anime.AnimeMetadataUpdateJob
@@ -510,7 +512,20 @@ object AppBindings {
         MetroInjektRegistrar.registerSingleton(animeExtensionManager, "core")
         MetroInjektRegistrar.registerSingleton(mangaExtensionManager, "core")
         MetroInjektRegistrar.registerSingleton(animeDownloadManager, "core")
+        MetroInjektRegistrar.registerSingleton(animeDownloadManager.provider, "core")
+        MetroInjektRegistrar.registerSingleton(animeDownloadManager.cache, "core")
+        MetroInjektRegistrar.registerSingleton(animeDownloadManager.store, "core")
+        MetroInjektRegistrar.registerSingleton(animeDownloadManager.pendingDeleter, "core")
+        MetroInjektRegistrar.registerSingleton(animeDownloadManager.issueLog, "core")
+        MetroInjektRegistrar.registerSingleton(animeDownloadManager.notifier, "core")
+        MetroInjektRegistrar.registerSingleton(animeDownloadManager.downloader, "core")
         MetroInjektRegistrar.registerSingleton(mangaDownloadManager, "core")
+        MetroInjektRegistrar.registerSingleton(mangaDownloadManager.provider, "core")
+        MetroInjektRegistrar.registerSingleton(mangaDownloadManager.cache, "core")
+        MetroInjektRegistrar.registerSingleton(mangaDownloadManager.store, "core")
+        MetroInjektRegistrar.registerSingleton(mangaDownloadManager.pendingDeleter, "core")
+        MetroInjektRegistrar.registerSingleton(mangaDownloadManager.notifier, "core")
+        MetroInjektRegistrar.registerSingleton(mangaDownloadManager.downloader, "core")
         MetroInjektRegistrar.registerSingleton(animeCoverCache, "core")
         MetroInjektRegistrar.registerSingleton(mangaCoverCache, "core")
         MetroInjektRegistrar.registerSingleton(hosterCache, "core")
@@ -1002,6 +1017,10 @@ object AppBindings {
         viewModelFactory.register { MangaCategoryScreenModel(db) }
         viewModelFactory.register { HomeFeedScreenModel(db) }
         viewModelFactory.register { LibraryUpdateErrorsViewModel(db) }
+
+        // 9. Flow 7: Download Queue ViewModels
+        viewModelFactory.register { AnimeDownloadQueueViewModel(animeDownloadManager) }
+        viewModelFactory.register { MangaDownloadQueueViewModel(mangaDownloadManager) }
 
         MetroInjektRegistrar.registerSingleton(viewModelFactory, "core")
 

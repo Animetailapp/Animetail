@@ -266,6 +266,25 @@ fun DownloadQueueScreen(appState: DesktopAppState) {
             )
         }
 
+        if (selectedTab == 0 && queue.isEmpty()) {
+            val animeVm = remember { appState.createAnimeDownloadQueueViewModel() }
+            val mangaVm = remember { appState.createMangaDownloadQueueViewModel() }
+            eu.kanade.tachiyomi.ui.download.DownloadsTab(
+                animeContent = {
+                    eu.kanade.tachiyomi.ui.download.anime.AnimeDownloadQueueScreen(viewModel = animeVm)
+                },
+                mangaContent = {
+                    eu.kanade.tachiyomi.ui.download.manga.MangaDownloadQueueScreen(viewModel = mangaVm)
+                },
+            )
+            return
+        }
+        if (selectedTab == 1 && failedTasks.isEmpty()) {
+            eu.kanade.tachiyomi.ui.download.anime.AnimeDownloadIssuesScreen(
+                issueLog = appState.animeDownloadManager.issueLog,
+            )
+            return
+        }
         if (selectedTab == 0) {
             if (queue.isNotEmpty()) {
                 Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp)) {

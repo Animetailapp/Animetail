@@ -1186,6 +1186,27 @@ class DesktopAppState(
         }
     }
 
+    fun createDownloadedTitlesViewModel(): eu.kanade.tachiyomi.ui.download.library.DownloadedTitlesViewModel =
+        eu.kanade.tachiyomi.ui.download.library.DownloadedTitlesViewModel(
+            downloadManager = downloadManager,
+            storageDir = File(paths.rootDir, "downloads"),
+            sourceNameResolver = { sid ->
+                extensionManager.sources.value.firstOrNull { it.id == sid }?.name ?: sid.toString()
+            },
+        )
+
+    val animeDownloadManager: eu.kanade.tachiyomi.data.download.anime.AnimeDownloadManager
+        get() = appGraph.resolve()
+
+    val mangaDownloadManager: eu.kanade.tachiyomi.data.download.manga.MangaDownloadManager
+        get() = appGraph.resolve()
+
+    fun createAnimeDownloadQueueViewModel(): eu.kanade.tachiyomi.ui.download.anime.AnimeDownloadQueueViewModel =
+        viewModelFactory.create()
+
+    fun createMangaDownloadQueueViewModel(): eu.kanade.tachiyomi.ui.download.manga.MangaDownloadQueueViewModel =
+        viewModelFactory.create()
+
     fun shutdown() {
         runCatching { autoUpdateJob?.cancel() }
         runCatching { mpvController.stopCurrent() }
