@@ -291,6 +291,19 @@ class DesktopAppState(
     val trustMangaExtension: eu.kanade.domain.extension.manga.interactor.TrustMangaExtension by lazy { appGraph.resolve() }
     val getEnabledAnimeSources: eu.kanade.domain.source.anime.interactor.GetEnabledAnimeSources by lazy { appGraph.resolve() }
     val getEnabledMangaSources: eu.kanade.domain.source.manga.interactor.GetEnabledMangaSources by lazy { appGraph.resolve() }
+    val animeCastController: eu.kanade.tachiyomi.ui.entries.anime.cast.AnimeCastController by lazy { appGraph.resolve() }
+
+    fun createAnimeViewModel(entry: MediaEntry): eu.kanade.tachiyomi.ui.entries.anime.AnimeViewModel =
+        eu.kanade.tachiyomi.ui.entries.anime.AnimeViewModel(this, entry)
+
+    fun createMangaViewModel(entry: MediaEntry): eu.kanade.tachiyomi.ui.entries.manga.MangaViewModel =
+        eu.kanade.tachiyomi.ui.entries.manga.MangaViewModel(this, entry)
+
+    fun createAnimeImageScreenModel(entry: MediaEntry): eu.kanade.tachiyomi.ui.entries.anime.AnimeImageScreenModel =
+        eu.kanade.tachiyomi.ui.entries.anime.AnimeImageScreenModel(this, entry)
+
+    fun createMangaCoverViewModel(entry: MediaEntry): eu.kanade.tachiyomi.ui.entries.manga.MangaCoverViewModel =
+        eu.kanade.tachiyomi.ui.entries.manga.MangaCoverViewModel(this, entry)
 
     val discordRpc: DiscordRpcService = DiscordRpcService(
         scope = scope,

@@ -104,8 +104,8 @@ import eu.kanade.tachiyomi.ui.browse.manga.source.browse.BrowseMangaSourceScreen
 import eu.kanade.presentation.category.CategoriesManagerScreen
 import eu.kanade.presentation.download.library.DownloadQueueScreen
 import eu.kanade.presentation.download.library.DownloadsLibraryScreen
-import eu.kanade.presentation.entries.anime.MediaDetailScreen as AnimeMediaDetailScreen
-import eu.kanade.presentation.entries.manga.MangaScreen as MangaMediaDetailScreen
+import eu.kanade.tachiyomi.ui.entries.anime.AnimeScreen as AnimeMediaDetailScreen
+import eu.kanade.tachiyomi.ui.entries.manga.MangaScreen as MangaMediaDetailScreen
 import eu.kanade.presentation.home.HomeFeedScreen
 import eu.kanade.presentation.libraryupdateerror.LibraryUpdateErrorsScreen
 import eu.kanade.presentation.more.MoreScreen
@@ -441,9 +441,9 @@ fun AppShell(appState: DesktopAppState) {
                             is DesktopRoute.SourceFeed -> SourceFeedScreen(appState, r.source)
 
                             is DesktopRoute.Detail -> if (r.entry.mediaType == MediaType.MANGA) {
-                                MangaMediaDetailScreen(appState = appState, initialEntry = r.entry)
+                                MangaMediaDetailScreen(appState = appState, entry = r.entry)
                             } else {
-                                AnimeMediaDetailScreen(appState = appState, initialEntry = r.entry)
+                                AnimeMediaDetailScreen(appState = appState, entry = r.entry)
                             }
 
                             is DesktopRoute.Player -> EmbeddedPlayerScreen(

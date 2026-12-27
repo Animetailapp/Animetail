@@ -117,6 +117,7 @@ import eu.kanade.tachiyomi.ui.browse.manga.source.MangaSourcesFilterViewModel
 import eu.kanade.tachiyomi.ui.browse.manga.source.MangaSourcesViewModel
 import eu.kanade.tachiyomi.ui.browse.manga.source.globalsearch.GlobalMangaSearchViewModel
 import eu.kanade.tachiyomi.ui.browse.manga.source.globalsearch.MangaSearchViewModel
+import eu.kanade.tachiyomi.ui.entries.anime.cast.AnimeCastController
 import eu.kanade.tachiyomi.ui.player.settings.AdvancedPlayerPreferences
 import eu.kanade.tachiyomi.ui.player.settings.AudioPreferences
 import eu.kanade.tachiyomi.ui.player.settings.CastSubtitlePreferences
@@ -809,6 +810,7 @@ object AppBindings {
             register { MigrateAnimeSearchViewModel(extensionManager) }
             register { MigrateMangaSearchViewModel(extensionManager) }
         }
+        MetroInjektRegistrar.registerSingleton(AnimeCastController(), "core")
         MetroInjektRegistrar.registerSingleton(viewModelFactory, "core")
     }
 }

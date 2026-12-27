@@ -2029,7 +2029,7 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
                                             }
                                         }
                                         if (queueItems.isNotEmpty()) {
-                                            CastSessionManager.enqueue(queueItems, replace = true)
+                                            appState.animeCastController.enqueue(queueItems, replace = true)
                                             showCastDialog = true
                                         } else {
                                             appState.showMessage(
@@ -2102,18 +2102,28 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
     }
 
     if (showTrackerDialog) {
-        MultiTrackerDialog(appState, entry, tracks) { showTrackerDialog = false }
+        if (entry.mediaType == MediaType.MANGA) {
+            eu.kanade.tachiyomi.ui.entries.manga.track.MangaTrackInfoDialog(appState, entry, tracks) {
+                showTrackerDialog = false
+            }
+        } else {
+            MultiTrackerDialog(appState, entry, tracks) { showTrackerDialog = false }
+        }
     }
 
     if (showEditInfoDialog) {
-        EditInfoDialog(appState, entry) { showEditInfoDialog = false }
+        if (entry.mediaType == MediaType.MANGA) {
+            eu.kanade.tachiyomi.ui.entries.manga.EditMangaDialog(appState, entry) { showEditInfoDialog = false }
+        } else {
+            EditInfoDialog(appState, entry) { showEditInfoDialog = false }
+        }
     }
 
     if (showNotesDialog) {
         if (entry.mediaType == MediaType.MANGA) {
-            MangaNotesDialog(appState, entry) { showNotesDialog = false }
+            eu.kanade.tachiyomi.ui.entries.manga.notes.MangaNotesScreen(appState, entry) { showNotesDialog = false }
         } else {
-            EditNotesDialog(appState, entry) { showNotesDialog = false }
+            eu.kanade.tachiyomi.ui.entries.anime.notes.AnimeNotesScreen(appState, entry) { showNotesDialog = false }
         }
     }
 
@@ -2130,7 +2140,7 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
     }
 
     if (showCastDialog) {
-        eu.kanade.presentation.entries.anime.components.cast.CastSendDialog(
+        eu.kanade.tachiyomi.ui.entries.anime.cast.AnimeCastDialogs(
             onDismiss = { showCastDialog = false },
             onCopyText = { text ->
                 copyToClipboard(text)
