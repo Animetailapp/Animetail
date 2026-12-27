@@ -28,6 +28,10 @@ fun chapterReleases(mangaTitle: String, chapters: List<NamedChapter>): List<Rele
     }
 }
 
+/** The highest number of the [chapters] of one manga, or `null` when neither the source nor their names give one. */
+fun latestChapterNumber(mangaTitle: String, chapters: List<NamedChapter>): Double? =
+    chapterReleases(mangaTitle, chapters).maxOfOrNull { it.number }?.takeIf { it >= 0 }
+
 private fun numberInName(mangaTitle: String, name: String): Double {
     val missingNumber = MissingNumber.find(name) ?: return ChapterRecognition.parseChapterNumber(mangaTitle, name)
     // Only a number that opens the rest is the chapter's; any other one belongs to its title.
