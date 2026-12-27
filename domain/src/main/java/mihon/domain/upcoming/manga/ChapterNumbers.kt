@@ -3,6 +3,11 @@ package mihon.domain.upcoming.manga
 import mihon.domain.upcoming.model.Release
 import tachiyomi.domain.items.chapter.service.ChapterRecognition
 
+// Some sources write their missing number too, as in "Chapter 0: Chapter 73" or "Chapter 0: A title".
+private val MissingNumber = Regex("""^\s*chapter\s+0(\.0)?\s*:\s*""", RegexOption.IGNORE_CASE)
+private val LeadingNumber = Regex("""^(?:(?:chapter|ch\.?)\s*)?(\d+(?:\.\d+)?)\b""", RegexOption.IGNORE_CASE)
+private const val UNKNOWN_NUMBER = -1.0
+
 /** A chapter with the [name] and [number] its source gave it. */
 data class NamedChapter(val name: String, val number: Double, val uploadedAt: Long)
 
@@ -14,10 +19,17 @@ fun chapterReleases(mangaTitle: String, chapters: List<NamedChapter>): List<Rele
     val isUnnumbered = chapters.all { it.number <= 0 }
     return chapters.map { chapter ->
         val number = if (isUnnumbered) {
-            ChapterRecognition.parseChapterNumber(mangaTitle, chapter.name)
+            numberInName(mangaTitle, chapter.name)
         } else {
             chapter.number
         }
         Release(number, chapter.uploadedAt)
     }
+}
+
+private fun numberInName(mangaTitle: String, name: String): Double {
+    val missingNumber = MissingNumber.find(name) ?: return ChapterRecognition.parseChapterNumber(mangaTitle, name)
+    // Only a number that opens the rest is the chapter's; any other one belongs to its title.
+    val rest = name.substring(missingNumber.range.last + 1)
+    return LeadingNumber.find(rest)?.groupValues?.get(1)?.toDouble() ?: UNKNOWN_NUMBER
 }

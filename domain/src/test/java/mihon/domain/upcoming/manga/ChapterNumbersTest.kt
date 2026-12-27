@@ -14,6 +14,19 @@ class ChapterNumbersTest {
     }
 
     @Test
+    fun `the 0 a source writes in the name isn't the number`() {
+        assertEquals(
+            listOf(73.0, 72.5, -1.0, -1.0),
+            numbersOf(
+                "Chapter 0: Chapter 73" to 0.0,
+                "Chapter 0: 72.5" to 0.0,
+                "Chapter 0: Triumphant Moment" to 0.0,
+                "Chapter 0: The Top 1000 Players" to 0.0,
+            ),
+        )
+    }
+
+    @Test
     fun `a prologue keeps its 0 when the other chapters are numbered`() {
         assertEquals(listOf(1.0, 0.0), numbersOf("Chapter 1" to 1.0, "Prologue 3" to 0.0))
     }
