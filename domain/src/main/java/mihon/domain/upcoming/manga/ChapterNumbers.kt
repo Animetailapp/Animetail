@@ -5,7 +5,8 @@ import tachiyomi.domain.items.chapter.service.ChapterRecognition
 
 // Some sources write their missing number too, as in "Chapter 0: Chapter 73" or "Chapter 0: A title".
 private val MissingNumber = Regex("""^\s*chapter\s+0(\.0)?\s*:\s*""", RegexOption.IGNORE_CASE)
-private val LeadingNumber = Regex("""^(?:(?:chapter|ch\.?)\s*)?(\d+(?:\.\d+)?)\b""", RegexOption.IGNORE_CASE)
+private val LeadingNumber =
+    Regex("""^(?:(?:chapter|ch\.?|cap[ií]tulo|cap\.?)\s*)?#?(\d+(?:\.\d+)?)\b""", RegexOption.IGNORE_CASE)
 private const val UNKNOWN_NUMBER = -1.0
 
 /** A chapter with the [name] and [number] its source gave it. */

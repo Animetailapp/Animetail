@@ -27,6 +27,14 @@ class ChapterNumbersTest {
     }
 
     @Test
+    fun `the number after the 0 is read from Spanish names too`() {
+        assertEquals(
+            listOf(54.0, 50.0),
+            numbersOf("Chapter 0: Capítulo #54: Kurotsuna Mikuni" to 0.0, "Capítulo #50: El dragón" to 0.0),
+        )
+    }
+
+    @Test
     fun `a prologue keeps its 0 when the other chapters are numbered`() {
         assertEquals(listOf(1.0, 0.0), numbersOf("Chapter 1" to 1.0, "Prologue 3" to 0.0))
     }
