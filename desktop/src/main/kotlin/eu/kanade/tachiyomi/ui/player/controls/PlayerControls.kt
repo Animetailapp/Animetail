@@ -1,22 +1,33 @@
 package eu.kanade.tachiyomi.ui.player.controls
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 /**
- * 1:1 desktop port of Android's `PlayerControls` overlay container.
+ * 1:1 desktop port of Android's `PlayerControls` container.
+ *
+ * When [useDockedBars] is `true`, top/bottom controls and side panels are laid out strictly
+ * outside [videoContent] so heavyweight AWT `SwingPanel` video surfaces (`libmpv`) have zero
+ * z-order overlap on Windows.
  */
 @Composable
 fun PlayerControls(
@@ -28,12 +39,79 @@ fun PlayerControls(
     bottomLeft: @Composable () -> Unit,
     bottomRight: @Composable () -> Unit,
     modifier: Modifier = Modifier,
+    useDockedBars: Boolean = false,
+    enter: EnterTransition = fadeIn(),
+    exit: ExitTransition = fadeOut(),
+    videoContent: @Composable BoxScope.() -> Unit = {},
+    sidePanelContent: @Composable () -> Unit = {},
+    skipBarContent: @Composable () -> Unit = {},
 ) {
+    if (useDockedBars) {
+        Column(modifier = modifier.fillMaxSize().background(Color.Black)) {
+            AnimatedVisibility(visible = controlsShown, enter = enter, exit = exit) {
+                Surface(
+                    color = Color(0xFF141418),
+                    contentColor = Color.White,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(modifier = Modifier.weight(1f)) {
+                            topLeft()
+                        }
+                        topRight()
+                    }
+                }
+            }
+
+            Row(modifier = Modifier.weight(1f).fillMaxWidth().background(Color.Black)) {
+                Box(modifier = Modifier.weight(1f).fillMaxHeight().background(Color.Black)) {
+                    videoContent()
+                    Box(modifier = Modifier.align(Alignment.Center)) {
+                        middle()
+                    }
+                }
+                sidePanelContent()
+            }
+
+            skipBarContent()
+
+            AnimatedVisibility(visible = controlsShown, enter = enter, exit = exit) {
+                Surface(
+                    color = Color(0xFF141418),
+                    contentColor = Color.White,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        seekBar()
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            bottomLeft()
+                            bottomRight()
+                        }
+                    }
+                }
+            }
+        }
+        return
+    }
+
     Box(modifier = modifier.fillMaxSize()) {
+        videoContent()
+
         AnimatedVisibility(
             visible = controlsShown,
-            enter = fadeIn(),
-            exit = fadeOut(),
+            enter = enter,
+            exit = exit,
             modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(12.dp),
         ) {
             Row(
@@ -52,8 +130,8 @@ fun PlayerControls(
 
         AnimatedVisibility(
             visible = controlsShown,
-            enter = fadeIn(),
-            exit = fadeOut(),
+            enter = enter,
+            exit = exit,
             modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(12.dp),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
