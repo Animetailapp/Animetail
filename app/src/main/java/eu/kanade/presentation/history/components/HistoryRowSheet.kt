@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cast
+import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.DoneAll
@@ -39,6 +40,7 @@ fun HistoryRowSheet(
     media: HistoryMedia,
     timeFormatter: DateTimeFormatter,
     actions: HistoryActions,
+    onSelect: () -> Unit,
     onDismissRequest: () -> Unit,
 ) {
     val entry = row.latest
@@ -79,6 +81,10 @@ fun HistoryRowSheet(
                     actions.onMarkSeen(entry.titleId, row.unseenItemIds)
                     onDismissRequest()
                 }
+            }
+            SheetAction(Icons.Outlined.Checklist, stringResource(TLMR.strings.history_select)) {
+                onSelect()
+                onDismissRequest()
             }
             SheetAction(Icons.Outlined.Info, stringResource(MR.strings.history_open_details)) {
                 actions.onClickCover(entry)

@@ -7,6 +7,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 
 private val RailX = 20.dp
@@ -37,7 +38,8 @@ fun Modifier.timelineRail(
 ): Modifier {
     if (!insets.showRail) return this
     return drawBehind {
-        val x = RailX.toPx()
+        val fromStart = RailX.toPx()
+        val x = if (layoutDirection == LayoutDirection.Ltr) fromStart else size.width - fromStart
         val dotCenter = Offset(x, dotY.toPx())
         val lineTop = if (lineStartsAtDot) dotCenter.y else 0f
         drawLine(lineColor, Offset(x, lineTop), Offset(x, size.height), strokeWidth = RailWidth.toPx())
