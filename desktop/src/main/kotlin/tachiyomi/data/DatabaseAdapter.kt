@@ -1,5 +1,6 @@
 package tachiyomi.data
 
+import app.cash.sqldelight.ColumnAdapter
 import eu.kanade.tachiyomi.animesource.model.AnimeUpdateStrategy
 import eu.kanade.tachiyomi.animesource.model.Credit
 import eu.kanade.tachiyomi.animesource.model.FetchType
@@ -10,11 +11,6 @@ import kotlinx.serialization.json.JsonObject
 import mihon.core.common.extensions.toByteArray
 import mihon.core.common.extensions.toJsonObject
 import java.util.Date
-
-interface ColumnAdapter<T : Any, S : Any> {
-    fun decode(databaseValue: S): T
-    fun encode(value: T): S
-}
 
 object DateColumnAdapter : ColumnAdapter<Date, Long> {
     override fun decode(databaseValue: Long): Date = Date(databaseValue)

@@ -22,6 +22,10 @@ class DesktopDatabase(val dbFile: File) : Closeable {
     private val _changes = MutableStateFlow(0L)
     val changes: StateFlow<Long> = _changes.asStateFlow()
 
+    val sqlDelight: AndroidSqlDelightStore
+    val mangaDatabase: tachiyomi.data.Database get() = sqlDelight.mangaDatabase
+    val animeDatabase: tachiyomi.mi.data.AnimeDatabase get() = sqlDelight.animeDatabase
+
     init {
         dbFile.parentFile?.mkdirs()
         connection = DriverManager.getConnection("jdbc:sqlite:${dbFile.absolutePath}")
@@ -34,6 +38,8 @@ class DesktopDatabase(val dbFile: File) : Closeable {
             createSchema()
             migrateSchema()
         }
+        sqlDelight = AndroidSqlDelightStore(dbFile.parentFile ?: File("."))
+        sqlDelight.migrateFromLegacyIfNeeded(dbFile)
     }
 
     private fun notifyChanged() {
@@ -2363,6 +2369,7 @@ class DesktopDatabase(val dbFile: File) : Closeable {
     )
 
     override fun close() {
+        runCatching { sqlDelight.close() }
         synchronized(lock) {
             runCatching { connection.close() }
         }

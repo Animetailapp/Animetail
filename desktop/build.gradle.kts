@@ -7,7 +7,25 @@ plugins {
     alias(libs.plugins.compose.multiplatform)
     alias(libs.plugins.kotlin.compose.compiler)
     alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.sqldelight)
     alias(mihonx.plugins.spotless)
+}
+
+sqldelight {
+    databases {
+        create("Database") {
+            packageName.set("tachiyomi.data")
+            dialect(libs.sqldelight.sqliteDialect338)
+            srcDirs.from(rootProject.file("data/src/main/sqldelight"))
+            generateAsync.set(false)
+        }
+        create("AnimeDatabase") {
+            packageName.set("tachiyomi.mi.data")
+            dialect(libs.sqldelight.sqliteDialect338)
+            srcDirs.from(rootProject.file("data/src/main/sqldelightanime"))
+            generateAsync.set(false)
+        }
+    }
 }
 
 kotlin {
@@ -60,6 +78,8 @@ dependencies {
     implementation(libs.dex2jar.translator)
     implementation(libs.apk.parser)
     implementation(libs.sqlite.jdbc)
+    implementation(libs.sqldelight.coroutines)
+    implementation(libs.sqldelight.async)
     implementation(libs.org.json)
     implementation(libs.jna)
     implementation("org.mozilla:rhino:1.8.0")

@@ -620,6 +620,10 @@ object AppBindings {
         val mangaUpdatesRepo = MangaUpdatesRepositoryImpl(db)
 
         MetroInjektRegistrar.registerSingleton(databaseBindings, "repo")
+        MetroInjektRegistrar.registerSingleton(db.sqlDelight, "repo")
+        MetroInjektRegistrar.registerSingleton<tachiyomi.data.Database>(db.mangaDatabase, "repo")
+        MetroInjektRegistrar.registerSingleton<tachiyomi.mi.data.AnimeDatabase>(db.animeDatabase, "repo")
+        MetroInjektRegistrar.registerSingleton<app.cash.sqldelight.db.SqlDriver>(db.sqlDelight.mangaDriver, "repo")
         MetroInjektRegistrar.registerBinding<AnimeDatabaseHandler, AndroidAnimeDatabaseHandler>(animeDatabaseHandler, "repo")
         MetroInjektRegistrar.registerBinding<MangaDatabaseHandler, AndroidMangaDatabaseHandler>(mangaDatabaseHandler, "repo")
         MetroInjektRegistrar.registerBinding<DatabaseRepository, DatabaseRepositoryImpl>(databaseRepository, "repo")
