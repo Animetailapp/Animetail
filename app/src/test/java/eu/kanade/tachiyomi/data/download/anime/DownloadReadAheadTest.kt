@@ -24,7 +24,7 @@ class DownloadReadAheadTest {
     @Test
     fun `parallel ranges are read back in order`() {
         val file = ByteArray(10_000) { (it % 251).toByte() }
-        val stream = ParallelRangeStream(100, file.size.toLong(), 1_000, 3, executor) { from, to ->
+        val stream = ParallelRangeStream(100, file.size.toLong(), 1_000, { 3 }, executor) { from, to ->
             file.copyOfRange(from.toInt(), to.toInt() + 1)
         }
 
@@ -34,7 +34,7 @@ class DownloadReadAheadTest {
     @Test
     fun `no more chunks are fetched than allowed ahead`() {
         val requested = Collections.synchronizedList(mutableListOf<Long>())
-        val stream = ParallelRangeStream(0, 10_000, 1_000, 2, executor) { from, to ->
+        val stream = ParallelRangeStream(0, 10_000, 1_000, { 2 }, executor) { from, to ->
             requested += from
             ByteArray((to - from + 1).toInt())
         }
@@ -48,7 +48,7 @@ class DownloadReadAheadTest {
 
     @Test
     fun `a chunk that fails fails the read`() {
-        val stream = ParallelRangeStream(0, 3_000, 1_000, 2, executor) { from, to ->
+        val stream = ParallelRangeStream(0, 3_000, 1_000, { 2 }, executor) { from, to ->
             if (from == 1_000L) throw IOException("HTTP 403")
             ByteArray((to - from + 1).toInt())
         }

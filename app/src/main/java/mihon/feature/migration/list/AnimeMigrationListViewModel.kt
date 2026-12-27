@@ -132,9 +132,16 @@ class AnimeMigrationListViewModel(
                         try {
                             val newAnime = sourceManager.getOrStub(
                                 result.first.source,
-                            ).getAnimeDetails(result.first.toSAnime())
+                            ).getAnimeEpisodeUpdate(
+                                anime = result.first.toSAnime(),
+                                episodes = emptyList(),
+                                fetchDetails = true,
+                                fetchEpisodes = false,
+                            ).anime
                             updateAnime.awaitUpdateFromSource(result.first, newAnime, true)
-                        } catch (_: Exception) {
+                        } catch (e: Throwable) {
+                            if (e is CancellationException) throw e
+                            logcat(LogPriority.WARN, e)
                         }
                     }
 
@@ -189,9 +196,15 @@ class AnimeMigrationListViewModel(
 
             val localAnime = networkToLocalAnime.await(searchResult)
             try {
-                val episodes = source.getEpisodeList(localAnime.toSAnime())
+                val episodes = source.getAnimeEpisodeUpdate(
+                    anime = localAnime.toSAnime(),
+                    episodes = emptyList(),
+                    fetchDetails = false,
+                    fetchEpisodes = true,
+                ).episodes
                 syncEpisodesWithSource.await(episodes, localAnime, source)
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
+                if (e is CancellationException) throw e
                 logcat(LogPriority.ERROR, e)
             }
             localAnime to getEpisodeInfo(localAnime.id)
