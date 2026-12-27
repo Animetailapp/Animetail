@@ -13,8 +13,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.zacsweers.metrox.viewmodel.metroViewModel
+import eu.kanade.domain.history.HistoryLayout
 import eu.kanade.domain.history.HistoryMedia
 import eu.kanade.domain.history.pageDistance
 import eu.kanade.domain.history.pagerBlend
@@ -33,7 +35,9 @@ import eu.kanade.tachiyomi.ui.history.manga.MangaHistoryViewModel
 import eu.kanade.tachiyomi.ui.history.manga.mangaHistoryTab
 import eu.kanade.tachiyomi.ui.main.MainActivity
 import kotlinx.collections.immutable.persistentListOf
+import mihon.app.di.appGraph
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.util.collectAsState
 
 @Composable
 fun HistoriesTab() {
@@ -53,6 +57,7 @@ fun HistoriesTab() {
     var rowSwiping by remember { mutableStateOf(false) }
     val onRowSwipe = remember { { swiping: Boolean -> rowSwiping = swiping } }
     val pagerState = rememberPagerState { TabMedia.size }
+    val layout by remember { context.appGraph.uiPreferences.historyLayout }.collectAsState()
     val topBar = remember(pagerState) {
         HistoryTopBarState { media ->
             pageDistance(TabMedia.indexOf(media), pagerState.currentPage, pagerState.currentPageOffsetFraction)
@@ -83,6 +88,7 @@ fun HistoriesTab() {
             topBarOpacity = { pagerState.blend { topBar.opacity(TabMedia[it]) } },
             overlayBackground = { HistoryBackdropLayer(topBar, it) },
             overlaySegments = MediaSegments,
+            overlayTabsMinHeight = if (layout == HistoryLayout.Compact) 44.dp else 60.dp,
             overlayTabsDrop = { pagerState.blend { topBar.tabsDrop(TabMedia[it]) } },
             scrollPageToTop = { topBar.scrollToTop(TabMedia[it]) },
             pageScrollState = { topBar.scrollState(TabMedia[it]) },
