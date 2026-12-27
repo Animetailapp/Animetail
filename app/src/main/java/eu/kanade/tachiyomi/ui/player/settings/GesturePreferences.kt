@@ -27,6 +27,7 @@ class GesturePreferences(
         "pref_gesture_horizontal_swipe",
         HorizontalSwipeGesture.Seek,
     )
+    fun swipeSeekLiveVideo() = preferenceStore.getBoolean("pref_swipe_seek_live_video", false)
     fun showSeekBar() = preferenceStore.getBoolean("pref_show_seekbar", false)
     fun defaultIntroLength() = preferenceStore.getInt("pref_default_intro_length", 85)
     fun skipLengthPreference() = preferenceStore.getInt("pref_skip_length_preference", 10)

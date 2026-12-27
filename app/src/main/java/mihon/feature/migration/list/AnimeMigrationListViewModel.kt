@@ -18,6 +18,7 @@ import eu.kanade.domain.entries.anime.model.toSAnime
 import eu.kanade.domain.items.episode.interactor.SyncEpisodesWithSource
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.animesource.AnimeCatalogueSource
+import eu.kanade.tachiyomi.animesource.AnimeSource
 import eu.kanade.tachiyomi.source.anime.getNameForAnimeInfo
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
@@ -132,9 +133,16 @@ class AnimeMigrationListViewModel(
                         try {
                             val newAnime = sourceManager.getOrStub(
                                 result.first.source,
-                            ).getAnimeDetails(result.first.toSAnime())
+                            ).getAnimeEpisodeUpdate(
+                                anime = result.first.toSAnime(),
+                                episodes = emptyList(),
+                                fetchDetails = true,
+                                fetchEpisodes = false,
+                            ).anime
                             updateAnime.awaitUpdateFromSource(result.first, newAnime, true)
-                        } catch (_: Exception) {
+                        } catch (e: Throwable) {
+                            if (e is CancellationException) throw e
+                            logcat(LogPriority.WARN, e)
                         }
                     }
 
@@ -188,17 +196,28 @@ class AnimeMigrationListViewModel(
             if (searchResult == null || (searchResult.url == anime.url && source.id == anime.source)) return null
 
             val localAnime = networkToLocalAnime.await(searchResult)
-            try {
-                val episodes = source.getEpisodeList(localAnime.toSAnime())
-                syncEpisodesWithSource.await(episodes, localAnime, source)
-            } catch (e: Exception) {
-                logcat(LogPriority.ERROR, e)
-            }
+            fetchEpisodes(localAnime, source)
             localAnime to getEpisodeInfo(localAnime.id)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
             null
+        }
+    }
+
+    /** Saves the episodes the source lists for [anime], so the list can tell how far it goes. */
+    private suspend fun fetchEpisodes(anime: Anime, source: AnimeSource) {
+        try {
+            val episodes = source.getAnimeEpisodeUpdate(
+                anime = anime.toSAnime(),
+                episodes = emptyList(),
+                fetchDetails = false,
+                fetchEpisodes = true,
+            ).episodes
+            syncEpisodesWithSource.await(episodes, anime, source)
+        } catch (e: Throwable) {
+            if (e is CancellationException) throw e
+            logcat(LogPriority.ERROR, e)
         }
     }
 
@@ -283,6 +302,7 @@ class AnimeMigrationListViewModel(
             updateMigrationProgress()
             val targetAnime = getAnime.await(targetAnimeId)
             if (targetAnime != null) {
+                sourceManager.get(targetAnime.source)?.let { fetchEpisodes(targetAnime, it) }
                 val successResult = targetAnime.toSuccessSearchResult()
                 item.searchResult.value = successResult
             } else {

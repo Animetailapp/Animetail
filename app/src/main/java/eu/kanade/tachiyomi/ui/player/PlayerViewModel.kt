@@ -69,6 +69,7 @@ import eu.kanade.tachiyomi.animesource.model.SerializableHoster.Companion.toHost
 import eu.kanade.tachiyomi.animesource.model.ThumbnailInfo
 import eu.kanade.tachiyomi.animesource.model.TileInfo
 import eu.kanade.tachiyomi.animesource.model.TimeStamp
+import eu.kanade.tachiyomi.animesource.model.Track
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.data.cache.AnimeBackgroundCache
@@ -120,7 +121,6 @@ import eu.kanade.tachiyomi.ui.player.utils.ChapterUtils.Companion.getStringRes
 import eu.kanade.tachiyomi.ui.player.utils.EpisodeCompletionTracker
 import eu.kanade.tachiyomi.ui.player.utils.EpisodeProgressSaver
 import eu.kanade.tachiyomi.ui.player.utils.LanguageTags
-import eu.kanade.tachiyomi.ui.player.utils.PartialSubtitles
 import eu.kanade.tachiyomi.ui.player.utils.PlaybackEarlyEndDetector
 import eu.kanade.tachiyomi.ui.player.utils.PlaybackStallDetector
 import eu.kanade.tachiyomi.ui.player.utils.RememberedTrack
@@ -211,6 +211,9 @@ private const val EXTRACTION_PERMITS = 2
 
 // Video index of a remembered video, resolved by title once its hoster is loaded.
 private const val REMEMBERED_VIDEO = -2
+
+// mpv only gives a track its id once it is loaded
+private const val NOT_LOADED_TRACK_ID = -2
 
 // Leaves several minutes of a regular episode to get the next one ready.
 private const val PRELOAD_NEXT_EPISODE_PROGRESS = 0.75
@@ -607,14 +610,7 @@ class PlayerViewModel(
             mpv.setPropertyBoolean("secondary-sid", false)
             updateSubtitle(-1, -1)
         } else {
-            val subtitles = if (playerPreferences.rememberTrackChoices().get()) {
-                PartialSubtitles.completeFirst(subtitleTracks.value)
-            } else {
-                subtitleTracks.value
-            }
-            val preferredSubtitle = remembered.subtitle?.findIn(subtitles)
-                ?: trackSelect.getPreferredTrackIndex(subtitles)
-            (preferredSubtitle ?: subtitles.firstOrNull())?.let {
+            initialSubtitle(subtitleTracks.value)?.let {
                 if (mpv.getPropertyInt("sid") != it.id) {
                     mpv.setPropertyInt("sid", it.id)
                 } else {
@@ -645,6 +641,35 @@ class PlayerViewModel(
         isLoadingTracks.update { _ -> true }
         updateIsLoadingEpisode(false)
         setPausedState()
+    }
+
+    private fun initialSubtitle(tracks: List<VideoTrack>): VideoTrack? = trackSelect.getInitialSubtitle(
+        tracks = tracks,
+        remembered = rememberedTracks().subtitle,
+        completeFirst = playerPreferences.rememberTrackChoices().get(),
+    )
+
+    /**
+     * Which of the [external] subtitles the video will start with, the only ones it has to wait for. Null when it
+     * starts with subtitles of its own or without any.
+     */
+    fun externalSubtitleToStartWith(external: List<Track>): Track? {
+        if (!populateTracks()) return null
+        val listed = external.map { VideoTrack(id = NOT_LOADED_TRACK_ID, name = it.lang, language = null) }
+        val chosen = initialSubtitle(subtitleTracks.value + listed)
+        return external.getOrNull(listed.indexOfFirst { it === chosen })
+    }
+
+    /**
+     * Called when the subtitles that weren't waited for are loaded. They may include the ones made for the audio
+     * track, or be the only ones if those the video had to start with failed.
+     *
+     * @param startSubtitle the ones selected before loading these; a different selection now is the user's.
+     */
+    fun onRemainingSubtitlesLoaded(startSubtitle: Int?) {
+        if (mpv.getPropertyInt("sid") != startSubtitle || !populateTracks()) return
+        if (startSubtitle == null) initialSubtitle(subtitleTracks.value)?.let { mpv.setPropertyInt("sid", it.id) }
+        followAudioWithSubtitles(selectedAudio.value)
     }
 
     @Immutable
@@ -806,7 +831,8 @@ class PlayerViewModel(
         // casting, the device's position is the one shown and saved.
         if (isCasting.value) return false
         if (!paused.value) forgetCastPosition()
-        onSecondReached(pos.toInt(), videoDuration.toInt())
+        // Swiping past the end isn't watching it: the episode would be marked as seen
+        if (gestureSeekAmount.value == null) onSecondReached(pos.toInt(), videoDuration.toInt())
         _pos.update { pos }
         return true
     }
@@ -993,6 +1019,12 @@ class PlayerViewModel(
         forgetCastPosition()
         earlyEndDetector.onSeekRequested()
         mpv.command("seek", position.toString(), if (precise) "absolute" else "absolute+keyframes")
+    }
+
+    /** Shows the frame near [position] while the user is still swiping; reaching the end would start the next episode. */
+    fun previewSeek(position: Int) {
+        val lastPosition = (duration.value.toInt() - PREVIEW_SEEK_END_MARGIN_SECONDS).coerceAtLeast(0)
+        seekTo(position.coerceIn(0, lastPosition), precise = false)
     }
 
     fun changeBrightnessTo(
@@ -1301,11 +1333,11 @@ class PlayerViewModel(
             return
         }
 
-        val queueIndex = downloadQueue.indexOfFirst { it.second == currentEpisode.value?.id }
-        val target = if (queueIndex >= 0) downloadQueue.getOrNull(queueIndex + if (previous) -1 else 1) else null
+        val queueIndex = playbackQueue.indexOfFirst { it.second == currentEpisode.value?.id }
+        val target = if (queueIndex >= 0) playbackQueue.getOrNull(queueIndex + if (previous) -1 else 1) else null
         eventChannel.trySend(
             if (target != null && target.first != currentAnime.value?.id) {
-                Event.ChangeDownloadTitle(target.first, target.second)
+                Event.ChangeQueueTitle(target.first, target.second)
             } else {
                 Event.ChangeEpisode(target?.second ?: getAdjacentEpisodeId(previous), autoPlay)
             },
@@ -1451,12 +1483,13 @@ class PlayerViewModel(
 
     private var episodeToDownload: AnimeDownload? = null
 
-    private var downloadQueue = emptyList<Pair<Long, Long>>()
+    private var playbackQueue = emptyList<Pair<Long, Long>>()
+    private var queueDownloadsOnly = false
 
     private fun filterEpisodeList(episodes: List<Episode>): List<Episode> {
-        if (downloadQueue.isNotEmpty()) {
+        if (playbackQueue.isNotEmpty()) {
             val byId = episodes.associateBy { it.id }
-            return downloadQueue.mapNotNull { (_, id) -> byId[id] }
+            return playbackQueue.mapNotNull { (_, id) -> byId[id] }
         }
         val anime = currentAnime.value ?: return episodes
         val selectedEpisode = episodes.find { it.id == episodeId }
@@ -1531,9 +1564,9 @@ class PlayerViewModel(
     }
 
     fun updateEpisodeNavigation() {
-        val queueIndex = downloadQueue.indexOfFirst { it.second == currentEpisode.value?.id }
+        val queueIndex = playbackQueue.indexOfFirst { it.second == currentEpisode.value?.id }
         val (index, lastIndex) = if (queueIndex >= 0) {
-            queueIndex to downloadQueue.lastIndex
+            queueIndex to playbackQueue.lastIndex
         } else {
             getCurrentEpisodeIndex() to currentPlaylist.value.lastIndex
         }
@@ -1600,15 +1633,17 @@ class PlayerViewModel(
         hostList: String,
         hostIndex: Int,
         vidIndex: Int,
-        downloads: List<Pair<Long, Long>> = emptyList(),
+        queue: List<Pair<Long, Long>> = emptyList(),
+        queueDownloadsOnly: Boolean = false,
     ): Pair<InitResult, Result<Boolean>> {
         val defaultResult = InitResult(currentHosterList, qualityIndex, null)
         isNetworkStreamSession = false
-        if (!needsInit(animeId, initialEpisodeId) && downloadQueue == downloads) {
+        if (!needsInit(animeId, initialEpisodeId) && playbackQueue == queue) {
             return Pair(defaultResult, Result.success(true))
         }
-        downloadQueue = downloads
-        if (downloadQueue.isNotEmpty()) qualityIndex = Pair(-1, -1)
+        playbackQueue = queue
+        this.queueDownloadsOnly = queueDownloadsOnly
+        if (playbackQueue.isNotEmpty()) qualityIndex = Pair(-1, -1)
         return try {
             val anime = getAnime.await(animeId)
             if (anime != null) {
@@ -1697,7 +1732,7 @@ class PlayerViewModel(
     suspend fun prepareNetworkStream(request: NetworkStreamRequest) {
         cancelHosterVideoLinksJob()
         isNetworkStreamSession = true
-        downloadQueue = emptyList()
+        playbackQueue = emptyList()
         audioTarget = null
         isLoading.update { false }
         updateIsLoadingEpisode(false)
@@ -1766,7 +1801,7 @@ class PlayerViewModel(
 
     private fun initEpisodeList(anime: Anime): List<Episode> {
         val episodes = runBlocking { getEpisodesByAnimeId.await(anime.id) }
-        if (downloadQueue.isNotEmpty()) return episodes.map { it.toDbEpisode() }
+        if (playbackQueue.isNotEmpty()) return episodes.map { it.toDbEpisode() }
 
         return episodes
             .sortedWith(getEpisodeSort(anime, sortDescending = false))
@@ -2756,7 +2791,7 @@ class PlayerViewModel(
 
     private suspend fun episodeHosters(episode: Episode, anime: Anime, source: AnimeSource): List<Hoster> {
         val item = episode.toDomainEpisode()!!
-        return if (downloadQueue.isNotEmpty()) {
+        return if (playbackQueue.isNotEmpty() && queueDownloadsOnly) {
             withIOContext { EpisodeLoader.getHostersOnDownloaded(context, item, anime, source) }
         } else {
             EpisodeLoader.getHosters(context, item, anime, source)
@@ -3261,6 +3296,9 @@ class PlayerViewModel(
         // Chapters and positions can still belong to the previous video while one is loading
         if (isLoadingEpisode.value) return
 
+        // Swiping through the opening or ending isn't watching it
+        if (gestureSeekAmount.value != null) return
+
         val action = chapterSkipPlanner.onPosition(
             episodeKey = currentEpisode.value?.id,
             position = position,
@@ -3380,7 +3418,7 @@ class PlayerViewModel(
         data class ShareImage(val uri: Uri, val seconds: String) : Event()
         data class ShowToast(val text: String) : Event()
         data class ChangeEpisode(val episodeId: Long, val autoPlay: Boolean) : Event()
-        data class ChangeDownloadTitle(val animeId: Long, val episodeId: Long) : Event()
+        data class ChangeQueueTitle(val animeId: Long, val episodeId: Long) : Event()
         data class SetVideo(val video: Video, val position: Long? = null) : Event()
 
         /** Stops the video handed to mpv as [playbackId], unless another one replaced it already. */
@@ -3388,6 +3426,8 @@ class PlayerViewModel(
         data class SetKeyboardVisibility(val visible: Boolean?) : Event()
     }
 }
+
+private const val PREVIEW_SEEK_END_MARGIN_SECONDS = 2
 
 fun CustomButton.execute(mpv: MPV) {
     mpv.command("script-message", "call_button_$id")
