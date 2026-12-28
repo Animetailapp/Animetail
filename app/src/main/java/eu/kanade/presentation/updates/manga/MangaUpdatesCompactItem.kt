@@ -22,7 +22,7 @@ import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 import kotlin.time.Instant
 
-/** The updates of one manga on one day as a compact row. Touching a group lists its chapters below. */
+/** The updates of one manga on one day as a compact row. Touching a group lists its older chapters below. */
 @Composable
 internal fun MangaUpdatesCompactItem(
     group: DateGroupEntry.Item<MangaUpdatesItem>,
@@ -41,6 +41,9 @@ internal fun MangaUpdatesCompactItem(
     val newest = group.newest
     val extraCount = group.items.size - 1
     val allSelected = group.items.all { it.selected }
+    // With the older ones listed below, the row stands for the newest update alone.
+    val showsGroup = group.isGroup && !expanded
+    val rowItems = if (showsGroup) group.items else listOf(newest)
 
     @Composable
     fun DownloadIndicator(item: MangaUpdatesItem) = ChapterDownloadIndicator(
@@ -58,11 +61,11 @@ internal fun MangaUpdatesCompactItem(
     UpdateCompactRow(
         cover = newest.update.coverData,
         title = newest.update.mangaTitle,
-        text = newest.rowText(now, read = group.items.all { it.update.read }),
-        selected = allSelected,
-        clicks = if (group.isGroup) {
+        text = newest.rowText(now, read = rowItems.all { it.update.read }),
+        selected = rowItems.all { it.selected },
+        clicks = if (showsGroup) {
             UpdateRowClicks(
-                onClick = { if (selectionMode) onGroupSelected(group.items, !allSelected) else expanded = !expanded },
+                onClick = { if (selectionMode) onGroupSelected(group.items, !allSelected) else expanded = true },
                 onLongClick = { onGroupSelected(group.items, !allSelected) },
             )
         } else {
@@ -79,9 +82,10 @@ internal fun MangaUpdatesCompactItem(
             ""
         },
         expanded = expanded && group.isGroup,
+        onToggleExpanded = { expanded = !expanded },
         downloadIndicator = { DownloadIndicator(newest) },
     ) {
-        group.items.forEach { item ->
+        group.older.forEach { item ->
             UpdateCompactChildRow(
                 design = design,
                 text = item.rowText(now, read = item.update.read),

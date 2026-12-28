@@ -71,7 +71,8 @@ class UpdateRowClicks(val onClick: () -> Unit, val onLongClick: () -> Unit)
  * One title of the compact updates: its cover, the newest update and how it stands.
  *
  * @param onClickCover opens the entry; null in selection mode, where touching the cover selects instead.
- * @param extraCount other updates of the same day folded into this row; [groupUpdates] lists them all once [expanded].
+ * @param extraCount older updates of the same day folded into this row; [groupUpdates] lists them once [expanded].
+ * @param onToggleExpanded opens or closes that list from the count, as the row itself opens the newest update meanwhile.
  */
 @Composable
 fun UpdateCompactRow(
@@ -87,6 +88,7 @@ fun UpdateCompactRow(
     extraCount: Int = 0,
     extraCountText: String = "",
     expanded: Boolean = false,
+    onToggleExpanded: () -> Unit = {},
     downloadIndicator: (@Composable () -> Unit)? = null,
     groupUpdates: @Composable () -> Unit = {},
 ) {
@@ -121,10 +123,9 @@ fun UpdateCompactRow(
                     )
                     UpdateTexts(text, design)
                 }
+                if (extraCount == 0 || expanded) downloadIndicator?.invoke()
                 if (extraCount > 0) {
-                    ExtraCountPill(count = extraCount, description = extraCountText, expanded = expanded)
-                } else {
-                    downloadIndicator?.invoke()
+                    ExtraCountPill(extraCount, extraCountText, expanded, onClick = onToggleExpanded)
                 }
             }
             AnimatedVisibility(visible = expanded) {
@@ -249,12 +250,13 @@ private fun RowCover(
 }
 
 @Composable
-private fun ExtraCountPill(count: Int, description: String, expanded: Boolean) {
+private fun ExtraCountPill(count: Int, description: String, expanded: Boolean, onClick: () -> Unit) {
     val chevronRotation by animateFloatAsState(if (expanded) 180f else 0f, label = "groupUpdates")
     Row(
         modifier = Modifier
             .clip(CircleShape)
             .background(MaterialTheme.colorScheme.secondaryContainer)
+            .clickable(role = Role.Button, onClick = onClick)
             .padding(start = 10.dp, top = 4.dp, end = 6.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

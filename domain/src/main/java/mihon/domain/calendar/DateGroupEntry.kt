@@ -16,6 +16,7 @@ sealed interface DateGroupEntry<out T> {
      */
     data class Item<T>(val items: List<T>) : DateGroupEntry<T> {
         val newest: T get() = items.first()
+        val older: List<T> get() = items.drop(1)
         val isGroup: Boolean get() = items.size > 1
     }
 }

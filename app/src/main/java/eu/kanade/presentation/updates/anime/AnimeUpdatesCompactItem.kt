@@ -21,7 +21,7 @@ import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 import kotlin.time.Instant
 
-/** The updates of one anime on one day as a compact row. Touching a group lists its episodes below. */
+/** The updates of one anime on one day as a compact row. Touching a group lists its older episodes below. */
 @Composable
 internal fun AnimeUpdatesCompactItem(
     group: DateGroupEntry.Item<AnimeUpdatesItem>,
@@ -40,6 +40,9 @@ internal fun AnimeUpdatesCompactItem(
     val newest = group.newest
     val extraCount = group.items.size - 1
     val allSelected = group.items.all { it.selected }
+    // With the older ones listed below, the row stands for the newest update alone.
+    val showsGroup = group.isGroup && !expanded
+    val rowItems = if (showsGroup) group.items else listOf(newest)
 
     @Composable
     fun DownloadIndicator(item: AnimeUpdatesItem) = AnimeUpdateDownloadIndicator(
@@ -58,11 +61,11 @@ internal fun AnimeUpdatesCompactItem(
     UpdateCompactRow(
         cover = newest.update.coverData,
         title = newest.update.animeTitle,
-        text = newest.rowText(now, seen = group.items.all { it.update.seen }),
-        selected = allSelected,
-        clicks = if (group.isGroup) {
+        text = newest.rowText(now, seen = rowItems.all { it.update.seen }),
+        selected = rowItems.all { it.selected },
+        clicks = if (showsGroup) {
             UpdateRowClicks(
-                onClick = { if (selectionMode) onGroupSelected(group.items, !allSelected) else expanded = !expanded },
+                onClick = { if (selectionMode) onGroupSelected(group.items, !allSelected) else expanded = true },
                 onLongClick = { onGroupSelected(group.items, !allSelected) },
             )
         } else {
@@ -79,9 +82,10 @@ internal fun AnimeUpdatesCompactItem(
             ""
         },
         expanded = expanded && group.isGroup,
+        onToggleExpanded = { expanded = !expanded },
         downloadIndicator = { DownloadIndicator(newest) },
     ) {
-        group.items.forEach { item ->
+        group.older.forEach { item ->
             UpdateCompactChildRow(
                 design = design,
                 text = item.rowText(now, seen = item.update.seen),
