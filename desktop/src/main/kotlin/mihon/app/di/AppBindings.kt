@@ -125,7 +125,14 @@ import eu.kanade.tachiyomi.data.library.anime.AnimeMetadataUpdateJob
 import eu.kanade.tachiyomi.data.library.manga.MangaLibraryUpdateJob
 import eu.kanade.tachiyomi.data.library.manga.MangaLibraryUpdateNotifier
 import eu.kanade.tachiyomi.data.library.manga.MangaMetadataUpdateJob
+import eu.kanade.tachiyomi.data.connections.ConnectionsManager
+import eu.kanade.tachiyomi.data.connections.discord.Discord
+import eu.kanade.tachiyomi.data.track.TrackerDependencies
 import eu.kanade.tachiyomi.data.track.TrackerManager
+import eu.kanade.tachiyomi.data.track.buildDesktopTrackers
+import com.animetail.desktop.track.AniListService
+import com.animetail.desktop.track.MyAnimeListService
+import com.animetail.desktop.track.UnifiedTrackerManager
 import eu.kanade.tachiyomi.extension.ExtensionUpdateNotifier
 import eu.kanade.tachiyomi.extension.anime.AnimeExtensionManager
 import eu.kanade.tachiyomi.extension.anime.installer.DesktopInstallerAnime
@@ -519,7 +526,11 @@ object AppBindings {
         val animeCoverCache = AnimeCoverCache(File(paths.rootDir, "cache/images/anime_covers"))
         val mangaCoverCache = MangaCoverCache(File(paths.rootDir, "cache/images/manga_covers"))
         val hosterCache = HosterCache(File(paths.rootDir, "cache/hosters"))
-        val trackerManager = TrackerManager()
+        val aniListService = AniListService(networkHelper.client)
+        val malService = MyAnimeListService(networkHelper.client)
+        val unifiedTrackerManager = UnifiedTrackerManager(networkHelper.client, settingsStore, aniListService, malService)
+        val trackerDependencies = TrackerDependencies(networkHelper.client, json, settingsStore)
+        val trackerManager = TrackerManager(buildDesktopTrackers(trackerDependencies, unifiedTrackerManager))
         val filterSerializer = FilterSerializer()
         val torrentServerApi = TorrentServerApi(networkHelper, json)
 
@@ -568,6 +579,10 @@ object AppBindings {
         MetroInjektRegistrar.registerSingleton(animeCoverCache, "core")
         MetroInjektRegistrar.registerSingleton(mangaCoverCache, "core")
         MetroInjektRegistrar.registerSingleton(hosterCache, "core")
+        MetroInjektRegistrar.registerSingleton(aniListService, "core")
+        MetroInjektRegistrar.registerSingleton(malService, "core")
+        MetroInjektRegistrar.registerSingleton(unifiedTrackerManager, "core")
+        MetroInjektRegistrar.registerSingleton(trackerDependencies, "core")
         MetroInjektRegistrar.registerSingleton(trackerManager, "core")
         MetroInjektRegistrar.registerSingleton(filterSerializer, "core")
         MetroInjektRegistrar.registerSingleton(torrentServerApi, "core")
@@ -614,6 +629,9 @@ object AppBindings {
         MetroInjektRegistrar.registerSingleton(basePreferences, "pref")
         MetroInjektRegistrar.registerSingleton(extensionInstallerPreference, "pref")
         MetroInjektRegistrar.registerSingleton(connectionsPreferences, "pref")
+        val connectionsManager = ConnectionsManager(connectionsPreferences, networkHelper, json)
+        MetroInjektRegistrar.registerSingleton(connectionsManager, "core")
+        MetroInjektRegistrar.registerSingleton<Discord>(connectionsManager.discord, "core")
         MetroInjektRegistrar.registerSingleton(sourcePreferences, "pref")
         MetroInjektRegistrar.registerSingleton(syncPreferences, "pref")
         MetroInjektRegistrar.registerSingleton(trackPreferences, "pref")

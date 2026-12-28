@@ -156,16 +156,19 @@ class DesktopAppState(
     val networkHelper: NetworkHelper by lazy { Injekt.get() }
     val customClient: OkHttpClient by lazy { buildCustomClient() }
 
-    val aniListService: AniListService by lazy { AniListService(networkHelper.client) }
+    val aniListService: AniListService by lazy {
+        appGraph.getOrNull<AniListService>() ?: AniListService(networkHelper.client)
+    }
 
     @Volatile
     private var malServiceInitialized = false
     val malService: MyAnimeListService by lazy {
         malServiceInitialized = true
-        MyAnimeListService(networkHelper.client)
+        appGraph.getOrNull<MyAnimeListService>() ?: MyAnimeListService(networkHelper.client)
     }
     val trackerManager: UnifiedTrackerManager by lazy {
-        UnifiedTrackerManager(networkHelper.client, settingsStore, aniListService, malService)
+        appGraph.getOrNull<UnifiedTrackerManager>()
+            ?: UnifiedTrackerManager(networkHelper.client, settingsStore, aniListService, malService)
     }
     val tmdbService: TmdbService by lazy { trackerManager.tmdbService }
     val aniSkipService: AniSkipService by lazy { trackerManager.aniSkipService }
@@ -494,6 +497,7 @@ class DesktopAppState(
 
     init {
         LocaleManager.setTimeFormat(settingsStore.current.timeFormat)
+        eu.kanade.tachiyomi.data.connections.discord.DiscordRpcManager.attach(discordRpc)
         scope.launch(Dispatchers.IO) {
             if (settingsStore.current.autoClearChapterCache) {
                 clearDiskCachesInternal()
@@ -1238,6 +1242,61 @@ class DesktopAppState(
     val syncManager: eu.kanade.tachiyomi.data.sync.SyncManager
         get() = appGraph.resolve()
 
+    // Flow 9: Trackers & Connections
+    val trackerDependencies: eu.kanade.tachiyomi.data.track.TrackerDependencies
+        get() = appGraph.resolve()
+
+    val androidTrackerManager: eu.kanade.tachiyomi.data.track.TrackerManager
+        get() = appGraph.resolve()
+
+    val connectionsManager: eu.kanade.tachiyomi.data.connections.ConnectionsManager
+        get() = appGraph.resolve()
+
+    val discordConnection: eu.kanade.tachiyomi.data.connections.discord.Discord
+        get() = appGraph.resolve()
+
+    val trackPreferences: eu.kanade.domain.track.service.TrackPreferences
+        get() = appGraph.resolve()
+
+    val connectionsPreferences: eu.kanade.domain.connections.service.ConnectionsPreferences
+        get() = appGraph.resolve()
+
+    val addAnimeTracks: eu.kanade.domain.track.anime.interactor.AddAnimeTracks
+        get() = appGraph.resolve()
+
+    val addMangaTracks: eu.kanade.domain.track.manga.interactor.AddMangaTracks
+        get() = appGraph.resolve()
+
+    val trackEpisode: eu.kanade.domain.track.anime.interactor.TrackEpisode
+        get() = appGraph.resolve()
+
+    val trackChapter: eu.kanade.domain.track.manga.interactor.TrackChapter
+        get() = appGraph.resolve()
+
+    val refreshAnimeTracks: eu.kanade.domain.track.anime.interactor.RefreshAnimeTracks
+        get() = appGraph.resolve()
+
+    val refreshMangaTracks: eu.kanade.domain.track.manga.interactor.RefreshMangaTracks
+        get() = appGraph.resolve()
+
+    val syncEpisodeProgressWithTrack: eu.kanade.domain.track.anime.interactor.SyncEpisodeProgressWithTrack
+        get() = appGraph.resolve()
+
+    val syncChapterProgressWithTrack: eu.kanade.domain.track.manga.interactor.SyncChapterProgressWithTrack
+        get() = appGraph.resolve()
+
+    val delayedAnimeTrackingStore: eu.kanade.domain.track.anime.store.DelayedAnimeTrackingStore
+        get() = appGraph.resolve()
+
+    val delayedMangaTrackingStore: eu.kanade.domain.track.manga.store.DelayedMangaTrackingStore
+        get() = appGraph.resolve()
+
+    val delayedAnimeTrackingUpdateJob: eu.kanade.domain.track.anime.service.DelayedAnimeTrackingUpdateJob
+        get() = appGraph.resolve()
+
+    val delayedMangaTrackingUpdateJob: eu.kanade.domain.track.manga.service.DelayedMangaTrackingUpdateJob
+        get() = appGraph.resolve()
+
     fun createAnimeStorageViewModel(): eu.kanade.tachiyomi.ui.storage.anime.AnimeStorageViewModel =
         viewModelFactory.create()
 
@@ -1254,6 +1313,7 @@ class DesktopAppState(
         runCatching { libraryUpdater.stop() }
         runCatching { autoBackupScheduler.stop() }
         runCatching { discordRpc.disconnect() }
+        runCatching { eu.kanade.tachiyomi.data.connections.discord.DiscordRpcManager.attach(null) }
         runCatching { db.close() }
         runCatching { scope.cancel() }
     }

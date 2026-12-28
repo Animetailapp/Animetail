@@ -199,6 +199,22 @@ import eu.kanade.presentation.entries.manga.components.*
 import eu.kanade.presentation.entries.components.*
 import eu.kanade.tachiyomi.ui.entries.anime.*
 import eu.kanade.tachiyomi.ui.entries.anime.track.*
+import eu.kanade.presentation.track.TrackDateSelector
+import eu.kanade.presentation.track.TrackItemSelector
+import eu.kanade.presentation.track.TrackScoreSelector
+import eu.kanade.presentation.track.TrackStatusSelector
+import eu.kanade.presentation.track.anime.AnimeTrackInfoDialogHome
+import eu.kanade.presentation.track.anime.AnimeTrackSearchItem
+import eu.kanade.presentation.track.anime.AnimeTrackUiEntry
+import eu.kanade.presentation.track.anime.AnimeTrackerSearch
+import eu.kanade.presentation.track.components.TrackLogoIcon
+import eu.kanade.presentation.track.manga.MangaTrackInfoDialogHome
+import eu.kanade.presentation.track.manga.MangaTrackSearchItem
+import eu.kanade.presentation.track.manga.MangaTrackUiEntry
+import eu.kanade.presentation.track.manga.MangaTrackerSearch
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.SelectableDates
+import java.time.format.DateTimeFormatter
 import eu.kanade.tachiyomi.ui.browse.anime.extension.details.*
 
 
@@ -303,114 +319,216 @@ fun MultiTrackerDialog(
                 modifier = Modifier.width(520.dp).heightIn(max = 620.dp),
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    Column(
-                        modifier = Modifier
-                            .weight(1f, fill = false)
-                            .fillMaxWidth()
-                            .verticalScroll(rememberScrollState())
-                            .padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(20.dp),
-                    ) {
-                        if (loggedInTrackers.isEmpty()) {
-                            Column(
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                    if (loggedInTrackers.isEmpty()) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f, fill = false)
+                                .fillMaxWidth()
+                                .verticalScroll(rememberScrollState())
+                                .padding(20.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Sync,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(36.dp),
+                            )
+                            Text(
+                                text = stringRes("desktop_no_trackers_connected", "No trackers connected"),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = stringRes(
+                                    "desktop_no_trackers_connected_desc",
+                                    "Connect AniList, MyAnimeList, Kitsu or another service to sync your progress.",
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = SECONDARY_ALPHA),
+                                textAlign = TextAlign.Center,
+                            )
+                            Button(
+                                onClick = {
+                                    onDismiss()
+                                    appState.push(DesktopRoute.Settings("TRACKERS"))
+                                },
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.Sync,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(36.dp),
-                                )
-                                Text(
-                                    text = stringRes("desktop_no_trackers_connected", "No trackers connected"),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
-                                Text(
-                                    text = stringRes(
-                                        "desktop_no_trackers_connected_desc",
-                                        "Connect AniList, MyAnimeList, Kitsu or another service to sync your progress.",
-                                    ),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = SECONDARY_ALPHA),
-                                    textAlign = TextAlign.Center,
-                                )
-                                Button(
-                                    onClick = {
-                                        onDismiss()
-                                        appState.push(DesktopRoute.Settings("TRACKERS"))
-                                    },
-                                ) {
-                                    Text(stringRes("pref_category_tracking", "Tracking"))
-                                }
-                                Spacer(Modifier.height(4.dp))
-                                @OptIn(ExperimentalLayoutApi::class)
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    supportedTrackers.forEach { tracker ->
-                                        TrackerLogoSquare(
-                                            tracker = tracker,
-                                            size = 36.dp,
-                                            onClick = {
-                                                onDismiss()
-                                                appState.push(DesktopRoute.Settings("TRACKERS"))
-                                            },
-                                        )
-                                    }
+                                Text(stringRes("pref_category_tracking", "Tracking"))
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            @OptIn(ExperimentalLayoutApi::class)
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                supportedTrackers.forEach { tracker ->
+                                    TrackerLogoSquare(
+                                        tracker = tracker,
+                                        size = 36.dp,
+                                        onClick = {
+                                            onDismiss()
+                                            appState.push(DesktopRoute.Settings("TRACKERS"))
+                                        },
+                                    )
                                 }
                             }
-                        } else {
-                            loggedInTrackers.forEach { tracker ->
-                                val linked = existingTracks.firstOrNull { it.trackerId == tracker.id }
-                                if (linked != null) {
-                                    AndroidStyleTrackInfoItem(
-                                        tracker = tracker,
-                                        track = linked,
-                                        mediaType = entry.mediaType,
-                                        onStatusClick = { statusDialogTarget = tracker to linked },
-                                        onProgressClick = { progressDialogTarget = tracker to linked },
-                                        onScoreClick = { scoreDialogTarget = tracker to linked },
-                                        onStartDateClick = { dateDialogTarget = Triple(tracker, linked, true) },
-                                        onFinishDateClick = { dateDialogTarget = Triple(tracker, linked, false) },
-                                        onTogglePrivate = {
-                                            saveAndSync(tracker, linked.copy(isPrivate = !linked.isPrivate))
-                                        },
-                                        onNewSearch = { searchTracker = tracker },
-                                        onOpenInBrowser = {
-                                            if (linked.remoteUrl.isNotBlank()) openUrlInBrowser(linked.remoteUrl)
-                                        },
-                                        onCopyLink = {
-                                            if (linked.remoteUrl.isNotBlank()) {
-                                                copyToClipboard(linked.remoteUrl)
-                                                appState.showMessage(
-                                                    strings.getOrDefault("action_copy_to_clipboard", "Copied"),
-                                                )
-                                            }
-                                        },
-                                        onRemove = { removeTrack(tracker, linked) },
-                                    )
-                                } else {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        TrackerLogoSquare(
-                                            tracker = tracker,
-                                            onClick = { searchTracker = tracker },
-                                        )
-                                        TextButton(
-                                            onClick = { searchTracker = tracker },
-                                            modifier = Modifier.padding(start = 16.dp).weight(1f),
-                                        ) {
-                                            Text(stringRes("action_add", "Add tracking"))
+                        }
+                    } else {
+                        val dateFormatter = remember { DateTimeFormatter.ofPattern("yyyy-MM-dd") }
+                        Box(modifier = Modifier.weight(1f, fill = false).fillMaxWidth()) {
+                            if (entry.mediaType == MediaType.ANIME) {
+                                val uiEntries = remember(loggedInTrackers, existingTracks) {
+                                    loggedInTrackers.map { tracker ->
+                                        val linked = existingTracks.firstOrNull { it.trackerId == tracker.id }
+                                        val statusLabel = linked?.let { t ->
+                                            tracker.statusLabels(MediaType.ANIME)
+                                                .firstOrNull { it.first == t.status }
+                                                ?.second
+                                                ?: strings.getOrDefault("desktop_watching_fallback", "In progress")
                                         }
+                                        val scoreDisplay = linked?.takeIf { it.score > 0.0 }?.let { t ->
+                                            if (t.score % 1.0 == 0.0) "${t.score.toInt()}/10" else "${"%.1f".format(t.score)}/10"
+                                        }
+                                        AnimeTrackUiEntry(
+                                            trackerId = tracker.id,
+                                            trackerName = tracker.name,
+                                            logoColor = trackerBrandStyle(tracker.id, tracker.name).first,
+                                            track = linked,
+                                            statusLabel = statusLabel,
+                                            scoreDisplay = scoreDisplay,
+                                        )
                                     }
                                 }
+                                AnimeTrackInfoDialogHome(
+                                    trackItems = uiEntries,
+                                    dateFormat = dateFormatter,
+                                    onStatusClick = { ui ->
+                                        val tracker = loggedInTrackers.firstOrNull { it.id == ui.trackerId } ?: return@AnimeTrackInfoDialogHome
+                                        val track = ui.track ?: return@AnimeTrackInfoDialogHome
+                                        statusDialogTarget = tracker to track
+                                    },
+                                    onEpisodeClick = { ui ->
+                                        val tracker = loggedInTrackers.firstOrNull { it.id == ui.trackerId } ?: return@AnimeTrackInfoDialogHome
+                                        val track = ui.track ?: return@AnimeTrackInfoDialogHome
+                                        progressDialogTarget = tracker to track
+                                    },
+                                    onScoreClick = { ui ->
+                                        val tracker = loggedInTrackers.firstOrNull { it.id == ui.trackerId } ?: return@AnimeTrackInfoDialogHome
+                                        val track = ui.track ?: return@AnimeTrackInfoDialogHome
+                                        scoreDialogTarget = tracker to track
+                                    },
+                                    onStartDateEdit = { ui ->
+                                        val tracker = loggedInTrackers.firstOrNull { it.id == ui.trackerId } ?: return@AnimeTrackInfoDialogHome
+                                        val track = ui.track ?: return@AnimeTrackInfoDialogHome
+                                        dateDialogTarget = Triple(tracker, track, true)
+                                    },
+                                    onEndDateEdit = { ui ->
+                                        val tracker = loggedInTrackers.firstOrNull { it.id == ui.trackerId } ?: return@AnimeTrackInfoDialogHome
+                                        val track = ui.track ?: return@AnimeTrackInfoDialogHome
+                                        dateDialogTarget = Triple(tracker, track, false)
+                                    },
+                                    onNewSearch = { ui ->
+                                        searchTracker = loggedInTrackers.firstOrNull { it.id == ui.trackerId }
+                                    },
+                                    onOpenInBrowser = { ui ->
+                                        ui.track?.remoteUrl?.takeIf { it.isNotBlank() }?.let(::openUrlInBrowser)
+                                    },
+                                    onRemoved = { ui ->
+                                        val tracker = loggedInTrackers.firstOrNull { it.id == ui.trackerId } ?: return@AnimeTrackInfoDialogHome
+                                        val track = ui.track ?: return@AnimeTrackInfoDialogHome
+                                        removeTrack(tracker, track)
+                                    },
+                                    onCopyLink = { ui ->
+                                        val url = ui.track?.remoteUrl.orEmpty()
+                                        if (url.isNotBlank()) {
+                                            copyToClipboard(url)
+                                            appState.showMessage(strings.getOrDefault("action_copy_to_clipboard", "Copied"))
+                                        }
+                                    },
+                                    onTogglePrivate = { ui ->
+                                        val tracker = loggedInTrackers.firstOrNull { it.id == ui.trackerId } ?: return@AnimeTrackInfoDialogHome
+                                        val track = ui.track ?: return@AnimeTrackInfoDialogHome
+                                        saveAndSync(tracker, track.copy(isPrivate = !track.isPrivate))
+                                    },
+                                )
+                            } else {
+                                val uiEntries = remember(loggedInTrackers, existingTracks) {
+                                    loggedInTrackers.map { tracker ->
+                                        val linked = existingTracks.firstOrNull { it.trackerId == tracker.id }
+                                        val statusLabel = linked?.let { t ->
+                                            tracker.statusLabels(MediaType.MANGA)
+                                                .firstOrNull { it.first == t.status }
+                                                ?.second
+                                                ?: strings.getOrDefault("reading", "Reading")
+                                        }
+                                        val scoreDisplay = linked?.takeIf { it.score > 0.0 }?.let { t ->
+                                            if (t.score % 1.0 == 0.0) "${t.score.toInt()}/10" else "${"%.1f".format(t.score)}/10"
+                                        }
+                                        MangaTrackUiEntry(
+                                            trackerId = tracker.id,
+                                            trackerName = tracker.name,
+                                            logoColor = trackerBrandStyle(tracker.id, tracker.name).first,
+                                            track = linked,
+                                            statusLabel = statusLabel,
+                                            scoreDisplay = scoreDisplay,
+                                        )
+                                    }
+                                }
+                                MangaTrackInfoDialogHome(
+                                    trackItems = uiEntries,
+                                    dateFormat = dateFormatter,
+                                    onStatusClick = { ui ->
+                                        val tracker = loggedInTrackers.firstOrNull { it.id == ui.trackerId } ?: return@MangaTrackInfoDialogHome
+                                        val track = ui.track ?: return@MangaTrackInfoDialogHome
+                                        statusDialogTarget = tracker to track
+                                    },
+                                    onChapterClick = { ui ->
+                                        val tracker = loggedInTrackers.firstOrNull { it.id == ui.trackerId } ?: return@MangaTrackInfoDialogHome
+                                        val track = ui.track ?: return@MangaTrackInfoDialogHome
+                                        progressDialogTarget = tracker to track
+                                    },
+                                    onScoreClick = { ui ->
+                                        val tracker = loggedInTrackers.firstOrNull { it.id == ui.trackerId } ?: return@MangaTrackInfoDialogHome
+                                        val track = ui.track ?: return@MangaTrackInfoDialogHome
+                                        scoreDialogTarget = tracker to track
+                                    },
+                                    onStartDateEdit = { ui ->
+                                        val tracker = loggedInTrackers.firstOrNull { it.id == ui.trackerId } ?: return@MangaTrackInfoDialogHome
+                                        val track = ui.track ?: return@MangaTrackInfoDialogHome
+                                        dateDialogTarget = Triple(tracker, track, true)
+                                    },
+                                    onEndDateEdit = { ui ->
+                                        val tracker = loggedInTrackers.firstOrNull { it.id == ui.trackerId } ?: return@MangaTrackInfoDialogHome
+                                        val track = ui.track ?: return@MangaTrackInfoDialogHome
+                                        dateDialogTarget = Triple(tracker, track, false)
+                                    },
+                                    onNewSearch = { ui ->
+                                        searchTracker = loggedInTrackers.firstOrNull { it.id == ui.trackerId }
+                                    },
+                                    onOpenInBrowser = { ui ->
+                                        ui.track?.remoteUrl?.takeIf { it.isNotBlank() }?.let(::openUrlInBrowser)
+                                    },
+                                    onRemoved = { ui ->
+                                        val tracker = loggedInTrackers.firstOrNull { it.id == ui.trackerId } ?: return@MangaTrackInfoDialogHome
+                                        val track = ui.track ?: return@MangaTrackInfoDialogHome
+                                        removeTrack(tracker, track)
+                                    },
+                                    onCopyLink = { ui ->
+                                        val url = ui.track?.remoteUrl.orEmpty()
+                                        if (url.isNotBlank()) {
+                                            copyToClipboard(url)
+                                            appState.showMessage(strings.getOrDefault("action_copy_to_clipboard", "Copied"))
+                                        }
+                                    },
+                                    onTogglePrivate = { ui ->
+                                        val tracker = loggedInTrackers.firstOrNull { it.id == ui.trackerId } ?: return@MangaTrackInfoDialogHome
+                                        val track = ui.track ?: return@MangaTrackInfoDialogHome
+                                        saveAndSync(tracker, track.copy(isPrivate = !track.isPrivate))
+                                    },
+                                )
                             }
                         }
                     }
@@ -440,216 +558,100 @@ fun MultiTrackerDialog(
     }
 
     statusDialogTarget?.let { (tracker, track) ->
-        val statuses = remember(tracker.id, entry.mediaType) { tracker.statusLabels(entry.mediaType) }
+        val statuses = remember(tracker.id, entry.mediaType) {
+            tracker.statusLabels(entry.mediaType).associate { it.first to it.second }
+        }
         var selection by remember(track.id) { mutableStateOf(track.status) }
-        AlertDialog(
-            onDismissRequest = { statusDialogTarget = null },
-            title = { Text(stringRes("status", "Status")) },
-            text = {
-                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                    statuses.forEach { (id, label) ->
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable { selection = id }
-                                .padding(vertical = 8.dp, horizontal = 4.dp),
-                        ) {
-                            RadioButton(selected = selection == id, onClick = null)
-                            Spacer(Modifier.width(12.dp))
-                            Text(label, style = MaterialTheme.typography.bodyLarge)
-                        }
-                    }
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { statusDialogTarget = null }) {
-                    Text(stringRes("action_cancel", "Cancel"))
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        saveAndSync(tracker, track.copy(status = selection))
-                        statusDialogTarget = null
-                    },
-                ) { Text(stringRes("action_ok", "OK")) }
-            },
-        )
+        androidx.compose.ui.window.Dialog(onDismissRequest = { statusDialogTarget = null }) {
+            TrackStatusSelector(
+                selection = selection,
+                onSelectionChange = { selection = it },
+                selections = statuses,
+                onConfirm = {
+                    saveAndSync(tracker, track.copy(status = selection))
+                    statusDialogTarget = null
+                },
+                onDismissRequest = { statusDialogTarget = null },
+            )
+        }
     }
 
     progressDialogTarget?.let { (tracker, track) ->
-        val label = if (entry.mediaType == MediaType.ANIME) {
-            stringRes("episodes", "Episodes")
-        } else {
-            stringRes("chapters", "Chapters")
+        val maxVal = if (track.totalCount > 0) track.totalCount.toInt() else (track.progress.toInt() + 200).coerceAtLeast(500)
+        var selection by remember(track.id) { mutableIntStateOf(track.progress.toInt().coerceIn(0, maxVal)) }
+        androidx.compose.ui.window.Dialog(onDismissRequest = { progressDialogTarget = null }) {
+            TrackItemSelector(
+                selection = selection,
+                onSelectionChange = { selection = it },
+                range = 0..maxVal,
+                onConfirm = {
+                    saveAndSync(tracker, track.copy(progress = selection.toDouble()))
+                    progressDialogTarget = null
+                },
+                onDismissRequest = { progressDialogTarget = null },
+                isManga = entry.mediaType == MediaType.MANGA,
+            )
         }
-        var progressText by remember(track.id) { mutableStateOf(track.progress.toInt().toString()) }
-        AlertDialog(
-            onDismissRequest = { progressDialogTarget = null },
-            title = { Text(label) },
-            text = {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    OutlinedButton(
-                        onClick = {
-                            val next = ((progressText.toIntOrNull() ?: 0) - 1).coerceAtLeast(0)
-                            progressText = next.toString()
-                        },
-                    ) { Text("−") }
-                    OutlinedTextField(
-                        value = progressText,
-                        onValueChange = { progressText = it.filter { c -> c.isDigit() } },
-                        label = { Text("$label / ${if (track.totalCount > 0) track.totalCount else "?"}") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                    )
-                    OutlinedButton(
-                        onClick = {
-                            val max = if (track.totalCount > 0) track.totalCount.toInt() else Int.MAX_VALUE
-                            val next = ((progressText.toIntOrNull() ?: 0) + 1).coerceAtMost(max)
-                            progressText = next.toString()
-                        },
-                    ) { Text("+") }
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { progressDialogTarget = null }) {
-                    Text(stringRes("action_cancel", "Cancel"))
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val next = (progressText.toDoubleOrNull() ?: track.progress).coerceAtLeast(0.0)
-                        saveAndSync(tracker, track.copy(progress = next))
-                        progressDialogTarget = null
-                    },
-                ) { Text(stringRes("action_ok", "OK")) }
-            },
-        )
     }
 
     scoreDialogTarget?.let { (tracker, track) ->
-        var score by remember(track.id) { mutableStateOf(track.score.toFloat()) }
-        AlertDialog(
-            onDismissRequest = { scoreDialogTarget = null },
-            title = { Text(stringRes("score", "Score")) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = if (score <= 0f) "-" else "${"%.1f".format(score)} / 10",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.fillMaxWidth(),
-                        textAlign = TextAlign.Center,
-                    )
-                    Slider(
-                        value = score,
-                        onValueChange = { score = it },
-                        valueRange = 0f..10f,
-                        steps = 19,
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { scoreDialogTarget = null }) {
-                    Text(stringRes("action_cancel", "Cancel"))
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        saveAndSync(tracker, track.copy(score = score.toDouble()))
-                        scoreDialogTarget = null
-                    },
-                ) { Text(stringRes("action_ok", "OK")) }
-            },
-        )
+        val scores = remember { listOf("-", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10") }
+        val initial = remember(track.id) {
+            if (track.score <= 0.0) "-" else track.score.toInt().coerceIn(1, 10).toString()
+        }
+        var selection by remember(track.id) { mutableStateOf(initial) }
+        androidx.compose.ui.window.Dialog(onDismissRequest = { scoreDialogTarget = null }) {
+            TrackScoreSelector(
+                selection = selection,
+                onSelectionChange = { selection = it },
+                selections = scores,
+                onConfirm = {
+                    val parsed = if (selection == "-") 0.0 else (selection.toDoubleOrNull() ?: 0.0)
+                    saveAndSync(tracker, track.copy(score = parsed))
+                    scoreDialogTarget = null
+                },
+                onDismissRequest = { scoreDialogTarget = null },
+            )
+        }
     }
 
     dateDialogTarget?.let { (tracker, track, isStart) ->
         val currentMs = if (isStart) track.startDate else track.finishDate
-        val formatter = remember { SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).apply { isLenient = false } }
-        var dateText by remember(track.id, isStart) {
-            mutableStateOf(if (currentMs > 0L) formatter.format(Date(currentMs)) else "")
-        }
-        var parseError by remember(track.id, isStart) { mutableStateOf(false) }
         val title = if (isStart) {
             stringRes("track_started_reading_date", "Start date")
         } else {
             stringRes("track_finished_reading_date", "Finish date")
         }
-        AlertDialog(
-            onDismissRequest = { dateDialogTarget = null },
-            title = { Text(title) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = dateText,
-                        onValueChange = {
-                            dateText = it
-                            parseError = false
-                        },
-                        label = { Text(stringRes("desktop_date_hint_iso", "YYYY-MM-DD")) },
-                        isError = parseError,
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(
-                            onClick = {
-                                dateText = formatter.format(Date())
-                                parseError = false
-                            },
-                        ) { Text(stringRes("relative_time_today", "Today")) }
-                        TextButton(
-                            onClick = {
-                                val updated = if (isStart) {
-                                    track.copy(startDate = 0L)
-                                } else {
-                                    track.copy(finishDate = 0L)
-                                }
-                                saveAndSync(tracker, updated)
-                                dateDialogTarget = null
-                            },
-                        ) { Text(stringRes("action_reset", "Reset")) }
+        @OptIn(ExperimentalMaterial3Api::class)
+        androidx.compose.ui.window.Dialog(onDismissRequest = { dateDialogTarget = null }) {
+            TrackDateSelector(
+                title = title,
+                initialSelectedDateMillis = currentMs.takeIf { it > 0L },
+                selectableDates = object : SelectableDates {},
+                onConfirm = { selectedMs ->
+                    val updated = if (isStart) {
+                        track.copy(startDate = selectedMs)
+                    } else {
+                        track.copy(finishDate = selectedMs)
                     }
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { dateDialogTarget = null }) {
-                    Text(stringRes("action_cancel", "Cancel"))
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val trimmed = dateText.trim()
-                        val parsedMs = if (trimmed.isEmpty()) {
-                            0L
+                    saveAndSync(tracker, updated)
+                },
+                onRemoveButtonClick = if (currentMs > 0L) {
+                    {
+                        val updated = if (isStart) {
+                            track.copy(startDate = 0L)
                         } else {
-                            runCatching { formatter.parse(trimmed)?.time }.getOrNull()
+                            track.copy(finishDate = 0L)
                         }
-                        if (parsedMs == null) {
-                            parseError = true
-                        } else {
-                            val updated = if (isStart) {
-                                track.copy(startDate = parsedMs)
-                            } else {
-                                track.copy(finishDate = parsedMs)
-                            }
-                            saveAndSync(tracker, updated)
-                            dateDialogTarget = null
-                        }
-                    },
-                ) { Text(stringRes("action_ok", "OK")) }
-            },
-        )
+                        saveAndSync(tracker, updated)
+                        dateDialogTarget = null
+                    }
+                } else {
+                    null
+                },
+                onDismissRequest = { dateDialogTarget = null },
+            )
+        }
     }
 }
 
@@ -869,26 +871,26 @@ fun TrackerLogoSquare(
     isPrivate: Boolean = false,
 ) {
     val (bg, code) = trackerBrandStyle(tracker.id, tracker.name)
-    Box(
-        modifier = Modifier
-            .size(size)
-            .clip(RoundedCornerShape(12.dp))
-            .background(bg)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = code,
-            color = Color.White,
-            fontWeight = FontWeight.Bold,
-            fontSize = if (code.length >= 4) {
-                10.sp
-            } else if (size <= 36.dp) {
-                11.sp
-            } else {
-                14.sp
+    Box(modifier = Modifier.size(size), contentAlignment = Alignment.Center) {
+        TrackLogoIcon(
+            name = tracker.name,
+            logoColor = bg,
+            onClick = onClick,
+            logoContent = {
+                Text(
+                    text = code,
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = if (code.length >= 4) {
+                        10.sp
+                    } else if (size <= 36.dp) {
+                        11.sp
+                    } else {
+                        14.sp
+                    },
+                    maxLines = 1,
+                )
             },
-            maxLines = 1,
         )
         if (isPrivate) {
             Box(
@@ -942,24 +944,24 @@ fun TrackerSearchDialog(
 ) {
     val scope = rememberCoroutineScope()
     var query by remember(tracker.id) { mutableStateOf(entry.effectiveTitle) }
-    var results by remember(tracker.id) { mutableStateOf<List<TrackerSearchResult>>(emptyList()) }
-    var searching by remember(tracker.id) { mutableStateOf(false) }
+    var results by remember(tracker.id) { mutableStateOf<Result<List<TrackerSearchResult>>?>(null) }
+    var selectedResult by remember(tracker.id) { mutableStateOf<TrackerSearchResult?>(null) }
 
     fun runSearch() {
         val q = query.trim()
         if (q.isEmpty()) return
         scope.launch {
-            searching = true
-            results = runCatching {
-                tracker.search(entry.mediaType, q)
-            }.getOrDefault(emptyList())
-            searching = false
+            results = null
+            selectedResult = null
+            results = runCatching { tracker.search(entry.mediaType, q) }
         }
     }
 
     LaunchedEffect(tracker.id) {
         if (tracker.isLoggedIn() && query.isNotBlank()) {
             runSearch()
+        } else {
+            results = Result.success(emptyList())
         }
     }
 
@@ -967,103 +969,80 @@ fun TrackerSearchDialog(
         Surface(
             shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            modifier = Modifier.width(520.dp).heightIn(max = 620.dp),
+            modifier = Modifier.width(560.dp).height(620.dp),
         ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringRes("action_bar_up_description", "Navigate up"),
+            if (entry.mediaType == MediaType.ANIME) {
+                val mappedResults = results?.map { list ->
+                    list.map {
+                        AnimeTrackSearchItem(
+                            remoteId = it.remoteId,
+                            title = it.title,
+                            coverUrl = it.coverUrl.orEmpty(),
+                            trackingUrl = it.siteUrl,
+                            totalEpisodes = it.totalCount,
                         )
                     }
-                    TrackerLogoSquare(tracker = tracker, size = 32.dp, onClick = {})
-                    OutlinedTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        placeholder = {
-                            Text(stringRes("desktop_search_in_tracker", "Search on %s…", tracker.name))
-                        },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        keyboardActions = KeyboardActions(onSearch = { runSearch() }),
-                        modifier = Modifier.weight(1f),
+                }
+                val selectedAnime = selectedResult?.let {
+                    AnimeTrackSearchItem(
+                        remoteId = it.remoteId,
+                        title = it.title,
+                        coverUrl = it.coverUrl.orEmpty(),
+                        trackingUrl = it.siteUrl,
+                        totalEpisodes = it.totalCount,
                     )
-                    IconButton(onClick = { runSearch() }, enabled = !searching && query.isNotBlank()) {
-                        Icon(Icons.Default.Search, contentDescription = stringRes("action_search", "Search"))
+                }
+                AnimeTrackerSearch(
+                    query = query,
+                    onQueryChange = { query = it },
+                    onDispatchQuery = ::runSearch,
+                    queryResult = mappedResults,
+                    selected = selectedAnime,
+                    onSelectedChange = { item ->
+                        selectedResult = results?.getOrNull()?.firstOrNull { it.remoteId == item.remoteId }
+                    },
+                    onConfirmSelection = { _ ->
+                        selectedResult?.let(onSelect)
+                    },
+                    onDismissRequest = onBack,
+                    onOpenInBrowser = { url -> if (url.isNotBlank()) openUrlInBrowser(url) },
+                )
+            } else {
+                val mappedResults = results?.map { list ->
+                    list.map {
+                        MangaTrackSearchItem(
+                            remoteId = it.remoteId,
+                            title = it.title,
+                            coverUrl = it.coverUrl.orEmpty(),
+                            trackingUrl = it.siteUrl,
+                            totalChapters = it.totalCount,
+                        )
                     }
                 }
-                HorizontalDivider()
-
-                Box(modifier = Modifier.weight(1f, fill = false).fillMaxWidth().heightIn(min = 160.dp)) {
-                    when {
-                        searching -> Box(
-                            modifier = Modifier.fillMaxWidth().padding(32.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            CircularProgressIndicator()
-                        }
-
-                        results.isEmpty() -> Box(
-                            modifier = Modifier.fillMaxWidth().padding(32.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = stringRes("desktop_no_results_in_tracker", "No results on %s", tracker.name),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-
-                        else -> Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .verticalScroll(rememberScrollState())
-                                .padding(horizontal = 16.dp, vertical = 8.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            results.forEach { item ->
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .clickable { onSelect(item) }
-                                        .padding(8.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    ItemCoverBook(
-                                        url = item.coverUrl,
-                                        contentDescription = item.title,
-                                        modifier = Modifier.width(44.dp),
-                                    )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = item.title,
-                                            style = MaterialTheme.typography.bodyLarge,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        val countLabel = if (entry.mediaType == MediaType.ANIME) {
-                                            stringRes("desktop_ep_short", "ep")
-                                        } else {
-                                            stringRes("desktop_ch_short", "ch")
-                                        }
-                                        Text(
-                                            text = "${if (item.totalCount > 0) item.totalCount else "?"} $countLabel",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = SECONDARY_ALPHA),
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
+                val selectedManga = selectedResult?.let {
+                    MangaTrackSearchItem(
+                        remoteId = it.remoteId,
+                        title = it.title,
+                        coverUrl = it.coverUrl.orEmpty(),
+                        trackingUrl = it.siteUrl,
+                        totalChapters = it.totalCount,
+                    )
                 }
+                MangaTrackerSearch(
+                    query = query,
+                    onQueryChange = { query = it },
+                    onDispatchQuery = ::runSearch,
+                    queryResult = mappedResults,
+                    selected = selectedManga,
+                    onSelectedChange = { item ->
+                        selectedResult = results?.getOrNull()?.firstOrNull { it.remoteId == item.remoteId }
+                    },
+                    onConfirmSelection = { _ ->
+                        selectedResult?.let(onSelect)
+                    },
+                    onDismissRequest = onBack,
+                    onOpenInBrowser = { url -> if (url.isNotBlank()) openUrlInBrowser(url) },
+                )
             }
         }
     }

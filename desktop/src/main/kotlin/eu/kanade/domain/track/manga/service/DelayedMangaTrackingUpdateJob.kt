@@ -11,8 +11,11 @@ class DelayedMangaTrackingUpdateJob(
 ) {
     suspend fun flush(): Int {
         var updated = 0
+        val allTracks = trackRepository.getMangaTracks()
         for (item in store.getItems()) {
-            val track = trackRepository.getTrackByMangaId(item.trackId) ?: continue
+            val track = allTracks.firstOrNull { it.id == item.trackId }
+                ?: trackRepository.getTrackByMangaId(item.trackId)
+                ?: continue
             val tracker = trackerManager.get(track.trackerId) ?: continue
             if (!tracker.isLoggedIn) continue
             runCatching {
