@@ -158,6 +158,7 @@ fun PlayerControls(
     val paused by viewModel.paused.collectAsState()
     val gestureSeekAmount by viewModel.gestureSeekAmount.collectAsState()
     val swipeSeekLiveVideo by gesturePreferences.swipeSeekLiveVideo().collectAsState()
+    val seekBarLiveVideo by gesturePreferences.seekBarLiveVideo().collectAsState()
     val doubleTapSeekAmount by viewModel.doubleTapSeekAmount.collectAsState()
     val showDoubleTapOvals by playerPreferences.showDoubleTapOvals().collectAsState()
     val showSeekIcon by playerPreferences.showSeekIcon().collectAsState()
@@ -495,10 +496,12 @@ fun PlayerControls(
                         onValueChange = {
                             viewModel.updateSeekPos(it)
                             viewModel.updateIsSeeking(true)
+                            if (seekBarLiveVideo) viewModel.previewSeekBar(it)
                         },
                         onValueChangeFinished = {
                             viewModel.seekTo(it.toInt(), preciseSeeking)
                             viewModel.updatePlayBackPos(it)
+                            viewModel.endSeekBarPreview()
                             viewModel.updateIsSeeking(false)
                         },
                         timersInverted = Pair(false, invertDuration),
@@ -664,7 +667,7 @@ fun PlayerControls(
 
                 val thumbnailImage by viewModel.thumbnailImage.collectAsState()
                 ThumbnailPreview(
-                    visible = isSeeking && !(swipeSeekLiveVideo && gestureSeekAmount != null),
+                    visible = isSeeking && !(if (gestureSeekAmount != null) swipeSeekLiveVideo else seekBarLiveVideo),
                     image = thumbnailImage,
                     positionS = seekPosition.toLong(),
                     durationS = duration.toLong(),
