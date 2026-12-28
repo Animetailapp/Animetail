@@ -406,7 +406,10 @@ class ExternalIntents(context: Context) {
         if (videoUrl.scheme !in setOf("http", "https") || url.isLoopbackUrl()) return null
         val headers = videoHeaders(video) ?: return null
         val requiredHeaders = Headers.Builder().apply { headers.forEach { (name, value) -> add(name, value) } }.build()
-        return VideoCacheProxy.headerProxy(appContext).proxyUrl(url, requiredHeaders = requiredHeaders)?.toUri()
+        // Without a key the proxy can't tell it's a whole video, and slow hosts would get a single connection.
+        // The hoster isn't known here; its host keeps apart servers that name their videos the same.
+        val cacheKey = VideoCacheProxy.cacheKey(source.id, episode.url, videoUrl.host.orEmpty(), video.videoTitle)
+        return VideoCacheProxy.headerProxy(appContext).proxyUrl(url, cacheKey, requiredHeaders)?.toUri()
     }
 
     // Extensions may name headers in lower case, as OkHttp accepts, but some players only look
