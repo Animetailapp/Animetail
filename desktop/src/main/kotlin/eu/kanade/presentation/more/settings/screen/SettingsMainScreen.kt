@@ -533,6 +533,16 @@ fun SettingsScreen(appState: DesktopAppState, initialCategory: String? = null) {
                             onSelectSection = { section -> activePlayerSection = section },
                         )
                     }
+                    SettingsCategory.APPEARANCE -> {
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                            AppearanceSettingsPane(appState, settings, highlightedKey)
+                        }
+                    }
+                    SettingsCategory.DOWNLOADS -> {
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                            DownloadsSettingsPane(appState, settings, highlightedKey)
+                        }
+                    }
                     SettingsCategory.TRACKERS -> {
                         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                             TrackersSettingsPane(appState, settings, highlightedKey)
@@ -541,6 +551,11 @@ fun SettingsScreen(appState: DesktopAppState, initialCategory: String? = null) {
                     SettingsCategory.CONNECTIONS -> {
                         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                             ConnectionsSettingsPane(appState, settings, highlightedKey)
+                        }
+                    }
+                    SettingsCategory.BROWSE -> {
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                            BrowseSettingsPane(appState, settings, highlightedKey)
                         }
                     }
                     SettingsCategory.SECURITY -> {
@@ -556,24 +571,12 @@ fun SettingsScreen(appState: DesktopAppState, initialCategory: String? = null) {
                                 contentPadding = PaddingValues(bottom = 32.dp),
                             ) {
                                 when (selectedCategory) {
-                                    SettingsCategory.APPEARANCE -> item {
-                                        AppearanceSettingsPane(appState, settings, highlightedKey)
-                                    }
-
                                     SettingsCategory.LIBRARY -> item {
                                         LibrarySettingsPane(appState, settings, highlightedKey)
                                     }
 
                                     SettingsCategory.READER -> item {
                                         ReaderSettingsPane(appState, settings, highlightedKey)
-                                    }
-
-                                    SettingsCategory.DOWNLOADS -> item {
-                                        DownloadsSettingsPane(appState, settings, highlightedKey)
-                                    }
-
-                                    SettingsCategory.BROWSE -> item {
-                                        BrowseSettingsPane(appState, settings, highlightedKey)
                                     }
 
                                     SettingsCategory.DATA -> item {
@@ -588,9 +591,12 @@ fun SettingsScreen(appState: DesktopAppState, initialCategory: String? = null) {
                                         AboutSettingsPane(appState, highlightedKey)
                                     }
 
+                                    SettingsCategory.APPEARANCE,
                                     SettingsCategory.PLAYER,
+                                    SettingsCategory.DOWNLOADS,
                                     SettingsCategory.TRACKERS,
                                     SettingsCategory.CONNECTIONS,
+                                    SettingsCategory.BROWSE,
                                     SettingsCategory.SECURITY,
                                     -> Unit
                                 }
