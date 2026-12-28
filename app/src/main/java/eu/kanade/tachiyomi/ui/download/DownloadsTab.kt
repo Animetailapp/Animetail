@@ -85,7 +85,11 @@ fun DownloadsTab() {
         derivedStateOf { mangaDownloadList.sumOf { it.downloads.size } }
     }
 
-    val state = rememberPagerState { 2 }
+    val state = rememberPagerState(
+        initialPage = remember {
+            initialQueuePage(anime = animeViewModel.queueActivity(), manga = mangaScreenModel.queueActivity())
+        },
+    ) { 2 }
     val snackbarHostState = remember { SnackbarHostState() }
 
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
@@ -242,7 +246,7 @@ fun DownloadsTab() {
                         onClick = { scope.launch { state.animateScrollToPage(1) } },
                         text = {
                             TabText(
-                                text = stringResource(AYMR.strings.manga),
+                                text = stringResource(AYMR.strings.label_manga),
                                 badgeCount = mangaDownloadCount,
                             )
                         },
