@@ -151,6 +151,29 @@ class DownloadStoreTest {
     }
 
     @Test
+    fun `the video the user picked is restored`() = runTest {
+        val (picked, automatic) = animeDownloads(1, 2)
+        picked.videoLabel = "SUB Mp4Upload"
+        animeStore().addAll(listOf(picked, automatic))
+
+        assertEquals(listOf("SUB Mp4Upload", null), animeStore().restore().map { it.videoLabel })
+    }
+
+    @Test
+    fun `retrying with another video restores that one, in the same place of the queue`() = runTest {
+        val store = animeStore()
+        val downloads = animeDownloads(1, 2)
+        store.addAll(downloads)
+
+        downloads.first().videoLabel = "SUB Mega"
+        store.updateStates(downloads.take(1))
+
+        val restored = animeStore().restore()
+        assertEquals(listOf(1L, 2L), restored.episodeIds())
+        assertEquals(listOf("SUB Mega", null), restored.map { it.videoLabel })
+    }
+
+    @Test
     fun `a failed download is restored as failed, in its place`() = runTest {
         val store = animeStore()
         val downloads = animeDownloads(1, 2, 3)

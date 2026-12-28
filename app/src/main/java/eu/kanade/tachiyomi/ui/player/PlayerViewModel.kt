@@ -83,6 +83,7 @@ import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadCache
 import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadManager
 import eu.kanade.tachiyomi.data.download.anime.model.AnimeDownload
 import eu.kanade.tachiyomi.data.download.anime.model.episodeProgress
+import eu.kanade.tachiyomi.data.download.anime.videoLabel
 import eu.kanade.tachiyomi.data.saver.Image
 import eu.kanade.tachiyomi.data.saver.ImageSaver
 import eu.kanade.tachiyomi.data.saver.Location
@@ -2651,9 +2652,8 @@ class PlayerViewModel(
     fun onVideoDownloadClicked(hosterIndex: Int, videoIndex: Int) {
         val anime = currentAnime.value ?: return
         val episode = currentEpisode.value?.toDomainEpisode() ?: return
-        val video = (_hosterState.value.getOrNull(hosterIndex) as? HosterState.Ready)
-            ?.videoList?.getOrNull(videoIndex)
-            ?: return
+        val hoster = _hosterState.value.getOrNull(hosterIndex) as? HosterState.Ready ?: return
+        val video = hoster.videoList.getOrNull(videoIndex) ?: return
 
         // The downloader keeps a single download per episode and ignores the episode while it's
         // queued, so a failed download has to leave the queue before another video can be tried.
@@ -2686,7 +2686,12 @@ class PlayerViewModel(
                 eventChannel.trySend(Event.ShowToast(context.stringResource(AYMR.strings.no_available_videos)))
                 return@launchIO
             }
-            downloadManager.downloadEpisodes(anime, listOf(episode), video = resolvedVideo)
+            downloadManager.downloadEpisodes(
+                anime,
+                listOf(episode),
+                video = resolvedVideo,
+                videoLabel = videoLabel(hoster.name, video.videoTitle),
+            )
         }
     }
 
