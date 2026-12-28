@@ -1,7 +1,9 @@
 package eu.kanade.tachiyomi.ui.player
 
 import android.app.Application
+import android.content.ClipData
 import android.content.ComponentName
+import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -31,6 +33,7 @@ import eu.kanade.tachiyomi.ui.player.controls.components.sheets.HosterState
 import eu.kanade.tachiyomi.ui.player.loader.EpisodeLoader
 import eu.kanade.tachiyomi.ui.player.loader.HosterLoader
 import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
+import eu.kanade.tachiyomi.util.storage.getUriCompat
 import eu.kanade.tachiyomi.util.system.LocaleHelper
 import eu.kanade.tachiyomi.util.system.isOnline
 import eu.kanade.tachiyomi.util.system.localizedItemName
@@ -253,12 +256,12 @@ class ExternalIntents(context: Context) {
             videoHeaders(video)?.forEach { (name, value) -> headers.putString(name, value) }
 
             val localLangName = LocaleHelper.getSimpleLocaleDisplayName()
-            video.subtitleTracks.firstOrNull {
-                it.lang.contains(localLangName, true)
-            }?.let {
-                putExtra("subtitle", it.url)
-            } ?: video.subtitleTracks.firstOrNull()?.let {
-                putExtra("subtitle", it.url)
+            val subtitle = video.subtitleTracks.firstOrNull { it.lang.contains(localLangName, true) }
+                ?: video.subtitleTracks.firstOrNull()
+            subtitle?.let {
+                val subtitleUri = readableSubtitleUri(context, it.url)
+                putExtra("subtitle", subtitleUri.toString())
+                grantReadAccess(context, listOf(subtitleUri))
             }
 
             putExtra("android.media.intent.extra.HTTP_HEADERS", headers)
@@ -294,15 +297,39 @@ class ExternalIntents(context: Context) {
                 it.lang.contains(localLangName, true)
             }
             val requestedLanguage = if (langIndex == -1) 0 else langIndex
-            val requestedUrl = video.subtitleTracks.getOrNull(requestedLanguage)?.url
+            val subtitleUris = video.subtitleTracks.map { readableSubtitleUri(context, it.url) }
+            val requestedUri = subtitleUris.getOrNull(requestedLanguage)
+            grantReadAccess(context, subtitleUris)
 
             // Just, Next, MX Player, mpv
-            putExtra("subs", video.subtitleTracks.map { it.url.toUri() }.toTypedArray())
+            putExtra("subs", subtitleUris.toTypedArray())
             putExtra("subs.name", video.subtitleTracks.map { it.lang }.toTypedArray())
-            putExtra("subs.enable", requestedUrl?.let { arrayOf(it.toUri()) } ?: emptyArray())
+            putExtra("subs.enable", requestedUri?.let { arrayOf(it) } ?: emptyArray())
 
             // VLC - seems to only work for local sub files
-            requestedUrl?.let { putExtra("subtitles_location", it) }
+            requestedUri?.let { putExtra("subtitles_location", it.toString()) }
+        }
+    }
+
+    // Extensions may save the subtitles in the app's private storage, where other apps can't read them.
+    private fun readableSubtitleUri(context: Context, url: String): Uri {
+        val uri = url.toUri()
+        val path = uri.path
+        if (uri.scheme != ContentResolver.SCHEME_FILE || path == null) return uri
+        return try {
+            File(path).getUriCompat(context)
+        } catch (e: IllegalArgumentException) {
+            logcat(LogPriority.WARN, e) { "Couldn't share a subtitle with the external player" }
+            uri
+        }
+    }
+
+    // The read flag of an intent covers its data and clip data, but not the links in its extras.
+    private fun Intent.grantReadAccess(context: Context, uris: List<Uri>) {
+        val shared = uris.filter { it.authority == context.packageName + ".provider" }
+        if (shared.isEmpty()) return
+        clipData = ClipData.newUri(context.contentResolver, "subtitles", shared.first()).apply {
+            shared.drop(1).forEach { addItem(ClipData.Item(it)) }
         }
     }
 
