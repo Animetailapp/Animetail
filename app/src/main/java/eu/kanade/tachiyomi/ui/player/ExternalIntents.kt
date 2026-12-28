@@ -703,7 +703,7 @@ class ExternalIntents(context: Context) {
     companion object {
         // What hosts answer to an expired or revoked link. Others, like 416 or 429, don't mean a new
         // link would help.
-        private val EXPIRED_LINK_CODES = setOf(401, 403, 404, 410)
+        private val EXPIRED_LINK_CODES = setOf(400, 401, 403, 404, 410)
 
         @Volatile
         private var instance: ExternalIntents? = null
