@@ -124,6 +124,7 @@ import eu.kanade.tachiyomi.ui.player.utils.LanguageTags
 import eu.kanade.tachiyomi.ui.player.utils.PlaybackEarlyEndDetector
 import eu.kanade.tachiyomi.ui.player.utils.PlaybackStallDetector
 import eu.kanade.tachiyomi.ui.player.utils.RememberedTrack
+import eu.kanade.tachiyomi.ui.player.utils.StartSeekPrecision
 import eu.kanade.tachiyomi.ui.player.utils.SubtitlesForAudio
 import eu.kanade.tachiyomi.ui.player.utils.TrackSelect
 import eu.kanade.tachiyomi.ui.player.utils.VerticalVideoMemory
@@ -2250,6 +2251,9 @@ class PlayerViewModel(
         earlyEndDetector.start()
         ++playbackId
     }
+
+    /** Kept here because mpv outlives the activity, which can be recreated while a video is still opening. */
+    val startSeekPrecision = StartSeekPrecision()
 
     // Guarded by stallDetector: videos are handed to mpv from the main and IO threads.
     private var stallWatchdogJob: Job? = null
