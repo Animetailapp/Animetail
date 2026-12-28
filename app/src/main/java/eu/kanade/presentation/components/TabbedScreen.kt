@@ -294,6 +294,8 @@ private fun OverlaySegmentTabs(
         accent = colors.accent,
         inactiveContent = colors.content.copy(alpha = 0.78f),
         minHeight = minHeight,
+        // Over the art the accent is white, which a light theme's page below would swallow, leaving the tab shorter.
+        indicator = MaterialTheme.colorScheme.primary,
     )
 }
 
