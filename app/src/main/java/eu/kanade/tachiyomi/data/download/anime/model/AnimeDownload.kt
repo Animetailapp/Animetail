@@ -45,6 +45,10 @@ class AnimeDownload(
     @Transient
     var videoLabel: String? = null
 
+    /** The server and title of the video being downloaded, which the parts kept of it belong to. */
+    @Transient
+    var downloadingVideoLabel: String? = null
+
     /**
      * The videos that failed before the user picked another one to retry with, so they stay
      * listed as failed and aren't offered again.
@@ -67,6 +71,11 @@ class AnimeDownload(
         set(value) {
             _failureFlow.value = value
         }
+
+    fun fail(failure: Failure) {
+        this.failure = failure
+        status = State.ERROR
+    }
 
     /**
      * Queues the failed download again. With [video], one of the episode's other videos picked by

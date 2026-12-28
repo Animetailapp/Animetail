@@ -32,6 +32,9 @@ internal class FFmpegOutputCache(private val dir: File) {
         return File(dir, "$EPISODE_PREFIX$episodeId$ENCODED_VIDEO_EXTENSION")
     }
 
+    /** Where the parts of the episode's unfinished download are kept (see [DownloadPartStore]). */
+    fun partsDir(episodeId: Long): File = File(dir, "$EPISODE_PREFIX$episodeId$PARTS_EXTENSION")
+
     /** The episode's video FFmpeg finished, if it exists. */
     fun finishedFile(
         episodeId: Long,
@@ -48,21 +51,19 @@ internal class FFmpegOutputCache(private val dir: File) {
     fun delete(episodeId: Long) {
         partialFile(episodeId).delete()
         finishedFile(episodeId)?.delete()
+        partsDir(episodeId).deleteRecursively()
     }
 
     /**
      * Deletes the files of downloads that are not running: everything except the finished videos
-     * of [keepEpisodeIds], the downloads still queued.
+     * and the parts of [keepEpisodeIds], the downloads still queued.
      */
     fun clean(keepEpisodeIds: Set<Long>) {
+        val kept = keepEpisodeIds.flatMapTo(mutableSetOf()) { id ->
+            listOf("$EPISODE_PREFIX$id$FINISHED_EXTENSION", "$EPISODE_PREFIX$id$PARTS_EXTENSION")
+        }
         dir.listFiles().orEmpty().forEach { file ->
-            val episodeId = file.name
-                .takeIf { it.startsWith(EPISODE_PREFIX) && it.endsWith(FINISHED_EXTENSION) }
-                ?.removePrefix(EPISODE_PREFIX)
-                ?.removeSuffix(FINISHED_EXTENSION)
-                ?.toLongOrNull()
-            val keep = episodeId != null && episodeId in keepEpisodeIds
-            if (!keep) file.deleteRecursively()
+            if (file.name !in kept) file.deleteRecursively()
         }
     }
 
@@ -71,6 +72,7 @@ internal class FFmpegOutputCache(private val dir: File) {
         const val PARTIAL_EXTENSION = ".part"
         const val CONVERSION_EXTENSION = ".converted"
         const val ENCODED_VIDEO_EXTENSION = ".video"
+        const val PARTS_EXTENSION = ".parts"
         const val FINISHED_EXTENSION = ".mkv"
     }
 }

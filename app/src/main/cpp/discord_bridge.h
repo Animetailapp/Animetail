@@ -19,6 +19,7 @@ public:
         int activityType,
         const char* name, const char* state, const char* details,
         int64_t startSecs, int64_t endSecs,
+        bool showDetailsInStatus,
         const char* largeImage, const char* largeText,
         const char* smallImage, const char* smallText,
         const char* button1Label, const char* button1Url,

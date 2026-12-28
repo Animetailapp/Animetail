@@ -34,6 +34,19 @@ class ConnectionsPreferences(
 
     fun enableDiscordRPC() = preferenceStore.getBoolean("pref_enable_discord_rpc", false)
 
+    fun discordOnlyDuringPlayback() = preferenceStore.getBoolean("pref_discord_only_during_playback", false)
+
+    fun discordShowAnime() = preferenceStore.getBoolean("pref_discord_show_anime", true)
+
+    fun discordShowManga() = preferenceStore.getBoolean("pref_discord_show_manga", true)
+
+    /** Minutes a video can be paused before its activity is hidden, 0 to keep it. */
+    fun discordHidePausedAfter() = preferenceStore.getInt("pref_discord_hide_paused_after", 0)
+
+    fun discordHideIncognitoActivity() = preferenceStore.getBoolean("pref_discord_hide_incognito_activity", false)
+
+    fun discordTitleInStatus() = preferenceStore.getBoolean("pref_discord_title_in_status", false)
+
     fun discordRPCStatus() = preferenceStore.getInt("pref_discord_rpc_status", 1)
 
     fun discordRPCIncognito() = preferenceStore.getBoolean("pref_discord_rpc_incognito", false)
@@ -54,6 +67,8 @@ class ConnectionsPreferences(
     fun discordShowButtons() = preferenceStore.getBoolean("pref_discord_show_buttons", true)
 
     fun discordShowDownloadButton() = preferenceStore.getBoolean("pref_discord_show_download_button", true)
+
+    fun discordShowTrackerButton() = preferenceStore.getBoolean("pref_discord_show_tracker_button", false)
 
     fun discordShowDiscordButton() = preferenceStore.getBoolean("pref_discord_show_discord_button", true)
 

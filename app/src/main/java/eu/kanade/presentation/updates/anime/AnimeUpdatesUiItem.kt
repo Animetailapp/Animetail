@@ -153,13 +153,13 @@ internal fun LazyGridItemScope.AnimeUpdatesUiItem(
 }
 
 /** How much of an unseen episode was watched, or null when it was not started. */
-private fun AnimeUpdatesWithRelations.watchedFraction(): Float? {
+internal fun AnimeUpdatesWithRelations.watchedFraction(): Float? {
     if (seen || lastSecondSeen <= 0L || totalSeconds <= 0L) return null
     return (lastSecondSeen.toFloat() / totalSeconds).coerceIn(0f, 1f)
 }
 
 @Composable
-private fun AnimeUpdateDownloadIndicator(
+internal fun AnimeUpdateDownloadIndicator(
     updatesItem: AnimeUpdatesItem,
     onDownloadEpisode: ((EpisodeDownloadAction) -> Unit)?,
 ) {
@@ -168,19 +168,17 @@ private fun AnimeUpdateDownloadIndicator(
     val context = LocalContext.current
     val appGraph = remember(context) { context.appGraph }
     val downloadState = updatesItem.downloadStateProvider()
+    val showFileSize = appGraph.storagePreferences.showEpisodeFileSize.get()
     // Keyed on the download state: a deleted or re-downloaded episode has a different file
     var fileSizeAsync: Long? by remember(update.episodeId, downloadState) {
         mutableStateOf(updatesItem.fileSize)
     }
-    if (downloadState == AnimeDownload.State.DOWNLOADED &&
-        appGraph.storagePreferences.showEpisodeFileSize.get() &&
-        fileSizeAsync == null
-    ) {
+    if (downloadState == AnimeDownload.State.DOWNLOADED && showFileSize && fileSizeAsync == null) {
         LaunchedEffect(update, Unit) {
             fileSizeAsync = withIOContext {
                 appGraph.animeDownloadProvider.getEpisodeFileSize(
                     update.episodeName,
-                    null,
+                    update.episodeUrl,
                     update.scanlator,
                     // AM (CUSTOM_INFORMATION) -->
                     update.animeTitle,
@@ -199,11 +197,11 @@ private fun AnimeUpdateDownloadIndicator(
         downloadProgressProvider = updatesItem.downloadProgressProvider,
         onClick = { onDownloadEpisode?.invoke(it) },
         // AM (FILE_SIZE) -->
-        fileSize = fileSizeAsync,
+        fileSize = fileSizeAsync.takeIf { showFileSize },
         // <-- AM (FILE_SIZE)
     )
 }
 
 /** Whole minutes left in a started episode, at least 1 so a nearly finished one still reads as pending. */
-private fun AnimeUpdatesWithRelations.minutesLeft(): Int =
+internal fun AnimeUpdatesWithRelations.minutesLeft(): Int =
     ((totalSeconds - lastSecondSeen).coerceAtLeast(0L) / 60_000L).toInt().coerceAtLeast(1)
