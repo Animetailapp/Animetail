@@ -902,7 +902,7 @@ class PlayerActivity : BaseActivity() {
     fun showSoftwareKeyboard() {
         val view = currentFocus ?: window.decorView
         val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-        imm?.showSoftInput(view, InputMethodManager.SHOW_IMPLICIT)
+        imm?.showSoftInput(view, 0)
     }
 
     fun hideSoftwareKeyboard() {
