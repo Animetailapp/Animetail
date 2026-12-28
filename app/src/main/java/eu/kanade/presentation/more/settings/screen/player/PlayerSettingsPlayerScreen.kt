@@ -335,6 +335,11 @@ data object PlayerSettingsPlayerScreen : SearchableSettings {
                     subtitle = stringResource(TLMR.strings.pref_fast_video_start_summary),
                 ),
                 Preference.PreferenceItem.SwitchPreference(
+                    preference = playerPreferences.startAtKeyframe(),
+                    title = stringResource(TLMR.strings.pref_start_at_keyframe),
+                    subtitle = stringResource(TLMR.strings.pref_start_at_keyframe_summary),
+                ),
+                Preference.PreferenceItem.SwitchPreference(
                     preference = playerPreferences.retryFailedVideoParts(),
                     title = stringResource(TLMR.strings.pref_retry_failed_video_parts),
                     subtitle = stringResource(TLMR.strings.pref_retry_failed_video_parts_summary),
