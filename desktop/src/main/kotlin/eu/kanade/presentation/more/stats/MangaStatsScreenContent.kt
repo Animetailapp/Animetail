@@ -27,13 +27,14 @@ import java.util.Locale
 fun MangaStatsScreenContent(
     state: StatsScreenState.SuccessManga,
     paddingValues: PaddingValues,
+    totalPagesRead: Long? = null,
 ) {
     LazyColumn(
         contentPadding = paddingValues,
         verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
     ) {
         item {
-            MangaOverviewSection(state.overview)
+            MangaOverviewSection(state.overview, totalPagesRead)
         }
         item {
             MangaTitlesStats(state.titles)
@@ -50,14 +51,21 @@ fun MangaStatsScreenContent(
 @Composable
 private fun LazyItemScope.MangaOverviewSection(
     data: StatsData.MangaOverview,
+    totalPagesRead: Long?,
 ) {
     val none = stringRes("none", "None")
-    val readDurationString = remember(data.totalReadDuration, none) {
-        if (data.totalReadDuration <= 0L) {
-            none
-        } else {
-            formatWatchDuration(data.totalReadDuration / 1000L)
+    val hasPagesOnly = data.totalReadDuration <= 0L && totalPagesRead != null
+    val metricTitle = remember(data.totalReadDuration, totalPagesRead, none) {
+        when {
+            data.totalReadDuration > 0L -> formatWatchDuration(data.totalReadDuration / 1000L)
+            totalPagesRead != null -> totalPagesRead.toString()
+            else -> none
         }
+    }
+    val metricSubtitle = if (hasPagesOnly) {
+        stringRes("label_read_duration", "Pages read")
+    } else {
+        stringRes("label_read_duration", "Read duration")
     }
     StatsSectionCard(stringRes("label_overview_section", "Overview")) {
         Row(
@@ -69,8 +77,8 @@ private fun LazyItemScope.MangaOverviewSection(
                 icon = Icons.Outlined.CollectionsBookmark,
             )
             StatsOverviewItem(
-                title = readDurationString,
-                subtitle = stringRes("label_read_duration", "Read duration"),
+                title = metricTitle,
+                subtitle = metricSubtitle,
                 icon = Icons.Outlined.Schedule,
             )
             StatsOverviewItem(

@@ -8,6 +8,7 @@ import coil3.fetch.Fetcher
 import coil3.fetch.SourceFetchResult
 import coil3.request.Options
 import com.animetail.desktop.data.MediaEntry
+import com.animetail.desktop.data.MediaType
 import eu.kanade.tachiyomi.data.cache.MangaCoverCache
 import okio.FileSystem
 import okio.Path.Companion.toOkioPath
@@ -16,9 +17,10 @@ import java.io.File
 class MangaCoverFetcher(
     private val entry: MediaEntry,
     private val options: Options,
-    private val coverCache: MangaCoverCache = MangaCoverCache(),
+    private val coverCache: MangaCoverCache,
 ) : Fetcher {
     override suspend fun fetch(): FetchResult? {
+        if (entry.mediaType != MediaType.MANGA) return null
         val custom = coverCache.getCustomCoverFile(entry.id)
         if (custom.exists() && custom.isFile) {
             return SourceFetchResult(
@@ -48,9 +50,11 @@ class MangaCoverFetcher(
     }
 
     class Factory(
-        private val coverCache: MangaCoverCache = MangaCoverCache(),
+        private val coverCache: MangaCoverCache,
     ) : Fetcher.Factory<MediaEntry> {
-        override fun create(data: MediaEntry, options: Options, imageLoader: ImageLoader): Fetcher =
-            MangaCoverFetcher(data, options, coverCache)
+        override fun create(data: MediaEntry, options: Options, imageLoader: ImageLoader): Fetcher? {
+            if (data.mediaType != MediaType.MANGA) return null
+            return MangaCoverFetcher(data, options, coverCache)
+        }
     }
 }

@@ -54,7 +54,17 @@ import com.animetail.desktop.ui.components.WindowsCustomFrameController
 import com.animetail.desktop.ui.isSupportedBackupFile
 import com.animetail.desktop.ui.routeDisplayLabel
 import com.animetail.desktop.ui.theme.AnimetailTheme
+import eu.kanade.tachiyomi.crash.GlobalExceptionHandler
+import eu.kanade.tachiyomi.data.coil.AnimeCoverKeyer
+import eu.kanade.tachiyomi.data.coil.AnimeImageFetcher
+import eu.kanade.tachiyomi.data.coil.BufferedSourceFetcher
+import eu.kanade.tachiyomi.data.coil.CoverRequestInterceptor
+import eu.kanade.tachiyomi.data.coil.ExtensionIconFetcher
+import eu.kanade.tachiyomi.data.coil.MangaCoverFetcher
+import eu.kanade.tachiyomi.data.coil.MangaCoverKeyer
 import eu.kanade.tachiyomi.network.NetworkHelper
+import eu.kanade.tachiyomi.ui.deeplink.anime.DeepLinkAnimeActivity
+import eu.kanade.tachiyomi.ui.deeplink.manga.DeepLinkMangaActivity
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.serialization.Serializable
@@ -378,13 +388,21 @@ internal fun handleDeepLinkUri(rawUri: String, appState: DesktopAppState): Boole
         }
 
         "anime" -> {
-            appState.navigateRoot(DesktopRoute.Library(MediaType.ANIME))
-            true
+            if (DeepLinkAnimeActivity.extractQuery(rawUri).isNotBlank()) {
+                DeepLinkAnimeActivity.handle(rawUri, appState)
+            } else {
+                appState.navigateRoot(DesktopRoute.Library(MediaType.ANIME))
+                true
+            }
         }
 
         "manga" -> {
-            appState.navigateRoot(DesktopRoute.Library(MediaType.MANGA))
-            true
+            if (DeepLinkMangaActivity.extractQuery(rawUri).isNotBlank()) {
+                DeepLinkMangaActivity.handle(rawUri, appState)
+            } else {
+                appState.navigateRoot(DesktopRoute.Library(MediaType.MANGA))
+                true
+            }
         }
 
         "updates" -> {
@@ -446,8 +464,7 @@ fun main(args: Array<String>) {
     val startupArgs = parseStartupArgs(args)
     val activeAppState = AtomicReference<DesktopAppState?>(null)
 
-    Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
-        val logFile = CrashLogger.log(paths, "UncaughtException(${thread.name})", throwable)
+    GlobalExceptionHandler.install(paths) { throwable ->
         val appState = activeAppState.get()
         if (appState != null) {
             runCatching {
@@ -461,6 +478,7 @@ fun main(args: Array<String>) {
                 )
             }
         } else {
+            val logFile = File(paths.logsDir, "crash.log")
             SwingUtilities.invokeLater {
                 showStartupErrorDialog(logFile, throwable)
             }
@@ -471,17 +489,24 @@ fun main(args: Array<String>) {
         InjektBootstrap.init(paths)
 
         val network = Injekt.get<NetworkHelper>()
+        val settingsStore = SettingsStore(paths.settingsFile)
+        val db = DesktopDatabase(paths.databaseFile)
+        val appState = DesktopAppState(paths, settingsStore, db)
+
         SingletonImageLoader.setSafe { context ->
             ImageLoader.Builder(context)
                 .components {
+                    add(CoverRequestInterceptor())
+                    add(AnimeCoverKeyer())
+                    add(MangaCoverKeyer())
+                    add(AnimeImageFetcher.Factory(appState.animeCoverCache))
+                    add(MangaCoverFetcher.Factory(appState.mangaCoverCache))
+                    add(ExtensionIconFetcher.Factory())
+                    add(BufferedSourceFetcher.Factory())
                     add(OkHttpNetworkFetcherFactory(callFactory = { network.client }))
                 }
                 .build()
         }
-
-        val settingsStore = SettingsStore(paths.settingsFile)
-        val db = DesktopDatabase(paths.databaseFile)
-        val appState = DesktopAppState(paths, settingsStore, db)
         val windowBoundsStore = WindowBoundsStore(File(paths.rootDir, "window-state.json"))
         val initialBounds = sanitizeWindowBounds(windowBoundsStore.load(), availableScreenBounds())
         activeAppState.set(appState)

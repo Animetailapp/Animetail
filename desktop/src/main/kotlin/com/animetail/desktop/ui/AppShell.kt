@@ -108,11 +108,13 @@ import eu.kanade.tachiyomi.ui.entries.anime.AnimeScreen as AnimeMediaDetailScree
 import eu.kanade.tachiyomi.ui.entries.manga.MangaScreen as MangaMediaDetailScreen
 import eu.kanade.presentation.home.HomeFeedScreen
 import eu.kanade.presentation.libraryupdateerror.LibraryUpdateErrorsScreen
-import eu.kanade.presentation.more.MoreScreen
 import eu.kanade.presentation.more.onboarding.OnboardingScreen
 import eu.kanade.presentation.more.settings.screen.SettingsScreen
-import eu.kanade.presentation.more.stats.StatsScreen
 import eu.kanade.presentation.more.storage.StorageScreen
+import eu.kanade.tachiyomi.ui.more.MoreTab
+import eu.kanade.tachiyomi.ui.more.NetworkStreamScreen
+import eu.kanade.tachiyomi.ui.more.NewUpdateScreen
+import eu.kanade.tachiyomi.ui.stats.StatsTab
 import eu.kanade.tachiyomi.ui.player.EmbeddedPlayerScreen
 import eu.kanade.tachiyomi.ui.player.controls.PlayerOverlayDialog
 import eu.kanade.tachiyomi.ui.reader.MangaReaderScreen
@@ -153,6 +155,10 @@ internal fun routeDisplayLabel(route: DesktopRoute, strings: DesktopStrings): St
     is DesktopRoute.Migration -> strings.getOrDefault("label_migration", "Migrate")
 
     is DesktopRoute.CategoriesManager -> strings.getOrDefault("categories", "Categories")
+
+    is DesktopRoute.NewUpdate -> strings.getOrDefault("update_check_notification_update_available", "New version available")
+
+    is DesktopRoute.NetworkStream -> strings.getOrDefault("network_stream", "Network stream")
 
     is DesktopRoute.SourceCatalog -> route.source.name
 
@@ -241,7 +247,9 @@ fun AppShell(appState: DesktopAppState) {
                         route is DesktopRoute.DownloadsLibrary ||
                         route is DesktopRoute.LibraryUpdateErrors ||
                         route is DesktopRoute.Migration ||
-                        route is DesktopRoute.CategoriesManager
+                        route is DesktopRoute.CategoriesManager ||
+                        route is DesktopRoute.NewUpdate ||
+                        route is DesktopRoute.NetworkStream
 
                     val navItems = buildList {
                         if (settings.showHomeTab) {
@@ -414,11 +422,39 @@ fun AppShell(appState: DesktopAppState) {
 
                             is DesktopRoute.History -> HistoryScreen(appState)
 
-                            is DesktopRoute.More -> MoreScreen(appState)
+                            is DesktopRoute.More -> MoreTab.Content(appState)
 
                             is DesktopRoute.Settings -> SettingsScreen(appState, r.initialCategory)
 
-                            is DesktopRoute.Stats -> StatsScreen(appState)
+                            is DesktopRoute.Stats -> StatsTab.Content(appState)
+
+                            is DesktopRoute.NewUpdate -> {
+                                val model = remember(r.release) { appState.createNewUpdateScreenModel(r.release) }
+                                NewUpdateScreen(
+                                    screenModel = model,
+                                    onOpenInBrowser = { url ->
+                                        runCatching {
+                                            if (java.awt.Desktop.isDesktopSupported()) {
+                                                java.awt.Desktop.getDesktop().browse(java.net.URI(url))
+                                            }
+                                        }
+                                    },
+                                    onAcceptUpdate = {
+                                        model.setDownloading(true)
+                                        runCatching {
+                                            if (java.awt.Desktop.isDesktopSupported()) {
+                                                java.awt.Desktop.getDesktop().browse(java.net.URI(r.release.releaseUrl))
+                                            }
+                                        }
+                                    },
+                                    onRejectUpdate = { appState.pop() },
+                                ).Content()
+                            }
+
+                            is DesktopRoute.NetworkStream -> NetworkStreamScreen.Content(
+                                onPlayUrl = { url -> appState.openDirectStream(title = url, url = url) },
+                                onNavigateUp = { appState.pop() },
+                            )
 
                             is DesktopRoute.Storage -> StorageScreen(appState)
 

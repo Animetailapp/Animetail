@@ -91,6 +91,7 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -158,27 +159,49 @@ fun StatsScreen(appState: DesktopAppState) {
     val scrollState = rememberScrollState()
     val strings = LocalStrings.current
 
+    val animeStatsVm = remember(appState) { appState.createAnimeStatsViewModel() }
+    val mangaStatsVm = remember(appState) { appState.createMangaStatsViewModel() }
+    LaunchedEffect(dbVersion, activeType) {
+        if (activeType == MediaType.ANIME) {
+            animeStatsVm.refresh()
+        } else {
+            mangaStatsVm.refresh()
+        }
+    }
+    val animeVmState by animeStatsVm.state.collectAsState()
+    val mangaVmState by mangaStatsVm.state.collectAsState()
+    val mangaPagesRead by mangaStatsVm.totalPagesRead.collectAsState()
+
     val stats = remember(dbVersion, activeType) {
         appState.db.computeStats(activeType)
     }
-    val downloadedCount = remember(dbVersion, activeType) {
-        appState.downloadManager.getDownloadedTitles()
-            .filter { it.entry.mediaType == activeType }
-            .sumOf { it.downloadedCount }
+    val downloadedCount = when (activeType) {
+        MediaType.ANIME -> (animeVmState as? StatsScreenState.SuccessAnime)?.episodes?.downloadCount ?: 0
+        MediaType.MANGA -> (mangaVmState as? StatsScreenState.SuccessManga)?.chapters?.downloadCount ?: 0
     }
-    val loggedInTrackerCount = remember(activeType) {
-        appState.trackerManager.loggedInTrackers(activeType).size
+    val loggedInTrackerCount = when (activeType) {
+        MediaType.ANIME -> (animeVmState as? StatsScreenState.SuccessAnime)?.trackers?.trackerCount ?: 0
+        MediaType.MANGA -> (mangaVmState as? StatsScreenState.SuccessManga)?.trackers?.trackerCount ?: 0
     }
-    val localCount = stats.sourceCounts[0L] ?: 0
-    val meanScoreText = if (stats.meanScore > 0.0) {
-        String.format(strings.locale, "%.2f ★", stats.meanScore)
+    val localCount = when (activeType) {
+        MediaType.ANIME -> (animeVmState as? StatsScreenState.SuccessAnime)?.titles?.localAnimeCount ?: 0
+        MediaType.MANGA -> (mangaVmState as? StatsScreenState.SuccessManga)?.titles?.localMangaCount ?: 0
+    }
+    val meanScore = when (activeType) {
+        MediaType.ANIME -> (animeVmState as? StatsScreenState.SuccessAnime)?.trackers?.meanScore ?: Double.NaN
+        MediaType.MANGA -> (mangaVmState as? StatsScreenState.SuccessManga)?.trackers?.meanScore ?: Double.NaN
+    }
+    val meanScoreText = if (!meanScore.isNaN() && meanScore > 0.0) {
+        String.format(strings.locale, "%.2f ★", meanScore)
     } else {
         stringRes("not_applicable", "N/A")
     }
-    val durationText = if (activeType == MediaType.ANIME) {
-        formatWatchDuration(stats.totalWatchTimeSeconds)
-    } else {
-        "${stats.totalPagesRead}"
+    val durationText = when (activeType) {
+        MediaType.ANIME -> {
+            val seenMs = (animeVmState as? StatsScreenState.SuccessAnime)?.overview?.totalSeenDuration ?: 0L
+            formatWatchDuration(seenMs / 1000L)
+        }
+        MediaType.MANGA -> mangaPagesRead.toString()
     }
     val topGenres = remember(stats) {
         stats.genreCounts.entries.sortedByDescending { it.value }.take(10)

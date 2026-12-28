@@ -85,6 +85,8 @@ sealed interface DesktopRoute {
     data object LibraryUpdateErrors : DesktopRoute
     data class Migration(val entry: MediaEntry? = null) : DesktopRoute
     data object CategoriesManager : DesktopRoute
+    data class NewUpdate(val release: AppUpdateRelease) : DesktopRoute
+    data object NetworkStream : DesktopRoute
     data class SourceCatalog(
         val source: DesktopSourceDescriptor,
         val initialQuery: String = "",
@@ -312,6 +314,28 @@ class DesktopAppState(
     val opDetectJob: eu.kanade.tachiyomi.data.opdetect.OpeningEndingDetectionJob by lazy { appGraph.resolve() }
     val trackSelect: eu.kanade.tachiyomi.ui.player.utils.TrackSelect by lazy { appGraph.resolve() }
     val aniSkipApi: eu.kanade.tachiyomi.ui.player.utils.AniSkipApi by lazy { appGraph.resolve() }
+    val animeCoverCache: eu.kanade.tachiyomi.data.cache.AnimeCoverCache by lazy { appGraph.resolve() }
+    val mangaCoverCache: eu.kanade.tachiyomi.data.cache.MangaCoverCache by lazy { appGraph.resolve() }
+    val animeBackgroundCache: eu.kanade.tachiyomi.data.cache.AnimeBackgroundCache by lazy { appGraph.resolve() }
+
+    fun createAnimeStatsViewModel(): eu.kanade.tachiyomi.ui.stats.anime.AnimeStatsViewModel =
+        viewModelFactory.create()
+
+    fun createMangaStatsViewModel(): eu.kanade.tachiyomi.ui.stats.manga.MangaStatsViewModel =
+        viewModelFactory.create()
+
+    fun createDeepLinkAnimeScreenModel(): eu.kanade.tachiyomi.ui.deeplink.anime.DeepLinkAnimeScreenModel =
+        eu.kanade.tachiyomi.ui.deeplink.anime.DeepLinkAnimeScreenModel(this)
+
+    fun createDeepLinkMangaViewModel(): eu.kanade.tachiyomi.ui.deeplink.manga.DeepLinkMangaViewModel =
+        eu.kanade.tachiyomi.ui.deeplink.manga.DeepLinkMangaViewModel(this)
+
+    fun createNewUpdateScreenModel(release: AppUpdateRelease): eu.kanade.tachiyomi.ui.more.NewUpdateScreenModel =
+        eu.kanade.tachiyomi.ui.more.NewUpdateScreenModel(
+            versionName = release.versionTag,
+            changelogInfo = release.notes,
+            releaseUrl = release.releaseUrl,
+        )
 
     fun createPlayerViewModel(): eu.kanade.tachiyomi.ui.player.PlayerViewModel =
         viewModelFactory.create<eu.kanade.tachiyomi.ui.player.PlayerViewModel>().also { vm ->

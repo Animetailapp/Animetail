@@ -16,6 +16,9 @@ class MangaStatsViewModel(
     private val _state = MutableStateFlow<StatsScreenState>(StatsScreenState.Loading)
     val state: StateFlow<StatsScreenState> = _state.asStateFlow()
 
+    private val _totalPagesRead = MutableStateFlow(0L)
+    val totalPagesRead: StateFlow<Long> = _totalPagesRead.asStateFlow()
+
     init {
         refresh()
     }
@@ -23,11 +26,12 @@ class MangaStatsViewModel(
     fun refresh() {
         val summary = db.computeStats(MediaType.MANGA)
         val localCount = summary.sourceCounts[0L] ?: 0
+        _totalPagesRead.value = summary.totalPagesRead
         _state.value = StatsScreenState.SuccessManga(
             overview = StatsData.MangaOverview(
                 libraryMangaCount = summary.totalEntries,
                 completedMangaCount = summary.completedEntries,
-                totalReadDuration = summary.totalPagesRead * 1000L,
+                totalReadDuration = 0L,
             ),
             titles = StatsData.MangaTitles(
                 globalUpdateItemCount = summary.totalEntries - summary.completedEntries,

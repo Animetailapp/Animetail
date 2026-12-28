@@ -1017,6 +1017,8 @@ private fun routeBreadcrumbIcon(route: DesktopRoute): ImageVector = when (route)
     is DesktopRoute.LibraryUpdateErrors -> Icons.Default.Sync
     is DesktopRoute.Migration -> Icons.Default.SwapHoriz
     is DesktopRoute.CategoriesManager -> Icons.Default.Category
+    is DesktopRoute.NewUpdate -> Icons.Default.NewReleases
+    is DesktopRoute.NetworkStream -> Icons.Default.PlayArrow
     is DesktopRoute.SourceCatalog, is DesktopRoute.SourceFeed -> Icons.Default.Explore
     is DesktopRoute.Detail -> if (route.entry.mediaType == MediaType.ANIME) {
         Icons.Default.VideoLibrary

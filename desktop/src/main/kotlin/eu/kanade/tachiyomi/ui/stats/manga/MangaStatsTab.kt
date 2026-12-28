@@ -19,10 +19,12 @@ object MangaStatsTab {
         contentPadding: PaddingValues = PaddingValues(),
     ) {
         val state by viewModel.state.collectAsState()
+        val totalPagesRead by viewModel.totalPagesRead.collectAsState()
         when (val current = state) {
             is StatsScreenState.SuccessManga -> MangaStatsScreenContent(
                 state = current,
                 paddingValues = contentPadding,
+                totalPagesRead = totalPagesRead,
             )
             else -> LoadingScreen()
         }

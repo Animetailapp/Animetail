@@ -104,8 +104,17 @@ import eu.kanade.tachiyomi.data.backup.restore.restorers.ExtensionsRestorer
 import eu.kanade.tachiyomi.data.backup.restore.restorers.MangaCategoriesRestorer
 import eu.kanade.tachiyomi.data.backup.restore.restorers.MangaRestorer
 import eu.kanade.tachiyomi.data.backup.restore.restorers.PreferenceRestorer
+import eu.kanade.tachiyomi.data.cache.AnimeBackgroundCache
 import eu.kanade.tachiyomi.data.cache.AnimeCoverCache
 import eu.kanade.tachiyomi.data.cache.MangaCoverCache
+import eu.kanade.presentation.more.settings.screen.browse.ExtensionStoreEntry
+import eu.kanade.presentation.more.settings.screen.browse.ExtensionStoresViewModel
+import eu.kanade.presentation.more.settings.screen.player.custombutton.CustomButtonEntry
+import eu.kanade.presentation.more.settings.screen.player.custombutton.PlayerSettingsCustomButtonScreenModel
+import eu.kanade.presentation.more.settings.screen.player.editor.PlayerSettingsEditorScreenModel
+import eu.kanade.tachiyomi.ui.stats.anime.AnimeStatsViewModel
+import eu.kanade.tachiyomi.ui.stats.manga.MangaStatsViewModel
+import com.animetail.desktop.data.CustomButtonItem
 import eu.kanade.tachiyomi.data.sync.SyncDataJob
 import eu.kanade.tachiyomi.data.sync.SyncManager
 import eu.kanade.tachiyomi.data.sync.SyncNotifier
@@ -525,6 +534,7 @@ object AppBindings {
         val mangaDownloadManager = MangaDownloadManager(downloadsRoot)
         val animeCoverCache = AnimeCoverCache(File(paths.rootDir, "cache/images/anime_covers"))
         val mangaCoverCache = MangaCoverCache(File(paths.rootDir, "cache/images/manga_covers"))
+        val animeBackgroundCache = AnimeBackgroundCache(File(paths.rootDir, "cache/images/backgrounds"))
         val hosterCache = HosterCache(File(paths.rootDir, "cache/hosters"))
         val aniListService = AniListService(networkHelper.client)
         val malService = MyAnimeListService(networkHelper.client)
@@ -578,6 +588,7 @@ object AppBindings {
         MetroInjektRegistrar.registerSingleton(mangaDownloadManager.downloader, "core")
         MetroInjektRegistrar.registerSingleton(animeCoverCache, "core")
         MetroInjektRegistrar.registerSingleton(mangaCoverCache, "core")
+        MetroInjektRegistrar.registerSingleton(animeBackgroundCache, "core")
         MetroInjektRegistrar.registerSingleton(hosterCache, "core")
         MetroInjektRegistrar.registerSingleton(aniListService, "core")
         MetroInjektRegistrar.registerSingleton(malService, "core")
@@ -1165,6 +1176,82 @@ object AppBindings {
                 itemsProvider = { category -> buildStorageItems(MediaType.MANGA, category, downloadManager) },
                 onDeleteEntry = { id -> deleteStorageEntry(db, id, downloadManager) },
             )
+        }
+
+        // 11. Flow 10: More, Settings, Stats, Editor & Custom Buttons ViewModels
+        viewModelFactory.register {
+            AnimeStatsViewModel(
+                db = db,
+                downloadedCountProvider = {
+                    downloadManager?.getDownloadedTitles()
+                        ?.filter { it.entry.mediaType == MediaType.ANIME }
+                        ?.sumOf { it.downloadedCount }
+                        ?: 0
+                },
+                trackerCountProvider = {
+                    trackerManager.trackers.count { it.isLoggedIn }
+                },
+            )
+        }
+        viewModelFactory.register {
+            MangaStatsViewModel(
+                db = db,
+                downloadedCountProvider = {
+                    downloadManager?.getDownloadedTitles()
+                        ?.filter { it.entry.mediaType == MediaType.MANGA }
+                        ?.sumOf { it.downloadedCount }
+                        ?: 0
+                },
+                trackerCountProvider = {
+                    trackerManager.trackers.count { it.isLoggedIn }
+                },
+            )
+        }
+        viewModelFactory.register {
+            ExtensionStoresViewModel(
+                initialStores = db.getExtensionRepos().map { repo ->
+                    ExtensionStoreEntry(
+                        baseUrl = repo.baseUrl,
+                        name = repo.name,
+                        website = repo.baseUrl,
+                    )
+                },
+            )
+        }
+        viewModelFactory.register {
+            PlayerSettingsCustomButtonScreenModel(
+                initialButtons = db.getCustomButtons().map { btn ->
+                    CustomButtonEntry(
+                        id = btn.id,
+                        name = btn.name,
+                        isFavorite = btn.isFavorite,
+                        content = btn.content,
+                        longPressContent = btn.longPressContent,
+                        onStartup = btn.onStartup,
+                    )
+                },
+                onPersist = { updated ->
+                    val existingIds = db.getCustomButtons().map { it.id }.toSet()
+                    val updatedIds = updated.map { it.id }.toSet()
+                    existingIds.filterNot { it in updatedIds }.forEach { db.deleteCustomButton(it) }
+                    updated.forEachIndexed { index, entry ->
+                        db.upsertCustomButton(
+                            CustomButtonItem(
+                                id = entry.id,
+                                name = entry.name,
+                                isFavorite = entry.isFavorite,
+                                sortIndex = index.toLong(),
+                                content = entry.content,
+                                longPressContent = entry.longPressContent,
+                                onStartup = entry.onStartup,
+                            ),
+                        )
+                    }
+                },
+            )
+        }
+        viewModelFactory.register {
+            PlayerSettingsEditorScreenModel(configDir = File(paths.rootDir, "mpv"))
         }
 
         MetroInjektRegistrar.registerSingleton(viewModelFactory, "core")
