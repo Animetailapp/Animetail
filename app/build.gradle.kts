@@ -355,8 +355,6 @@ dependencies {
     implementation(aniyomilibs.seeker)
     // true type parser
     implementation(aniyomilibs.truetypeparser)
-    // torrserver
-    implementation(libs.torrentserver)
     // Cast
     implementation(libs.bundles.cast)
     // nanohttpd server
