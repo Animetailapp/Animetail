@@ -132,6 +132,7 @@ class AniyomiMPVView(context: Context, attributes: AttributeSet?) : BaseMPVView(
             ?: if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) 64 else 32
         setSafeOptionString("demuxer-max-bytes", "${cacheMegs * 1024 * 1024}")
         setSafeOptionString("demuxer-max-back-bytes", "${cacheMegs * 1024 * 1024}")
+        if (playerPreferences.videoDiskCache().get() == VideoDiskCache.Mpv) useMpvDiskCache()
 
         // A connection that drops or stalls in the middle of an HLS segment otherwise loses the rest of
         // that segment, so playback jumps ahead a few seconds (or freezes until mpv's 60s timeout).
@@ -174,6 +175,15 @@ class AniyomiMPVView(context: Context, attributes: AttributeSet?) : BaseMPVView(
         setupSubtitlesOptions()
         setupAudioOptions()
         observeProperties()
+    }
+
+    // On disk, the sizes above only limit what mpv remembers about each packet, so the time is what
+    // keeps it from downloading the whole video at once.
+    private fun useMpvDiskCache() {
+        val cacheDir = context.cacheDir.resolve("mpv_cache").apply { mkdirs() }
+        setSafeOptionString("cache-on-disk", "yes")
+        setSafeOptionString("demuxer-cache-dir", cacheDir.path)
+        setSafeOptionString("cache-secs", "$DISK_CACHE_SECONDS")
     }
 
     /**
@@ -338,6 +348,8 @@ class AniyomiMPVView(context: Context, attributes: AttributeSet?) : BaseMPVView(
 // Enough to read the codec setup of a couple of seconds of 1080p video.
 private const val FAST_START_PROBE_BYTES = 2 * 1024 * 1024
 private const val FAST_START_ANALYZE_SECONDS = 2
+
+private const val DISK_CACHE_SECONDS = 10 * 60
 
 // Some hosts name their HLS segments after fonts or images. The proxy renames them, but without it
 // FFmpeg refuses any segment whose extension doesn't match its format.
