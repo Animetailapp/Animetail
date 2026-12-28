@@ -19,6 +19,14 @@ internal class HostConnections(limit: Int) {
         limit = minOf(limit, newLimit)
     }
 
+    /**
+     * Lowers the limit to the connections the host accepted, but not below [minimum]. Call it from the refused
+     * transfer: the others still open are the ones accepted, or about to be refused and lower the limit too.
+     */
+    fun reduceToAccepted(minimum: Int) = lock.withLock {
+        limit = minOf(limit, maxOf(open - 1, minimum))
+    }
+
     /** Runs [transfer] when the limit allows one more connection, which stays in use until it returns. */
     fun <T> withConnection(transfer: () -> T): T {
         lock.withLock {

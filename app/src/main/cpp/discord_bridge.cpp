@@ -240,6 +240,7 @@ void DiscordBridge::SetActivity(
     int activityType,
     const char* name, const char* state, const char* details,
     int64_t startSecs, int64_t endSecs,
+    bool showDetailsInStatus,
     const char* largeImage, const char* largeText,
     const char* smallImage, const char* smallText,
     const char* button1Label, const char* button1Url,
@@ -269,6 +270,9 @@ void DiscordBridge::SetActivity(
         if (name) activity.SetName(std::string(name));
         if (state) activity.SetState(std::string(state));
         if (details) activity.SetDetails(std::string(details));
+        if (details && showDetailsInStatus) {
+            activity.SetStatusDisplayType(discordpp::StatusDisplayTypes::Details);
+        }
 
         if (startSecs > 0 || endSecs > 0) {
             discordpp::ActivityTimestamps ts;
@@ -358,20 +362,8 @@ void DiscordBridge::Clear() {
     }
     LOGI("Clear: clearing rich presence");
     try {
-        discordpp::Activity activity;
-        LOGI("Clear: calling client_->UpdateRichPresence with empty activity...");
-        client_->UpdateRichPresence(
-            std::move(activity),
-            [](discordpp::ClientResult r) {
-                if (!r.Successful()) {
-                    LOGE("Clear: UpdateRichPresence failed: err=%s errCode=%d",
-                         r.Error().c_str(), r.ErrorCode());
-                } else {
-                    LOGI("Clear: UpdateRichPresence succeeded");
-                }
-            }
-        );
-        LOGI("Clear: UpdateRichPresence call returned (async)");
+        // An empty activity would still be shown, as "Playing" and the name of the app
+        client_->ClearRichPresence();
     } catch (const std::exception& e) {
         LOGE("Clear threw exception: %s", e.what());
     } catch (...) {
@@ -580,6 +572,7 @@ Java_eu_kanade_tachiyomi_data_connections_discord_DiscordRpcManager_nativeSetAct
     jint activityType,
     jstring name, jstring state, jstring details,
     jlong startSecs, jlong endSecs,
+    jboolean showDetailsInStatus,
     jstring largeImage, jstring largeText,
     jstring smallImage, jstring smallText,
     jstring button1Label, jstring button1Url,
@@ -601,6 +594,7 @@ Java_eu_kanade_tachiyomi_data_connections_discord_DiscordRpcManager_nativeSetAct
         static_cast<int>(activityType),
         cName, cState, cDetails,
         static_cast<int64_t>(startSecs), static_cast<int64_t>(endSecs),
+        showDetailsInStatus == JNI_TRUE,
         cLargeImage, cLargeText, cSmallImage, cSmallText,
         cBtn1Label, cBtn1Url, cBtn2Label, cBtn2Url
     );

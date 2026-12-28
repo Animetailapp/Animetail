@@ -12,6 +12,7 @@ import okhttp3.Request
 import okhttp3.Response
 import tachiyomi.core.common.util.system.logcat
 import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.net.InetAddress
@@ -34,13 +35,17 @@ import java.util.concurrent.atomic.AtomicReference
  * With [readAhead] on, the relay also downloads ahead in parallel: the next HLS segments
  * ([HlsSegmentReadAhead]) and the next byte ranges of a plain video file ([ParallelRangeStream]).
  *
+ * With [parts], the segments and ranges it fetched are kept until the download finishes, and an
+ * attempt that starts over reads them from there.
+ *
  * When a response can't be completed or the host refuses it, [failure] is set and FFmpeg sees an
  * error. The download has to fail then, since FFmpeg would otherwise skip the segment and still
  * write the file.
  */
-class DownloadStreamRelay(
+class DownloadStreamRelay internal constructor(
     client: OkHttpClient,
     headers: Headers,
+    private val parts: DownloadPartStore? = null,
 ) : NanoHTTPD(LOOPBACK, 0) {
 
     // Sources often copy browser headers. OkHttp only decompresses responses itself when the request
@@ -78,7 +83,8 @@ class DownloadStreamRelay(
     private val readAheadExecutor: ExecutorService = Executors.newFixedThreadPool(READ_AHEAD_THREADS) { task ->
         Thread(task, "DownloadReadAhead").apply { isDaemon = true }
     }
-    private val segmentReadAhead = HlsSegmentReadAhead(readAheadExecutor, SEGMENTS_AHEAD, ::fetchWhole)
+    private val segmentReadAhead = HlsSegmentReadAhead(readAheadExecutor, SEGMENTS_AHEAD, ::fetchSegment)
+    private val partKeys = HlsPartKeys()
 
     /**
      * Whether responses are downloaded ahead in parallel. Off while the source is probed: ffprobe
@@ -118,7 +124,9 @@ class DownloadStreamRelay(
 
     /** Returns the relay URL FFmpeg should read [url] from, or [url] itself if it isn't fetched over the network. */
     fun relayUrl(url: String): String {
-        return url.toHttpUrlOrNull()?.let(::relayUrl) ?: url
+        val input = url.toHttpUrlOrNull() ?: return url
+        partKeys.addInput(input)
+        return relayUrl(input)
     }
 
     private fun relayUrl(url: HttpUrl): String {
@@ -150,13 +158,15 @@ class DownloadStreamRelay(
 
     private fun relay(url: HttpUrl, range: String?): Response {
         // FFmpeg asks for "bytes=0-" even when it reads a whole response
-        if (readAhead && (range == null || range == "bytes=0-")) {
-            segmentReadAhead.take(url)?.let { segment ->
+        val readsWhole = range == null || range == "bytes=0-"
+        if (readsWhole) {
+            val segment = if (readAhead) segmentReadAhead.take(url) else null
+            (segment ?: keptSegment(url))?.let {
                 return newFixedLengthResponse(
                     Response.Status.OK,
                     "application/octet-stream",
-                    ByteArrayInputStream(segment),
-                    segment.size.toLong(),
+                    ByteArrayInputStream(it),
+                    it.size.toLong(),
                 )
             }
         }
@@ -173,11 +183,16 @@ class DownloadStreamRelay(
 
         if (isPlaylist(upstream)) {
             val text = upstream.use { it.body.string() }
+            val entries = mutableListOf<HttpUrl>()
             // Byte-range segments are read with Range requests, which aren't downloaded ahead
             if ("#EXTINF" in text && "#EXT-X-BYTERANGE" !in text) {
                 segmentReadAhead.addPlaylist(mediaSegments(text, upstream.request.url))
             }
-            val rewritten = rewritePlaylist(text, upstream.request.url) { relayUrl(it) }
+            val rewritten = rewritePlaylist(text, upstream.request.url) { entry ->
+                entries += entry
+                relayUrl(entry)
+            }
+            partKeys.addPlaylist(url, text, entries)
             return newFixedLengthResponse(Response.Status.OK, HLS_MIME, rewritten)
         }
 
@@ -187,14 +202,22 @@ class DownloadStreamRelay(
             val start = startOffset(upstream, range)
             upstream.close()
             val connections = connectionsByHost.computeIfAbsent(url.host) { HostConnections(PARALLEL_RANGES) }
-            ParallelRangeStream(start, start + length, RANGE_CHUNK_BYTES, connections::limit, readAheadExecutor) {
-                    from,
-                    to,
-                ->
-                fetchRange(url, from, to, connections)
+            val end = start + length
+            val fileSize = upstream.header("Content-Range")?.substringAfter('/')?.toLongOrNull() ?: end
+            ParallelRangeStream(start, end, RANGE_CHUNK_BYTES, connections::limit, readAheadExecutor) { from, to ->
+                // The size identifies the file: its link is often another one in the next attempt
+                val partKey = "$fileSize|$from-$to"
+                parts?.find(partKey)?.readBytes()
+                    ?: fetchRange(url, from, to, connections).also { parts?.save(partKey, it) }
             }
         } else {
-            ResumingInputStream(url, upstream, range)
+            val body = ResumingInputStream(url, upstream, range)
+            val partKey = partKeys[url].takeIf { readsWhole && length in 1..MAX_SEGMENT_BYTES }
+            if (parts != null && partKey != null) {
+                KeepingInputStream(body, length) { parts.save(partKey, it) }
+            } else {
+                body
+            }
         }
         val response = if (length >= 0) {
             newFixedLengthResponse(status(code, upstream.message), upstream.mime(), body, length)
@@ -228,21 +251,36 @@ class DownloadStreamRelay(
         throw lastError!!
     }
 
+    /** The HLS segment [url] if this or an earlier attempt already downloaded it. */
+    private fun keptSegment(url: HttpUrl): ByteArray? = partKeys[url]?.let { parts?.find(it) }?.readBytes()
+
     /** Downloads a whole HLS segment ahead. A failure isn't reported: FFmpeg's own request retries it. */
-    private fun fetchWhole(url: HttpUrl): ByteArray {
+    private fun fetchSegment(url: HttpUrl): ByteArray {
+        keptSegment(url)?.let { return it }
         val response = fetch(url, null)
         if (response.code != 200 && response.code != 206) {
             response.close()
             throw IOException("HTTP ${response.code}")
         }
-        return ResumingInputStream(url, response, null, reportsFailure = false).use { it.readBytes() }
+        // Without a length, a cut segment can't be told from a complete one
+        val hasLength = response.body.contentLength() >= 0
+        val segment = ResumingInputStream(url, response, null, reportsFailure = false).use { it.readBytes() }
+        if (hasLength) partKeys[url]?.let { parts?.save(it, segment) }
+        return segment
     }
 
-    /** Fetches a range, opening fewer connections from then on when the host refuses that many. */
+    /**
+     * Fetches a range, opening only as many connections as the host accepted from then on when it refuses one. A
+     * host that refuses the same range again counts them in another way, so it gets just a few.
+     */
     private fun fetchRange(url: HttpUrl, from: Long, to: Long, connections: HostConnections): ByteArray {
         for (attempt in 1 until MAX_ATTEMPTS) {
-            connections.withConnection { fetchRange(url, from, to, isLastAttempt = false) }?.let { return it }
-            connections.reduceTo(CAUTIOUS_PARALLEL_RANGES)
+            connections.withConnection {
+                fetchRange(url, from, to, isLastAttempt = false).also { bytes ->
+                    if (bytes == null) connections.reduceToAccepted(CAUTIOUS_PARALLEL_RANGES)
+                }
+            }?.let { return it }
+            if (attempt > 1) connections.reduceTo(CAUTIOUS_PARALLEL_RANGES)
             Thread.sleep(retryDelayMillis(attempt))
         }
         return connections.withConnection { fetchRange(url, from, to, isLastAttempt = true) }!!
@@ -364,6 +402,32 @@ class DownloadStreamRelay(
         }
     }
 
+    /** Hands the whole response of [length] bytes to [keep] once it was read to the end. */
+    private class KeepingInputStream(
+        private val body: InputStream,
+        private val length: Long,
+        private val keep: (ByteArray) -> Unit,
+    ) : InputStream() {
+
+        private val received = ByteArrayOutputStream()
+
+        override fun read(): Int {
+            val buffer = ByteArray(1)
+            return if (read(buffer, 0, 1) == -1) -1 else buffer[0].toInt() and 0xff
+        }
+
+        override fun read(b: ByteArray, off: Int, len: Int): Int {
+            val n = body.read(b, off, len)
+            if (n > 0) {
+                received.write(b, off, n)
+                if (received.size().toLong() == length) keep(received.toByteArray())
+            }
+            return n
+        }
+
+        override fun close() = body.close()
+    }
+
     companion object {
         private const val LOOPBACK = "127.0.0.1"
         private const val HLS_MIME = "application/vnd.apple.mpegurl"
@@ -396,6 +460,9 @@ class DownloadStreamRelay(
 
         // Smaller responses, such as the index at the end of an MP4, aren't worth splitting
         private const val MIN_PARALLEL_BYTES = 8 * RANGE_CHUNK_BYTES
+
+        // Held in memory until it is complete; anything longer isn't a segment
+        private const val MAX_SEGMENT_BYTES = 64L * 1024 * 1024
 
         private const val MAX_ATTEMPTS = 4
         private const val MAX_RESUMES = 8

@@ -24,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.util.fastMap
 import eu.kanade.domain.connections.service.ConnectionsPreferences
@@ -161,6 +162,40 @@ data object SettingsDiscordScreen : SearchableSettings {
                         title = stringResource(R.string.pref_enable_discord_rpc),
                     ),
                     Preference.PreferenceItem.SwitchPreference(
+                        preference = connectionsPreferences.discordOnlyDuringPlayback(),
+                        enabled = enableDRPC,
+                        title = stringResource(R.string.pref_discord_only_during_playback),
+                        subtitle = stringResource(R.string.pref_discord_only_during_playback_summary),
+                    ),
+                    Preference.PreferenceItem.SwitchPreference(
+                        preference = connectionsPreferences.discordShowAnime(),
+                        enabled = enableDRPC,
+                        title = stringResource(R.string.pref_discord_show_anime),
+                    ),
+                    Preference.PreferenceItem.SwitchPreference(
+                        preference = connectionsPreferences.discordShowManga(),
+                        enabled = enableDRPC,
+                        title = stringResource(R.string.pref_discord_show_manga),
+                    ),
+                    Preference.PreferenceItem.ListPreference(
+                        preference = connectionsPreferences.discordHidePausedAfter(),
+                        entries = listOf(0, 1, 5, 10, 15, 30).associateWith { minutes ->
+                            if (minutes == 0) {
+                                stringResource(R.string.disabled)
+                            } else {
+                                pluralStringResource(R.plurals.hoster_cache_minutes, minutes, minutes)
+                            }
+                        },
+                        title = stringResource(R.string.pref_discord_hide_paused_after),
+                        enabled = enableDRPC,
+                    ),
+                    Preference.PreferenceItem.SwitchPreference(
+                        preference = connectionsPreferences.discordTitleInStatus(),
+                        enabled = enableDRPC,
+                        title = stringResource(R.string.pref_discord_title_in_status),
+                        subtitle = stringResource(R.string.pref_discord_title_in_status_summary),
+                    ),
+                    Preference.PreferenceItem.SwitchPreference(
                         preference = useChapterTitlesPref,
                         enabled = enableDRPC,
                         title = stringResource(id = R.string.show_chapters_titles_title),
@@ -210,6 +245,12 @@ data object SettingsDiscordScreen : SearchableSettings {
                         preference = showDownloadButtonPref,
                         title = stringResource(R.string.pref_discord_show_download_button),
                         subtitle = stringResource(R.string.pref_discord_show_download_button_summary),
+                        enabled = showButtons,
+                    ),
+                    Preference.PreferenceItem.SwitchPreference(
+                        preference = connectionsPreferences.discordShowTrackerButton(),
+                        title = stringResource(R.string.pref_discord_show_tracker_button),
+                        subtitle = stringResource(R.string.pref_discord_show_tracker_button_summary),
                         enabled = showButtons,
                     ),
                     Preference.PreferenceItem.SwitchPreference(
@@ -270,6 +311,11 @@ data object SettingsDiscordScreen : SearchableSettings {
                     preference = discordRPCIncognitoPref,
                     title = stringResource(R.string.pref_discord_incognito),
                     subtitle = stringResource(R.string.pref_discord_incognito_summary),
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = connectionsPreferences.discordHideIncognitoActivity(),
+                    title = stringResource(R.string.pref_discord_hide_incognito_activity),
+                    subtitle = stringResource(R.string.pref_discord_hide_incognito_activity_summary),
                 ),
                 Preference.PreferenceItem.TextPreference(
                     title = stringResource(R.string.general_categories),

@@ -466,8 +466,9 @@ class AnimeDownloader(
 
         val source = sourceManager.get(anime.source) as? AnimeHttpSource ?: return
         // New episodes held back by the auto-download restrictions can wait for hours, so a queue
-        // of only those counts as empty: the downloader isn't running for them
-        val wasEmpty = queueState.value.all { it.automatic }
+        // of only those counts as empty: the downloader isn't running for them. Nor is it for the
+        // failed ones, which wait to be retried
+        val wasEmpty = queueState.value.all { it.automatic || it.failure != null }
 
         val episodesToQueue = episodes.asSequence()
             // Filter out those already downloaded.
@@ -542,6 +543,7 @@ class AnimeDownloader(
         var canSwitchVideo = queuedVideo == null
         val failedVideos = mutableSetOf<Pair<String, String>>()
         val chosenVideoLabel = queuedVideo?.let { download.videoLabel ?: it.videoTitle }
+        download.downloadingVideoLabel = chosenVideoLabel
         fun failedLabels(): List<String> {
             val failedNow = failedVideos.map { (hosterName, title) -> videoLabel(hosterName, title) }
             return (download.earlierFailedVideos + listOfNotNull(chosenVideoLabel) + failedNow).distinct()
@@ -569,6 +571,7 @@ class AnimeDownloader(
                 hosterName = hoster.hosterName
                 currentHoster = hoster
                 download.video = video
+                download.downloadingVideoLabel = videoLabel(hosterName, video.videoTitle)
                 return true
             }
             if (canSwitchVideo && !pickNextVideo()) {
@@ -761,8 +764,8 @@ class AnimeDownloader(
 
     private fun fail(download: AnimeDownload, reason: String, failedVideos: List<String>) {
         val failure = AnimeDownload.Failure(reason, failedVideos)
-        download.failure = failure
-        download.status = AnimeDownload.State.ERROR
+        download.fail(failure)
+        store.updateFailures(listOf(download))
         issueLog.add(download, failure, AnimeDownloadIssue.Outcome.FAILED)
     }
 
@@ -775,6 +778,7 @@ class AnimeDownloader(
     fun retry(downloads: List<AnimeDownload>, video: Video? = null, videoLabel: String? = null) {
         synchronized(retryLock) {
             downloads.forEach { it.resetForRetry(video, videoLabel) }
+            store.updateFailures(downloads)
             retries.update { it + 1 }
         }
     }
@@ -1034,15 +1038,33 @@ class AnimeDownloader(
         filename: String,
     ) {
         val video = download.video!!
-        val relay = DownloadStreamRelay(download.source.client, video.headers ?: download.source.headers).open()
+        val parts = openPartStore(download)
+        val relay = DownloadStreamRelay(download.source.client, video.headers ?: download.source.headers, parts).open()
         try {
-            ffmpegDownload(download, tmpDir, videoFile, filename, relay)
+            ffmpegDownload(download, tmpDir, videoFile, filename, relay, parts)
         } catch (e: Exception) {
             if (e is CancellationException) throw e
+            // Not the network: the parts themselves can be what FFmpeg couldn't read
+            if (relay.failure == null && (e is FFmpegFailedException || e is IncompleteVideoException)) parts?.clear()
             // FFmpeg's error is a consequence of the request the relay gave up on.
             throw relay.failure ?: e
         } finally {
             relay.stop()
+        }
+    }
+
+    private fun openPartStore(download: AnimeDownload): DownloadPartStore? {
+        val dir = ffmpegOutputCache.partsDir(download.episode.id)
+        val video = download.downloadingVideoLabel
+        if (video == null || !preferences.resumeInterruptedDownloads.get()) {
+            dir.deleteRecursively()
+            return null
+        }
+        return try {
+            DownloadPartStore(dir, video)
+        } catch (e: IOException) {
+            logcat(LogPriority.WARN, e) { "${download.episode.name}: its parts can't be kept" }
+            null
         }
     }
 
@@ -1053,6 +1075,7 @@ class AnimeDownloader(
         videoFile: UniFile,
         filename: String,
         relay: DownloadStreamRelay,
+        parts: DownloadPartStore?,
     ) {
         val video = download.video!!
         // A new attempt (a retry, another video) reports from the start again
@@ -1192,6 +1215,8 @@ class AnimeDownloader(
                 throw IncompleteVideoException("Downloaded video is incomplete")
             }
         }
+        // Before the video is copied, which needs the space
+        parts?.clear()
         saveVideo(tmpDir, videoFile, filename, outputCache?.finish(download.episode.id))
     }
 
