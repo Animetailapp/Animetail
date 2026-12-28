@@ -286,7 +286,7 @@ class PlayerViewModel(
         it.setOptionString("keep-open", "yes")
     }
 
-    val videoZoom = VideoZoom(mpv, viewModelScope)
+    internal val videoZoom = VideoZoom(mpv)
 
     // Playback opened through the video cache proxy; if it fails, it's retried once without it. Kept
     // here so a recreated activity still knows which playback to retry.

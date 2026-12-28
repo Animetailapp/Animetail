@@ -464,6 +464,16 @@ class PlayerActivity : BaseActivity() {
             }
             .launchIn(lifecycleScope)
 
+        viewModel.videoZoom.placement
+            .onEach(player::show)
+            .launchIn(lifecycleScope)
+        player.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
+            val isFirstLayout = oldRight == oldLeft
+            val isResized = right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop
+            // Rotating, folding or picture-in-picture: the placement was measured for the old size.
+            if (isResized && !isFirstLayout) viewModel.videoZoom.reset()
+        }
+
         viewModel.currentBrightness
             .onEach { brightness ->
                 window.attributes = window.attributes.apply {
