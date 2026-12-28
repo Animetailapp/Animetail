@@ -1109,4 +1109,14 @@
     <string name="player_reset_zoom">Reset zoom</string>
     <string name="pref_player_dex_fullscreen">Full screen in older Samsung DeX</string>
     <string name="pref_player_dex_fullscreen_summary">Hide the title bar while the player is open. Newer versions have their own full screen button</string>
+    <string name="cast_disabled">Cast is disabled in the player settings</string>
+    <string name="action_confirm_color">Confirm color</string>
+    <string name="crash_logs_unavailable">Couldn\'t get the logs</string>
+    <string name="series_format">Series</string>
+    <string name="sync_library_up_to_date">Library synced</string>
+    <string name="sync_remote_data_updated">Library uploaded to the server</string>
+    <string name="sync_no_remote_data">No data found on the server</string>
+    <string name="sync_download_failed">Couldn\'t download the sync data: %1$s</string>
+    <string name="sync_upload_failed">Couldn\'t upload the sync data: %1$s</string>
+    <string name="sync_missing_etag">The server response has no ETag</string>
 </resources>

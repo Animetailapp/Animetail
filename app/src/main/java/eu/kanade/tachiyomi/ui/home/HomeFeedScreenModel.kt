@@ -233,7 +233,6 @@ class HomeFeedScreenModel(
                         isAnime = true,
                         inLibrary = false,
                         title = track.title,
-                        subtitle = classified.name,
                         coverUrl = track.cover_url,
                         coverData = track.cover_url,
                         mediaType = classified,
@@ -264,7 +263,6 @@ class HomeFeedScreenModel(
                         isAnime = false,
                         inLibrary = false,
                         title = track.title,
-                        subtitle = "Manga",
                         coverUrl = track.cover_url,
                         coverData = track.cover_url,
                         mediaType = MediaType.MANGA,
@@ -302,13 +300,11 @@ class HomeFeedScreenModel(
                                 isAnime = true,
                                 inLibrary = false,
                                 title = track.title,
-                                subtitle = "Película",
                                 coverUrl = track.cover_url,
                                 coverData = track.cover_url,
                                 mediaType = MediaType.MOVIES,
                                 rating = if (track.score > 0) String.format("%.1f", track.score) else "",
                                 synopsis = track.summary,
-                                genres = "Película, Cine, Movie",
                             )
                         }
                     } catch (e: Exception) {
@@ -325,13 +321,11 @@ class HomeFeedScreenModel(
                                 isAnime = true,
                                 inLibrary = false,
                                 title = track.title,
-                                subtitle = "Serie",
                                 coverUrl = track.cover_url,
                                 coverData = track.cover_url,
                                 mediaType = MediaType.SERIES,
                                 rating = if (track.score > 0) String.format("%.1f", track.score) else "",
                                 synopsis = track.summary,
-                                genres = "Serie, TV, Show",
                             )
                         }
                     } catch (e: Exception) {
@@ -587,23 +581,16 @@ class HomeFeedScreenModel(
                         sourceName = realSourceName,
                     )
 
-                    val subtitleText = when (classifiedType) {
-                        MediaType.MOVIES -> "Película"
-                        MediaType.SERIES -> "Serie • Ep. $epNum"
-                        else -> "Episodio $epNum"
-                    }
-
                     HomeItemData(
                         id = relation.animeId,
                         isAnime = true,
                         inLibrary = true,
                         episodeId = relation.episodeId,
                         title = relation.title,
-                        subtitle = subtitleText,
+                        number = epNum,
                         coverData = relation.coverData,
                         mediaType = classifiedType,
                         progress = 0.5f,
-                        remainingInfo = "Ep. $epNum",
                         synopsis = libAnime?.description ?: relation.title,
                         genres = libAnime?.genre?.joinToString(", ") ?: "",
                         lastUpdatedTimestamp = relation.seenAt?.time ?: 0L,
@@ -628,11 +615,10 @@ class HomeFeedScreenModel(
                         inLibrary = true,
                         chapterId = relation.chapterId,
                         title = relation.title,
-                        subtitle = "Capítulo $chNum",
+                        number = chNum,
                         coverData = relation.coverData,
                         mediaType = MediaType.MANGA,
                         progress = 0.8f,
-                        remainingInfo = "Cap. $chNum",
                         synopsis = relation.title,
                         lastUpdatedTimestamp = relation.readAt?.time ?: 0L,
                     )
@@ -679,7 +665,7 @@ class HomeFeedScreenModel(
                     isAnime = true,
                     inLibrary = true,
                     title = anime.title,
-                    subtitle = anime.genre?.firstOrNull() ?: mediaType.name,
+                    subtitle = anime.genre?.firstOrNull().orEmpty(),
                     coverData = anime.asAnimeCover(),
                     mediaType = mediaType,
                     rating = "",
@@ -695,7 +681,7 @@ class HomeFeedScreenModel(
                     isAnime = false,
                     inLibrary = true,
                     title = manga.title,
-                    subtitle = manga.genre?.firstOrNull() ?: "Manga",
+                    subtitle = manga.genre?.firstOrNull().orEmpty(),
                     coverData = manga.asMangaCover(),
                     mediaType = MediaType.MANGA,
                     rating = "",
@@ -805,7 +791,7 @@ class HomeFeedScreenModel(
                     .filter { item ->
                         item.id != lastInteractedItem.id &&
                             item.title.lowercase().trim() != lastInteractedItem.title.lowercase().trim() &&
-                            item.genres.split(",").any { g -> g.trim().lowercase() in targetGenres } &&
+                            item.matchingGenres().any { it in targetGenres } &&
                             (!hideCompleted || item.progress < 1.0f)
                     }
             } else {
@@ -891,6 +877,14 @@ class HomeFeedScreenModel(
         } catch (e: Exception) {
             android.util.Log.e("HomeFeedDebug", "Error building home feed state", e)
         }
+    }
+
+    /** TMDB items come without genres, so they are matched by the words sources use for their format. */
+    private fun HomeItemData.matchingGenres(): List<String> = when {
+        genres.isNotBlank() -> genres.split(",").map { it.trim().lowercase() }
+        mediaType == MediaType.MOVIES -> listOf("película", "cine", "movie")
+        mediaType == MediaType.SERIES -> listOf("serie", "tv", "show")
+        else -> emptyList()
     }
 
     private fun classifyMedia(

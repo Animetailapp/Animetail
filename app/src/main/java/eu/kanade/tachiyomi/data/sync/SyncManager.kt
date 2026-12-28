@@ -26,6 +26,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.protobuf.ProtoBuf
 import logcat.LogPriority
 import logcat.logcat
+import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.data.entries.anime.AnimeMapper.mapAnime
 import tachiyomi.data.entries.manga.MangaMapper.mapManga
@@ -35,6 +36,7 @@ import tachiyomi.domain.category.anime.interactor.GetAnimeCategories
 import tachiyomi.domain.category.manga.interactor.GetMangaCategories
 import tachiyomi.domain.entries.anime.model.Anime
 import tachiyomi.domain.entries.manga.model.Manga
+import tachiyomi.i18n.tail.TLMR
 import java.io.File
 import java.io.IOException
 import java.util.Date
@@ -160,13 +162,13 @@ class SyncManager(
         if (remoteBackup === syncData.backup) {
             // nothing changed
             syncPreferences.lastSyncTimestamp().set(Date().time)
-            notifier.showSyncSuccess("Sync completed successfully")
+            notifier.showSyncSuccess(context.stringResource(TLMR.strings.sync_library_up_to_date))
             return
         }
 
         // Stop the sync early if the remote backup is null or empty
         if (remoteBackup.backupManga.size == 0 && remoteBackup.backupAnime.size == 0) {
-            notifier.showSyncError("No data found on remote server.")
+            notifier.showSyncError(context.stringResource(TLMR.strings.sync_no_remote_data))
             return
         }
 
@@ -176,7 +178,7 @@ class SyncManager(
         ) {
             // It's first sync no need to restore data. (just update remote data)
             syncPreferences.lastSyncTimestamp().set(Date().time)
-            notifier.showSyncSuccess("Updated remote data successfully")
+            notifier.showSyncSuccess(context.stringResource(TLMR.strings.sync_remote_data_updated))
             return
         }
 
@@ -201,7 +203,7 @@ class SyncManager(
             // update the sync timestamp
 
             syncPreferences.lastSyncTimestamp().set(Date().time)
-            notifier.showSyncSuccess("Sync completed successfully")
+            notifier.showSyncSuccess(context.stringResource(TLMR.strings.sync_library_up_to_date))
             return
         }
 

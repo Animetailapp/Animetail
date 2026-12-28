@@ -21,6 +21,7 @@ import kotlinx.datetime.offsetAt
 import kotlinx.datetime.toLocalDateTime
 import tachiyomi.core.common.util.lang.withNonCancellableContext
 import tachiyomi.core.common.util.lang.withUIContext
+import tachiyomi.i18n.tail.TLMR
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -51,7 +52,7 @@ class CrashLogUtil(
             val uri = file.getUriCompat(context)
             context.startActivity(uri.toShareIntent(context, "text/plain"))
         } catch (_: Throwable) {
-            withUIContext { context.toast("Failed to get logs") }
+            withUIContext { context.toast(TLMR.strings.crash_logs_unavailable) }
         }
     }
 
