@@ -180,7 +180,7 @@ internal fun AnimeUpdateDownloadIndicator(
             fileSizeAsync = withIOContext {
                 appGraph.animeDownloadProvider.getEpisodeFileSize(
                     update.episodeName,
-                    null,
+                    update.episodeUrl,
                     update.scanlator,
                     // AM (CUSTOM_INFORMATION) -->
                     update.animeTitle,
