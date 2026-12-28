@@ -67,6 +67,7 @@ import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
@@ -1125,6 +1126,13 @@ class AnimeDownloader(
         duration = probe.durationSeconds?.toLong() ?: 0L
         relay.clearFailure()
         relay.readAhead = preferences.downloadReadAhead.get()
+        if (preferences.saveMp4Directly.get() && canSaveDirectly(video, probe)) {
+            val size = relay.fileSize(video.videoUrl)
+            if (size != null && size >= MIN_VIDEO_SIZE) {
+                saveDirectly(download, tmpDir, videoFile, filename, relay, parts, size, duration)
+                return
+            }
+        }
         val frameRate = probe.videoFrameRate
         val hlsAudioUrls = video.audioTracks.map { it.url }.filter { isHlsInput(relay.relayUrl(it)) }.toSet()
         val ffmpegOptions = getFFmpegOptions(video, relay, ffmpegFilename(), probe, hlsAudioUrls)
@@ -1220,18 +1228,62 @@ class AnimeDownloader(
         saveVideo(tmpDir, videoFile, filename, outputCache?.finish(download.episode.id))
     }
 
+    /** Downloads the MP4 of [size] bytes as it is, without FFmpeg (see [canSaveDirectly]). */
+    private suspend fun saveDirectly(
+        download: AnimeDownload,
+        tmpDir: UniFile,
+        videoFile: UniFile,
+        filename: String,
+        relay: DownloadStreamRelay,
+        parts: DownloadPartStore?,
+        size: Long,
+        durationSeconds: Long,
+    ) {
+        val episodeId = download.episode.id
+        val file = parts?.videoFile(size) ?: ffmpegOutputCache.partialFile(episodeId).also { it.delete() }
+        withProgressTimeout(STALL_TIMEOUT) { onProgress ->
+            var reportedAt = 0L
+            runInterruptible(Dispatchers.IO) {
+                relay.downloadFile(download.video!!.videoUrl, size, file) { bytes ->
+                    onProgress()
+                    val now = SystemClock.elapsedRealtime()
+                    if (now - reportedAt >= PROGRESS_INTERVAL_MS || bytes == size) {
+                        reportedAt = now
+                        download.progress = (100 * bytes / size).toInt()
+                        download.transfer = AnimeDownload.Transfer(
+                            atMs = now,
+                            bytes = bytes,
+                            totalBytes = size,
+                            mediaMs = durationSeconds * 1000 * bytes / size,
+                            durationMs = durationSeconds.takeIf { it > 0 }?.let { it * 1000 },
+                        )
+                    }
+                }
+            }
+        }
+        // Until it is saved the file stays, so a failed copy doesn't download it again
+        saveVideo(tmpDir, videoFile, filename, file, extension = "mp4")
+        parts?.clear()
+    }
+
     /**
-     * Saves the downloaded video as [filename].mkv in [tmpDir]. When FFmpeg wrote it to [cachedVideo]
+     * Saves the downloaded video as [filename].[extension] in [tmpDir]. When it was written to [cachedVideo]
      * (see [FFmpegOutputCache]), it is copied into [videoFile] first. If that fails, [cachedVideo] is
      * kept, so the next attempt only copies it again instead of downloading the episode again.
      */
-    private fun saveVideo(tmpDir: UniFile, videoFile: UniFile, filename: String, cachedVideo: File?) {
+    private fun saveVideo(
+        tmpDir: UniFile,
+        videoFile: UniFile,
+        filename: String,
+        cachedVideo: File?,
+        extension: String = "mkv",
+    ) {
         cachedVideo?.inputStream()?.buffered()?.use { input ->
             videoFile.openOutputStream().buffered().use { output -> input.copyTo(output) }
         }
         val output = tmpDir.findFile("$filename.tmp")
-        output?.renameToOrCopy("$filename.mkv")
-            ?: throw IOException("Failed to move ${output?.name} to $filename.mkv")
+        output?.renameToOrCopy("$filename.$extension")
+            ?: throw IOException("Failed to move ${output?.name} to $filename.$extension")
         cachedVideo?.delete()
     }
 
@@ -1640,6 +1692,7 @@ internal fun isTooLowToDownload(availableSpace: Long): Boolean = availableSpace 
 internal const val MIN_DISK_SPACE = 200L * 1024 * 1024
 private const val MIN_VIDEO_SIZE = 512L * 1024
 private const val MIN_DURATION_RATIO = 0.9f
+private const val PROGRESS_INTERVAL_MS = 500L
 
 /**
  * How far an FFmpeg download got, in milliseconds of video.
@@ -1665,7 +1718,7 @@ internal fun UniFile.hasSingleFinishedVideo(): Boolean {
 
 /**
  * The video of [filename] an earlier attempt finished in this episode directory: as downloaded, or
- * already converted to MP4 when the attempt stopped before the directory was finalized.
+ * already converted when the attempt stopped before the directory was finalized.
  */
 internal fun UniFile.finishedVideo(filename: String): UniFile? {
     return listFiles().orEmpty().firstOrNull {

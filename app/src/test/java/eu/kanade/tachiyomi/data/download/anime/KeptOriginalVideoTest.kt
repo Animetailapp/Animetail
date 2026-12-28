@@ -36,6 +36,7 @@ class KeptOriginalVideoTest {
     @Test
     fun `names the kept original after the video`() {
         assertEquals("Show - Episode 1.original.mkv", KeptOriginalVideo.nameFor("Show - Episode 1.mkv"))
+        assertEquals("Show - Episode 1.original.mp4", KeptOriginalVideo.nameFor("Show - Episode 1.mp4"))
     }
 
     @Test
