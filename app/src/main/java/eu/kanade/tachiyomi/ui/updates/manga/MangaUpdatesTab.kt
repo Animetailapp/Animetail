@@ -33,12 +33,14 @@ import eu.kanade.tachiyomi.ui.home.ShowBottomNavEvent
 import eu.kanade.tachiyomi.ui.main.MainActivity
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import eu.kanade.tachiyomi.ui.updates.UpdatesSettingsViewModel
+import eu.kanade.tachiyomi.ui.updates.updatesLayoutAction
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.flow.collectLatest
 import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.MangaRoute
 import mihon.core.navigation.UpcomingMangaRoute
 import tachiyomi.core.common.i18n.stringResource
+import tachiyomi.domain.updates.model.ReleaseScreen
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.presentation.core.i18n.stringResource
@@ -93,7 +95,12 @@ fun mangaUpdatesTab(
                 },
             )
 
-            if (showDisplaySheet) UpdatesDisplaySheet(onDismissRequest = { showDisplaySheet = false })
+            if (showDisplaySheet) {
+                UpdatesDisplaySheet(ReleaseScreen.UPDATES, onDismissRequest = {
+                    showDisplaySheet =
+                        false
+                })
+            }
 
             val onDismissDialog = { viewModel.setDialog(null) }
             when (val dialog = state.dialog) {
@@ -172,6 +179,7 @@ fun mangaUpdatesTab(
             )
         } else {
             persistentListOf(
+                updatesLayoutAction(ReleaseScreen.UPDATES),
                 AppBar.Action(
                     title = stringResource(MR.strings.action_view_upcoming),
                     icon = Icons.Outlined.CalendarMonth,

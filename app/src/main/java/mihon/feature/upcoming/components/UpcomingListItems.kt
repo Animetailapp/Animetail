@@ -3,7 +3,7 @@ package mihon.feature.upcoming.components
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -13,6 +13,7 @@ import eu.kanade.presentation.components.calendar.CalendarWeekHeader
 import eu.kanade.presentation.components.dayLabelText
 import eu.kanade.presentation.components.weekLabelText
 import eu.kanade.presentation.components.weekRangeText
+import eu.kanade.presentation.updates.components.DayPosition
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import mihon.domain.calendar.dayLabel
@@ -32,25 +33,25 @@ fun <T> LazyListScope.upcomingItems(
     firstDayOfWeek: DayOfWeek,
     releaseKey: (T) -> Any,
     highlightedDay: LocalDate? = null,
-    releaseContent: @Composable (UpcomingUiModel.Item<T>) -> Unit,
+    releaseContent: @Composable (item: UpcomingUiModel.Item<T>, dayPosition: DayPosition) -> Unit,
 ) {
-    items(
+    itemsIndexed(
         items = items,
-        key = {
-            when (it) {
-                is UpcomingUiModel.WeekHeader -> "upcoming-week-${it.weekStart}"
-                is UpcomingUiModel.DayHeader -> "upcoming-day-${it.date}"
-                is UpcomingUiModel.Item -> "upcoming-item-${it.releaseDate}-${releaseKey(it.value)}"
+        key = { _, item ->
+            when (item) {
+                is UpcomingUiModel.WeekHeader -> "upcoming-week-${item.weekStart}"
+                is UpcomingUiModel.DayHeader -> "upcoming-day-${item.date}"
+                is UpcomingUiModel.Item -> "upcoming-item-${item.releaseDate}-${releaseKey(item.value)}"
             }
         },
-        contentType = {
-            when (it) {
+        contentType = { _, item ->
+            when (item) {
                 is UpcomingUiModel.WeekHeader -> "week"
                 is UpcomingUiModel.DayHeader -> "day"
                 is UpcomingUiModel.Item -> "item"
             }
         },
-    ) { item ->
+    ) { index, item ->
         when (item) {
             is UpcomingUiModel.WeekHeader -> CalendarWeekHeader(
                 modifier = Modifier.padding(horizontal = 16.dp),
@@ -67,7 +68,13 @@ fun <T> LazyListScope.upcomingItems(
                 highlighted = item.date == highlightedDay,
             )
 
-            is UpcomingUiModel.Item -> releaseContent(item)
+            is UpcomingUiModel.Item -> releaseContent(
+                item,
+                DayPosition(
+                    isFirst = items.getOrNull(index - 1) !is UpcomingUiModel.Item,
+                    isLast = items.getOrNull(index + 1) !is UpcomingUiModel.Item,
+                ),
+            )
         }
     }
 }
