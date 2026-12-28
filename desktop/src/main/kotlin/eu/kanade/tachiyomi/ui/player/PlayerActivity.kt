@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -112,6 +113,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.awt.SwingPanel
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
@@ -392,6 +394,7 @@ fun EmbeddedPlayerScreen(
     var showMoreSheetDialog by remember { mutableStateOf(false) }
     var gestureSeekAmount by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var showMpvConfigEditor by remember { mutableStateOf(false) }
+    val hasModalOverlay = showCastDialog || showMoreSheetDialog || showMpvConfigEditor || showHosterPriorityDialog
     var sleepMinutes by remember { mutableIntStateOf(0) }
     var sleepRemainingSec by remember { mutableIntStateOf(0) }
     var statsEnabled by remember { mutableStateOf(false) }
@@ -1874,10 +1877,22 @@ fun EmbeddedPlayerScreen(
                         }
                     }
                 } else {
-                    SwingPanel(
-                        factory = { videoCanvas },
-                        modifier = Modifier.fillMaxSize(),
-                    )
+                    Box(modifier = Modifier.fillMaxSize().clipToBounds()) {
+                        // Heavyweight AWT Canvas paints over Compose in-window AlertDialogs on Windows;
+                        // hide and shift it offscreen while a modal dialog is open without destroying its wid.
+                        SwingPanel(
+                            factory = { videoCanvas },
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .offset(x = if (hasModalOverlay) (-10000).dp else 0.dp),
+                            update = { canvas ->
+                                val shouldShow = !hasModalOverlay
+                                if (canvas.isVisible != shouldShow) {
+                                    canvas.isVisible = shouldShow
+                                }
+                            },
+                        )
+                    }
                 }
             }
         },
