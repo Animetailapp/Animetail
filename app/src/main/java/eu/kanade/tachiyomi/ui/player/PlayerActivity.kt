@@ -623,6 +623,9 @@ class PlayerActivity : BaseActivity() {
     }
 
     override fun onPause() {
+        // The release of a held finger never arrives if the activity is recreated or leaves the screen.
+        viewModel.endSpeedHold()
+
         // The cast device keeps its state when the player leaves the screen: pausing it here
         // stopped the TV every time the cast controls opened.
         viewModel.saveCurrentEpisodeWatchingProgress()

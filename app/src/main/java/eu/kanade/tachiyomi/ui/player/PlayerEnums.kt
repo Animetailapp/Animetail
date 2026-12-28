@@ -81,6 +81,7 @@ enum class HorizontalSwipeGesture(val stringRes: StringResource) {
 enum class LongPressGesture(val stringRes: StringResource) {
     Screenshot(stringRes = TLMR.strings.long_press_screenshot),
     Speed(stringRes = TLMR.strings.long_press_speed_2x),
+    Off(stringRes = MR.strings.disabled),
 }
 
 /**
@@ -161,7 +162,7 @@ sealed class Dialogs {
 
 sealed class PlayerUpdates {
     data object None : PlayerUpdates()
-    data object DoubleSpeed : PlayerUpdates()
+    data class HoldSpeed(val speed: Float) : PlayerUpdates()
     data object AspectRatio : PlayerUpdates()
     data class ShowText(val value: String) : PlayerUpdates()
     data class ShowTextResource(val textResource: StringResource) : PlayerUpdates()
