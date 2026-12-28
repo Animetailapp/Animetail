@@ -15,6 +15,7 @@ import eu.kanade.tachiyomi.animesource.model.Hoster
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.ui.player.loader.EpisodeLoader
 import eu.kanade.tachiyomi.ui.player.loader.HosterLoader
+import eu.kanade.tachiyomi.ui.player.utils.resumePositionMs
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -74,11 +75,12 @@ class EpisodeCastSender(private val context: Context) {
             ),
         )
         return withUIContext {
+            val startMs = startPositionMs(episode)
             if (usesDirectCast(context)) {
-                sendToDirectCast(mediaInfo, episode.lastSecondSeen, mode, quiet)
+                sendToDirectCast(mediaInfo, startMs, mode, quiet)
             } else {
                 val session = awaitSession() ?: return@withUIContext false
-                sendToGoogleCast(session, mediaInfo, episode.lastSecondSeen, mode, quiet)
+                sendToGoogleCast(session, mediaInfo, startMs, mode, quiet)
             }
         }
     }
@@ -120,6 +122,9 @@ class EpisodeCastSender(private val context: Context) {
             av1Urls += video.videoUrl
         }
     }
+
+    private fun startPositionMs(episode: Episode): Long =
+        episode.resumePositionMs(graph.playerPreferences.preserveWatchingPosition().get())
 
     private fun loadRequest(mediaInfo: MediaInfo, startMs: Long) = MediaLoadRequestData.Builder()
         .setMediaInfo(mediaInfo)

@@ -31,6 +31,7 @@ import eu.kanade.tachiyomi.ui.player.controls.components.sheets.HosterState
 import eu.kanade.tachiyomi.ui.player.loader.EpisodeLoader
 import eu.kanade.tachiyomi.ui.player.loader.HosterLoader
 import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
+import eu.kanade.tachiyomi.ui.player.utils.resumePositionMs
 import eu.kanade.tachiyomi.util.system.LocaleHelper
 import eu.kanade.tachiyomi.util.system.isOnline
 import eu.kanade.tachiyomi.util.system.toast
@@ -211,13 +212,8 @@ class ExternalIntents(context: Context) {
      */
     private fun getLastSecondSeen(): Long {
         val preserveWatchPos = playerPreferences.preserveWatchingPosition().get()
-        val isEpisodeWatched = episode.lastSecondSeen == episode.totalSeconds
-
-        return if (episode.seen && (!preserveWatchPos || (preserveWatchPos && isEpisodeWatched))) {
-            1L
-        } else {
-            episode.lastSecondSeen
-        }
+        val position = episode.resumePositionMs(preserveWatchPos)
+        return if (episode.seen) position.coerceAtLeast(1L) else position
     }
 
     /**
