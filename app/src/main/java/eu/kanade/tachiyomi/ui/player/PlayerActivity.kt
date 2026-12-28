@@ -283,6 +283,7 @@ class PlayerActivity : BaseActivity() {
         )
 
         viewModel.saveCurrentEpisodeWatchingProgress()
+        if (viewModel.currentEpisode.value != null) clearCurrentVideo()
 
         lifecycleScope.launchNonCancellable {
             viewModel.updateIsLoadingEpisode(true)
@@ -327,6 +328,14 @@ class PlayerActivity : BaseActivity() {
         }
 
         setIntent(intent)
+    }
+
+    /** The next video doesn't start while the previous one is still selected. */
+    private fun clearCurrentVideo() {
+        viewModel.pause()
+        viewModel.isLoading.update { true }
+        viewModel.resetState()
+        viewModel.cancelHosterVideoLinksJob()
     }
 
     @SuppressLint("ClickableViewAccessibility")
