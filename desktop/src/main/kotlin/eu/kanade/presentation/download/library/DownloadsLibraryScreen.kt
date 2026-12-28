@@ -145,6 +145,27 @@ import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
 import java.util.Locale
 
+import eu.kanade.presentation.download.DownloadQueueList
+import eu.kanade.presentation.download.DownloadQueueListEntry
+import eu.kanade.presentation.download.library.catalog.DeleteDownloadedTitlesDialog
+import eu.kanade.presentation.download.library.catalog.DownloadFeatureCarousel
+import eu.kanade.presentation.download.library.catalog.DownloadMediaTabs
+import eu.kanade.presentation.download.library.catalog.DownloadSortMode
+import eu.kanade.presentation.download.library.catalog.DownloadedTitlesGrid
+import eu.kanade.presentation.download.library.catalog.DownloadedTitlesOverflowMenu
+import eu.kanade.presentation.download.library.catalog.DownloadedTitlesSearchBar
+import eu.kanade.presentation.download.library.catalog.downloadSortLabel
+import eu.kanade.presentation.download.library.components.DownloadSelectionToolbar
+import eu.kanade.presentation.download.library.components.DownloadsCastMiniPlayer
+import eu.kanade.presentation.download.library.components.DownloadsLoadError
+import eu.kanade.presentation.download.library.components.DownloadsSectionHeader
+import eu.kanade.presentation.download.library.components.DownloadedItemTexts
+import eu.kanade.presentation.download.library.title.DownloadItemActions
+import eu.kanade.presentation.download.library.title.DownloadItemMetadataReader
+import eu.kanade.presentation.download.library.title.DownloadedFile
+import eu.kanade.presentation.download.library.title.DownloadedItem
+import eu.kanade.presentation.download.library.title.DownloadedItems
+import eu.kanade.presentation.download.library.title.DownloadedTitleDetails
 import eu.kanade.presentation.more.ToolTopBar
 import eu.kanade.presentation.more.formatBytes
 import eu.kanade.presentation.more.formatWatchDuration
@@ -157,7 +178,7 @@ fun DownloadQueueScreen(appState: DesktopAppState) {
     val isPaused by appState.downloadManager.isPaused.collectAsState()
     val strings = LocalStrings.current
     var selectedTab by remember { mutableIntStateOf(0) }
-    val queueListState = rememberLazyListState()
+    var showCastDialog by remember { mutableStateOf(false) }
     val issuesListState = rememberLazyListState()
 
     val failedTasks = remember(queue) {
@@ -322,19 +343,42 @@ fun DownloadQueueScreen(appState: DesktopAppState) {
                     subtitle = stringRes("desktop_download_queue_empty", "Queued episodes and chapters will appear here."),
                 )
             } else {
-                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                    LazyColumn(
-                        state = queueListState,
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(24.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        items(queue, key = { it.id }) { task ->
-                            DownloadQueueItemCard(appState = appState, task = task)
+                val queueEntries = remember(queue, isPaused) {
+                    queue.map { task ->
+                        val statusText = when (task.status) {
+                            DownloadStatus.QUEUED -> "Queued"
+                            DownloadStatus.DOWNLOADING -> if (task.totalBytes > 0L) {
+                                "${formatBytes(task.bytesDownloaded)} / ${formatBytes(task.totalBytes)}"
+                            } else {
+                                "${(task.progress * 100).toInt()}%"
+                            }
+                            DownloadStatus.PAUSED -> "Paused"
+                            DownloadStatus.COMPLETED -> "Completed"
+                            DownloadStatus.ERROR -> task.errorMessage ?: "Error"
                         }
+                        DownloadQueueListEntry(
+                            id = task.id,
+                            entryTitle = task.entryTitle,
+                            itemName = task.itemName,
+                            progress = task.progress,
+                            statusText = statusText,
+                            isPaused = isPaused || task.status == DownloadStatus.PAUSED,
+                        )
                     }
-                    DesktopVerticalScrollbar(queueListState)
                 }
+                DownloadsSectionHeader(
+                    title = stringRes("label_download_queue", "Download queue"),
+                    trailingText = "${queue.size} • ${formatBytes(queue.sumOf { it.totalBytes })}",
+                )
+                DownloadQueueList(
+                    items = queueEntries,
+                    onTogglePause = {
+                        if (isPaused) appState.downloadManager.resume() else appState.downloadManager.pause()
+                    },
+                    onCancel = { entry -> appState.downloadManager.cancelTask(entry.id) },
+                    contentPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp),
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                )
             }
         } else {
             if (failedTasks.isEmpty()) {
@@ -443,6 +487,12 @@ fun DownloadQueueScreen(appState: DesktopAppState) {
                 }
             }
         }
+        DownloadsCastMiniPlayer(onOpenCastSheet = { showCastDialog = true })
+    }
+    if (showCastDialog) {
+        com.animetail.desktop.player.CastPickerAndQueueDialog(
+            onDismiss = { showCastDialog = false },
+        )
     }
 }
 
@@ -552,12 +602,6 @@ internal fun DownloadQueueItemCard(
     }
 }
 
-internal enum class DownloadSortMode {
-    NUMBER,
-    TITLE,
-    SIZE,
-}
-
 internal data class DownloadedSourceGroup(
     val sourceId: Long,
     val sourceName: String,
@@ -567,29 +611,23 @@ internal data class DownloadedSourceGroup(
     val totalBytes: Long,
 )
 
-internal data class DownloadedItemRow(
-    val id: Long,
-    val name: String,
-    val number: Double,
-    val sourceOrder: Long,
-    val sizeBytes: Long,
-    val file: java.io.File,
-)
-
 /**
- * Full 3-level Android Downloads Library parity:
- * Level 1: Sources / Catalog (with Anime/Manga tabs, counts, disk size per source)
- * Level 2: Titles (filter/sort, batch delete, disk size per title)
- * Level 3: Episodes / Chapters (offline play/read, filter/sort, batch delete, disk size per item)
+ * Full Android Downloads Library connected to all ported `presentation/download/library/` components:
+ * - Level 1 (Catalog): `DownloadFeatureCarousel`, `DownloadMediaTabs`, `DownloadedTitlesSearchBar`,
+ *   `DownloadedTitlesOverflowMenu`, `DownloadedTitlesGrid` (`DownloadStorageCard`, `DownloadedTitlesHeader`,
+ *   `DownloadedTitlesEmpty`, `DownloadedTitleCard`, `DownloadStorageSheet`), `DownloadSelectionToolbar`,
+ *   `DeleteDownloadedTitlesDialog`, `DownloadsSectionHeader`, `DownloadedItemTexts`, `DownloadsLoadError`,
+ *   and `DownloadsCastMiniPlayer`.
+ * - Level 2 (Title detail): `DownloadedItems` (`DownloadedTitleHero`, `DownloadedTitleSynopsis`,
+ *   `DownloadsFilterControl`, `DownloadedItemsHeader`, `DownloadedItemsEmpty`, `DownloadedItemRow`,
+ *   `DeleteDownloadSelectionDialog`, `DownloadedItemDetailsSheet`, `DownloadMediaFormatText`).
  */
 @Composable
 fun DownloadsLibraryScreen(appState: DesktopAppState) {
     val dbVersion by appState.db.changes.collectAsState()
-    val settings by appState.settingsStore.settings.collectAsState()
-    val showFileSize = settings.showDownloadedEpisodeFileSize
     var refreshTick by remember { mutableIntStateOf(0) }
     var activeType by remember { mutableStateOf(MediaType.ANIME) }
-    // Null sourceId = Level 1 (Sources), -1L = All Titles in Level 2, >0L or 0L = specific source
+    // Null sourceId = All sources, >= 0 = filter by source
     var selectedSourceId by remember { mutableStateOf<Long?>(null) }
     var selectedEntry by remember { mutableStateOf<MediaEntry?>(null) }
     var searchQuery by remember { mutableStateOf("") }
@@ -598,24 +636,29 @@ fun DownloadsLibraryScreen(appState: DesktopAppState) {
     var selectedTitleIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var selectedItemIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var pendingBatchDeleteTitles by remember { mutableStateOf<List<DownloadedTitleSummary>?>(null) }
-    var pendingBatchDeleteItems by remember { mutableStateOf<List<DownloadedItemRow>?>(null) }
     var showSortMenu by remember { mutableStateOf(false) }
+    var showCastDialog by remember { mutableStateOf(false) }
+    var loadError by remember { mutableStateOf<String?>(null) }
 
-    val listState = rememberLazyListState()
     val gridState = rememberLazyGridState()
-    val itemsListState = rememberLazyListState()
+    val itemsGridState = rememberLazyGridState()
     val strings = LocalStrings.current
+    val downloadRoot = remember(appState) { appState.downloadManager.downloadRootDir() }
+    val volumeTotalBytes = remember(downloadRoot, refreshTick) { downloadRoot.totalSpace.coerceAtLeast(1L) }
+    val volumeFreeBytes = remember(downloadRoot, refreshTick) { downloadRoot.usableSpace.coerceAtLeast(0L) }
 
     val allTitles = remember(dbVersion, refreshTick) {
-        appState.downloadManager.getDownloadedTitles()
+        runCatching { appState.downloadManager.getDownloadedTitles() }
+            .onSuccess { loadError = null }
+            .onFailure { loadError = it.message ?: "Failed to load downloads" }
+            .getOrDefault(emptyList())
     }
-    val totalBytes = remember(dbVersion, refreshTick) {
-        appState.downloadManager.totalDownloadStorageBytes()
-    }
+    val animeCount = remember(allTitles) { allTitles.count { it.entry.mediaType == MediaType.ANIME } }
+    val mangaCount = remember(allTitles) { allTitles.count { it.entry.mediaType == MediaType.MANGA } }
     val titlesOfType = remember(allTitles, activeType) {
         allTitles.filter { it.entry.mediaType == activeType }
     }
-    val sourceGroups = remember(titlesOfType) {
+    val sourceGroups = remember(titlesOfType, activeType) {
         titlesOfType.groupBy { it.entry.sourceId }.map { (sid, list) ->
             DownloadedSourceGroup(
                 sourceId = sid,
@@ -627,20 +670,22 @@ fun DownloadsLibraryScreen(appState: DesktopAppState) {
             )
         }.sortedByDescending { it.totalBytes }
     }
-
-    val visibleTitles = remember(titlesOfType, selectedSourceId, searchQuery, sortMode, sortAsc) {
-        val base = when (selectedSourceId) {
-            null, -1L -> titlesOfType
-            else -> titlesOfType.filter { it.entry.sourceId == selectedSourceId }
+    val visibleTitles = remember(titlesOfType, selectedSourceId, sortMode, sortAsc) {
+        val base = if (selectedSourceId == null) {
+            titlesOfType
+        } else {
+            titlesOfType.filter { it.entry.sourceId == selectedSourceId }
         }
-        val q = searchQuery.trim()
-        val filtered = if (q.isEmpty()) base else base.filter { it.entry.effectiveTitle.contains(q, ignoreCase = true) }
         val sorted = when (sortMode) {
-            DownloadSortMode.NUMBER -> filtered.sortedBy { it.downloadedCount }
-            DownloadSortMode.SIZE -> filtered.sortedBy { it.totalSizeBytes }
-            DownloadSortMode.TITLE -> filtered.sortedBy { it.entry.effectiveTitle.lowercase(Locale.ROOT) }
+            DownloadSortMode.SIZE -> base.sortedBy { it.totalSizeBytes }
+            DownloadSortMode.COUNT -> base.sortedBy { it.downloadedCount }
+            DownloadSortMode.RECENT -> base.sortedByDescending { it.entry.lastUpdatedAt }
+            DownloadSortMode.TITLE -> base.sortedBy { it.entry.effectiveTitle.lowercase(Locale.ROOT) }
         }
         if (sortAsc) sorted else sorted.reversed()
+    }
+    val featuredTitles = remember(visibleTitles) {
+        visibleTitles.sortedByDescending { it.totalSizeBytes }.take(5)
     }
 
     val activeTitleEntry = selectedEntry
@@ -659,115 +704,96 @@ fun DownloadsLibraryScreen(appState: DesktopAppState) {
         }
     }
 
-    val downloadedItemsForTitle = remember(
-        activeTitleEntry,
-        allEpisodesForTitle,
-        allChaptersForTitle,
-        searchQuery,
-        sortMode,
-        sortAsc,
-    ) {
-        if (activeTitleEntry == null) return@remember emptyList()
-        val raw = if (activeTitleEntry.mediaType == MediaType.ANIME) {
+    val titleDetails = remember(activeTitleEntry, allEpisodesForTitle, allChaptersForTitle, refreshTick) {
+        if (activeTitleEntry == null) return@remember null
+        val isAnime = activeTitleEntry.mediaType == MediaType.ANIME
+        val mappedItems = if (isAnime) {
             allEpisodesForTitle.mapNotNull { ep ->
                 val f = appState.downloadManager.getDownloadedEpisodeFile(activeTitleEntry, ep) ?: return@mapNotNull null
-                DownloadedItemRow(
+                val bytes = computeFolderBytes(f)
+                DownloadedItem(
                     id = ep.id,
                     name = ep.name,
                     number = ep.episodeNumber,
-                    sourceOrder = ep.sourceOrder,
-                    sizeBytes = computeFolderBytes(f),
-                    file = f,
+                    scanlator = ep.scanlator,
+                    file = DownloadedFile(
+                        filePath = f.absolutePath,
+                        fileName = f.name,
+                        bytes = bytes,
+                        modifiedAt = f.lastModified(),
+                    ),
+                    durationMs = ep.totalSeconds.takeIf { it > 0L }?.times(1000L),
+                    positionMs = ep.lastSecondSeen.coerceAtLeast(0L) * 1000L,
+                    started = ep.lastSecondSeen > 0L,
+                    finished = ep.seen,
+                    bookmarked = ep.bookmark,
+                    previewUrl = ep.previewUrl,
                 )
             }
         } else {
             allChaptersForTitle.mapNotNull { ch ->
                 val f = appState.downloadManager.getDownloadedChapterPath(activeTitleEntry, ch) ?: return@mapNotNull null
-                DownloadedItemRow(
+                val bytes = computeFolderBytes(f)
+                DownloadedItem(
                     id = ch.id,
                     name = ch.name,
                     number = ch.chapterNumber,
-                    sourceOrder = ch.sourceOrder,
-                    sizeBytes = computeFolderBytes(f),
-                    file = f,
+                    scanlator = ch.scanlator,
+                    file = DownloadedFile(
+                        filePath = f.absolutePath,
+                        fileName = f.name,
+                        bytes = bytes,
+                        modifiedAt = f.lastModified(),
+                    ),
+                    started = ch.lastPageRead > 0,
+                    finished = ch.read,
+                    bookmarked = ch.bookmark,
                 )
             }
         }
-        val q = searchQuery.trim()
-        val filtered = if (q.isEmpty()) raw else raw.filter { it.name.contains(q, ignoreCase = true) }
-        val sorted = when (sortMode) {
-            DownloadSortMode.SIZE -> filtered.sortedBy { it.sizeBytes }
-            DownloadSortMode.TITLE -> filtered.sortedBy { it.name.lowercase(Locale.ROOT) }
-            DownloadSortMode.NUMBER -> filtered.sortedWith(
-                compareBy<DownloadedItemRow> { if (it.number >= 0.0) it.number else Double.MAX_VALUE }
-                    .thenBy { it.sourceOrder },
-            )
-        }
-        if (sortAsc) sorted else sorted.reversed()
+        DownloadedTitleDetails(
+            id = activeTitleEntry.id,
+            title = activeTitleEntry.effectiveTitle,
+            sourceName = appState.extensionManager.getSourceName(activeTitleEntry.mediaType, activeTitleEntry.sourceId),
+            cover = activeTitleEntry.effectiveCoverUrl,
+            backdrop = activeTitleEntry.backgroundUrl ?: activeTitleEntry.effectiveCoverUrl,
+            description = activeTitleEntry.description,
+            genres = activeTitleEntry.genres,
+            totalBytes = mappedItems.sumOf { it.file?.bytes ?: 0L },
+            items = mappedItems,
+        )
     }
 
-    val level = when {
-        activeTitleEntry != null -> 3
-        selectedSourceId != null -> 2
-        else -> 1
-    }
-
-    val topTitle = when (level) {
-        3 -> activeTitleEntry!!.effectiveTitle
-        2 -> if (selectedSourceId == -1L) {
-            stringRes("label_all", "All")
-        } else {
-            appState.extensionManager.getSourceName(activeType, selectedSourceId!!)
-        }
-        else -> stringRes("label_downloaded", "Downloads")
-    }
+    val topTitle = activeTitleEntry?.effectiveTitle ?: stringRes("label_downloaded", "Downloads")
+    val headerBytes = titleDetails?.totalBytes ?: visibleTitles.sumOf { it.totalSizeBytes }
 
     Column(modifier = Modifier.fillMaxSize()) {
         ToolTopBar(
             title = topTitle,
             onBack = {
-                when (level) {
-                    3 -> {
-                        selectedEntry = null
-                        selectedItemIds = emptySet()
-                        searchQuery = ""
-                    }
-                    2 -> {
-                        selectedSourceId = null
-                        selectedTitleIds = emptySet()
-                        searchQuery = ""
-                    }
-                    else -> appState.pop()
+                if (activeTitleEntry != null) {
+                    selectedEntry = null
+                    selectedItemIds = emptySet()
+                } else {
+                    appState.pop()
                 }
             },
             actions = {
-                if (level >= 2) {
+                if (activeTitleEntry == null) {
                     Box {
                         IconButton(onClick = { showSortMenu = true }) {
                             Icon(Icons.Default.SortByAlpha, contentDescription = stringRes("action_sort", "Sort"))
                         }
                         DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
-                            DropdownMenuItem(
-                                text = { Text(stringRes("desktop_sort_number", "By number")) },
-                                onClick = {
-                                    sortMode = DownloadSortMode.NUMBER
-                                    showSortMenu = false
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringRes("desktop_sort_alphabet", "Alphabetical")) },
-                                onClick = {
-                                    sortMode = DownloadSortMode.TITLE
-                                    showSortMenu = false
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringRes("label_storage", "Size")) },
-                                onClick = {
-                                    sortMode = DownloadSortMode.SIZE
-                                    showSortMenu = false
-                                },
-                            )
+                            DownloadSortMode.entries.forEach { mode ->
+                                DropdownMenuItem(
+                                    text = { Text(downloadSortLabel(mode)) },
+                                    onClick = {
+                                        sortMode = mode
+                                        showSortMenu = false
+                                    },
+                                )
+                            }
                             HorizontalDivider()
                             DropdownMenuItem(
                                 text = {
@@ -786,32 +812,16 @@ fun DownloadsLibraryScreen(appState: DesktopAppState) {
                             )
                         }
                     }
-                }
-                if (level == 2 && selectedTitleIds.isNotEmpty()) {
-                    IconButton(
-                        onClick = {
-                            pendingBatchDeleteTitles = visibleTitles.filter { it.entry.id in selectedTitleIds }
+                    DownloadedTitlesOverflowMenu(
+                        onRefresh = { refreshTick++ },
+                        onOpenStorage = { appState.push(DesktopRoute.Storage) },
+                        onClearAll = {
+                            if (titlesOfType.isNotEmpty()) {
+                                pendingBatchDeleteTitles = titlesOfType
+                            }
                         },
-                    ) {
-                        Icon(
-                            Icons.Default.Delete,
-                            contentDescription = stringRes("desktop_dl_delete_selected", "Delete selected"),
-                            tint = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                } else if (level == 3 && selectedItemIds.isNotEmpty()) {
-                    IconButton(
-                        onClick = {
-                            pendingBatchDeleteItems = downloadedItemsForTitle.filter { it.id in selectedItemIds }
-                        },
-                    ) {
-                        Icon(
-                            Icons.Default.Delete,
-                            contentDescription = stringRes("desktop_dl_delete_selected", "Delete selected"),
-                            tint = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                } else if (level == 3 && activeTitleEntry != null) {
+                    )
+                } else {
                     IconButton(onClick = { appState.push(DesktopRoute.Detail(activeTitleEntry)) }) {
                         Icon(Icons.Default.Info, contentDescription = stringRes("title", "Open details"))
                     }
@@ -821,13 +831,7 @@ fun DownloadsLibraryScreen(appState: DesktopAppState) {
                     color = MaterialTheme.colorScheme.secondaryContainer,
                 ) {
                     Text(
-                        text = formatBytes(
-                            when (level) {
-                                3 -> downloadedItemsForTitle.sumOf { it.sizeBytes }
-                                2 -> visibleTitles.sumOf { it.totalSizeBytes }
-                                else -> totalBytes
-                            },
-                        ),
+                        text = formatBytes(headerBytes),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -837,508 +841,247 @@ fun DownloadsLibraryScreen(appState: DesktopAppState) {
             },
         )
 
-        if (level == 1) {
-            PrimaryTabRow(selectedTabIndex = if (activeType == MediaType.ANIME) 0 else 1) {
-                Tab(
-                    selected = activeType == MediaType.ANIME,
-                    onClick = { activeType = MediaType.ANIME },
-                    text = {
-                        Text(
-                            "${stringRes("label_anime", "Anime")} " +
-                                "(${allTitles.count { it.entry.mediaType == MediaType.ANIME }})",
-                        )
+        if (activeTitleEntry == null) {
+            if (selectedTitleIds.isNotEmpty()) {
+                DownloadSelectionToolbar(
+                    selectedCount = selectedTitleIds.size,
+                    onSelectAll = { selectedTitleIds = visibleTitles.mapTo(linkedSetOf()) { it.entry.id } },
+                    onDeleteSelected = {
+                        pendingBatchDeleteTitles = visibleTitles.filter { it.entry.id in selectedTitleIds }
                     },
-                )
-                Tab(
-                    selected = activeType == MediaType.MANGA,
-                    onClick = { activeType = MediaType.MANGA },
-                    text = {
-                        Text(
-                            "${stringRes("label_manga", "Manga")} " +
-                                "(${allTitles.count { it.entry.mediaType == MediaType.MANGA }})",
-                        )
-                    },
+                    onClearSelection = { selectedTitleIds = emptySet() },
                 )
             }
-
-            if (sourceGroups.isEmpty()) {
-                EmptyState(
-                    icon = Icons.Default.DownloadForOffline,
-                    title = stringRes("information_no_downloads", "No downloads"),
-                    subtitle = stringRes("empty_screen", "Downloaded titles will appear here."),
-                )
-            } else {
-                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        item(key = "all_titles_card") {
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .clickable {
-                                        selectedSourceId = -1L
-                                        sortMode = DownloadSortMode.TITLE
-                                    },
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                ) {
-                                    Icon(
-                                        Icons.Default.DownloadForOffline,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                    )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = "${stringRes("label_all", "All")} (${titlesOfType.size})",
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Bold,
-                                        )
-                                        Text(
-                                            text = "${titlesOfType.sumOf { it.downloadedCount }} • " +
-                                                formatBytes(titlesOfType.sumOf { it.totalSizeBytes }),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                    Icon(Icons.Default.ChevronRight, contentDescription = null)
-                                }
-                            }
-                        }
-
-                        items(sourceGroups, key = { "${it.mediaType}_${it.sourceId}" }) { group ->
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainer,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .clickable {
-                                        selectedSourceId = group.sourceId
-                                        sortMode = DownloadSortMode.TITLE
-                                    },
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = group.sourceName,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.SemiBold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        Text(
-                                            text = "${group.titles.size} • ${group.totalItems}",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                    Text(
-                                        text = formatBytes(group.totalBytes),
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                    Icon(
-                                        Icons.Default.ChevronRight,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    DesktopVerticalScrollbar(listState)
-                }
-            }
-        } else if (level == 2) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    placeholder = { Text(stringRes("action_filter", "Filter…")) },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(20.dp),
-                    modifier = Modifier.weight(1f),
-                )
-                if (visibleTitles.isNotEmpty()) {
-                    TextButton(
-                        onClick = {
-                            selectedTitleIds = if (selectedTitleIds.size == visibleTitles.size) {
-                                emptySet()
-                            } else {
-                                visibleTitles.mapTo(linkedSetOf()) { it.entry.id }
-                            }
-                        },
-                    ) {
-                        Text(
-                            if (selectedTitleIds.size == visibleTitles.size) {
-                                stringRes("desktop_clear", "Clear")
-                            } else {
-                                stringRes("desktop_dl_select_all", "Select all")
-                            },
-                        )
-                    }
-                }
-            }
-
-            if (visibleTitles.isEmpty()) {
-                EmptyState(
-                    icon = Icons.Default.DownloadForOffline,
-                    title = stringRes("information_no_downloads", "No downloads"),
-                    subtitle = stringRes("no_results_found", "No matching titles."),
-                )
-            } else {
-                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                    LazyVerticalGrid(
-                        state = gridState,
-                        columns = GridCells.Adaptive(minSize = 156.dp),
-                        contentPadding = PaddingValues(20.dp),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(18.dp),
-                        modifier = Modifier.fillMaxSize(),
-                    ) {
-                        items(visibleTitles, key = { it.entry.id }) { summary ->
-                            val isSelected = summary.entry.id in selectedTitleIds
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        if (selectedTitleIds.isNotEmpty()) {
-                                            selectedTitleIds = if (isSelected) {
-                                                selectedTitleIds - summary.entry.id
-                                            } else {
-                                                selectedTitleIds + summary.entry.id
-                                            }
-                                        } else {
-                                            selectedEntry = summary.entry
-                                            sortMode = DownloadSortMode.NUMBER
-                                            sortAsc = true
-                                            searchQuery = ""
-                                        }
-                                    },
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .aspectRatio(0.7f)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(MaterialTheme.colorScheme.surfaceVariant),
-                                ) {
-                                    AsyncImage(
-                                        model = summary.entry.effectiveCoverUrl,
-                                        contentDescription = summary.entry.effectiveTitle,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize(),
-                                    )
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(54.dp)
-                                            .align(Alignment.BottomCenter)
-                                            .background(
-                                                Brush.verticalGradient(
-                                                    listOf(Color.Transparent, Color.Black.copy(alpha = 0.78f)),
-                                                ),
-                                            ),
-                                    )
-                                    Surface(
-                                        color = MaterialTheme.colorScheme.primary,
-                                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                                        shape = RoundedCornerShape(6.dp),
-                                        modifier = Modifier.align(Alignment.TopStart).padding(6.dp),
-                                    ) {
-                                        Text(
-                                            text = "${summary.downloadedCount}",
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                        )
-                                    }
-                                    Checkbox(
-                                        checked = isSelected,
-                                        onCheckedChange = { checked ->
-                                            selectedTitleIds = if (checked) {
-                                                selectedTitleIds + summary.entry.id
-                                            } else {
-                                                selectedTitleIds - summary.entry.id
-                                            }
-                                        },
-                                        modifier = Modifier.align(Alignment.TopEnd).padding(2.dp),
-                                    )
-                                    if (showFileSize) {
-                                        Text(
-                                            text = formatBytes(summary.totalSizeBytes),
-                                            color = Color.White,
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            modifier = Modifier.align(Alignment.BottomStart).padding(8.dp),
-                                        )
-                                    }
-                                }
-                                Spacer(Modifier.height(6.dp))
-                                Text(
-                                    text = summary.entry.effectiveTitle,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                    }
-                    DesktopVerticalScrollbar(gridState)
-                }
-            }
-        } else if (activeTitleEntry != null) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    placeholder = { Text(stringRes("action_filter", "Filter…")) },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(20.dp),
-                    modifier = Modifier.weight(1f),
-                )
-                if (downloadedItemsForTitle.isNotEmpty()) {
-                    TextButton(
-                        onClick = {
-                            selectedItemIds = if (selectedItemIds.size == downloadedItemsForTitle.size) {
-                                emptySet()
-                            } else {
-                                downloadedItemsForTitle.mapTo(linkedSetOf()) { it.id }
-                            }
-                        },
-                    ) {
-                        Text(
-                            if (selectedItemIds.size == downloadedItemsForTitle.size) {
-                                stringRes("desktop_clear", "Clear")
-                            } else {
-                                stringRes("desktop_dl_select_all", "Select all")
-                            },
-                        )
-                    }
-                }
-            }
-
-            if (downloadedItemsForTitle.isEmpty()) {
-                EmptyState(
-                    icon = Icons.Default.DownloadForOffline,
-                    title = stringRes("information_no_downloads", "No downloads"),
-                    subtitle = stringRes("empty_screen", "All downloaded items deleted."),
-                )
-            } else {
-                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                    LazyColumn(
-                        state = itemsListState,
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        items(downloadedItemsForTitle, key = { it.id }) { row ->
-                            val isSelected = row.id in selectedItemIds
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = if (isSelected) {
-                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceContainer
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .clickable {
-                                        if (activeTitleEntry.mediaType == MediaType.ANIME) {
-                                            val ep = allEpisodesForTitle.firstOrNull { it.id == row.id }
-                                            if (ep != null) {
-                                                appState.openPlayer(activeTitleEntry, ep, allEpisodesForTitle)
-                                            }
-                                        } else {
-                                            val ch = allChaptersForTitle.firstOrNull { it.id == row.id }
-                                            if (ch != null) {
-                                                appState.push(
-                                                    DesktopRoute.Reader(activeTitleEntry, ch, allChaptersForTitle),
-                                                )
-                                            }
-                                        }
-                                    },
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                ) {
-                                    Checkbox(
-                                        checked = isSelected,
-                                        onCheckedChange = { checked ->
-                                            selectedItemIds = if (checked) {
-                                                selectedItemIds + row.id
-                                            } else {
-                                                selectedItemIds - row.id
-                                            }
-                                        },
-                                    )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = row.name,
-                                            style = MaterialTheme.typography.bodyLarge,
-                                            fontWeight = FontWeight.Medium,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        Text(
-                                            text = if (showFileSize) {
-                                                "${row.file.extension.uppercase(Locale.ROOT).ifBlank { "DIR" }} • " +
-                                                    formatBytes(row.sizeBytes)
-                                            } else {
-                                                row.file.extension.uppercase(Locale.ROOT).ifBlank { "DIR" }
-                                            },
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                    FilledTonalButton(
-                                        onClick = {
-                                            if (activeTitleEntry.mediaType == MediaType.ANIME) {
-                                                val ep = allEpisodesForTitle.firstOrNull { it.id == row.id }
-                                                if (ep != null) {
-                                                    appState.openPlayer(activeTitleEntry, ep, allEpisodesForTitle)
-                                                }
-                                            } else {
-                                                val ch = allChaptersForTitle.firstOrNull { it.id == row.id }
-                                                if (ch != null) {
-                                                    appState.push(
-                                                        DesktopRoute.Reader(activeTitleEntry, ch, allChaptersForTitle),
-                                                    )
-                                                }
-                                            }
-                                        },
-                                    ) {
-                                        Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(Modifier.width(4.dp))
-                                        Text(
-                                            if (activeTitleEntry.mediaType == MediaType.ANIME) {
-                                                stringRes("desktop_dl_play_offline", "Play")
-                                            } else {
-                                                stringRes("desktop_dl_read_offline", "Read")
-                                            },
-                                        )
-                                    }
-                                    IconButton(onClick = { pendingBatchDeleteItems = listOf(row) }) {
-                                        Icon(
-                                            Icons.Default.Delete,
-                                            contentDescription = stringRes("action_delete", "Delete"),
-                                            tint = MaterialTheme.colorScheme.error,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    DesktopVerticalScrollbar(itemsListState)
-                }
-            }
-        }
-    }
-
-    pendingBatchDeleteTitles?.let { targets ->
-        val totalFreed = targets.sumOf { it.totalSizeBytes }
-        AlertDialog(
-            onDismissRequest = { pendingBatchDeleteTitles = null },
-            title = { Text(stringRes("delete_downloaded", "Delete downloaded"), fontWeight = FontWeight.Bold) },
-            text = {
-                Text("${targets.size} • ${formatBytes(totalFreed)}")
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingBatchDeleteTitles = null }) { Text(stringRes("action_cancel", "Cancel")) }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        var freed = 0L
-                        targets.forEach { freed += appState.downloadManager.deleteAllDownloadsForEntry(it.entry) }
-                        pendingBatchDeleteTitles = null
-                        selectedTitleIds = emptySet()
-                        refreshTick++
-                        appState.showMessage(
-                            "${strings.getOrDefault("action_delete", "Deleted")}: ${formatBytes(freed)}",
-                        )
-                    },
+            DownloadedTitlesSearchBar(
+                query = searchQuery,
+                onQueryChange = { searchQuery = it },
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+            if (sourceGroups.size > 1) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text(
-                        stringRes("action_delete", "Delete"),
-                        color = MaterialTheme.colorScheme.error,
-                        fontWeight = FontWeight.Bold,
+                    FilterChip(
+                        selected = selectedSourceId == null,
+                        onClick = { selectedSourceId = null },
+                        label = { Text("${stringRes("label_all", "All")} (${titlesOfType.size})") },
+                    )
+                    sourceGroups.take(6).forEach { group ->
+                        FilterChip(
+                            selected = selectedSourceId == group.sourceId,
+                            onClick = {
+                                selectedSourceId = if (selectedSourceId == group.sourceId) null else group.sourceId
+                            },
+                            label = { Text("${group.sourceName} (${group.titles.size})") },
+                        )
+                    }
+                }
+            }
+            selectedSourceId?.let { sid ->
+                val group = sourceGroups.firstOrNull { it.sourceId == sid }
+                if (group != null) {
+                    DownloadsSectionHeader(
+                        title = group.sourceName,
+                        trailingText = DownloadedItemTexts.subtitle(
+                            sourceName = "",
+                            sizeBytes = group.totalBytes,
+                            count = group.totalItems,
+                        ),
                     )
                 }
-            },
+            }
+
+            val currentError = loadError
+            if (currentError != null) {
+                DownloadsLoadError(
+                    message = currentError,
+                    onRetry = { refreshTick++ },
+                    modifier = Modifier.weight(1f),
+                )
+            } else {
+                DownloadedTitlesGrid(
+                    titles = visibleTitles,
+                    sourceNameResolver = { sid -> appState.extensionManager.getSourceName(activeType, sid) },
+                    anime = activeType == MediaType.ANIME,
+                    search = searchQuery,
+                    storagePath = downloadRoot.absolutePath,
+                    volumeTotalBytes = volumeTotalBytes,
+                    volumeFreeBytes = volumeFreeBytes,
+                    selected = selectedTitleIds,
+                    onTitle = { id ->
+                        visibleTitles.firstOrNull { it.entry.id == id }?.let { summary ->
+                            selectedEntry = summary.entry
+                            selectedItemIds = emptySet()
+                        }
+                    },
+                    onToggleSelect = { id ->
+                        selectedTitleIds = if (id in selectedTitleIds) {
+                            selectedTitleIds - id
+                        } else {
+                            selectedTitleIds + id
+                        }
+                    },
+                    gridState = gridState,
+                    carousel = if (searchQuery.isBlank() && featuredTitles.isNotEmpty()) {
+                        {
+                            DownloadFeatureCarousel(
+                                titles = featuredTitles,
+                                sourceNameResolver = { sid -> appState.extensionManager.getSourceName(activeType, sid) },
+                                anime = activeType == MediaType.ANIME,
+                                selected = selectedTitleIds,
+                                onTitle = { id ->
+                                    visibleTitles.firstOrNull { it.entry.id == id }?.let { summary ->
+                                        selectedEntry = summary.entry
+                                        selectedItemIds = emptySet()
+                                    }
+                                },
+                                onSelect = { id ->
+                                    selectedTitleIds = if (id in selectedTitleIds) {
+                                        selectedTitleIds - id
+                                    } else {
+                                        selectedTitleIds + id
+                                    }
+                                },
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                    mediaTabs = {
+                        DownloadMediaTabs(
+                            selectedTab = if (activeType == MediaType.ANIME) 0 else 1,
+                            animeCount = animeCount,
+                            mangaCount = mangaCount,
+                            onSelectTab = { index ->
+                                activeType = if (index == 0) MediaType.ANIME else MediaType.MANGA
+                                selectedSourceId = null
+                                selectedTitleIds = emptySet()
+                            },
+                        )
+                    },
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                )
+            }
+        } else if (titleDetails != null) {
+            val isAnime = activeTitleEntry.mediaType == MediaType.ANIME
+            if (selectedItemIds.isNotEmpty()) {
+                DownloadSelectionToolbar(
+                    selectedCount = selectedItemIds.size,
+                    onSelectAll = { selectedItemIds = titleDetails.items.mapTo(linkedSetOf()) { it.id } },
+                    onDeleteSelected = {
+                        var freed = 0L
+                        selectedItemIds.forEach { itemId ->
+                            titleDetails.items.firstOrNull { it.id == itemId }?.file?.let { freed += it.bytes }
+                            if (isAnime) {
+                                allEpisodesForTitle.firstOrNull { it.id == itemId }?.let { ep ->
+                                    appState.downloadManager.deleteEpisodeDownload(activeTitleEntry, ep)
+                                }
+                            } else {
+                                allChaptersForTitle.firstOrNull { it.id == itemId }?.let { ch ->
+                                    appState.downloadManager.deleteChapterDownload(activeTitleEntry, ch)
+                                }
+                            }
+                        }
+                        selectedItemIds = emptySet()
+                        refreshTick++
+                        appState.showMessage("${strings.getOrDefault("action_delete", "Deleted")}: ${formatBytes(freed)}")
+                    },
+                    onClearSelection = { selectedItemIds = emptySet() },
+                )
+            }
+            val itemActions = remember(activeTitleEntry, allEpisodesForTitle, allChaptersForTitle) {
+                DownloadItemActions(
+                    onOpen = { item, _ ->
+                        if (isAnime) {
+                            allEpisodesForTitle.firstOrNull { it.id == item.id }?.let { ep ->
+                                appState.openPlayer(activeTitleEntry, ep, allEpisodesForTitle)
+                            }
+                        } else {
+                            allChaptersForTitle.firstOrNull { it.id == item.id }?.let { ch ->
+                                appState.push(DesktopRoute.Reader(activeTitleEntry, ch, allChaptersForTitle))
+                            }
+                        }
+                    },
+                    onToggleFinished = { item ->
+                        if (isAnime) {
+                            appState.db.setEpisodeSeen(item.id, !item.finished)
+                        } else {
+                            appState.db.setChapterRead(item.id, !item.finished)
+                        }
+                        refreshTick++
+                    },
+                    onToggleBookmark = { item ->
+                        if (isAnime) {
+                            appState.db.setEpisodeBookmark(item.id, !item.bookmarked)
+                        } else {
+                            appState.db.setChapterBookmark(item.id, !item.bookmarked)
+                        }
+                        refreshTick++
+                    },
+                    onToggleSelection = { itemId ->
+                        selectedItemIds = if (itemId in selectedItemIds) {
+                            selectedItemIds - itemId
+                        } else {
+                            selectedItemIds + itemId
+                        }
+                    },
+                    onOpenTitle = { appState.push(DesktopRoute.Detail(activeTitleEntry)) },
+                    onDelete = { ids ->
+                        var freed = 0L
+                        ids.forEach { itemId ->
+                            titleDetails.items.firstOrNull { it.id == itemId }?.file?.let { freed += it.bytes }
+                            if (isAnime) {
+                                allEpisodesForTitle.firstOrNull { it.id == itemId }?.let { ep ->
+                                    appState.downloadManager.deleteEpisodeDownload(activeTitleEntry, ep)
+                                }
+                            } else {
+                                allChaptersForTitle.firstOrNull { it.id == itemId }?.let { ch ->
+                                    appState.downloadManager.deleteChapterDownload(activeTitleEntry, ch)
+                                }
+                            }
+                        }
+                        selectedItemIds = selectedItemIds - ids
+                        refreshTick++
+                        appState.showMessage("${strings.getOrDefault("action_delete", "Deleted")}: ${formatBytes(freed)}")
+                    },
+                )
+            }
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                DownloadedItems(
+                    details = titleDetails,
+                    anime = isAnime,
+                    selected = selectedItemIds,
+                    actions = itemActions,
+                    reader = remember { DownloadItemMetadataReader.defaultLocal() },
+                    gridState = itemsGridState,
+                )
+            }
+        }
+
+        DownloadsCastMiniPlayer(onOpenCastSheet = { showCastDialog = true })
+    }
+
+    if (showCastDialog) {
+        com.animetail.desktop.player.CastPickerAndQueueDialog(
+            onDismiss = { showCastDialog = false },
         )
     }
 
-    pendingBatchDeleteItems?.let { itemsToDelete ->
-        val entry = activeTitleEntry ?: return@let
-        val totalFreed = itemsToDelete.sumOf { it.sizeBytes }
-        AlertDialog(
-            onDismissRequest = { pendingBatchDeleteItems = null },
-            title = { Text(stringRes("delete_downloaded", "Delete downloaded"), fontWeight = FontWeight.Bold) },
-            text = {
-                Text("${itemsToDelete.size} • ${formatBytes(totalFreed)}")
+    pendingBatchDeleteTitles?.let { targets ->
+        DeleteDownloadedTitlesDialog(
+            count = targets.size,
+            onConfirm = {
+                var freed = 0L
+                targets.forEach { freed += appState.downloadManager.deleteAllDownloadsForEntry(it.entry) }
+                pendingBatchDeleteTitles = null
+                selectedTitleIds = emptySet()
+                refreshTick++
+                appState.showMessage("${strings.getOrDefault("action_delete", "Deleted")}: ${formatBytes(freed)}")
             },
-            dismissButton = {
-                TextButton(onClick = { pendingBatchDeleteItems = null }) { Text(stringRes("action_cancel", "Cancel")) }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        itemsToDelete.forEach { row ->
-                            if (entry.mediaType == MediaType.ANIME) {
-                                allEpisodesForTitle.firstOrNull { it.id == row.id }?.let { ep ->
-                                    appState.downloadManager.deleteEpisodeDownload(entry, ep)
-                                }
-                            } else {
-                                allChaptersForTitle.firstOrNull { it.id == row.id }?.let { ch ->
-                                    appState.downloadManager.deleteChapterDownload(entry, ch)
-                                }
-                            }
-                        }
-                        pendingBatchDeleteItems = null
-                        selectedItemIds = emptySet()
-                        refreshTick++
-                        appState.showMessage(
-                            "${strings.getOrDefault("action_delete", "Deleted")}: ${formatBytes(totalFreed)}",
-                        )
-                    },
-                ) {
-                    Text(
-                        stringRes("action_delete", "Delete"),
-                        color = MaterialTheme.colorScheme.error,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-            },
+            onDismiss = { pendingBatchDeleteTitles = null },
         )
     }
 }

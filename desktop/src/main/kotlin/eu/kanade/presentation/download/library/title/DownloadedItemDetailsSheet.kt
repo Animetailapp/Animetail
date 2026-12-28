@@ -179,15 +179,15 @@ fun DownloadedItemDetailsSheet(
                 val videoRows = buildList {
                     videoMetadata?.let { meta ->
                         if (meta.width != null && meta.height != null) {
-                            add(resLabel to "${meta.width}×${meta.height}")
+                            add(resLabel to "${meta.width}×${meta.height} (${videoQualityText(meta.height)})")
                         }
                         meta.videoMime?.let { add(vCodecLabel to it) }
-                        meta.videoBitrate?.let { add(vBitrateLabel to formatBitrate(it)) }
-                        meta.frameRate?.let { add(fpsLabel to String.format(Locale.US, "%.2f fps", it)) }
+                        meta.videoBitrate?.let { add(vBitrateLabel to mediaBitrateText(it.toInt())) }
+                        meta.frameRate?.let { add(fpsLabel to frameRateText(it)) }
                         meta.audioMime?.let { add(aCodecLabel to it) }
-                        meta.audioBitrate?.let { add(aBitrateLabel to formatBitrate(it)) }
-                        meta.audioSampleRate?.let { add(aSampleLabel to "$it Hz") }
-                        meta.audioChannels?.let { add(aChannelsLabel to it.toString()) }
+                        meta.audioBitrate?.let { add(aBitrateLabel to mediaBitrateText(it.toInt())) }
+                        meta.audioSampleRate?.let { add(aSampleLabel to sampleRateText(it)) }
+                        meta.audioChannels?.let { add(aChannelsLabel to audioChannelsText(it)) }
                         add(vTracksLabel to meta.videoTrackCount.toString())
                         add(aTracksLabel to meta.audioTrackCount.toString())
                         add(sTracksLabel to meta.subtitleTrackCount.toString())
@@ -200,11 +200,4 @@ fun DownloadedItemDetailsSheet(
             }
         }
     }
-}
-
-private fun formatBitrate(bps: Long): String {
-    if (bps <= 0L) return "0 bps"
-    val kbps = bps / 1000.0
-    if (kbps < 1000.0) return String.format(Locale.US, "%.0f kbps", kbps)
-    return String.format(Locale.US, "%.2f Mbps", kbps / 1000.0)
 }

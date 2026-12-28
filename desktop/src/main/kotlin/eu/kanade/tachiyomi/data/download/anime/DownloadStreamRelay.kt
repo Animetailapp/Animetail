@@ -1,6 +1,8 @@
 package eu.kanade.tachiyomi.data.download.anime
 
+import okhttp3.HttpUrl
 import java.io.IOException
+import java.util.concurrent.ExecutorService
 
 /**
  * Exception raised when the local download stream relay fails while forwarding upstream data.
@@ -40,4 +42,35 @@ class DownloadStreamRelay(
         bytesForwarded = 0L
         lastFailure = null
     }
+
+    internal fun openParallelRangeStream(
+        start: Long,
+        end: Long,
+        chunkSize: Long,
+        parallelism: Int,
+        executor: ExecutorService,
+        fetchChunk: (Long, Long) -> ByteArray,
+    ): ParallelRangeStream = ParallelRangeStream(
+        start = start,
+        end = end,
+        chunkSize = chunkSize,
+        parallelism = parallelism,
+        executor = executor,
+        fetchChunk = fetchChunk,
+    )
+
+    internal fun createHlsReadAhead(
+        segmentsAhead: Int,
+        executor: ExecutorService,
+        fetch: (HttpUrl) -> ByteArray,
+    ): HlsSegmentReadAhead = HlsSegmentReadAhead(
+        executor = executor,
+        segmentsAhead = segmentsAhead,
+        fetch = fetch,
+    )
+
+    internal fun hlsInputOptions(isHls: Boolean): String = HlsSegmentNames.inputOptions(isHls)
+
+    internal suspend fun <T> probeWithHlsFallback(probe: suspend (inputOptions: String) -> T): T =
+        HlsSegmentNames.probe(probe)
 }

@@ -124,7 +124,10 @@ import eu.kanade.tachiyomi.ui.storage.anime.AnimeStorageViewModel
 import eu.kanade.tachiyomi.ui.storage.manga.MangaStorageViewModel
 import kotlinx.serialization.protobuf.ProtoBuf
 import tachiyomi.domain.category.model.Category
+import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadConditions
+import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadJob
 import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadManager
+import eu.kanade.tachiyomi.data.download.manga.MangaDownloadJob
 import eu.kanade.tachiyomi.data.download.manga.MangaDownloadManager
 import eu.kanade.tachiyomi.ui.download.anime.AnimeDownloadQueueViewModel
 import eu.kanade.tachiyomi.ui.download.manga.MangaDownloadQueueViewModel
@@ -530,8 +533,14 @@ object AppBindings {
         val animeExtensionManager = AnimeExtensionManager(extensionManager, extensionUpdateNotifier)
         val mangaExtensionManager = MangaExtensionManager(extensionManager, extensionUpdateNotifier)
         val downloadsRoot = File(paths.rootDir, "downloads").apply { mkdirs() }
-        val animeDownloadManager = AnimeDownloadManager(downloadsRoot)
+        var animeConditionsProvider: () -> AnimeDownloadConditions? = { null }
+        val animeDownloadManager = AnimeDownloadManager(
+            rootDir = downloadsRoot,
+            conditionsProvider = { animeConditionsProvider() },
+        )
         val mangaDownloadManager = MangaDownloadManager(downloadsRoot)
+        val animeDownloadJob = AnimeDownloadJob(animeDownloadManager.downloader, scope)
+        val mangaDownloadJob = MangaDownloadJob(mangaDownloadManager.downloader, scope)
         val animeCoverCache = AnimeCoverCache(File(paths.rootDir, "cache/images/anime_covers"))
         val mangaCoverCache = MangaCoverCache(File(paths.rootDir, "cache/images/manga_covers"))
         val animeBackgroundCache = AnimeBackgroundCache(File(paths.rootDir, "cache/images/backgrounds"))
@@ -572,6 +581,7 @@ object AppBindings {
         MetroInjektRegistrar.registerSingleton(animeExtensionManager, "core")
         MetroInjektRegistrar.registerSingleton(mangaExtensionManager, "core")
         MetroInjektRegistrar.registerSingleton(animeDownloadManager, "core")
+        MetroInjektRegistrar.registerSingleton(animeDownloadJob, "core")
         MetroInjektRegistrar.registerSingleton(animeDownloadManager.provider, "core")
         MetroInjektRegistrar.registerSingleton(animeDownloadManager.cache, "core")
         MetroInjektRegistrar.registerSingleton(animeDownloadManager.store, "core")
@@ -580,6 +590,7 @@ object AppBindings {
         MetroInjektRegistrar.registerSingleton(animeDownloadManager.notifier, "core")
         MetroInjektRegistrar.registerSingleton(animeDownloadManager.downloader, "core")
         MetroInjektRegistrar.registerSingleton(mangaDownloadManager, "core")
+        MetroInjektRegistrar.registerSingleton(mangaDownloadJob, "core")
         MetroInjektRegistrar.registerSingleton(mangaDownloadManager.provider, "core")
         MetroInjektRegistrar.registerSingleton(mangaDownloadManager.cache, "core")
         MetroInjektRegistrar.registerSingleton(mangaDownloadManager.store, "core")
@@ -661,6 +672,19 @@ object AppBindings {
         MetroInjektRegistrar.registerSingleton(readerPreferences, "pref")
         MetroInjektRegistrar.registerSingleton(backupPreferences, "pref")
         MetroInjektRegistrar.registerSingleton(downloadPreferences, "pref")
+        animeConditionsProvider = {
+            AnimeDownloadConditions(
+                onlyOnWifi = downloadPreferences.downloadOnlyOverWifi.get(),
+                autoDownloadRestrictions = downloadPreferences.autoDownloadDeviceRestrictions.get(),
+            )
+        }
+        MetroInjektRegistrar.registerSingleton(
+            AnimeDownloadConditions(
+                onlyOnWifi = downloadPreferences.downloadOnlyOverWifi.get(),
+                autoDownloadRestrictions = downloadPreferences.autoDownloadDeviceRestrictions.get(),
+            ),
+            "core",
+        )
         MetroInjektRegistrar.registerSingleton(libraryPreferences, "pref")
         MetroInjektRegistrar.registerSingleton(storagePreferences, "pref")
         MetroInjektRegistrar.registerSingleton(upcomingPreferences, "pref")

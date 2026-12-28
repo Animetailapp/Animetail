@@ -1,14 +1,22 @@
 package eu.kanade.presentation.download.library.title
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Sort
+import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -20,8 +28,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.animetail.desktop.i18n.stringRes
 import eu.kanade.presentation.download.library.components.DeleteDownloadSelectionDialog
+import eu.kanade.presentation.download.library.components.DownloadsFilterControl
+import eu.kanade.presentation.download.library.components.DownloadsFilterMenuHeading
+import eu.kanade.presentation.download.library.components.DownloadsFilterOption
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DownloadedItems(
     details: DownloadedTitleDetails,
@@ -88,6 +101,44 @@ fun DownloadedItems(
                 }
             }
             if (details.items.isNotEmpty()) {
+                item(key = "filters", span = { GridItemSpan(maxLineSpan) }) {
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        DownloadsFilterControl(
+                            label = filter.localizedLabel(),
+                            active = filter != DownloadedItemFilter.All,
+                            icon = Icons.Outlined.FilterList,
+                        ) { close ->
+                            DownloadsFilterMenuHeading(stringRes("action_filter", "Filter"))
+                            DownloadedItemFilter.entries.forEach { option ->
+                                DownloadsFilterOption(
+                                    label = option.localizedLabel(),
+                                    close = close,
+                                    selected = filter == option,
+                                    onClick = { filter = option },
+                                )
+                            }
+                        }
+                        DownloadsFilterControl(
+                            label = itemOrder.localizedLabel(),
+                            active = itemOrder != DownloadedItemOrder.Source,
+                            icon = Icons.AutoMirrored.Outlined.Sort,
+                        ) { close ->
+                            DownloadsFilterMenuHeading(stringRes("action_sort", "Sort"))
+                            DownloadedItemOrder.entries.forEach { option ->
+                                DownloadsFilterOption(
+                                    label = option.localizedLabel(),
+                                    close = close,
+                                    selected = itemOrder == option,
+                                    onClick = { itemOrder = option },
+                                )
+                            }
+                        }
+                    }
+                }
                 item(key = "header", span = { GridItemSpan(maxLineSpan) }) {
                     DownloadedItemsHeader(
                         title = details.title,

@@ -6,6 +6,10 @@ import java.io.IOException
 /** FFmpeg exited with an error; [reason] is the first error it logged. */
 class FFmpegFailedException(val reason: String) : IOException("Error in ffmpeg: $reason")
 
+/** Builds an [FFmpegFailedException] translating common negative AVERROR exit codes via [ffmpegExitCodeText]. */
+fun ffmpegFailureFromExitCode(code: Int): FFmpegFailedException =
+    FFmpegFailedException(ffmpegExitCodeText(code) ?: "FFmpeg exited with code $code")
+
 /** FFmpeg finished, but the file it wrote is empty or much shorter than the source. */
 class IncompleteVideoException(message: String) : IOException(message)
 

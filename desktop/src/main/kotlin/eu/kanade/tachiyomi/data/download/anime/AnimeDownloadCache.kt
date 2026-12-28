@@ -1,5 +1,7 @@
 package eu.kanade.tachiyomi.data.download.anime
 
+import eu.kanade.tachiyomi.data.download.associateSourceDirectories
+import eu.kanade.tachiyomi.data.download.restoreSharedDirectories
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -59,6 +61,18 @@ class AnimeDownloadCache(private val provider: AnimeDownloadProvider) {
             }
         }
         notifyChange()
+    }
+
+    fun resolveSourceDirectories(sourceIdsByDirName: Map<String, List<Long>>): Map<Long, File> {
+        val root = provider.getDownloadsDir()
+        val dirs = if (root.isDirectory) root.listFiles(File::isDirectory).orEmpty().toList() else emptyList()
+        val mapped = associateSourceDirectories(
+            directories = dirs,
+            sourceIdsByDirName = sourceIdsByDirName,
+            directoryName = { it.name },
+            createEntry = { it },
+        )
+        return restoreSharedDirectories(mapped) { it.canonicalPath }
     }
 
     private fun cacheKey(sourceName: String, animeTitle: String): String =

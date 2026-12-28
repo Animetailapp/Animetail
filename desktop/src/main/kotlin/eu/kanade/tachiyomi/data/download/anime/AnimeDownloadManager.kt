@@ -18,13 +18,35 @@ class AnimeDownloadManager(
     val issueLog: AnimeDownloadIssueLog = AnimeDownloadIssueLog(File(rootDir, "download_issues_anime.json")),
     val notifier: AnimeDownloadNotifier = AnimeDownloadNotifier(),
     executor: suspend (AnimeDownload) -> Unit = {},
+    conditionsProvider: () -> AnimeDownloadConditions? = { null },
+    deviceStateProvider: () -> AnimeDownloadConditions.DeviceState = {
+        AnimeDownloadConditions.DeviceState(
+            isOnline = true,
+            isWifi = true,
+            isUnmetered = true,
+            isCharging = true,
+        )
+    },
 ) {
-    val downloader = AnimeDownloader(provider, cache, store, notifier, issueLog, executor)
+    val downloader = AnimeDownloader(
+        provider = provider,
+        cache = cache,
+        store = store,
+        notifier = notifier,
+        issueLog = issueLog,
+        executor = executor,
+        conditionsProvider = conditionsProvider,
+        deviceStateProvider = deviceStateProvider,
+    )
     val queueState: StateFlow<List<AnimeDownload>> = downloader.queue
     val isDownloaderRunning: StateFlow<Boolean> = downloader.isRunning
 
     fun downloadEpisodes(downloads: List<AnimeDownload>) {
         downloader.enqueue(downloads)
+    }
+
+    fun downloadEpisodesPrioritized(downloads: List<AnimeDownload>, priority: AnimeDownloadPriority) {
+        downloader.enqueuePrioritized(downloads, priority)
     }
 
     fun isEpisodeDownloaded(sourceName: String, animeTitle: String, episodeName: String): Boolean =

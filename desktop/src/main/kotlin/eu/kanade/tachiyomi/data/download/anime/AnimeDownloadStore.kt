@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.data.download.anime
 
+import eu.kanade.tachiyomi.data.download.LegacyDownloadStore
 import eu.kanade.tachiyomi.data.download.anime.model.AnimeDownload
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -52,7 +53,16 @@ class AnimeDownloadStore(
     }
 
     @Synchronized
-    fun restore(): List<AnimeDownload> = loadRaw().values.map {
+    fun restore(): List<AnimeDownload> {
+        val legacyFile = file.parentFile?.let { File(it, "download_queue.json") }
+        if (legacyFile != null && legacyFile != file && legacyFile.exists()) {
+            LegacyDownloadStore.migrateEntries(
+                legacyFile = legacyFile,
+                targetFile = file,
+                belongsHere = { payload -> payload.contains("\"episodeId\"") || payload.contains("\"animeId\"") },
+            )
+        }
+        return loadRaw().values.map {
         AnimeDownload(
             sourceId = it.sourceId,
             sourceName = it.sourceName,
@@ -63,6 +73,7 @@ class AnimeDownloadStore(
             episodeNumber = it.episodeNumber,
             automatic = it.automatic,
         )
+        }
     }
 
     private fun loadRaw(): Map<Long, StoredAnimeDownload> {
