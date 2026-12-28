@@ -69,6 +69,7 @@ class AnimeDownloadQueueViewModel(
         val download: AnimeDownload,
         val status: AnimeDownload.State,
         val failure: AnimeDownload.Failure?,
+        val paused: Boolean,
         val active: Boolean,
         val transfer: AnimeDownload.Transfer?,
         val conversion: Float?,
@@ -87,8 +88,8 @@ class AnimeDownloadQueueViewModel(
                         download.transferFlow,
                         download.conversionFlow,
                     ) { s, f, a, t, c ->
-                        QueueItem(download, status = s, failure = f, active = a, transfer = t, conversion = c)
-                    }
+                        QueueItem(download, s, f, paused = false, active = a, transfer = t, conversion = c)
+                    }.combine(download.pausedFlow) { item, paused -> item.copy(paused = paused) }
                 },
             ) { it.toList() }
         }
@@ -118,6 +119,7 @@ class AnimeDownloadQueueViewModel(
             id to AnimeDownloadItemState.of(
                 status = item.status,
                 failure = item.failure,
+                paused = item.paused,
                 active = item.active,
                 estimate = estimate,
                 conversion = item.conversion,
@@ -141,6 +143,10 @@ class AnimeDownloadQueueViewModel(
     fun startDownloads() = downloadManager.retryFailedAndStartDownloads()
 
     fun retry(download: AnimeDownload) = downloadManager.retryDownloads(listOf(download))
+
+    fun pause(download: AnimeDownload) = downloadManager.pauseDownload(download)
+
+    fun resume(download: AnimeDownload) = downloadManager.resumeDownload(download)
 
     private val _otherVideos = MutableStateFlow<OtherVideos?>(null)
 

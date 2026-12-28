@@ -60,9 +60,10 @@ fun ContinueCardPager(
             pageSize = PageSize.Fixed(cardWidth),
             pageSpacing = 12.dp,
             beyondViewportPageCount = 1,
-            key = { entries[it].historyId },
+            // The page count lives above the list and can grow before this item recomposes with the new entries.
+            key = { page -> entries.getOrNull(page)?.historyId ?: page },
         ) { page ->
-            val entry = entries[page]
+            val entry = entries.getOrNull(page) ?: return@HorizontalPager
             val isCentered = page == pagerState.currentPage
             Box(
                 Modifier

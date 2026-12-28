@@ -168,14 +168,12 @@ internal fun AnimeUpdateDownloadIndicator(
     val context = LocalContext.current
     val appGraph = remember(context) { context.appGraph }
     val downloadState = updatesItem.downloadStateProvider()
+    val showFileSize = appGraph.storagePreferences.showEpisodeFileSize.get()
     // Keyed on the download state: a deleted or re-downloaded episode has a different file
     var fileSizeAsync: Long? by remember(update.episodeId, downloadState) {
         mutableStateOf(updatesItem.fileSize)
     }
-    if (downloadState == AnimeDownload.State.DOWNLOADED &&
-        appGraph.storagePreferences.showEpisodeFileSize.get() &&
-        fileSizeAsync == null
-    ) {
+    if (downloadState == AnimeDownload.State.DOWNLOADED && showFileSize && fileSizeAsync == null) {
         LaunchedEffect(update, Unit) {
             fileSizeAsync = withIOContext {
                 appGraph.animeDownloadProvider.getEpisodeFileSize(
@@ -199,7 +197,7 @@ internal fun AnimeUpdateDownloadIndicator(
         downloadProgressProvider = updatesItem.downloadProgressProvider,
         onClick = { onDownloadEpisode?.invoke(it) },
         // AM (FILE_SIZE) -->
-        fileSize = fileSizeAsync,
+        fileSize = fileSizeAsync.takeIf { showFileSize },
         // <-- AM (FILE_SIZE)
     )
 }
