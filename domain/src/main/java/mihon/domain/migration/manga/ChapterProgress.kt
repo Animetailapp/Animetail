@@ -5,6 +5,8 @@ import mihon.domain.upcoming.manga.chapterReleases
 import tachiyomi.domain.items.chapter.model.Chapter
 import tachiyomi.domain.items.chapter.model.ChapterUpdate
 
+private val OneShotName = Regex("""\bone[\s-]?shot\b""", RegexOption.IGNORE_CASE)
+
 /**
  * Carries the read state, bookmarks and fetch dates of a manga over to the [targetChapters] of the one replacing it.
  * Chapters are matched by number, and every chapter up to the last read one is marked as read. The ones without a known
@@ -16,10 +18,9 @@ fun migratedChapterProgress(
     targetTitle: String,
     targetChapters: List<Chapter>,
 ): List<ChapterUpdate> {
-    // A one-shot is often numbered 0 on both sides, with no number in its name.
-    val areOneShots = currentChapters.size == 1 && targetChapters.size == 1
-    val current = if (areOneShots) currentChapters.withOwnNumbers() else currentChapters.withNumbers(currentTitle)
-    val target = if (areOneShots) targetChapters.withOwnNumbers() else targetChapters.withNumbers(targetTitle)
+    val areSameOneShot = isSameOneShot(currentTitle, currentChapters, targetTitle, targetChapters)
+    val current = if (areSameOneShot) currentChapters.numberedAlike() else currentChapters.withNumbers(currentTitle)
+    val target = if (areSameOneShot) targetChapters.numberedAlike() else targetChapters.withNumbers(targetTitle)
 
     val lastRead = current.filter { (chapter, _) -> chapter.read }.maxOfOrNull { (_, number) -> number }
 
@@ -38,7 +39,26 @@ fun migratedChapterProgress(
     }
 }
 
-private fun List<Chapter>.withOwnNumbers() = map { it to it.chapterNumber }
+/**
+ * A one-shot has no number to match by. Being the only chapter on both sides isn't enough: the names have to agree, or
+ * both have to be the name of a one-shot.
+ */
+private fun isSameOneShot(
+    currentTitle: String,
+    currentChapters: List<Chapter>,
+    targetTitle: String,
+    targetChapters: List<Chapter>,
+): Boolean {
+    val current = currentChapters.singleOrNull() ?: return false
+    val target = targetChapters.singleOrNull() ?: return false
+    return current.name.trim().equals(target.name.trim(), ignoreCase = true) ||
+        (current.isNamedAsOneShot(currentTitle) && target.isNamedAsOneShot(targetTitle))
+}
+
+private fun Chapter.isNamedAsOneShot(mangaTitle: String) =
+    OneShotName.containsMatchIn(name) || name.trim().equals(mangaTitle.trim(), ignoreCase = true)
+
+private fun List<Chapter>.numberedAlike() = map { it to 0.0 }
 
 private fun List<Chapter>.withNumbers(mangaTitle: String): List<Pair<Chapter, Double>> =
     zip(

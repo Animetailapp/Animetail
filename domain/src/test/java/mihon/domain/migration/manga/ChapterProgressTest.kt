@@ -3,6 +3,7 @@ package mihon.domain.migration.manga
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.items.chapter.model.Chapter
+import tachiyomi.domain.items.chapter.model.ChapterUpdate
 
 class ChapterProgressTest {
 
@@ -36,6 +37,22 @@ class ChapterProgressTest {
             listOf(11L),
             readAfterMigrating(listOf(chapter(1, "Oneshot", 0.0, read = true)), listOf(chapter(11, "Oneshot", 0.0))),
         )
+    }
+
+    @Test
+    fun `a one-shot is recognized when each source names it its own way`() {
+        val current = listOf(chapter(1, "One-shot", -1.0, read = true))
+
+        assertEquals(listOf(11L), readAfterMigrating(current, listOf(chapter(11, "Chapter 0: Oneshot", 0.0))))
+        assertEquals(listOf(11L), readAfterMigrating(current, listOf(chapter(11, "Manga", 0.0))))
+    }
+
+    @Test
+    fun `nothing moves between two unrelated single chapters`() {
+        val current = chapter(1, "Chapter 0: Dawn", 0.0, read = true).copy(bookmark = true, lastPageRead = 7)
+        val target = listOf(chapter(11, "Chapter 0: Dusk", 0.0))
+
+        assertEquals(emptyList<ChapterUpdate>(), migratedChapterProgress("Manga", listOf(current), "Manga", target))
     }
 
     @Test
