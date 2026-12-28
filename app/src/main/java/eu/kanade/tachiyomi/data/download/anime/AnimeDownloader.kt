@@ -464,8 +464,9 @@ class AnimeDownloader(
 
         val source = sourceManager.get(anime.source) as? AnimeHttpSource ?: return
         // New episodes held back by the auto-download restrictions can wait for hours, so a queue
-        // of only those counts as empty: the downloader isn't running for them
-        val wasEmpty = queueState.value.all { it.automatic }
+        // of only those counts as empty: the downloader isn't running for them. Nor is it for the
+        // failed ones, which wait to be retried
+        val wasEmpty = queueState.value.all { it.automatic || it.failure != null }
 
         val episodesToQueue = episodes.asSequence()
             // Filter out those already downloaded.
@@ -725,8 +726,8 @@ class AnimeDownloader(
 
     private fun fail(download: AnimeDownload, reason: String, failedVideos: List<String>) {
         val failure = AnimeDownload.Failure(reason, failedVideos)
-        download.failure = failure
-        download.status = AnimeDownload.State.ERROR
+        download.fail(failure)
+        store.updateFailures(listOf(download))
         issueLog.add(download, failure, AnimeDownloadIssue.Outcome.FAILED)
     }
 
@@ -739,6 +740,7 @@ class AnimeDownloader(
     fun retry(downloads: List<AnimeDownload>, video: Video? = null, videoLabel: String? = null) {
         synchronized(retryLock) {
             downloads.forEach { it.resetForRetry(video, videoLabel) }
+            store.updateFailures(downloads)
             retries.update { it + 1 }
         }
     }

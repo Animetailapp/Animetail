@@ -55,10 +55,26 @@ class AnimeDownloadStore(
     }
 
     /**
+     * Updates the stored failures of [downloads], keeping their place in the queue. Downloads that were
+     * removed from the store in the meantime aren't added back.
+     */
+    @Synchronized
+    fun updateFailures(downloads: List<AnimeDownload>) {
+        preferences.edit {
+            downloads.forEach { download ->
+                val key = getKey(download)
+                val stored = preferences.getString(key, null)?.let(::deserialize) ?: return@forEach
+                putString(key, json.encodeToString(stored.copy(failure = download.failure)))
+            }
+        }
+    }
+
+    /**
      * Removes a download from the store.
      *
      * @param download the download to remove.
      */
+    @Synchronized
     fun remove(download: AnimeDownload) {
         preferences.edit {
             remove(getKey(download))
@@ -70,6 +86,7 @@ class AnimeDownloadStore(
      *
      * @param downloads the download to remove.
      */
+    @Synchronized
     fun removeAll(downloads: List<AnimeDownload>) {
         preferences.edit {
             downloads.forEach { remove(getKey(it)) }
@@ -121,13 +138,15 @@ class AnimeDownloadStore(
         val downloads = mutableListOf<AnimeDownload>()
         if (objs.isNotEmpty()) {
             val cachedAnime = mutableMapOf<Long, Anime?>()
-            for ((animeId, episodeId, _, automatic) in objs) {
+            for ((animeId, episodeId, _, automatic, failure) in objs) {
                 val anime = cachedAnime.getOrPut(animeId) {
                     getAnime.await(animeId)
                 } ?: continue
                 val source = sourceManager.get(anime.source) as? AnimeHttpSource ?: continue
                 val episode = getEpisode.await(episodeId) ?: continue
-                downloads.add(AnimeDownload(source, anime, episode, automatic = automatic))
+                val download = AnimeDownload(source, anime, episode, automatic = automatic)
+                failure?.let(download::fail)
+                downloads.add(download)
             }
         }
 
@@ -142,7 +161,13 @@ class AnimeDownloadStore(
      * @param download the download to serialize.
      */
     private fun serialize(download: AnimeDownload): String {
-        val obj = AnimeDownloadObject(download.anime.id, download.episode.id, counter++, download.automatic)
+        val obj = AnimeDownloadObject(
+            animeId = download.anime.id,
+            episodeId = download.episode.id,
+            order = counter++,
+            automatic = download.automatic,
+            failure = download.failure,
+        )
         return json.encodeToString(obj)
     }
 
@@ -167,6 +192,7 @@ class AnimeDownloadStore(
  * @param episodeId the id of the episode.
  * @param order the order of the download in the queue.
  * @param automatic whether the library update queued it, see [AnimeDownload.automatic].
+ * @param failure why it failed, or null if it is still waiting to download.
  */
 @Serializable
 private data class AnimeDownloadObject(
@@ -174,4 +200,5 @@ private data class AnimeDownloadObject(
     val episodeId: Long,
     val order: Int,
     val automatic: Boolean = false,
+    val failure: AnimeDownload.Failure? = null,
 )
