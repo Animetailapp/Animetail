@@ -37,6 +37,19 @@ class FFmpegOutputCacheTest {
     }
 
     @Test
+    fun `the parts of an unfinished download are kept while it is queued`() {
+        val cache = FFmpegOutputCache(dir)
+        cache.partsDir(1).mkdirs()
+        cache.partsDir(2).mkdirs()
+
+        cache.clean(keepEpisodeIds = setOf(1))
+        assertEquals(listOf("episode_1.parts"), dir.list()?.toList())
+
+        cache.delete(1)
+        assertEquals(emptyList<String>(), dir.list()?.toList())
+    }
+
+    @Test
     fun `cleaning keeps only the finished videos of queued episodes`() {
         val cache = FFmpegOutputCache(dir)
         cache.partialFile(1).writeText("finished, queued")

@@ -540,6 +540,8 @@ class AnimeDownloader(
         val queuedVideo = download.video
         val canSwitchVideo = queuedVideo == null
         val failedVideos = mutableSetOf<Pair<String, String>>()
+        val chosenVideoLabel = queuedVideo?.let { download.videoLabel ?: it.videoTitle }
+        download.downloadingVideoLabel = chosenVideoLabel
         fun failedLabels(): List<String> {
             val failedNow = if (canSwitchVideo) {
                 failedVideos.map { (hosterName, title) -> videoLabel(hosterName, title) }
@@ -557,6 +559,7 @@ class AnimeDownloader(
                 hosterName = hoster.hosterName
                 currentHoster = hoster
                 download.video = video
+                download.downloadingVideoLabel = videoLabel(hosterName, video.videoTitle)
                 return true
             }
             if (canSwitchVideo && !pickNextVideo()) {
@@ -968,15 +971,33 @@ class AnimeDownloader(
         filename: String,
     ) {
         val video = download.video!!
-        val relay = DownloadStreamRelay(download.source.client, video.headers ?: download.source.headers).open()
+        val parts = openPartStore(download)
+        val relay = DownloadStreamRelay(download.source.client, video.headers ?: download.source.headers, parts).open()
         try {
-            ffmpegDownload(download, tmpDir, videoFile, filename, relay)
+            ffmpegDownload(download, tmpDir, videoFile, filename, relay, parts)
         } catch (e: Exception) {
             if (e is CancellationException) throw e
+            // Not the network: the parts themselves can be what FFmpeg couldn't read
+            if (relay.failure == null && (e is FFmpegFailedException || e is IncompleteVideoException)) parts?.clear()
             // FFmpeg's error is a consequence of the request the relay gave up on.
             throw relay.failure ?: e
         } finally {
             relay.stop()
+        }
+    }
+
+    private fun openPartStore(download: AnimeDownload): DownloadPartStore? {
+        val dir = ffmpegOutputCache.partsDir(download.episode.id)
+        val video = download.downloadingVideoLabel
+        if (video == null || !preferences.resumeInterruptedDownloads.get()) {
+            dir.deleteRecursively()
+            return null
+        }
+        return try {
+            DownloadPartStore(dir, video)
+        } catch (e: IOException) {
+            logcat(LogPriority.WARN, e) { "${download.episode.name}: its parts can't be kept" }
+            null
         }
     }
 
@@ -987,6 +1008,7 @@ class AnimeDownloader(
         videoFile: UniFile,
         filename: String,
         relay: DownloadStreamRelay,
+        parts: DownloadPartStore?,
     ) {
         val video = download.video!!
         // A new attempt (a retry, another video) reports from the start again
@@ -1126,6 +1148,8 @@ class AnimeDownloader(
                 throw IncompleteVideoException("Downloaded video is incomplete")
             }
         }
+        // Before the video is copied, which needs the space
+        parts?.clear()
         saveVideo(tmpDir, videoFile, filename, outputCache?.finish(download.episode.id))
     }
 

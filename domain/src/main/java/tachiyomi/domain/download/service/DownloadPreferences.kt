@@ -102,6 +102,11 @@ class DownloadPreferences(
         true,
     )
 
+    val resumeInterruptedDownloads: Preference<Boolean> = preferenceStore.getBoolean(
+        "download_resume_interrupted",
+        true,
+    )
+
     val convertDownloads: Preference<Boolean> = preferenceStore.getBoolean("download_convert", false)
 
     val conversionPreset: Preference<DownloadConversionPreset> = preferenceStore.getEnum(
