@@ -43,7 +43,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -54,7 +53,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -65,7 +66,6 @@ import eu.kanade.presentation.theme.playerRippleConfiguration
 import eu.kanade.tachiyomi.ui.player.HorizontalSwipeGesture
 import eu.kanade.tachiyomi.ui.player.LongPressGesture
 import eu.kanade.tachiyomi.ui.player.Panels
-import eu.kanade.tachiyomi.ui.player.PlayerUpdates
 import eu.kanade.tachiyomi.ui.player.PlayerViewModel
 import eu.kanade.tachiyomi.ui.player.Sheets
 import eu.kanade.tachiyomi.ui.player.controls.components.DoubleTapSeekTriangles
@@ -86,7 +86,6 @@ import tachiyomi.presentation.core.apple.currentAppleHaptics
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.util.collectAsState
 
-private const val LONG_PRESS_SPEED = 2.0
 private const val CONTROLS_FADE_RESET_DELAY_MS = 400L
 
 @Composable
@@ -127,8 +126,6 @@ fun GestureHandler(
     val swipeSeekLiveVideo by gesturePreferences.swipeSeekLiveVideo().collectAsState()
     val showSeekbar by gesturePreferences.showSeekBar().collectAsState()
     val longPressGesture by gesturePreferences.longPressGesture().collectAsState()
-    var isLongPressing by remember { mutableStateOf(false) }
-    var speedBeforeLongPress by remember { mutableFloatStateOf(1f) }
     var controlsHiddenByHold by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val currentVolume by viewModel.currentVolume.collectAsState()
@@ -142,6 +139,19 @@ fun GestureHandler(
         modifier = modifier
             .fillMaxSize()
             .windowInsetsPadding(WindowInsets.safeGestures)
+            .pointerInput(horizontalSwipeGesture) {
+                // A speed swipe can follow the hold and sets the speed that is kept afterwards.
+                if (horizontalSwipeGesture == HorizontalSwipeGesture.Speed) return@pointerInput
+                // The finger moves a little while it holds the speed, which would start another swipe.
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        if (viewModel.isHoldingSpeed) {
+                            event.changes.forEach { if (it.positionChanged()) it.consume() }
+                        }
+                    }
+                }
+            }
             .pointerInput(Unit) {
                 detectTapGestures(
                     onTap = {
@@ -183,45 +193,33 @@ fun GestureHandler(
                         }
                         interactionSource.emit(press)
                         tryAwaitRelease()
-                        if (isLongPressing) {
-                            isLongPressing = false
-                            viewModel.mpv.setPropertyDouble("speed", speedBeforeLongPress.toDouble())
-                            viewModel.playerUpdate.update { PlayerUpdates.None }
-                            if (controlsHiddenByHold) {
-                                controlsHiddenByHold = false
-                                viewModel.showControls()
-                                // Keep fade-only until the fade in has finished, otherwise the panels slide in.
-                                scope.launch {
-                                    delay(CONTROLS_FADE_RESET_DELAY_MS)
-                                    onControlsFadeOnlyChange(false)
-                                }
+                        viewModel.endSpeedHold()
+                        if (controlsHiddenByHold) {
+                            controlsHiddenByHold = false
+                            viewModel.showControls()
+                            // Keep fade-only until the fade in has finished, otherwise the panels slide in.
+                            scope.launch {
+                                delay(CONTROLS_FADE_RESET_DELAY_MS)
+                                onControlsFadeOnlyChange(false)
                             }
                         }
                         interactionSource.emit(PressInteraction.Release(press))
                     },
                     onLongPress = {
                         if (areControlsLocked) return@detectTapGestures
-                        if (!isLongPressing) {
-                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                            // Read now, as the speed may have changed since the gesture detector started.
-                            speedBeforeLongPress = viewModel.playbackSpeed.value
-                            isLongPressing = true
-                            when (longPressGesture) {
-                                LongPressGesture.Screenshot -> {
-                                    viewModel.pause()
-                                    viewModel.sheetShown.update { Sheets.Screenshot }
-                                }
-
-                                LongPressGesture.Speed -> {
-                                    viewModel.mpv.setPropertyDouble("speed", LONG_PRESS_SPEED)
-                                    viewModel.playerUpdate.update { PlayerUpdates.DoubleSpeed }
-                                    if (controlsShown) {
-                                        controlsHiddenByHold = true
-                                        onControlsFadeOnlyChange(true)
-                                        viewModel.hideControls()
-                                    }
-                                }
+                        if (longPressGesture == LongPressGesture.Off) return@detectTapGestures
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        // A paused video has no speed to change.
+                        if (longPressGesture == LongPressGesture.Speed && !viewModel.paused.value) {
+                            viewModel.startSpeedHold()
+                            if (controlsShown) {
+                                controlsHiddenByHold = true
+                                onControlsFadeOnlyChange(true)
+                                viewModel.hideControls()
                             }
+                        } else {
+                            viewModel.pause()
+                            viewModel.sheetShown.update { Sheets.Screenshot }
                         }
                     },
                 )
@@ -296,9 +294,7 @@ fun GestureHandler(
                     val speed = speedForSwipe(startingSpeed, change.position.x - startingX, stepWidthPx)
                     if (speed != swipeSpeed) {
                         swipeSpeed = speed
-                        // A swipe that follows a long press keeps its speed when the press is released.
-                        if (isLongPressing) speedBeforeLongPress = speed
-                        viewModel.mpv.setPropertyDouble("speed", speed.toDouble())
+                        viewModel.swipeSpeedTo(speed)
                         appleHaptics.segmentTick()
                     }
                     viewModel.displaySpeedSlider()
@@ -336,6 +332,7 @@ fun GestureHandler(
                         originalBrightness = currentBrightness
                     },
                 ) { change, amount ->
+                    if (viewModel.isHoldingSpeed) return@detectVerticalDragGestures
                     val changeVolume: () -> Unit = {
                         if (isIncreasingVolumeBoost(amount) || isDecreasingVolumeBoost(amount)) {
                             if (mpvVolumeStartingY == 0f) {
