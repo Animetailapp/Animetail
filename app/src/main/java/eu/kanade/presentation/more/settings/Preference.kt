@@ -246,7 +246,6 @@ sealed class Preference {
         data class ConnectionsPreference(
             val service: ConnectionsService,
             override val title: String,
-            val login: () -> Unit,
             val openSettings: () -> Unit,
         ) : PreferenceItem<String>() {
             override val enabled: Boolean = true

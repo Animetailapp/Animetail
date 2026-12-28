@@ -277,7 +277,7 @@ internal fun PreferenceItem(
                     ConnectionsPreferenceWidget(
                         service = this,
                         checked = uName.isNotEmpty(),
-                        onClick = { if (isLogged) item.openSettings() else item.login() },
+                        onClick = item.openSettings,
                     )
                 }
             }

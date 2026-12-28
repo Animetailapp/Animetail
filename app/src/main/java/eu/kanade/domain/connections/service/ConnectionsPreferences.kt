@@ -5,6 +5,8 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import eu.kanade.tachiyomi.data.connections.ConnectionsService
+import eu.kanade.tachiyomi.data.connections.discord.log.DiscordLogEvent
+import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 
 @Inject
@@ -31,6 +33,17 @@ class ConnectionsPreferences(
         connectionsToken(sync.id),
         "",
     )
+
+    /** Whoever has this address can post in the channel, so it's private like a password. */
+    fun discordLogWebhook() = preferenceStore.getString(Preference.privateKey("discord_log_webhook"), "")
+
+    fun discordLogEnabled() = preferenceStore.getBoolean("pref_discord_log_enabled", true)
+
+    fun discordLogEvents() = preferenceStore.getStringSet("pref_discord_log_events", DiscordLogEvent.defaults)
+
+    fun discordLogWeeklySummary() = preferenceStore.getBoolean("pref_discord_log_weekly_summary", false)
+
+    fun discordLogLastSummary() = preferenceStore.getLong(Preference.appStateKey("discord_log_last_summary"), 0L)
 
     fun enableDiscordRPC() = preferenceStore.getBoolean("pref_enable_discord_rpc", false)
 
