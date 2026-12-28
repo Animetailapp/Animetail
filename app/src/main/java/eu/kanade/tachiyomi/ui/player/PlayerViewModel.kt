@@ -212,6 +212,8 @@ private const val EXTRACTION_PERMITS = 2
 // Video index of a remembered video, resolved by title once its hoster is loaded.
 private const val REMEMBERED_VIDEO = -2
 
+private const val HOLD_SPEED = 2f
+
 // mpv only gives a track its id once it is loaded
 private const val NOT_LOADED_TRACK_ID = -2
 
@@ -345,6 +347,9 @@ class PlayerViewModel(
 
     val isLoading = MutableStateFlow(true)
     val playbackSpeed = MutableStateFlow(playerPreferences.playerSpeed().get())
+    private var speedBeforeHold: Float? = null
+    val isHoldingSpeed: Boolean
+        get() = speedBeforeHold != null
 
     private val _subtitleTracks = MutableStateFlow<List<VideoTrack>>(emptyList())
     val subtitleTracks = _subtitleTracks.asStateFlow()
@@ -1072,6 +1077,34 @@ class PlayerViewModel(
 
     fun displayVolumeSlider() {
         isVolumeSliderShown.update { true }
+    }
+
+    /** Plays at [HOLD_SPEED], or at the current speed if it's already faster, until [endSpeedHold]. */
+    fun startSpeedHold() {
+        if (isHoldingSpeed) return
+        val currentSpeed = playbackSpeed.value
+        speedBeforeHold = currentSpeed
+        val holdSpeed = maxOf(HOLD_SPEED, currentSpeed)
+        mpv.setPropertyDouble("speed", holdSpeed.toDouble())
+        playerUpdate.update { PlayerUpdates.HoldSpeed(holdSpeed) }
+    }
+
+    /** Plays at [speed]. During a hold, it also replaces the speed that comes back when it ends. */
+    fun swipeSpeedTo(speed: Float) {
+        mpv.setPropertyDouble("speed", speed.toDouble())
+        if (isHoldingSpeed) {
+            speedBeforeHold = speed
+            playerUpdate.update { PlayerUpdates.HoldSpeed(speed) }
+        }
+    }
+
+    fun endSpeedHold() {
+        val previousSpeed = speedBeforeHold ?: return
+        speedBeforeHold = null
+        mpv.setPropertyDouble("speed", previousSpeed.toDouble())
+        // Leaving the player stops listening to mpv, and the next hold would restore the old speed.
+        playbackSpeed.update { previousSpeed }
+        playerUpdate.update { PlayerUpdates.None }
     }
 
     fun displaySpeedSlider() {

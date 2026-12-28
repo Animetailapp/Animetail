@@ -56,6 +56,17 @@ enum class VideoAspect(val titleRes: StringResource) {
 }
 
 /**
+ * What keeps the video that was downloaded ahead on disk.
+ */
+enum class VideoDiskCache(val stringRes: StringResource) {
+    /** Kept between plays, up to the size the user chose. */
+    Animetail(stringRes = TLMR.strings.video_disk_cache_animetail),
+
+    /** mpv's own `cache-on-disk`, a temporary file that goes away with the video. */
+    Mpv(stringRes = TLMR.strings.video_disk_cache_mpv),
+}
+
+/**
  * What a horizontal swipe on the player does.
  */
 enum class HorizontalSwipeGesture(val stringRes: StringResource) {
@@ -70,6 +81,7 @@ enum class HorizontalSwipeGesture(val stringRes: StringResource) {
 enum class LongPressGesture(val stringRes: StringResource) {
     Screenshot(stringRes = TLMR.strings.long_press_screenshot),
     Speed(stringRes = TLMR.strings.long_press_speed_2x),
+    Off(stringRes = MR.strings.disabled),
 }
 
 /**
@@ -150,7 +162,7 @@ sealed class Dialogs {
 
 sealed class PlayerUpdates {
     data object None : PlayerUpdates()
-    data object DoubleSpeed : PlayerUpdates()
+    data class HoldSpeed(val speed: Float) : PlayerUpdates()
     data object AspectRatio : PlayerUpdates()
     data class ShowText(val value: String) : PlayerUpdates()
     data class ShowTextResource(val textResource: StringResource) : PlayerUpdates()

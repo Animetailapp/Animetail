@@ -179,7 +179,7 @@ fun PlayerControls(
     }
 
     LaunchedEffect(currentPlayerUpdate, aspectRatio) {
-        if (currentPlayerUpdate is PlayerUpdates.DoubleSpeed || currentPlayerUpdate is PlayerUpdates.None) {
+        if (currentPlayerUpdate is PlayerUpdates.HoldSpeed || currentPlayerUpdate is PlayerUpdates.None) {
             return@LaunchedEffect
         }
         delay(2000)
@@ -403,7 +403,7 @@ fun PlayerControls(
                 ) {
                     val shownUpdate = lastPlayerUpdate.value
                     when (shownUpdate) {
-                        is PlayerUpdates.DoubleSpeed -> TextPlayerUpdate("2x")
+                        is PlayerUpdates.HoldSpeed -> TextPlayerUpdate(formatHoldSpeed(shownUpdate.speed))
 
                         is PlayerUpdates.AspectRatio -> TextPlayerUpdate(stringResource(aspectRatio.titleRes))
 
@@ -755,7 +755,7 @@ fun PlayerControls(
             sleepTimerTimeRemaining = sleepTimerTimeRemaining,
             onStartSleepTimer = viewModel::startTimer,
             buttons = customButtons.getButtons().toImmutableList(),
-            showScreenshotButton = longPressGesture == LongPressGesture.Speed,
+            showScreenshotButton = longPressGesture != LongPressGesture.Screenshot,
             onOpenScreenshot = {
                 viewModel.pause()
                 viewModel.showSheet(Sheets.Screenshot)
@@ -839,3 +839,5 @@ fun <T> playerControlsEnterAnimationSpec(): FiniteAnimationSpec<T> = tween(
     durationMillis = 100,
     easing = LinearOutSlowInEasing,
 )
+
+private fun formatHoldSpeed(speed: Float): String = "${speed.toFixed(2).toString().removeSuffix(".0")}x"

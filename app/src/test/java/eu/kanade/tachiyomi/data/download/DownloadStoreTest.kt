@@ -151,6 +151,46 @@ class DownloadStoreTest {
     }
 
     @Test
+    fun `a failed download is restored as failed, in its place`() = runTest {
+        val store = animeStore()
+        val downloads = animeDownloads(1, 2, 3)
+        store.addAll(downloads)
+        val failure = AnimeDownload.Failure("HTTP error 403", listOf("Server A - 720p"))
+        downloads[1].fail(failure)
+        store.updateFailures(listOf(downloads[1]))
+
+        val restored = animeStore().restore()
+
+        assertEquals(listOf(1L, 2L, 3L), restored.episodeIds())
+        assertEquals(listOf(null, failure, null), restored.map { it.failure })
+        assertEquals(AnimeDownload.State.ERROR, restored[1].status)
+    }
+
+    @Test
+    fun `a retried download is no longer restored as failed`() = runTest {
+        val store = animeStore()
+        val download = animeDownloads(1).single()
+        download.fail(AnimeDownload.Failure("HTTP error 403", emptyList()))
+        store.addAll(listOf(download))
+        download.resetForRetry()
+        store.updateFailures(listOf(download))
+
+        assertEquals(null, animeStore().restore().single().failure)
+    }
+
+    @Test
+    fun `a failure doesn't bring back a removed download`() = runTest {
+        val store = animeStore()
+        val download = animeDownloads(1).single()
+        store.addAll(listOf(download))
+        store.remove(download)
+        download.fail(AnimeDownload.Failure("HTTP error 403", emptyList()))
+        store.updateFailures(listOf(download))
+
+        assertEquals(emptyList<Long>(), animeStore().restore().episodeIds())
+    }
+
+    @Test
     fun `downloads whose entry is gone are dropped`() = runTest {
         val store = animeStore()
         store.addAll(animeDownloads(1))
