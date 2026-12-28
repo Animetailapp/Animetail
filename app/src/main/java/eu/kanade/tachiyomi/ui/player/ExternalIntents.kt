@@ -481,6 +481,8 @@ class ExternalIntents(context: Context) {
 
             MPV_KT, MPV_KT_PREVIEW -> ComponentName(packageName, "live.mehiz.mpvkt.ui.player.PlayerActivity")
 
+            MPV_RX, MPV_RX_PLAY_STORE -> ComponentName(packageName, "app.gyrolet.mpvrx.ui.player.PlayerActivity")
+
             MPV_REMOTE -> ComponentName(packageName, "$packageName.MainActivity")
 
             JUST_PLAYER -> ComponentName(packageName, "$packageName.PlayerActivity")
@@ -765,6 +767,8 @@ const val MX_PLAYER_PRO = "com.mxtech.videoplayer.pro"
 const val VLC_PLAYER = "org.videolan.vlc"
 const val MPV_KT = "live.mehiz.mpvkt"
 const val MPV_KT_PREVIEW = "live.mehiz.mpvkt.preview"
+const val MPV_RX = "app.gyrolet.mpvrx"
+const val MPV_RX_PLAY_STORE = "com.gyrolet.mpvrx"
 const val MPV_REMOTE = "com.husudosu.mpvremote"
 const val JUST_PLAYER = "com.brouken.player"
 const val NEXT_PLAYER = "dev.anilbeesetti.nextplayer"
