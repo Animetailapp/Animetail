@@ -123,6 +123,7 @@ internal fun DataSettingsPane(
         12 to stringRes("update_12hour", "Every 12 hours"),
         24 to stringRes("update_24hour", "Daily"),
         48 to stringRes("update_48hour", "Every 2 days"),
+        168 to stringRes("update_weekly", "Weekly"),
     )
     val syncIntervalEntries = mapOf(
         0 to stringRes("off", "Off"),

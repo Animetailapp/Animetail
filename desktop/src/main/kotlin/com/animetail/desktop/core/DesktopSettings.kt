@@ -275,6 +275,7 @@ enum class DohProviderOption(val displayName: String, val stringKey: String) {
     QUAD9("Quad9", "desktop_doh_quad9"),
     MULLVAD("Mullvad", "desktop_doh_mullvad"),
     CONTROLD("Control D", "desktop_doh_controld"),
+    CUSTOM("Custom", "desktop_custom"),
     ;
 
     fun localizedLabel(strings: DesktopStrings): String = strings.getOrDefault(stringKey, displayName)

@@ -63,7 +63,9 @@ internal fun AdvancedSettingsPane(
     var showWorkerInfo by remember { mutableStateOf(false) }
     val crashLogFile = remember { File(appState.paths.logsDir, "crash.log") }
 
-    val dohEntries = DohProviderOption.entries.associateWith { it.localizedLabel() }
+    val dohEntries = DohProviderOption.entries.associateWith {
+        if (it == DohProviderOption.CUSTOM) "Custom" else it.localizedLabel()
+    }
     val dataSaverEntries = DataSaverMode.entries.associateWith { it.localizedLabel() }
     val cookiesClearedMsg = strings.getOrDefault("desktop_clear_cookies_done", "Cookies cleared")
     val webviewClearedMsg = strings.getOrDefault("webview_data_deleted", "Cleared")
@@ -341,6 +343,7 @@ internal fun AdvancedSettingsPane(
                     value = settings.dohCustomUrl,
                     title = stringRes("pref_doh_custom_url", "Custom DoH URL"),
                     subtitle = settings.dohCustomUrl.ifBlank { "https://dns.example/dns-query" },
+                    enabled = settings.dohProvider == DohProviderOption.CUSTOM,
                     canBeBlank = true,
                     onValueChanged = { u ->
                         appState.settingsStore.update {
@@ -353,6 +356,7 @@ internal fun AdvancedSettingsPane(
                     value = settings.dohCustomBootstrap,
                     title = stringRes("pref_doh_custom_bootstrap", "Custom DoH bootstrap hosts"),
                     subtitle = settings.dohCustomBootstrap.ifBlank { "1.1.1.1,8.8.8.8" },
+                    enabled = settings.dohProvider == DohProviderOption.CUSTOM,
                     canBeBlank = true,
                     onValueChanged = { b ->
                         appState.settingsStore.update {

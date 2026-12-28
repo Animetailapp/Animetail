@@ -112,20 +112,16 @@ internal fun BrowseSettingsPane(
                         }
                     },
                 ),
-                Preference.PreferenceItem.ListPreference(
-                    value = settings.feedPosition,
-                    entries = mapOf(
-                        "TOP" to stringRes("action_move_up", "First"),
-                        "END" to stringRes("action_move_down", "Last"),
-                    ),
+                rememberSwitchPref(
+                    key = "pref_feed_position",
+                    checked = settings.feedPosition == "TOP",
                     title = stringRes("pref_feed_position", "Feed tab position"),
                     subtitle = stringRes("pref_feed_position_summery", "Position of the Feed tab in Browse"),
                     enabled = !settings.hideFeed,
-                    onValueChanged = { pos ->
+                    onSet = { first ->
                         appState.settingsStore.update {
-                            it.copy(libraryExtra = it.libraryExtra.copy(feedPosition = pos))
+                            it.copy(libraryExtra = it.libraryExtra.copy(feedPosition = if (first) "TOP" else "END"))
                         }
-                        true
                     },
                 ),
                 rememberSwitchPref(

@@ -80,12 +80,6 @@ internal fun SecuritySettingsPane(
                 }
             },
         ),
-        Preference.PreferenceItem.InfoPreference(
-            stringRes(
-                "secure_screen_summary",
-                "Secure screen hides app contents when switching apps and block screenshots",
-            ),
-        ),
     )
 
     PreferenceScreen(
