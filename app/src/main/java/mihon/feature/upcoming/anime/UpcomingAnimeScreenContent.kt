@@ -25,7 +25,13 @@ import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.components.calendar.firstDayOfWeekOf
 import eu.kanade.presentation.components.calendar.rememberToday
+import eu.kanade.presentation.updates.components.CompactRowDesign
+import eu.kanade.presentation.updates.components.DayPosition
+import eu.kanade.presentation.updates.components.UpdatesDisplaySheet
+import eu.kanade.presentation.updates.components.rememberCompactRowDesign
+import eu.kanade.presentation.updates.components.rememberShowGenres
 import eu.kanade.tachiyomi.core.common.Constants
+import eu.kanade.tachiyomi.ui.updates.updatesLayoutAction
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
@@ -37,12 +43,14 @@ import mihon.feature.upcoming.components.CalendarPanelState
 import mihon.feature.upcoming.components.CollapseOnScroll
 import mihon.feature.upcoming.components.UpcomingCalendarPanel
 import mihon.feature.upcoming.components.UpcomingCard
+import mihon.feature.upcoming.components.UpcomingCompactRow
 import mihon.feature.upcoming.components.rememberCalendarPanelState
 import mihon.feature.upcoming.components.smoothScrollToItem
 import mihon.feature.upcoming.components.upcomingItems
 import mihon.presentation.core.util.isTabletUi
 import tachiyomi.domain.entries.anime.model.Anime
 import tachiyomi.domain.entries.anime.model.asAnimeCover
+import tachiyomi.domain.updates.model.ReleaseScreen
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.presentation.core.components.FastScrollLazyColumn
@@ -128,13 +136,16 @@ private fun UpcomingToolbar(
 ) {
     val navigator = LocalNavigator.current
     val uriHandler = LocalUriHandler.current
+    var showDisplaySheet by remember { mutableStateOf(false) }
 
+    if (showDisplaySheet) UpdatesDisplaySheet(ReleaseScreen.UPCOMING, onDismissRequest = { showDisplaySheet = false })
     AppBar(
         title = stringResource(MR.strings.label_upcoming),
         navigateUp = navigator::pop,
         actions = {
             AppBarActions(
                 listOf(
+                    updatesLayoutAction(ReleaseScreen.UPCOMING),
                     AppBar.Action(
                         title = stringResource(MR.strings.action_filter),
                         icon = Icons.Outlined.FilterList,
@@ -145,6 +156,10 @@ private fun UpcomingToolbar(
                         title = stringResource(MR.strings.upcoming_guide),
                         icon = Icons.AutoMirrored.Outlined.HelpOutline,
                         onClick = { uriHandler.openUri(Constants.URL_HELP_UPCOMING) },
+                    ),
+                    AppBar.OverflowAction(
+                        title = stringResource(MR.strings.action_display),
+                        onClick = { showDisplaySheet = true },
                     ),
                 ),
             )
@@ -166,6 +181,7 @@ private fun UpcomingAnimeScreenSmallImpl(
     onClickUpcoming: (anime: Anime) -> Unit,
 ) {
     val today = rememberToday()
+    val compactDesign = rememberCompactRowDesign(ReleaseScreen.UPCOMING)
     val firstDayOfWeek = firstDayOfWeekOf(LocalLocale.current.platformLocale)
 
     Column(modifier = Modifier.padding(top = paddingValues.calculateTopPadding())) {
@@ -194,18 +210,8 @@ private fun UpcomingAnimeScreenSmallImpl(
                 firstDayOfWeek = firstDayOfWeek,
                 highlightedDay = highlightedDay,
                 releaseKey = { it.anime.id },
-            ) { item ->
-                val anime = item.value.anime
-                UpcomingCard(
-                    coverData = anime.asAnimeCover(),
-                    title = anime.title,
-                    time = anime.airingTimeOn(item.releaseDate),
-                    subtitle = item.value.episodeNumber?.let {
-                        stringResource(AYMR.strings.display_mode_episode, it.toString())
-                    },
-                    genres = anime.genre.orEmpty().take(MAX_GENRES),
-                    onClick = { onClickUpcoming(anime) },
-                )
+            ) { item, dayPosition ->
+                AnimeRelease(item, dayPosition, compactDesign, onClickUpcoming)
             }
         }
     }
@@ -244,6 +250,7 @@ private fun UpcomingAnimeScreenLargeImpl(
         },
         endContent = {
             val today = rememberToday()
+            val compactDesign = rememberCompactRowDesign(ReleaseScreen.UPCOMING)
             val firstDayOfWeek = firstDayOfWeekOf(LocalLocale.current.platformLocale)
 
             FastScrollLazyColumn(state = listState) {
@@ -253,20 +260,46 @@ private fun UpcomingAnimeScreenLargeImpl(
                     firstDayOfWeek = firstDayOfWeek,
                     highlightedDay = highlightedDay,
                     releaseKey = { it.anime.id },
-                ) { item ->
-                    val anime = item.value.anime
-                    UpcomingCard(
-                        coverData = anime.asAnimeCover(),
-                        title = anime.title,
-                        time = anime.airingTimeOn(item.releaseDate),
-                        subtitle = item.value.episodeNumber?.let {
-                            stringResource(AYMR.strings.display_mode_episode, it.toString())
-                        },
-                        genres = anime.genre.orEmpty().take(MAX_GENRES),
-                        onClick = { onClickUpcoming(anime) },
-                    )
+                ) { item, dayPosition ->
+                    AnimeRelease(item, dayPosition, compactDesign, onClickUpcoming)
                 }
             }
         },
     )
+}
+
+@Composable
+private fun AnimeRelease(
+    item: UpcomingUiModel.Item<UpcomingAnime>,
+    dayPosition: DayPosition,
+    compactDesign: CompactRowDesign?,
+    onClickUpcoming: (anime: Anime) -> Unit,
+) {
+    val anime = item.value.anime
+    val showGenres = rememberShowGenres(ReleaseScreen.UPCOMING)
+    val genres = if (showGenres) anime.genre.orEmpty().take(MAX_GENRES) else emptyList()
+    val episode = item.value.episodeNumber?.let {
+        stringResource(AYMR.strings.display_mode_episode, it.toString())
+    }
+    if (compactDesign != null) {
+        UpcomingCompactRow(
+            coverData = anime.asAnimeCover(),
+            title = anime.title,
+            time = anime.airingTimeOn(item.releaseDate),
+            subtitle = episode,
+            genres = genres,
+            dayPosition = dayPosition,
+            design = compactDesign,
+            onClick = { onClickUpcoming(anime) },
+        )
+    } else {
+        UpcomingCard(
+            coverData = anime.asAnimeCover(),
+            title = anime.title,
+            time = anime.airingTimeOn(item.releaseDate),
+            subtitle = episode,
+            genres = genres,
+            onClick = { onClickUpcoming(anime) },
+        )
+    }
 }
