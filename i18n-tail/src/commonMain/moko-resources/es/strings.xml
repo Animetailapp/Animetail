@@ -951,4 +951,14 @@
   <string name="updates_show_genres">Mostrar géneros y etiquetas en Próximamente</string>
   <string name="pref_player_dex_fullscreen">Pantalla completa en Samsung DeX antiguo</string>
   <string name="pref_player_dex_fullscreen_summary">Oculta la barra de título mientras el reproductor está abierto. Las versiones nuevas tienen su propio botón de pantalla completa</string>
+  <string name="cast_disabled">La transmisión está desactivada en los ajustes del reproductor</string>
+  <string name="action_confirm_color">Confirmar color</string>
+  <string name="crash_logs_unavailable">No se pudieron obtener los registros</string>
+  <string name="series_format">Serie</string>
+  <string name="sync_library_up_to_date">Biblioteca sincronizada</string>
+  <string name="sync_remote_data_updated">Biblioteca subida al servidor</string>
+  <string name="sync_no_remote_data">No se encontraron datos en el servidor</string>
+  <string name="sync_download_failed">No se pudieron descargar los datos de sincronización: %1$s</string>
+  <string name="sync_upload_failed">No se pudieron subir los datos de sincronización: %1$s</string>
+  <string name="sync_missing_etag">La respuesta del servidor no incluye ETag</string>
 </resources>

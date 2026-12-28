@@ -538,7 +538,7 @@ fun EpisodeOptionsDialog(
         LaunchedEffect(noVideos) {
             if (!noVideos) return@LaunchedEffect
             logcat(LogPriority.ERROR) { "Error getting links" }
-            context.toast("No available videos")
+            context.toast(AYMR.strings.no_available_videos)
             onDismissRequest()
         }
 
@@ -670,7 +670,7 @@ private fun VideoList(
                         if (context.appGraph.playerPreferences.enableCast().get()) {
                             castSendState.send(anime, listOf(episode), currentVideo, onDispatched = onDismissRequest)
                         } else {
-                            context.toast("Cast is disabled")
+                            context.toast(TLMR.strings.cast_disabled)
                         }
                     },
                     onDismissRequest = onDismissRequest,

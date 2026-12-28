@@ -233,12 +233,12 @@ fun HomeFeedScreen(
                                 items(filteredContinue) { item ->
                                     ContinueWatchingReadingCard(
                                         title = item.title,
-                                        subtitle = item.subtitle,
+                                        subtitle = item.subtitleText(),
                                         coverUrl = item.coverUrl,
                                         coverData = item.coverData,
                                         mediaType = item.mediaType,
                                         progress = item.progress,
-                                        remainingInfo = item.remainingInfo,
+                                        remainingInfo = item.numberText(),
                                         onClick = { onContinueItemClick(item) },
                                     )
                                 }

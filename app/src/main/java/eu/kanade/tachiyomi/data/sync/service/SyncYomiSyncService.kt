@@ -22,6 +22,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.apache.http.HttpStatus
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.tail.TLMR
 import java.util.concurrent.TimeUnit
 
 class SyncYomiSyncService(
@@ -113,7 +114,8 @@ class SyncYomiSyncService(
 
         if (response.isSuccessful) {
             val newETag = response.headers["ETag"]
-                .takeIf { it?.isNotEmpty() == true } ?: throw SyncYomiException("Missing ETag")
+                .takeIf { it?.isNotEmpty() == true }
+                ?: throw SyncYomiException(context.stringResource(TLMR.strings.sync_missing_etag))
 
             val byteArray = response.body.byteStream().use {
                 return@use it.readBytes()
@@ -132,9 +134,8 @@ class SyncYomiSyncService(
             }
         } else {
             val responseBody = response.body.string()
-            notifier.showSyncError("Failed to download sync data: $responseBody")
             logcat(LogPriority.ERROR) { "SyncError: $responseBody" }
-            throw SyncYomiException("Failed to download sync data: $responseBody")
+            throw SyncYomiException(context.stringResource(TLMR.strings.sync_download_failed, responseBody))
         }
     }
 
@@ -179,7 +180,8 @@ class SyncYomiSyncService(
 
         if (response.isSuccessful) {
             val newETag = response.headers["ETag"]
-                .takeIf { it?.isNotEmpty() == true } ?: throw SyncYomiException("Missing ETag")
+                .takeIf { it?.isNotEmpty() == true }
+                ?: throw SyncYomiException(context.stringResource(TLMR.strings.sync_missing_etag))
             syncPreferences.lastSyncEtag().set(newETag)
             logcat(LogPriority.DEBUG) { "SyncYomi sync completed" }
         } else if (response.code == HttpStatus.SC_PRECONDITION_FAILED) {
@@ -187,7 +189,7 @@ class SyncYomiSyncService(
             logcat(LogPriority.DEBUG) { "SyncYomi sync failed with 412" }
         } else {
             val responseBody = response.body.string()
-            notifier.showSyncError("Failed to upload sync data: $responseBody")
+            notifier.showSyncError(context.stringResource(TLMR.strings.sync_upload_failed, responseBody))
             logcat(LogPriority.ERROR) { "SyncError: $responseBody" }
         }
     }
