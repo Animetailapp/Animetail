@@ -1244,7 +1244,7 @@ class ReaderActivity : BaseActivity() {
     }
 
     private fun applyGeneralSettings(old: GeneralSettings?, new: GeneralSettings) {
-        if (old?.fullscreen != new.fullscreen || old?.drawUnderCutout != new.drawUnderCutout) {
+        if (old?.fullscreen != new.fullscreen || old.drawUnderCutout != new.drawUnderCutout) {
             WindowCompat.setDecorFitsSystemWindows(window, false)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 window.attributes = window.attributes.apply {
