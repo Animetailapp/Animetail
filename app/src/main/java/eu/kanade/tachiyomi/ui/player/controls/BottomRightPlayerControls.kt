@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.PictureInPictureAlt
+import androidx.compose.material.icons.filled.ZoomInMap
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -38,6 +39,7 @@ import `is`.xyz.mpv.MPV
 import mihon.app.di.appGraph
 import tachiyomi.domain.custombuttons.model.CustomButton
 import tachiyomi.i18n.aniyomi.AYMR
+import tachiyomi.i18n.tail.TLMR
 import tachiyomi.presentation.core.apple.AppleShapes
 import tachiyomi.presentation.core.apple.appleSmokedGlass
 import tachiyomi.presentation.core.i18n.stringResource
@@ -50,6 +52,8 @@ fun BottomRightPlayerControls(
     customButtonTitle: String,
     skipIntroButton: String?,
     onPressSkipIntroButton: () -> Unit,
+    isVideoZoomed: Boolean,
+    onResetZoomClick: () -> Unit,
     isPipAvailable: Boolean,
     onAspectClick: () -> Unit,
     onPipClick: () -> Unit,
@@ -89,6 +93,15 @@ fun BottomRightPlayerControls(
                 .padding(horizontal = 4.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            if (isVideoZoomed) {
+                ControlsButton(
+                    icon = Icons.Default.ZoomInMap,
+                    onClick = onResetZoomClick,
+                    title = stringResource(TLMR.strings.player_reset_zoom),
+                    horizontalSpacing = 10.dp,
+                )
+            }
+
             if (isPipAvailable) {
                 ControlsButton(
                     icon = Icons.Default.PictureInPictureAlt,

@@ -600,12 +600,15 @@ fun PlayerControls(
                     },
                 ) {
                     val activity = LocalContext.current as PlayerActivity
+                    val isVideoZoomed by viewModel.videoZoom.isZoomed.collectAsState()
                     BottomRightPlayerControls(
                         mpv = viewModel.mpv,
                         customButton = customButton,
                         customButtonTitle = customButtonTitle,
                         skipIntroButton = skipIntroButton,
                         onPressSkipIntroButton = viewModel::onSkipIntro,
+                        isVideoZoomed = isVideoZoomed,
+                        onResetZoomClick = viewModel::resetVideoZoom,
                         isPipAvailable = activity.isPipSupportedAndEnabled,
                         onPipClick = {
                             if (!viewModel.isLoadingEpisode.value) {

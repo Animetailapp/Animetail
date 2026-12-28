@@ -66,6 +66,7 @@ import eu.kanade.presentation.theme.playerRippleConfiguration
 import eu.kanade.tachiyomi.ui.player.HorizontalSwipeGesture
 import eu.kanade.tachiyomi.ui.player.LongPressGesture
 import eu.kanade.tachiyomi.ui.player.Panels
+import eu.kanade.tachiyomi.ui.player.PlayerUpdates
 import eu.kanade.tachiyomi.ui.player.PlayerViewModel
 import eu.kanade.tachiyomi.ui.player.Sheets
 import eu.kanade.tachiyomi.ui.player.controls.components.DoubleTapSeekTriangles
@@ -85,6 +86,7 @@ import tachiyomi.presentation.core.apple.appleSpring
 import tachiyomi.presentation.core.apple.currentAppleHaptics
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.util.collectAsState
+import kotlin.math.roundToInt
 
 private const val CONTROLS_FADE_RESET_DELAY_MS = 400L
 
@@ -126,6 +128,7 @@ fun GestureHandler(
     val swipeSeekLiveVideo by gesturePreferences.swipeSeekLiveVideo().collectAsState()
     val showSeekbar by gesturePreferences.showSeekBar().collectAsState()
     val longPressGesture by gesturePreferences.longPressGesture().collectAsState()
+    val pinchToZoom by gesturePreferences.pinchToZoom().collectAsState()
     var controlsHiddenByHold by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val currentVolume by viewModel.currentVolume.collectAsState()
@@ -383,6 +386,13 @@ fun GestureHandler(
                     } else {
                         if (change.position.x < size.width / 2) changeBrightness() else changeVolume()
                     }
+                }
+            }
+            .pointerInput(areControlsLocked, pinchToZoom) {
+                if (!pinchToZoom || areControlsLocked) return@pointerInput
+                detectPinchGestures(onStart = viewModel.videoZoom::start) { zoomChange, pan, focus ->
+                    val scale = viewModel.videoZoom.transform(zoomChange, pan, focus)
+                    viewModel.playerUpdate.update { PlayerUpdates.ShowText("${(scale * 100).roundToInt()}%") }
                 }
             },
     )

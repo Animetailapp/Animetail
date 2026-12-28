@@ -26,6 +26,7 @@ import android.view.KeyEvent
 import android.view.SurfaceHolder
 import animetail.feature.mpvfiles.MpvConfig
 import eu.kanade.tachiyomi.network.NetworkPreferences
+import eu.kanade.tachiyomi.ui.player.controls.VideoPlacement
 import eu.kanade.tachiyomi.ui.player.controls.components.panels.toColorHexString
 import eu.kanade.tachiyomi.ui.player.settings.AdvancedPlayerPreferences
 import eu.kanade.tachiyomi.ui.player.settings.AudioPreferences
@@ -42,6 +43,8 @@ import `is`.xyz.mpv.MPV
 import logcat.LogPriority
 import logcat.logcat
 import mihon.app.di.appGraph
+
+private const val ZOOM_RESET_MS = 200L
 
 class AniyomiMPVView(context: Context, attributes: AttributeSet?) : BaseMPVView(context, attributes) {
 
@@ -100,6 +103,19 @@ class AniyomiMPVView(context: Context, attributes: AttributeSet?) : BaseMPVView(
         if (mpv.getPropertyBoolean("pause") == true && mpv.getPropertyDouble("time-pos") != null) {
             mpv.command("seek", "0", "relative+exact")
         }
+    }
+
+    /** Enlarges and moves the view as the pinch gesture asks; going back to the whole video is animated. */
+    internal fun show(placement: VideoPlacement) {
+        animate().cancel()
+        if (placement == VideoPlacement.Whole) {
+            animate().scaleX(1f).scaleY(1f).translationX(0f).translationY(0f).setDuration(ZOOM_RESET_MS)
+            return
+        }
+        scaleX = placement.scale
+        scaleY = placement.scale
+        translationX = placement.offset.x
+        translationY = placement.offset.y
     }
 
     private val videoOutput: String
