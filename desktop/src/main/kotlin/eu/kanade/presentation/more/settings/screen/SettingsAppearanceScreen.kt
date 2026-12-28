@@ -355,13 +355,13 @@ internal fun AppearanceSettingsPane(
                 rememberSwitchPref(
                     key = "pref_hide_updates_button",
                     checked = settings.showUpdatesTab,
-                    title = stringRes("label_recent_updates", "Show Updates tab"),
+                    title = stringRes("pref_hide_updates_button", "Show updates in the nav"),
                     onSet = { v -> appState.settingsStore.update { it.copy(showUpdatesTab = v) } },
                 ),
                 rememberSwitchPref(
                     key = "pref_hide_history_button",
                     checked = settings.showHistoryTab,
-                    title = stringRes("label_recent_manga", "Show History tab"),
+                    title = stringRes("pref_hide_history_button", "Show history in the nav"),
                     onSet = { v -> appState.settingsStore.update { it.copy(showHistoryTab = v) } },
                 ),
                 rememberSwitchPref(

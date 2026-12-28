@@ -49,17 +49,6 @@ internal fun DownloadsSettingsPane(
     }
 
     val items = listOf(
-        Preference.PreferenceItem.TextPreference(
-            title = stringRes("pref_storage_location", "Storage location"),
-            subtitle = appState.downloadManager.downloadRootDir().absolutePath,
-            onClick = {
-                pickDirectoryAsync("Downloads") { dir ->
-                    if (dir != null) {
-                        appState.settingsStore.update { it.copy(downloadDir = dir.absolutePath) }
-                    }
-                }
-            },
-        ),
         Preference.PreferenceItem.EditTextPreference(
             value = settings.downloadSpeedLimitKbps.toString(),
             title = stringRes("download_speed_limit", "Download speed limit"),

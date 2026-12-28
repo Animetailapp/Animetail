@@ -49,6 +49,7 @@ import com.animetail.desktop.network.LibraryCsvExporter
 import com.animetail.desktop.ui.DesktopAppState
 import com.animetail.desktop.ui.DesktopRoute
 import com.animetail.desktop.ui.components.formatRelativeDateTime
+import com.animetail.desktop.ui.components.pickDirectoryAsync
 import com.animetail.desktop.ui.components.pickFileAsync
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.PreferenceScreen
@@ -177,46 +178,6 @@ internal fun DataSettingsPane(
                 },
             ),
         )
-        add(
-            Preference.PreferenceItem.TextPreference(
-                title = stringRes("desktop_export_csv", "Export library (CSV)"),
-                subtitle = "animetail-library.csv",
-                onClick = {
-                    pickFileAsync(
-                        title = exportCsvTitle,
-                        extensions = listOf("csv"),
-                        saveMode = true,
-                        defaultName = "animetail-library.csv",
-                    ) { file ->
-                        if (file != null) {
-                            scope.launch {
-                                runCatching {
-                                    withContext(Dispatchers.IO) {
-                                        val entries = appState.db.getLibraryEntries()
-                                        LibraryCsvExporter.exportCsv(entries, file) {
-                                            appState.resolveEntrySourceName(it)
-                                        }
-                                    }
-                                }.onSuccess { count ->
-                                    backupStatus = "CSV: $count (${file.name})"
-                                    appState.showMessage("CSV ($count)")
-                                }.onFailure { err ->
-                                    backupStatus = "Error: ${err.message}"
-                                }
-                            }
-                        }
-                    }
-                },
-            ),
-        )
-        add(
-            Preference.PreferenceItem.TextPreference(
-                title = stringRes("desktop_backup_schema", "Backup schema"),
-                subtitle = stringRes("desktop_backup_schema_summary", "Inspect protobuf backup structure"),
-                icon = Icons.Default.Code,
-                onClick = { showBackupSchemaDialog = true },
-            ),
-        )
         if (backupStatus.isNotBlank()) {
             add(
                 Preference.PreferenceItem.CustomPreference(
@@ -232,9 +193,6 @@ internal fun DataSettingsPane(
                 ),
             )
         }
-    }
-
-    val autoBackupItems = buildList<Preference.PreferenceItem<*>> {
         add(
             Preference.PreferenceItem.ListPreference(
                 value = settings.autoBackupIntervalHours,
@@ -250,7 +208,7 @@ internal fun DataSettingsPane(
         )
         add(
             Preference.PreferenceItem.TextPreference(
-                title = createBackupLabel,
+                title = stringRes("pref_backup_interval", "Run automatic backup now"),
                 subtitle = "$backupsLabel: ${autoBackups.size}",
                 onClick = {
                     scope.launch {
@@ -290,19 +248,75 @@ internal fun DataSettingsPane(
         }
     }
 
+    val exportGroupItems = listOf(
+        Preference.PreferenceItem.TextPreference(
+            title = stringRes("desktop_export_csv", "Export library (CSV)"),
+            subtitle = "animetail-library.csv",
+            onClick = {
+                pickFileAsync(
+                    title = exportCsvTitle,
+                    extensions = listOf("csv"),
+                    saveMode = true,
+                    defaultName = "animetail-library.csv",
+                ) { file ->
+                    if (file != null) {
+                        scope.launch {
+                            runCatching {
+                                withContext(Dispatchers.IO) {
+                                    val entries = appState.db.getLibraryEntries()
+                                    LibraryCsvExporter.exportCsv(entries, file) {
+                                        appState.resolveEntrySourceName(it)
+                                    }
+                                }
+                            }.onSuccess { count ->
+                                backupStatus = "CSV: $count (${file.name})"
+                                appState.showMessage("CSV ($count)")
+                            }.onFailure { err ->
+                                backupStatus = "Error: ${err.message}"
+                            }
+                        }
+                    }
+                }
+            },
+        ),
+        Preference.PreferenceItem.TextPreference(
+            title = stringRes("desktop_backup_schema", "Backup schema"),
+            subtitle = stringRes("desktop_backup_schema_summary", "Inspect protobuf backup structure"),
+            icon = Icons.Default.Code,
+            onClick = { showBackupSchemaDialog = true },
+        ),
+    )
+
     val oauthLabel = stringRes("desktop_oauth_label", "OAuth")
     val apiKeyLabel = stringRes("desktop_api_key", "Token")
     val syncGdriveLabel = stringRes("desktop_sync_gdrive_now", "Sync with Google Drive")
     val purgeGdriveLabel = stringRes("pref_google_drive_purge_sync_data", "Clear Sync Data from Google Drive")
 
     val items = listOf(
+        Preference.PreferenceItem.TextPreference(
+            title = stringRes("pref_storage_location", "Storage location"),
+            subtitle = appState.downloadManager.downloadRootDir().absolutePath,
+            onClick = {
+                pickDirectoryAsync("Downloads") { dir ->
+                    if (dir != null) {
+                        appState.settingsStore.update { it.copy(downloadDir = dir.absolutePath) }
+                    }
+                }
+            },
+        ),
+        Preference.PreferenceItem.InfoPreference(
+            stringRes(
+                "pref_storage_location_info",
+                "Used for automatic backups, chapter downloads, and local source.",
+            ),
+        ),
         Preference.PreferenceGroup(
             title = stringRes("label_backup", "Backup and restore"),
             preferenceItems = backupItems,
         ),
         Preference.PreferenceGroup(
-            title = stringRes("pref_backup_interval", "Automatic backups"),
-            preferenceItems = autoBackupItems,
+            title = stringRes("export", "Export"),
+            preferenceItems = exportGroupItems,
         ),
         Preference.PreferenceGroup(
             title = stringRes("pref_sync_service_category", "SyncYomi"),
