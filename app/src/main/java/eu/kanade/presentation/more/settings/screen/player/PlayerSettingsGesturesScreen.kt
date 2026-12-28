@@ -118,7 +118,7 @@ data object PlayerSettingsGesturesScreen : SearchableSettings {
                 Preference.PreferenceItem.SwitchPreference(
                     preference = gesturePreferences.seekBarLiveVideo(),
                     title = stringResource(TLMR.strings.pref_seek_bar_live_video),
-                    subtitle = stringResource(TLMR.strings.pref_swipe_seek_live_video_summary),
+                    subtitle = stringResource(TLMR.strings.pref_seek_bar_live_video_summary),
                 ),
                 Preference.PreferenceItem.SwitchPreference(
                     preference = showSeekbar,
