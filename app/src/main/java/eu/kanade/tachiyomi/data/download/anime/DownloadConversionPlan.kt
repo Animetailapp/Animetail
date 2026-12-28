@@ -37,12 +37,19 @@ internal class DownloadConversionPlan(
     /**
      * The output arguments for the media ffprobe described, or null when it already matches. The video
      * is copied from a second input when [encodedVideoArguments] wrote it.
+     *
+     * @param mediaContainer the container of [media]. Only changing it isn't worth it when the target is
+     *   just a video this device can play.
      */
-    fun outputArguments(media: ProbedMedia): List<String>? {
+    fun outputArguments(
+        media: ProbedMedia,
+        mediaContainer: DownloadContainer = DownloadContainer.MKV,
+    ): List<String>? {
         val video = media.streams.firstOrNull { it.codecType == "video" } ?: return null
         val encoder = encoderFor(video)
         val audio = media.streams.filter { it.codecType == "audio" }
-        if (container == DownloadContainer.MKV && encoder == null && audio.none(::encodesAudio)) return null
+        val keepsContainer = mediaContainer == container || target.onlyUndecodable
+        if (keepsContainer && encoder == null && audio.none(::encodesAudio)) return null
 
         return buildList {
             // V, unlike v, leaves out cover images, which the video encoder can't take

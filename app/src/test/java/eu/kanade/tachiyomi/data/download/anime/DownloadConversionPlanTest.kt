@@ -37,6 +37,17 @@ class DownloadConversionPlanTest {
     }
 
     @Test
+    fun `an MP4 is only repacked when another container was chosen`() {
+        val mp4 = DownloadContainer.MP4
+        val original = DownloadVideoCodec.ORIGINAL
+        val automatic = ConversionTarget(DownloadContainer.MKV, DownloadVideoCodec.H264, onlyUndecodable = true)
+
+        assertNull(plan(DownloadContainer.MP4, original).outputArguments(anime1080p, mp4))
+        assertNull(DownloadConversionPlan(automatic).outputArguments(anime1080p, mp4))
+        assertTrue(plan(DownloadContainer.MKV, original).outputArguments(anime1080p, mp4)!!.contains("matroska"))
+    }
+
+    @Test
     fun `remuxing to MP4 copies the video and converts what MP4 can't hold`() {
         val arguments = plan(DownloadContainer.MP4, DownloadVideoCodec.ORIGINAL)
             .outputArguments(anime1080p)!!
