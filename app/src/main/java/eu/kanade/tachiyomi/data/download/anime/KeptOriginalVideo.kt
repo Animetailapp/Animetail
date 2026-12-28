@@ -13,13 +13,16 @@ enum class KeptVideo {
 
 /**
  * The original video [DownloadConverter] keeps next to a conversion when the user doesn't want it
- * deleted. It is named `<video>.original.mkv` and never played while the conversion exists.
+ * deleted. It is named `<video>.original.mkv` (or `.mp4`) and never played while the conversion exists.
  */
 internal object KeptOriginalVideo {
 
     const val SUFFIX = ".original"
 
-    fun nameFor(videoName: String): String = "${videoName.substringBeforeLast('.')}$SUFFIX.mkv"
+    fun nameFor(videoName: String): String {
+        val extension = videoName.substringAfterLast('.')
+        return "${videoName.removeSuffix(".$extension")}$SUFFIX.$extension"
+    }
 
     fun isKeptOriginal(fileName: String?): Boolean {
         return fileName.orEmpty().substringBeforeLast('.').endsWith(SUFFIX)

@@ -47,6 +47,12 @@ internal class DownloadPartStore(
         }
     }
 
+    /**
+     * Where a video file of [size] bytes is written from start to end. What it already holds is the
+     * start of that file, left by an earlier attempt.
+     */
+    fun videoFile(size: Long): File = File(dir, "$size$VIDEO_FILE_EXTENSION")
+
     fun clear() {
         dir.deleteRecursively()
     }
@@ -55,6 +61,7 @@ internal class DownloadPartStore(
 
     private companion object {
         const val OWNER_FILE = "video"
+        const val VIDEO_FILE_EXTENSION = ".file"
         const val UNFINISHED_EXTENSION = ".tmp"
 
         // The finished video still has to be written while the parts are kept
