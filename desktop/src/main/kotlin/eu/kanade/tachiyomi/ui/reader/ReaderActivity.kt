@@ -455,32 +455,27 @@ fun MangaReaderScreen(
         showDirectionPill = false
     }
 
-    // Load chapter pages (offline resolver first, then extension source)
+    // Load chapter pages through Android ChapterLoader -> DownloadPageLoader (offline) / HttpPageLoader (online)
     LaunchedEffect(currentChapter.id) {
         readerViewModel.openChapter(currentChapter)
         loading = true
         errorMsg = null
         autoScrollActive = false
+        val rChapter = eu.kanade.tachiyomi.ui.reader.model.ReaderChapter(currentChapter)
         val offlineFile = withContext(Dispatchers.IO) {
             offlineChapterResolver?.invoke(entry, currentChapter)?.takeIf { it.exists() }
         }
-        if (offlineFile != null) {
-            val localPages = withContext(Dispatchers.IO) {
-                val rChapter = eu.kanade.tachiyomi.ui.reader.model.ReaderChapter(currentChapter)
-                appState.chapterLoader
-                    .loadChapter(rChapter, offlineFile)
-                    .mapNotNull { it.data }
-            }
-            if (localPages.isNotEmpty()) {
-                pages = localPages
-                if (currentPage >= localPages.size) currentPage = 0
-                loading = false
-                return@LaunchedEffect
-            }
-        }
         runCatching {
-            appState.extensionManager.fetchReaderPages(entry, currentChapter)
-        }.onSuccess { list ->
+            withContext(Dispatchers.IO) {
+                appState.chapterLoader.loadChapter(
+                    chapter = rChapter,
+                    localFile = offlineFile,
+                    entry = entry,
+                    extensionManager = appState.extensionManager,
+                )
+            }
+        }.onSuccess { loadedPages ->
+            val list = loadedPages.mapNotNull { it.data }
             pages = list
             if (currentPage >= list.size) currentPage = 0
         }.onFailure { err ->

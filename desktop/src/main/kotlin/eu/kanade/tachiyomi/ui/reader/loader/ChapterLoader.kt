@@ -1,5 +1,7 @@
 package eu.kanade.tachiyomi.ui.reader.loader
 
+import com.animetail.desktop.data.MediaEntry
+import com.animetail.desktop.extensions.ExtensionManager
 import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import java.io.File
@@ -12,12 +14,21 @@ class ChapterLoader {
         else -> ArchivePageLoader(target)
     }
 
-    suspend fun loadChapter(chapter: ReaderChapter, localFile: File?): List<ReaderPage> {
+    /**
+     * Resolves a chapter via Android's [DownloadPageLoader] when a downloaded file/folder is
+     * present on disk, or falls back to [HttpPageLoader] for online extension chapters.
+     */
+    suspend fun loadChapter(
+        chapter: ReaderChapter,
+        localFile: File?,
+        entry: MediaEntry? = null,
+        extensionManager: ExtensionManager? = null,
+    ): List<ReaderPage> {
         chapter.state = ReaderChapter.State.Loading
-        val loader = if (localFile != null && localFile.exists()) {
-            createLocalLoader(localFile)
-        } else {
-            return emptyList()
+        val loader: PageLoader = when {
+            localFile != null && localFile.exists() -> DownloadPageLoader(localFile)
+            entry != null && extensionManager != null -> HttpPageLoader(extensionManager, entry, chapter.chapter)
+            else -> return emptyList()
         }
         chapter.pageLoader = loader
         return try {

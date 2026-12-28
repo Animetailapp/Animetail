@@ -147,8 +147,10 @@ class Flow5ReaderWiringTest {
             runBlocking {
                 val cbzPages = loader.loadChapter(rCh1, cbzFile)
                 assertEquals(2, cbzPages.size)
+                assertTrue(rCh1.pageLoader is eu.kanade.tachiyomi.ui.reader.loader.DownloadPageLoader)
                 val dirPages = loader.loadChapter(rCh2, dirChapter)
                 assertEquals(1, dirPages.size)
+                assertTrue(rCh2.pageLoader is eu.kanade.tachiyomi.ui.reader.loader.DownloadPageLoader)
             }
 
             // Viewers & configs
