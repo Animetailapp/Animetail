@@ -11,6 +11,7 @@ import eu.kanade.tachiyomi.data.download.manga.MangaDownloadManager
 import eu.kanade.tachiyomi.data.download.manga.model.MangaDownload
 import eu.kanade.tachiyomi.ui.download.DownloadQueueEntry
 import eu.kanade.tachiyomi.ui.download.DownloadQueueSection
+import eu.kanade.tachiyomi.ui.download.QueueActivity
 import eu.kanade.tachiyomi.ui.download.moveToEdge
 import eu.kanade.tachiyomi.ui.download.reconcileQueueOrder
 import kotlinx.coroutines.flow.SharingStarted
@@ -36,6 +37,8 @@ class MangaDownloadQueueViewModel(
 
     val isDownloaderRunning = downloadManager.isDownloaderRunning
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5.seconds), false)
+
+    fun queueActivity() = QueueActivity.of(downloadManager.queueState.value, downloadManager.isRunning)
 
     fun startDownloads() = downloadManager.startDownloads()
 
