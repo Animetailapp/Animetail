@@ -199,9 +199,10 @@ class AnimeDownloadManager(
         alt: Boolean = false,
         video: Video? = null,
         automatic: Boolean = false,
+        videoLabel: String? = null,
     ) {
         val filteredEpisodes = getEpisodesToDownload(episodes)
-        downloader.queueEpisodes(anime, filteredEpisodes, autoStart, alt, video, automatic)
+        downloader.queueEpisodes(anime, filteredEpisodes, autoStart, alt, video, automatic, videoLabel)
     }
 
     /**

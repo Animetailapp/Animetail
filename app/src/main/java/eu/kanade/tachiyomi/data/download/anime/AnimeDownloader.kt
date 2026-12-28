@@ -451,6 +451,7 @@ class AnimeDownloader(
      * @param episodes the list of episodes to download.
      * @param autoStart whether to start the downloader after enqueing the episodes.
      * @param automatic whether the library update queued them, see [AnimeDownload.automatic].
+     * @param videoLabel how [video] is shown in the queue, see [videoLabel].
      * @param priority where to insert them in the queue, or null to add them at the end.
      */
     fun queueEpisodes(
@@ -460,6 +461,7 @@ class AnimeDownloader(
         changeDownloader: Boolean = false,
         video: Video? = null,
         automatic: Boolean = false,
+        videoLabel: String? = null,
         priority: AnimeDownloadPriority? = null,
     ) {
         if (episodes.isEmpty()) return
@@ -478,7 +480,10 @@ class AnimeDownloader(
             // Filter out those already enqueued.
             .filter { episode -> queueState.value.none { it.episode.id == episode.id } }
             // Create a download for each one.
-            .map { AnimeDownload(source, anime, it, changeDownloader, video, automatic) }
+            .map { episode ->
+                AnimeDownload(source, anime, episode, changeDownloader, video, automatic)
+                    .also { it.videoLabel = videoLabel }
+            }
             .toList()
 
         if (episodesToQueue.isNotEmpty()) {
@@ -539,7 +544,8 @@ class AnimeDownloader(
         // A video chosen by the user is tried first, with retries; otherwise, or once it failed,
         // every failed video is skipped on the next pick, so the download moves on to the next
         // hoster. Failures are keyed by hoster too because titles like "1080p" repeat across hosters.
-        val queuedVideo = download.video
+        val queuedVideo = download.video ?: findChosenVideo(download)
+        download.video = queuedVideo
         var canSwitchVideo = queuedVideo == null
         val failedVideos = mutableSetOf<Pair<String, String>>()
         val chosenVideoLabel = queuedVideo?.let { download.videoLabel ?: it.videoTitle }
@@ -573,6 +579,10 @@ class AnimeDownloader(
                 download.video = video
                 download.downloadingVideoLabel = videoLabel(hosterName, video.videoTitle)
                 return true
+            }
+            val chosenVideoMissing = queuedVideo == null && download.videoLabel != null
+            if (chosenVideoMissing && !preferences.tryOtherServers.get()) {
+                throw Exception(context.stringResource(TLMR.strings.download_video_unresolved))
             }
             if (canSwitchVideo && !pickNextVideo()) {
                 throw Exception(context.stringResource(TLMR.strings.no_working_video))
@@ -765,7 +775,7 @@ class AnimeDownloader(
     private fun fail(download: AnimeDownload, reason: String, failedVideos: List<String>) {
         val failure = AnimeDownload.Failure(reason, failedVideos)
         download.fail(failure)
-        store.updateFailures(listOf(download))
+        store.updateStates(listOf(download))
         issueLog.add(download, failure, AnimeDownloadIssue.Outcome.FAILED)
     }
 
@@ -778,7 +788,7 @@ class AnimeDownloader(
     fun retry(downloads: List<AnimeDownload>, video: Video? = null, videoLabel: String? = null) {
         synchronized(retryLock) {
             downloads.forEach { it.resetForRetry(video, videoLabel) }
-            store.updateFailures(downloads)
+            store.updateStates(downloads)
             retries.update { it + 1 }
         }
     }
@@ -847,8 +857,39 @@ class AnimeDownloader(
         )
     }
 
-    // The queue's "Retry with another video" labels the video with its hoster; a video picked in
-    // the player has no label, and its title may repeat across hosters, so its link decides.
+    /**
+     * Finds the video the user picked for [download] again, with new links, after the app was closed.
+     *
+     * @return null if none was picked, or if its hoster doesn't offer it now.
+     */
+    private suspend fun findChosenVideo(download: AnimeDownload): Video? {
+        val label = download.videoLabel ?: return null
+        return try {
+            val hosters = withLinkTimeout(LINK_TIMEOUT) {
+                EpisodeLoader.getHosters(
+                    context,
+                    download.episode,
+                    download.anime,
+                    download.source,
+                    useCache = false,
+                )
+            }
+            HosterLoader.getBestHosterVideo(
+                context,
+                download.source,
+                hosters.filter { canBeFromHoster(label, it.hosterName) },
+                useCache = false,
+                stepTimeout = LINK_TIMEOUT,
+                isExcluded = { hoster, video -> videoLabel(hoster.hosterName, video.videoTitle) != label },
+            )?.second
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            logcat(LogPriority.WARN, e) { "${download.episode.name}: couldn't find $label again" }
+            null
+        }
+    }
+
+    // Titles may repeat across hosters, so a video without a label is told apart by its link.
     private fun isSameVideo(download: AnimeDownload, chosen: Video, hoster: Hoster, video: Video): Boolean {
         val label = download.videoLabel ?: return video.videoUrl.isNotEmpty() && video.videoUrl == chosen.videoUrl
         return videoLabel(hoster.hosterName, video.videoTitle) == label

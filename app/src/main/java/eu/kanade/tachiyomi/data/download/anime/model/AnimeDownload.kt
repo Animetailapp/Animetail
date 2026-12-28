@@ -41,7 +41,10 @@ class AnimeDownload(
             _statusFlow.value = status
         }
 
-    /** How [video] is shown in the queue when it was picked from the episode's videos. */
+    /**
+     * How [video] is shown in the queue when it was picked from the episode's videos. The queue is
+     * stored with it but without [video], so a restored download uses it to find the video again.
+     */
     @Transient
     var videoLabel: String? = null
 
