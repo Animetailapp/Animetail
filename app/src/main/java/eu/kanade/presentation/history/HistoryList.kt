@@ -95,6 +95,8 @@ fun HistoryList(
     val chromeHeight = contentPadding.calculateTopPadding()
     val tabsHeight = LocalOverlayTabsHeight.current
     val tabsHeightPx = with(LocalDensity.current) { tabsHeight.roundToPx() }
+    // The two heights can be a frame apart when the window changes, and a negative padding crashes.
+    val toolbarHeight = (chromeHeight - tabsHeight).coerceAtLeast(0.dp)
     val gapPx = with(LocalDensity.current) { OverlayTabsBottomSpace.roundToPx() }
     val listPadding = PaddingValues(
         start = contentPadding.calculateStartPadding(layoutDirection),
@@ -111,7 +113,7 @@ fun HistoryList(
         FastScrollLazyColumn(
             modifier = Modifier
                 .widthIn(max = MaxContentWidth)
-                .padding(top = if (heroEntries != null) chromeHeight - tabsHeight else chromeHeight),
+                .padding(top = if (heroEntries != null) toolbarHeight else chromeHeight),
             state = listState,
             contentPadding = listPadding,
         ) {
