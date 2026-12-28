@@ -57,4 +57,15 @@ class VideoPlacementTest {
     fun `the zoom stops at four times`() {
         whole.pinch(zoom = 10f).scale shouldBe 4f
     }
+
+    @Test
+    fun `gliding gets closer with every step and ends at the target`() {
+        val target = whole.pinch(zoom = 2f, focus = Offset(300f, 0f))
+
+        val first = whole.movedTowards(target, elapsedMs = 8)
+        val last = generateSequence(whole) { it.movedTowards(target, elapsedMs = 8) }.take(100).last()
+
+        (first.scale > 1f && first.scale < target.scale) shouldBe true
+        last shouldBe target
+    }
 }

@@ -286,7 +286,7 @@ class PlayerViewModel(
         it.setOptionString("keep-open", "yes")
     }
 
-    val videoZoom = VideoZoom(mpv)
+    val videoZoom = VideoZoom(mpv, viewModelScope)
 
     // Playback opened through the video cache proxy; if it fails, it's retried once without it. Kept
     // here so a recreated activity still knows which playback to retry.
@@ -1086,6 +1086,11 @@ class PlayerViewModel(
         }
         playerUpdate.update { PlayerUpdates.ShowTextResource(textRes) }
         playerPreferences.autoplayEnabled().set(value)
+    }
+
+    fun resetVideoZoom() {
+        videoZoom.reset()
+        playerUpdate.update { PlayerUpdates.ShowText("100%") }
     }
 
     @Suppress("DEPRECATION")
