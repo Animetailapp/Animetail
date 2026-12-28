@@ -67,6 +67,12 @@ private val LOCAL_FFMPEG_ERRORS = listOf(
     "Permission denied",
 )
 
+/** Whether a video named [videoLabel] in the download queue can be from [hosterName]. */
+internal fun canBeFromHoster(videoLabel: String, hosterName: String): Boolean {
+    val hoster = hosterName.trim()
+    return hoster == Hoster.NO_HOSTER_LIST || videoLabel.contains(hoster, ignoreCase = true)
+}
+
 /** How a video is named in the download queue: its hoster and its title, without repeating either. */
 fun videoLabel(hosterName: String, videoTitle: String): String {
     val title = videoTitle.trim()
