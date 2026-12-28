@@ -56,6 +56,17 @@ enum class VideoAspect(val titleRes: StringResource) {
 }
 
 /**
+ * What keeps the video that was downloaded ahead on disk.
+ */
+enum class VideoDiskCache(val stringRes: StringResource) {
+    /** Kept between plays, up to the size the user chose. */
+    Animetail(stringRes = TLMR.strings.video_disk_cache_animetail),
+
+    /** mpv's own `cache-on-disk`, a temporary file that goes away with the video. */
+    Mpv(stringRes = TLMR.strings.video_disk_cache_mpv),
+}
+
+/**
  * What a horizontal swipe on the player does.
  */
 enum class HorizontalSwipeGesture(val stringRes: StringResource) {
