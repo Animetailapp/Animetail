@@ -25,4 +25,7 @@ class GoogleDriveSyncService(
     )
 
     suspend fun purge(): Result<Boolean> = delegate.purgeSyncData(tokenProvider())
+
+    suspend fun fetchAccountEmail(token: String = tokenProvider()): Result<String> =
+        delegate.fetchAccountEmail(token)
 }

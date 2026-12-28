@@ -253,6 +253,7 @@ class DesktopAppState(
             extensionManager = extensionManager,
             networkHelper = networkHelper,
             scope = scope,
+            downloadManager = downloadManager,
         )
     }
     val preferenceStore: tachiyomi.core.common.preference.PreferenceStore by lazy { appGraph.resolve() }
@@ -688,10 +689,7 @@ class DesktopAppState(
         refreshed
     }
 
-    suspend fun purgeGoogleDriveSyncData(): Result<Boolean> {
-        val token = settingsStore.current.googleDriveToken
-        return googleDriveSyncService.purgeSyncData(token)
-    }
+    suspend fun purgeGoogleDriveSyncData(): Result<Boolean> = gdriveSyncService.purge()
 
     private fun startAutoLibraryUpdateScheduler() {
         autoUpdateJob?.cancel()
@@ -1016,6 +1014,7 @@ class DesktopAppState(
         scope.launch {
             _isRestoringBackup.value = true
             runCatching {
+                backupNotifier.showRestoreProgress(pending.file.name, 0, 1)
                 withContext(Dispatchers.IO) {
                     BackupManager.importBackup(
                         pending.file,
@@ -1026,6 +1025,7 @@ class DesktopAppState(
                     )
                 }
             }.onSuccess { summary ->
+                backupNotifier.showRestoreComplete(0, null)
                 _pendingBackupRestore.value = null
                 val strings = LocaleManager.currentStrings.value
                 val title = strings.getOrDefault("desktop_drop_backup_title", "Restore backup")
@@ -1038,6 +1038,7 @@ class DesktopAppState(
                         "${summary.categoriesImported} $catLbl, ${summary.tracksImported} $trackLbl",
                 )
             }.onFailure { err ->
+                backupNotifier.showRestoreError(err.message)
                 val prefix = LocaleManager.currentStrings.value
                     .getOrDefault("invalid_backup_file", "Invalid backup file:")
                 showMessage("$prefix ${err.message}")
@@ -1090,20 +1091,17 @@ class DesktopAppState(
                 return@launch
             }
             showMessage("${strings.getOrDefault("loading", "Loading…")} (SyncYomi)")
-            val hostName = runCatching { InetAddress.getLocalHost().hostName }.getOrDefault("desktop")
-            val deviceId = "animetail-desktop-${hostName.lowercase().replace(Regex("[^a-z0-9-]"), "-")}"
-            val config = SyncYomiConfig(
-                hostUrl = s.syncYomiUrl,
-                apiKey = s.syncYomiApiKey,
-                deviceId = deviceId,
-                deviceName = s.syncDeviceName.ifBlank { "Animetail Desktop" },
+            syncNotifier.showStarted(syncYomiService.name)
+            val result = eu.kanade.tachiyomi.data.sync.SyncDataJob.run(
+                eu.kanade.tachiyomi.data.sync.SyncManager(services = listOf(syncYomiService)),
             )
-            val tempDir = File(paths.rootDir, "cache/sync")
-            val result = syncYomiClient.syncNow(config, db, tempDir)
-            result.onSuccess { syncRes ->
-                showMessage(syncRes.message)
+            result.onSuccess { msg ->
+                syncNotifier.showSuccess(msg)
+                showMessage(msg)
             }.onFailure { err ->
-                showMessage("SyncYomi: ${err.message}")
+                val errMsg = err.message ?: "SyncYomi error"
+                syncNotifier.showError(errMsg)
+                showMessage("SyncYomi: $errMsg")
             }
         }
     }
@@ -1118,22 +1116,22 @@ class DesktopAppState(
                 return@launch
             }
             showMessage("${strings.getOrDefault("loading", "Loading…")} (Google Drive)")
-            val tempDir = File(paths.rootDir, "cache/gdrive")
-            val result = googleDriveSyncService.syncNow(
-                token = s.googleDriveToken,
-                db = db,
-                tempDir = tempDir,
-                settingsStore = settingsStore,
+            syncNotifier.showStarted(gdriveSyncService.name)
+            val result = eu.kanade.tachiyomi.data.sync.SyncDataJob.run(
+                eu.kanade.tachiyomi.data.sync.SyncManager(services = listOf(gdriveSyncService)),
             )
             result.onSuccess { msg ->
                 if (settingsStore.current.googleDriveEmail.isBlank()) {
-                    googleDriveSyncService.fetchAccountEmail(s.googleDriveToken).onSuccess { email ->
+                    gdriveSyncService.fetchAccountEmail(s.googleDriveToken).onSuccess { email ->
                         settingsStore.update { it.copy(appExtra = it.appExtra.copy(googleDriveEmail = email)) }
                     }
                 }
+                syncNotifier.showSuccess(msg)
                 showMessage(msg)
             }.onFailure { err ->
-                showMessage("Google Drive: ${err.message}")
+                val errMsg = err.message ?: "Google Drive error"
+                syncNotifier.showError(errMsg)
+                showMessage("Google Drive: $errMsg")
             }
         }
     }
@@ -1205,6 +1203,45 @@ class DesktopAppState(
         viewModelFactory.create()
 
     fun createMangaDownloadQueueViewModel(): eu.kanade.tachiyomi.ui.download.manga.MangaDownloadQueueViewModel =
+        viewModelFactory.create()
+
+    val backupNotifier: eu.kanade.tachiyomi.data.backup.BackupNotifier
+        get() = appGraph.resolve()
+
+    val backupDecoder: eu.kanade.tachiyomi.data.backup.BackupDecoder
+        get() = appGraph.resolve()
+
+    val backupFileValidator: eu.kanade.tachiyomi.data.backup.BackupFileValidator
+        get() = appGraph.resolve()
+
+    val backupCreator: eu.kanade.tachiyomi.data.backup.create.BackupCreator
+        get() = appGraph.resolve()
+
+    val backupCreateJob: eu.kanade.tachiyomi.data.backup.create.BackupCreateJob
+        get() = appGraph.resolve()
+
+    val backupRestorer: eu.kanade.tachiyomi.data.backup.restore.BackupRestorer
+        get() = appGraph.resolve()
+
+    val backupRestoreJob: eu.kanade.tachiyomi.data.backup.restore.BackupRestoreJob
+        get() = appGraph.resolve()
+
+    val syncNotifier: eu.kanade.tachiyomi.data.sync.SyncNotifier
+        get() = appGraph.resolve()
+
+    val syncYomiService: eu.kanade.tachiyomi.data.sync.service.SyncYomiSyncService
+        get() = appGraph.resolve()
+
+    val gdriveSyncService: eu.kanade.tachiyomi.data.sync.service.GoogleDriveSyncService
+        get() = appGraph.resolve()
+
+    val syncManager: eu.kanade.tachiyomi.data.sync.SyncManager
+        get() = appGraph.resolve()
+
+    fun createAnimeStorageViewModel(): eu.kanade.tachiyomi.ui.storage.anime.AnimeStorageViewModel =
+        viewModelFactory.create()
+
+    fun createMangaStorageViewModel(): eu.kanade.tachiyomi.ui.storage.manga.MangaStorageViewModel =
         viewModelFactory.create()
 
     fun shutdown() {

@@ -215,5 +215,5 @@ import eu.kanade.presentation.more.settings.screen.debug.WorkerStatusCard
 @Composable
 fun RestoreBackupScreen(appState: DesktopAppState) {
     val settings by appState.settingsStore.settings.collectAsState()
-    DataSettingsPane(appState, settings, "backup_restore")
+    DataSettingsPane(appState, settings, "data_backup")
 }

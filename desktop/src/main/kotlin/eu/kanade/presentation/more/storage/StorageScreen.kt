@@ -91,6 +91,7 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -99,6 +100,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import eu.kanade.tachiyomi.ui.storage.anime.AnimeStorageTab
+import eu.kanade.tachiyomi.ui.storage.manga.MangaStorageTab
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -156,10 +159,14 @@ fun StorageScreen(appState: DesktopAppState) {
     val dbVersion by appState.db.changes.collectAsState()
     val queue by appState.downloadManager.queue.collectAsState()
     var activeType by remember { mutableStateOf(MediaType.ANIME) }
-    var deleteTarget by remember { mutableStateOf<DownloadedTitleSummary?>(null) }
     var refreshTick by remember { mutableIntStateOf(0) }
-    val listState = rememberLazyListState()
-    val strings = LocalStrings.current
+    val animeViewModel = remember(appState) { appState.createAnimeStorageViewModel() }
+    val mangaViewModel = remember(appState) { appState.createMangaStorageViewModel() }
+
+    LaunchedEffect(dbVersion, queue.size, refreshTick) {
+        animeViewModel.refresh()
+        mangaViewModel.refresh()
+    }
 
     val allTitles = remember(dbVersion, queue.size, refreshTick) {
         appState.downloadManager.getDownloadedTitles().sortedByDescending { it.totalSizeBytes }
@@ -176,9 +183,6 @@ fun StorageScreen(appState: DesktopAppState) {
             computeFolderBytes(appState.paths.networkCacheDir)
     }
     val totalBytes = (animeBytes + mangaBytes + cacheBytes).coerceAtLeast(1L)
-    val visibleTitles = remember(allTitles, activeType) {
-        allTitles.filter { it.entry.mediaType == activeType }
-    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         ToolTopBar(
@@ -280,93 +284,12 @@ fun StorageScreen(appState: DesktopAppState) {
             )
         }
 
-        if (visibleTitles.isEmpty()) {
-            EmptyState(
-                title = stringRes("information_no_downloads", "No downloads"),
-                subtitle = stringRes("empty_screen", "Nothing here"),
-            )
-        } else {
-            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(vertical = 8.dp),
-                ) {
-                    items(visibleTitles, key = { it.entry.id }) { summary ->
-                        val sourceName = appState.resolveEntrySourceName(summary.entry)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { appState.push(DesktopRoute.Detail(summary.entry)) }
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            ItemCoverBook(
-                                url = summary.entry.effectiveCoverUrl,
-                                contentDescription = summary.entry.effectiveTitle,
-                                modifier = Modifier.width(42.dp),
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = summary.entry.effectiveTitle,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = "$sourceName • ${summary.downloadedCount}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            Text(
-                                text = formatBytes(summary.totalSizeBytes),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                            IconButton(onClick = { deleteTarget = summary }) {
-                                Icon(
-                                    Icons.Default.Delete,
-                                    contentDescription = stringRes("delete_downloaded", "Delete downloaded"),
-                                    tint = MaterialTheme.colorScheme.error,
-                                )
-                            }
-                        }
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
-                    }
-                }
-                DesktopVerticalScrollbar(listState)
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            when (activeType) {
+                MediaType.ANIME -> AnimeStorageTab.Content(viewModel = animeViewModel)
+                MediaType.MANGA -> MangaStorageTab.Content(viewModel = mangaViewModel)
             }
         }
-    }
-
-    deleteTarget?.let { target ->
-        AlertDialog(
-            onDismissRequest = { deleteTarget = null },
-            title = { Text(stringRes("delete_downloaded", "Delete downloaded")) },
-            text = {
-                Text("${target.entry.effectiveTitle} (${formatBytes(target.totalSizeBytes)})")
-            },
-            dismissButton = {
-                TextButton(onClick = { deleteTarget = null }) { Text(stringRes("action_cancel", "Cancel")) }
-            },
-            confirmButton = {
-                Button(
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                    onClick = {
-                        val freed = appState.downloadManager.deleteAllDownloadsForEntry(target.entry)
-                        deleteTarget = null
-                        refreshTick++
-                        appState.showMessage(
-                            "${strings.getOrDefault("action_delete", "Deleted")}: ${formatBytes(freed)}",
-                        )
-                    },
-                ) { Text(stringRes("action_delete", "Delete")) }
-            },
-        )
     }
 }
 

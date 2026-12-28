@@ -204,6 +204,9 @@ import eu.kanade.presentation.more.settings.screen.ConnectionsSettingsPane
 import eu.kanade.presentation.more.settings.screen.BrowseSettingsPane
 import eu.kanade.presentation.more.settings.screen.DataSettingsPane
 import eu.kanade.presentation.more.settings.screen.BackupCheckRow
+import eu.kanade.presentation.more.settings.screen.data.StorageInfo
+import eu.kanade.presentation.more.settings.screen.data.SyncSettingsOption
+import eu.kanade.presentation.more.settings.screen.data.SyncSettingsSelector
 import eu.kanade.presentation.more.settings.screen.debug.BackupSchemaViewerDialog
 import eu.kanade.presentation.more.settings.screen.SecuritySettingsPane
 import eu.kanade.presentation.more.settings.screen.AdvancedSettingsPane
@@ -466,7 +469,7 @@ internal fun DataSettingsPane(
                         gdriveTokenInput = ""
                         appState.settingsStore.update { it.copy(appExtra = it.appExtra.copy(googleDriveToken = tok)) }
                         scope.launch {
-                            appState.googleDriveSyncService.fetchAccountEmail(tok)
+                            appState.gdriveSyncService.fetchAccountEmail(tok)
                                 .onSuccess { email ->
                                     appState.settingsStore.update { it.copy(appExtra = it.appExtra.copy(googleDriveEmail = email)) }
                                     appState.showMessage("Google Drive: $email")
@@ -504,6 +507,7 @@ internal fun DataSettingsPane(
         PreferenceGroupHeader(stringRes("label_storage", "Storage"))
         HighlightableSection("data_storage", highlightedKey) {
             Column {
+                StorageInfo(path = appState.paths.rootDir.absolutePath)
                 TextPreferenceWidget(
                     title = stringRes("label_storage", "Storage usage"),
                     subtitle = "${formatBytes(storageBytes)} • ${appState.paths.rootDir.absolutePath}",
@@ -596,44 +600,61 @@ internal fun DataSettingsPane(
     }
 
     if (showSyncTriggersDialog) {
-        AlertDialog(
-            onDismissRequest = { showSyncTriggersDialog = false },
-            title = { Text(stringRes("pref_sync_options", "Sync trigger options"), fontWeight = FontWeight.Bold) },
-            text = {
-                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                    BackupCheckRow(
-                        stringRes("sync_on_app_start", "Sync on app start"),
-                        settings.syncOnAppStart,
-                    ) { v -> appState.settingsStore.update { it.copy(appExtra = it.appExtra.copy(syncOnAppStart = v)) } }
-                    BackupCheckRow(
-                        stringRes("sync_on_app_resume", "Sync on app resume"),
-                        settings.syncOnAppResume,
-                    ) { v -> appState.settingsStore.update { it.copy(appExtra = it.appExtra.copy(syncOnAppResume = v)) } }
-                    BackupCheckRow(
-                        stringRes("sync_on_chapter_read", "Sync on chapter read"),
-                        settings.syncOnChapterRead,
-                    ) { v -> appState.settingsStore.update { it.copy(appExtra = it.appExtra.copy(syncOnChapterRead = v)) } }
-                    BackupCheckRow(
-                        stringRes("sync_on_episode_seen", "Sync on episode watched"),
-                        settings.syncOnEpisodeSeen,
-                    ) { v -> appState.settingsStore.update { it.copy(appExtra = it.appExtra.copy(syncOnEpisodeSeen = v)) } }
-                    BackupCheckRow(
-                        stringRes("sync_on_library_update", "Sync before library update"),
-                        settings.syncOnLibraryUpdate,
-                    ) { v -> appState.settingsStore.update { it.copy(appExtra = it.appExtra.copy(syncOnLibraryUpdate = v)) } }
-                    BackupCheckRow(
-                        stringRes("sync_after_library_update", "Sync after library update"),
-                        settings.syncAfterLibraryUpdate,
-                    ) { v -> appState.settingsStore.update { it.copy(appExtra = it.appExtra.copy(syncAfterLibraryUpdate = v)) } }
-                    BackupCheckRow(
-                        stringRes("desktop_sync_on_backup", "Sync on backup"),
-                        settings.syncOnBackup,
-                    ) { v -> appState.settingsStore.update { it.copy(appExtra = it.appExtra.copy(syncOnBackup = v)) } }
+        val syncOptions = listOf(
+            SyncSettingsOption(
+                key = "sync_on_app_start",
+                label = stringRes("sync_on_app_start", "Sync on app start"),
+                enabled = settings.syncOnAppStart,
+            ),
+            SyncSettingsOption(
+                key = "sync_on_app_resume",
+                label = stringRes("sync_on_app_resume", "Sync on app resume"),
+                enabled = settings.syncOnAppResume,
+            ),
+            SyncSettingsOption(
+                key = "sync_on_chapter_read",
+                label = stringRes("sync_on_chapter_read", "Sync on chapter read"),
+                enabled = settings.syncOnChapterRead,
+            ),
+            SyncSettingsOption(
+                key = "sync_on_episode_seen",
+                label = stringRes("sync_on_episode_seen", "Sync on episode watched"),
+                enabled = settings.syncOnEpisodeSeen,
+            ),
+            SyncSettingsOption(
+                key = "sync_on_library_update",
+                label = stringRes("sync_on_library_update", "Sync before library update"),
+                enabled = settings.syncOnLibraryUpdate,
+            ),
+            SyncSettingsOption(
+                key = "sync_after_library_update",
+                label = stringRes("sync_after_library_update", "Sync after library update"),
+                enabled = settings.syncAfterLibraryUpdate,
+            ),
+            SyncSettingsOption(
+                key = "desktop_sync_on_backup",
+                label = stringRes("desktop_sync_on_backup", "Sync on backup"),
+                enabled = settings.syncOnBackup,
+            ),
+        )
+        SyncSettingsSelector(
+            options = syncOptions,
+            onToggle = { key, enabled ->
+                appState.settingsStore.update { cur ->
+                    val extra = when (key) {
+                        "sync_on_app_start" -> cur.appExtra.copy(syncOnAppStart = enabled)
+                        "sync_on_app_resume" -> cur.appExtra.copy(syncOnAppResume = enabled)
+                        "sync_on_chapter_read" -> cur.appExtra.copy(syncOnChapterRead = enabled)
+                        "sync_on_episode_seen" -> cur.appExtra.copy(syncOnEpisodeSeen = enabled)
+                        "sync_on_library_update" -> cur.appExtra.copy(syncOnLibraryUpdate = enabled)
+                        "sync_after_library_update" -> cur.appExtra.copy(syncAfterLibraryUpdate = enabled)
+                        "desktop_sync_on_backup" -> cur.appExtra.copy(syncOnBackup = enabled)
+                        else -> cur.appExtra
+                    }
+                    cur.copy(appExtra = extra)
                 }
             },
-            confirmButton = {
-                TextButton(onClick = { showSyncTriggersDialog = false }) { Text(stringRes("action_close", "Close")) }
-            },
+            onDismissRequest = { showSyncTriggersDialog = false },
         )
     }
 

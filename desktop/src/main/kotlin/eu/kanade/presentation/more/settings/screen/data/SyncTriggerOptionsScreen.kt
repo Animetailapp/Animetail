@@ -215,5 +215,5 @@ import eu.kanade.presentation.more.settings.screen.debug.WorkerStatusCard
 @Composable
 fun SyncTriggerOptionsScreen(appState: DesktopAppState) {
     val settings by appState.settingsStore.settings.collectAsState()
-    DataSettingsPane(appState, settings, "sync_triggers")
+    DataSettingsPane(appState, settings, "data_syncyomi")
 }

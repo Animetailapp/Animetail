@@ -3,6 +3,7 @@ package mihon.app.di
 import com.animetail.desktop.core.AppPaths
 import com.animetail.desktop.core.SettingsStore
 import com.animetail.desktop.data.DesktopDatabase
+import com.animetail.desktop.download.DownloadManager
 import com.animetail.desktop.extensions.ExtensionManager
 import eu.kanade.tachiyomi.network.NetworkHelper
 import kotlinx.coroutines.CoroutineScope
@@ -38,6 +39,7 @@ object AppGraph {
         networkHelper: NetworkHelper,
         json: Json = Injekt.get(),
         scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+        downloadManager: DownloadManager? = null,
     ) {
         if (isInitialized && initializedDb === db) return
         synchronized(this) {
@@ -50,6 +52,7 @@ object AppGraph {
                 networkHelper = networkHelper,
                 json = json,
                 scope = scope,
+                downloadManager = downloadManager,
             )
             initializedDb = db
             isInitialized = true
@@ -64,6 +67,7 @@ object AppGraph {
         networkHelper: NetworkHelper,
         json: Json = Injekt.get(),
         scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+        downloadManager: DownloadManager? = null,
     ) {
         synchronized(this) {
             AppBindings.registerAll(
@@ -74,6 +78,7 @@ object AppGraph {
                 networkHelper = networkHelper,
                 json = json,
                 scope = scope,
+                downloadManager = downloadManager,
             )
             initializedDb = db
             isInitialized = true

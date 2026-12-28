@@ -5,9 +5,12 @@ import android.content.Context
 import aniyomi.core.common.torrent.TorrentPreferences
 import aniyomi.core.common.torrent.TorrentServerApi
 import aniyomi.core.common.torrent.TorrentServerUtils
+import androidx.compose.ui.graphics.Color
 import com.animetail.desktop.core.AppPaths
 import com.animetail.desktop.core.SettingsStore
 import com.animetail.desktop.data.DesktopDatabase
+import com.animetail.desktop.data.MediaType
+import com.animetail.desktop.download.DownloadManager
 import com.animetail.desktop.extensions.ExtensionManager
 import com.animetail.desktop.extensions.HosterCache
 import eu.kanade.domain.base.BasePreferences
@@ -75,8 +78,43 @@ import eu.kanade.domain.track.service.TrackPreferences
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.tachiyomi.core.security.PrivacyPreferences
 import eu.kanade.tachiyomi.core.security.SecurityPreferences
+import eu.kanade.presentation.more.storage.StorageItem
+import eu.kanade.tachiyomi.data.backup.BackupDecoder
+import eu.kanade.tachiyomi.data.backup.BackupFileValidator
+import eu.kanade.tachiyomi.data.backup.BackupNotifier
+import eu.kanade.tachiyomi.data.backup.create.BackupCreateJob
+import eu.kanade.tachiyomi.data.backup.create.BackupCreator
+import eu.kanade.tachiyomi.data.backup.create.creators.AnimeBackupCreator
+import eu.kanade.tachiyomi.data.backup.create.creators.AnimeCategoriesBackupCreator
+import eu.kanade.tachiyomi.data.backup.create.creators.AnimeSourcesBackupCreator
+import eu.kanade.tachiyomi.data.backup.create.creators.CustomButtonBackupCreator
+import eu.kanade.tachiyomi.data.backup.create.creators.ExtensionStoresBackupCreator
+import eu.kanade.tachiyomi.data.backup.create.creators.ExtensionsBackupCreator
+import eu.kanade.tachiyomi.data.backup.create.creators.MangaBackupCreator
+import eu.kanade.tachiyomi.data.backup.create.creators.MangaCategoriesBackupCreator
+import eu.kanade.tachiyomi.data.backup.create.creators.MangaSourcesBackupCreator
+import eu.kanade.tachiyomi.data.backup.create.creators.PreferenceBackupCreator
+import eu.kanade.tachiyomi.data.backup.restore.BackupRestoreJob
+import eu.kanade.tachiyomi.data.backup.restore.BackupRestorer
+import eu.kanade.tachiyomi.data.backup.restore.restorers.AnimeCategoriesRestorer
+import eu.kanade.tachiyomi.data.backup.restore.restorers.AnimeRestorer
+import eu.kanade.tachiyomi.data.backup.restore.restorers.CustomButtonRestorer
+import eu.kanade.tachiyomi.data.backup.restore.restorers.ExtensionStoreRestorer
+import eu.kanade.tachiyomi.data.backup.restore.restorers.ExtensionsRestorer
+import eu.kanade.tachiyomi.data.backup.restore.restorers.MangaCategoriesRestorer
+import eu.kanade.tachiyomi.data.backup.restore.restorers.MangaRestorer
+import eu.kanade.tachiyomi.data.backup.restore.restorers.PreferenceRestorer
 import eu.kanade.tachiyomi.data.cache.AnimeCoverCache
 import eu.kanade.tachiyomi.data.cache.MangaCoverCache
+import eu.kanade.tachiyomi.data.sync.SyncDataJob
+import eu.kanade.tachiyomi.data.sync.SyncManager
+import eu.kanade.tachiyomi.data.sync.SyncNotifier
+import eu.kanade.tachiyomi.data.sync.service.GoogleDriveSyncService
+import eu.kanade.tachiyomi.data.sync.service.SyncYomiSyncService
+import eu.kanade.tachiyomi.ui.storage.anime.AnimeStorageViewModel
+import eu.kanade.tachiyomi.ui.storage.manga.MangaStorageViewModel
+import kotlinx.serialization.protobuf.ProtoBuf
+import tachiyomi.domain.category.model.Category
 import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadManager
 import eu.kanade.tachiyomi.data.download.manga.MangaDownloadManager
 import eu.kanade.tachiyomi.ui.download.anime.AnimeDownloadQueueViewModel
@@ -454,6 +492,7 @@ object AppBindings {
         networkHelper: NetworkHelper,
         json: Json,
         scope: CoroutineScope,
+        downloadManager: DownloadManager? = null,
     ) {
         MetroInjektRegistrar.resetTracking()
 
@@ -1022,6 +1061,94 @@ object AppBindings {
         viewModelFactory.register { AnimeDownloadQueueViewModel(animeDownloadManager) }
         viewModelFactory.register { MangaDownloadQueueViewModel(mangaDownloadManager) }
 
+        // 10. Flow 8: Backup, Sync & Storage
+        val backupProtoBuf = ProtoBuf { encodeDefaults = false }
+        val backupNotifier = BackupNotifier()
+        val backupDecoder = BackupDecoder(backupProtoBuf)
+        val backupFileValidator = BackupFileValidator(
+            backupDecoder = backupDecoder,
+            mangaSourceExists = { id -> extensionManager.getMangaSource(id) != null },
+            animeSourceExists = { id -> extensionManager.getAnimeSource(id) != null },
+            trackerInfo = { id -> trackerManager.get(id)?.let { it.name to it.isLoggedIn } },
+        )
+        val backupCreator = BackupCreator(backupProtoBuf)
+        val backupCreateJob = BackupCreateJob(backupNotifier)
+        val backupRestorer = BackupRestorer(backupDecoder, backupNotifier)
+        val backupRestoreJob = BackupRestoreJob(backupNotifier)
+        MetroInjektRegistrar.registerSingleton(backupNotifier, "backup")
+        MetroInjektRegistrar.registerSingleton(backupDecoder, "backup")
+        MetroInjektRegistrar.registerSingleton(backupFileValidator, "backup")
+        MetroInjektRegistrar.registerSingleton(backupCreator, "backup")
+        MetroInjektRegistrar.registerSingleton(backupCreateJob, "backup")
+        MetroInjektRegistrar.registerSingleton(backupRestorer, "backup")
+        MetroInjektRegistrar.registerSingleton(backupRestoreJob, "backup")
+        MetroInjektRegistrar.registerSingleton(AnimeBackupCreator(), "backup")
+        MetroInjektRegistrar.registerSingleton(MangaBackupCreator(), "backup")
+        MetroInjektRegistrar.registerSingleton(AnimeCategoriesBackupCreator(), "backup")
+        MetroInjektRegistrar.registerSingleton(MangaCategoriesBackupCreator(), "backup")
+        MetroInjektRegistrar.registerSingleton(AnimeSourcesBackupCreator(), "backup")
+        MetroInjektRegistrar.registerSingleton(MangaSourcesBackupCreator(), "backup")
+        MetroInjektRegistrar.registerSingleton(CustomButtonBackupCreator(), "backup")
+        MetroInjektRegistrar.registerSingleton(ExtensionsBackupCreator(), "backup")
+        MetroInjektRegistrar.registerSingleton(ExtensionStoresBackupCreator(), "backup")
+        MetroInjektRegistrar.registerSingleton(PreferenceBackupCreator(), "backup")
+        MetroInjektRegistrar.registerSingleton(AnimeRestorer(), "backup")
+        MetroInjektRegistrar.registerSingleton(MangaRestorer(), "backup")
+        MetroInjektRegistrar.registerSingleton(AnimeCategoriesRestorer(), "backup")
+        MetroInjektRegistrar.registerSingleton(MangaCategoriesRestorer(), "backup")
+        MetroInjektRegistrar.registerSingleton(CustomButtonRestorer(), "backup")
+        MetroInjektRegistrar.registerSingleton(ExtensionsRestorer(), "backup")
+        MetroInjektRegistrar.registerSingleton(ExtensionStoreRestorer(), "backup")
+        MetroInjektRegistrar.registerSingleton(PreferenceRestorer(), "backup")
+
+        val syncNotifier = SyncNotifier()
+        val syncYomiService = SyncYomiSyncService(
+            client = networkHelper.client,
+            hostProvider = { settingsStore.current.syncYomiUrl },
+            apiKeyProvider = { settingsStore.current.syncYomiApiKey },
+            db = db,
+            tempDir = File(paths.rootDir, "cache/sync"),
+            settingsStore = settingsStore,
+        )
+        val gdriveSyncService = GoogleDriveSyncService(
+            client = networkHelper.client,
+            tokenProvider = { settingsStore.current.googleDriveToken },
+            db = db,
+            tempDir = File(paths.rootDir, "cache/gdrive"),
+            settingsStore = settingsStore,
+        )
+        val syncManager = SyncManager(
+            services = listOf(syncYomiService, gdriveSyncService),
+            activeIndexProvider = {
+                val s = settingsStore.current
+                when {
+                    s.syncYomiUrl.isNotBlank() && s.syncYomiApiKey.isNotBlank() -> 0
+                    s.googleDriveToken.isNotBlank() -> 1
+                    else -> -1
+                }
+            },
+        )
+        MetroInjektRegistrar.registerSingleton(syncNotifier, "sync")
+        MetroInjektRegistrar.registerSingleton(syncYomiService, "sync")
+        MetroInjektRegistrar.registerSingleton(gdriveSyncService, "sync")
+        MetroInjektRegistrar.registerSingleton(syncManager, "sync")
+        MetroInjektRegistrar.registerSingleton(SyncDataJob, "sync")
+
+        viewModelFactory.register {
+            AnimeStorageViewModel(
+                db = db,
+                itemsProvider = { category -> buildStorageItems(MediaType.ANIME, category, downloadManager) },
+                onDeleteEntry = { id -> deleteStorageEntry(db, id, downloadManager) },
+            )
+        }
+        viewModelFactory.register {
+            MangaStorageViewModel(
+                db = db,
+                itemsProvider = { category -> buildStorageItems(MediaType.MANGA, category, downloadManager) },
+                onDeleteEntry = { id -> deleteStorageEntry(db, id, downloadManager) },
+            )
+        }
+
         MetroInjektRegistrar.registerSingleton(viewModelFactory, "core")
 
         val migrations: List<Migration> = listOf(
@@ -1091,6 +1218,57 @@ object AppBindings {
             )
         }
         MetroInjektRegistrar.registerSingleton(migrations, "migration")
+    }
+
+    private val STORAGE_CHART_COLORS = listOf(
+        Color(0xFF6750A4),
+        Color(0xFF006A6A),
+        Color(0xFF984061),
+        Color(0xFF3F5AA9),
+        Color(0xFF7D5260),
+        Color(0xFF4F6A23),
+        Color(0xFF9C4146),
+        Color(0xFF0061A4),
+    )
+
+    private fun buildStorageItems(
+        mediaType: MediaType,
+        category: Category,
+        downloadManager: DownloadManager?,
+    ): List<StorageItem> {
+        if (downloadManager == null) return emptyList()
+        return downloadManager.getDownloadedTitles()
+            .asSequence()
+            .filter { it.entry.mediaType == mediaType }
+            .filter { summary ->
+                when (category.id) {
+                    -1L -> true
+                    Category.UNCATEGORIZED_ID -> summary.entry.categoryIds.isEmpty()
+                    else -> category.id in summary.entry.categoryIds
+                }
+            }
+            .sortedByDescending { it.totalSizeBytes }
+            .mapIndexed { index, summary ->
+                StorageItem(
+                    id = summary.entry.id,
+                    title = summary.entry.effectiveTitle,
+                    size = summary.totalSizeBytes,
+                    thumbnail = summary.entry.effectiveCoverUrl,
+                    entriesCount = summary.downloadedCount,
+                    color = STORAGE_CHART_COLORS[index % STORAGE_CHART_COLORS.size],
+                )
+            }
+            .toList()
+    }
+
+    private fun deleteStorageEntry(
+        db: DesktopDatabase,
+        id: Long,
+        downloadManager: DownloadManager?,
+    ) {
+        val manager = downloadManager ?: return
+        val entry = db.getEntryById(id) ?: return
+        manager.deleteAllDownloadsForEntry(entry)
     }
 }
 
