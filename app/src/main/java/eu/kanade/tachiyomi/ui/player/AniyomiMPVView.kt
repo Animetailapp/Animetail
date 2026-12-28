@@ -66,26 +66,6 @@ class AniyomiMPVView(context: Context, attributes: AttributeSet?) : BaseMPVView(
         mpv?.setOptionString(name, value)
     }
 
-    /** The seek precision to go back to once the video starts, while [startAtKeyframe] is in effect. */
-    @Volatile
-    private var seekPrecision: String? = null
-
-    /**
-     * Makes the next video start at the last keyframe before its start position. By default mpv
-     * decodes and drops everything between the two, which takes seconds in formats such as AV1.
-     */
-    fun startAtKeyframe() {
-        if (seekPrecision == null) seekPrecision = mpv?.getPropertyString("hr-seek") ?: return
-        mpv?.setPropertyString("hr-seek", "no")
-    }
-
-    /** The video started: the seeks from here on are as precise as before. */
-    fun restoreSeekPrecision() {
-        val precision = seekPrecision ?: return
-        seekPrecision = null
-        mpv?.setPropertyString("hr-seek", precision)
-    }
-
     fun resetTrackSelection() {
         setSafeOptionString("sid", "no")
         setSafeOptionString("aid", "auto")
