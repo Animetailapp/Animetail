@@ -6,7 +6,7 @@ ffmpeg-kit = "9.1.1"
 media = "1.7.0"
 nanohttpd = "2.3.1"
 seeker = "1.2.2"
-torrserver = "0.1.1"
+torrserver = "0.1.2"
 truetypeparser = "2.1.4"
 
 [libraries]
@@ -17,5 +17,5 @@ ffmpeg-kit = { module = "io.github.angelkrak:ffmpeg-kit-next", version.ref = "ff
 mediasession = { module = "androidx.media:media", version.ref = "media" }
 nanohttpd = { module = "org.nanohttpd:nanohttpd", version.ref = "nanohttpd" }
 seeker = { module = "io.github.2307vivek:seeker", version.ref = "seeker" }
-torrserver = { module = "io.github.secozzi:torrserver", version.ref = "torrserver" }
+torrserver = { module = "io.github.angelkrak:torrserver", version.ref = "torrserver" }
 truetypeparser = { module = "io.github.yubyf:truetypeparser-light", version.ref = "truetypeparser" }
