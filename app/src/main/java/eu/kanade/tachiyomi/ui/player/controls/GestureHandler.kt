@@ -127,8 +127,10 @@ fun GestureHandler(
         modifier = modifier
             .fillMaxSize()
             .windowInsetsPadding(WindowInsets.safeGestures)
-            .pointerInput(Unit) {
-                // The finger moves a little while it holds the speed, which would start a swipe.
+            .pointerInput(horizontalSwipeGesture) {
+                // A speed swipe can follow the hold and sets the speed that is kept afterwards.
+                if (horizontalSwipeGesture == HorizontalSwipeGesture.Speed) return@pointerInput
+                // The finger moves a little while it holds the speed, which would start another swipe.
                 awaitPointerEventScope {
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
@@ -278,7 +280,7 @@ fun GestureHandler(
                     val speed = speedForSwipe(startingSpeed, change.position.x - startingX, stepWidthPx)
                     if (speed != swipeSpeed) {
                         swipeSpeed = speed
-                        viewModel.mpv.setPropertyDouble("speed", speed.toDouble())
+                        viewModel.swipeSpeedTo(speed)
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     }
                     viewModel.displaySpeedSlider()
@@ -316,6 +318,7 @@ fun GestureHandler(
                         originalBrightness = currentBrightness
                     },
                 ) { change, amount ->
+                    if (viewModel.isHoldingSpeed) return@detectVerticalDragGestures
                     val changeVolume: () -> Unit = {
                         if (isIncreasingVolumeBoost(amount) || isDecreasingVolumeBoost(amount)) {
                             if (mpvVolumeStartingY == 0f) {

@@ -1086,6 +1086,15 @@ class PlayerViewModel(
         playerUpdate.update { PlayerUpdates.HoldSpeed(holdSpeed) }
     }
 
+    /** Plays at [speed]. During a hold, it also replaces the speed that comes back when it ends. */
+    fun swipeSpeedTo(speed: Float) {
+        mpv.setPropertyDouble("speed", speed.toDouble())
+        if (isHoldingSpeed) {
+            speedBeforeHold = speed
+            playerUpdate.update { PlayerUpdates.HoldSpeed(speed) }
+        }
+    }
+
     fun endSpeedHold() {
         val previousSpeed = speedBeforeHold ?: return
         speedBeforeHold = null
