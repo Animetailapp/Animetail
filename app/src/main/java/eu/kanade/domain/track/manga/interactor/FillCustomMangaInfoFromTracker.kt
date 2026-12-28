@@ -44,8 +44,9 @@ class FillCustomMangaInfoFromTracker(
             // The download folder is named after the title shown
             info.title?.let { downloadManager.renameManga(manga, it) }
             setCustomMangaInfo.set(info)
-            // The custom info lives outside the database, so touch the row for the open screens to reload it
-            updateManga.await(MangaUpdate(manga.id) {})
+            // The custom info lives outside the database and isn't part of Manga's equality, so the open screens and
+            // the library only reload it when a column changes.
+            updateManga.await(MangaUpdate(manga.id) { coverLastModified = manga.coverLastModified + 1 })
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
