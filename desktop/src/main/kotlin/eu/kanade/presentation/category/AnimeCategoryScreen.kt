@@ -1,6 +1,7 @@
 package eu.kanade.presentation.category
 
 import androidx.compose.runtime.Composable
+import com.animetail.desktop.data.MediaType
 import com.animetail.desktop.ui.DesktopAppState
 
 /**
@@ -8,5 +9,5 @@ import com.animetail.desktop.ui.DesktopAppState
  */
 @Composable
 fun AnimeCategoryScreen(appState: DesktopAppState) {
-    CategoriesManagerScreen(appState)
+    CategoriesManagerScreen(appState, initialType = MediaType.ANIME, embedded = true)
 }

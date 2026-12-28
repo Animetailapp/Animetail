@@ -1506,8 +1506,31 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
                             } else {
                                 LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                     items(displayedSeasons, key = { it.id }) { season ->
+                                        val seasonItem = eu.kanade.tachiyomi.ui.entries.anime.AnimeSeasonItem(
+                                            seasonAnime = aniyomi.domain.anime.SeasonAnime(
+                                                anime = tachiyomi.domain.entries.anime.model.Anime.create().copy(
+                                                    id = season.id,
+                                                    source = season.sourceId,
+                                                    favorite = season.favorite,
+                                                    url = season.url,
+                                                    thumbnailUrl = season.thumbnailUrl,
+                                                ),
+                                                totalCount = season.totalCount.toLong(),
+                                                seenCount = (season.totalCount - season.unreadOrUnseenCount).coerceAtLeast(0).toLong(),
+                                                bookmarkCount = if (season.hasBookmarked) 1L else 0L,
+                                                fillermarkCount = 0L,
+                                                latestUpload = season.latestItemDate,
+                                                fetchedAt = season.lastUpdatedAt,
+                                                lastSeen = season.lastReadAt,
+                                            ),
+                                            unseenCount = season.unreadOrUnseenCount.toLong(),
+                                            isLocal = season.sourceId == 0L,
+                                        )
                                         eu.kanade.presentation.entries.anime.components.AnimeSeasonListItem(
-                                            season = season,
+                                            season = season.copy(
+                                                unreadOrUnseenCount = seasonItem.unseenCount.toInt(),
+                                                totalCount = seasonItem.seasonAnime.totalCount.toInt(),
+                                            ),
                                             onClick = { appState.push(DesktopRoute.Detail(season)) },
                                         )
                                     }
@@ -1519,6 +1542,15 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
             }
 
             val itemsContent: LazyListScope.() -> Unit = {
+                item {
+                    val detailCastState by CastSessionManager.state.collectAsState()
+                    if (detailCastState.connectedDevice != null && entry.mediaType == MediaType.ANIME) {
+                        eu.kanade.tachiyomi.ui.entries.anime.cast.AnimeCastMiniPlayer(
+                            onOpenCastSheet = { showCastDialog = true },
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 6.dp),
+                        )
+                    }
+                }
                 // Episodes / Chapters header
                 item {
                     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp)) {
@@ -2150,29 +2182,33 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
     }
 
     if (showRelatedDialog) {
-        AlertDialog(
-            onDismissRequest = { showRelatedDialog = false },
-            title = { Text(stringRes("pref_source_relations", "Relations")) },
-            text = {
-                Column(
-                    modifier = Modifier.width(420.dp).heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    relatedList.forEach { rel ->
-                        eu.kanade.presentation.browse.anime.components.RelatedAnimesListItem(
-                            item = rel,
-                            onClick = {
-                                showRelatedDialog = false
-                                appState.push(DesktopRoute.Browse(initialQuery = rel.title))
-                            },
-                        )
-                    }
+        androidx.compose.ui.window.Dialog(onDismissRequest = { showRelatedDialog = false }) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surface,
+                modifier = Modifier.width(680.dp).heightIn(max = 560.dp),
+            ) {
+                val onRelatedClick: (RelatedMediaItem) -> Unit = { rel ->
+                    showRelatedDialog = false
+                    appState.push(DesktopRoute.Browse(initialQuery = rel.title))
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { showRelatedDialog = false }) { Text(stringRes("action_close", "Close")) }
-            },
-        )
+                if (entry.mediaType == MediaType.MANGA) {
+                    eu.kanade.tachiyomi.ui.entries.manga.RelatedMangasScreen(
+                        title = stringRes("pref_source_relations", "Relations"),
+                        items = relatedList,
+                        onItemClick = onRelatedClick,
+                        onBack = { showRelatedDialog = false },
+                    )
+                } else {
+                    eu.kanade.tachiyomi.ui.entries.anime.RelatedAnimesScreen(
+                        title = stringRes("pref_source_relations", "Relations"),
+                        items = relatedList,
+                        onItemClick = onRelatedClick,
+                        onBack = { showRelatedDialog = false },
+                    )
+                }
+            }
+        }
     }
 
     if (showRecommendsDialog) {

@@ -382,9 +382,13 @@ fun MultiTrackerDialog(
                             if (entry.mediaType == MediaType.ANIME) {
                                 val uiEntries = remember(loggedInTrackers, existingTracks) {
                                     loggedInTrackers.map { tracker ->
-                                        val linked = existingTracks.firstOrNull { it.trackerId == tracker.id }
+                                        val item = AnimeTrackItem(
+                                            track = existingTracks.firstOrNull { it.trackerId == tracker.id },
+                                            tracker = tracker,
+                                        )
+                                        val linked = item.track
                                         val statusLabel = linked?.let { t ->
-                                            tracker.statusLabels(MediaType.ANIME)
+                                            item.tracker.statusLabels(MediaType.ANIME)
                                                 .firstOrNull { it.first == t.status }
                                                 ?.second
                                                 ?: strings.getOrDefault("desktop_watching_fallback", "In progress")
@@ -393,9 +397,9 @@ fun MultiTrackerDialog(
                                             if (t.score % 1.0 == 0.0) "${t.score.toInt()}/10" else "${"%.1f".format(t.score)}/10"
                                         }
                                         AnimeTrackUiEntry(
-                                            trackerId = tracker.id,
-                                            trackerName = tracker.name,
-                                            logoColor = trackerBrandStyle(tracker.id, tracker.name).first,
+                                            trackerId = item.tracker.id,
+                                            trackerName = item.tracker.name,
+                                            logoColor = trackerBrandStyle(item.tracker.id, item.tracker.name).first,
                                             track = linked,
                                             statusLabel = statusLabel,
                                             scoreDisplay = scoreDisplay,
@@ -457,9 +461,13 @@ fun MultiTrackerDialog(
                             } else {
                                 val uiEntries = remember(loggedInTrackers, existingTracks) {
                                     loggedInTrackers.map { tracker ->
-                                        val linked = existingTracks.firstOrNull { it.trackerId == tracker.id }
+                                        val item = eu.kanade.tachiyomi.ui.entries.manga.track.MangaTrackItem(
+                                            track = existingTracks.firstOrNull { it.trackerId == tracker.id },
+                                            tracker = tracker,
+                                        )
+                                        val linked = item.track
                                         val statusLabel = linked?.let { t ->
-                                            tracker.statusLabels(MediaType.MANGA)
+                                            item.tracker.statusLabels(MediaType.MANGA)
                                                 .firstOrNull { it.first == t.status }
                                                 ?.second
                                                 ?: strings.getOrDefault("reading", "Reading")
@@ -468,9 +476,9 @@ fun MultiTrackerDialog(
                                             if (t.score % 1.0 == 0.0) "${t.score.toInt()}/10" else "${"%.1f".format(t.score)}/10"
                                         }
                                         MangaTrackUiEntry(
-                                            trackerId = tracker.id,
-                                            trackerName = tracker.name,
-                                            logoColor = trackerBrandStyle(tracker.id, tracker.name).first,
+                                            trackerId = item.tracker.id,
+                                            trackerName = item.tracker.name,
+                                            logoColor = trackerBrandStyle(item.tracker.id, item.tracker.name).first,
                                             track = linked,
                                             statusLabel = statusLabel,
                                             scoreDisplay = scoreDisplay,

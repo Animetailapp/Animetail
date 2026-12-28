@@ -157,8 +157,12 @@ import eu.kanade.presentation.more.computeFolderBytes
 import eu.kanade.presentation.more.copyTextToClipboard
 
 @Composable
-fun CategoriesManagerScreen(appState: DesktopAppState) {
-    var activeType by remember { mutableStateOf(MediaType.ANIME) }
+fun CategoriesManagerScreen(
+    appState: DesktopAppState,
+    initialType: MediaType = MediaType.ANIME,
+    embedded: Boolean = false,
+) {
+    var activeType by remember(initialType) { mutableStateOf(initialType) }
     val dbVersion by appState.db.changes.collectAsState()
     var showCreateDialog by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<CategoryItem?>(null) }
@@ -170,28 +174,30 @@ fun CategoriesManagerScreen(appState: DesktopAppState) {
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        ToolTopBar(
-            title = stringRes("categories", "Categories"),
-            onBack = { appState.pop() },
-            actions = {
-                FilledTonalButton(onClick = { showCreateDialog = true }) {
-                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringRes("action_add", "Add"))
-                }
-            },
-        )
-        PrimaryTabRow(selectedTabIndex = if (activeType == MediaType.ANIME) 0 else 1) {
-            Tab(
-                selected = activeType == MediaType.ANIME,
-                onClick = { activeType = MediaType.ANIME },
-                text = { Text(stringRes("label_anime", "Anime")) },
+        if (!embedded) {
+            ToolTopBar(
+                title = stringRes("categories", "Categories"),
+                onBack = { appState.pop() },
+                actions = {
+                    FilledTonalButton(onClick = { showCreateDialog = true }) {
+                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringRes("action_add", "Add"))
+                    }
+                },
             )
-            Tab(
-                selected = activeType == MediaType.MANGA,
-                onClick = { activeType = MediaType.MANGA },
-                text = { Text(stringRes("label_manga", "Manga")) },
-            )
+            PrimaryTabRow(selectedTabIndex = if (activeType == MediaType.ANIME) 0 else 1) {
+                Tab(
+                    selected = activeType == MediaType.ANIME,
+                    onClick = { activeType = MediaType.ANIME },
+                    text = { Text(stringRes("label_anime", "Anime")) },
+                )
+                Tab(
+                    selected = activeType == MediaType.MANGA,
+                    onClick = { activeType = MediaType.MANGA },
+                    text = { Text(stringRes("label_manga", "Manga")) },
+                )
+            }
         }
 
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {

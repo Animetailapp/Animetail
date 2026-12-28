@@ -2,20 +2,35 @@ package eu.kanade.tachiyomi.ui.player.cast
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.animetail.desktop.player.CastPlaybackStatus
 import com.animetail.desktop.player.CastSessionManager
+import eu.kanade.tachiyomi.ui.player.cast.components.CastButton
 import eu.kanade.tachiyomi.ui.player.cast.components.ConnectedCast
+import eu.kanade.tachiyomi.ui.player.cast.components.google.GoogleCastVolumeSheet
 import eu.kanade.tachiyomi.ui.player.cast.direct.ui.CastTransportControls
 import eu.kanade.tachiyomi.ui.player.cast.direct.ui.CastTransportState
+import eu.kanade.tachiyomi.ui.player.cast.direct.ui.CastVolumeButton
 import eu.kanade.tachiyomi.ui.player.cast.direct.ui.NowPlayingPanel
+import kotlin.math.abs
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CastControlsScreen(
     onSeek: (Double) -> Unit = {},
@@ -23,9 +38,11 @@ fun CastControlsScreen(
 ) {
     val state by CastSessionManager.state.collectAsState()
     val connected = state.status != CastPlaybackStatus.DISCONNECTED
+    var showVolumeSheet by remember { mutableStateOf(false) }
+
     Column(
         modifier = modifier.fillMaxSize().padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         state.connectedDevice?.let { device ->
             ConnectedCast(
@@ -43,18 +60,54 @@ fun CastControlsScreen(
             durationSeconds = state.durationSeconds,
             onSeek = onSeek,
         )
-        CastTransportControls(
-            state = CastTransportState(
-                canControl = connected,
-                canPlay = connected,
-                isPlaying = state.status == CastPlaybackStatus.PLAYING,
-                loading = state.status == CastPlaybackStatus.LOADING,
-                hasPrevious = state.currentIndex > 0,
-                hasNext = state.currentIndex in 0 until state.queue.lastIndex,
-            ),
-            onPrevious = { CastSessionManager.previous() },
-            onPlayPause = { CastSessionManager.togglePlayPause() },
-            onNext = { CastSessionManager.next() },
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CastButton(
+                status = state.status,
+                onClick = { if (connected) CastSessionManager.disconnect() },
+            )
+            CastTransportControls(
+                state = CastTransportState(
+                    canControl = connected,
+                    canPlay = connected,
+                    isPlaying = state.status == CastPlaybackStatus.PLAYING,
+                    loading = state.status == CastPlaybackStatus.LOADING,
+                    hasPrevious = state.currentIndex > 0,
+                    hasNext = state.currentIndex in 0 until state.queue.lastIndex,
+                ),
+                onPrevious = { CastSessionManager.previous() },
+                onPlayPause = { CastSessionManager.togglePlayPause() },
+                onNext = { CastSessionManager.next() },
+            )
+            CastVolumeButton(
+                muted = state.muted,
+                onClick = { if (connected) showVolumeSheet = true },
+            )
+        }
+        if (connected) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                CastPlaybackSpeed.SPEEDS.forEach { speed ->
+                    FilterChip(
+                        selected = abs(state.speed - speed) < 0.01f,
+                        onClick = { CastSessionManager.chooseSpeed(speed) },
+                        label = { Text("${speed}x") },
+                    )
+                }
+            }
+        }
+    }
+
+    if (showVolumeSheet) {
+        GoogleCastVolumeSheet(
+            deviceName = state.connectedDevice?.name ?: "Cast",
+            volume = state.volume,
+            muted = state.muted,
+            onVolumeChange = { CastSessionManager.setVolume(it) },
+            onToggleMute = { CastSessionManager.toggleMute() },
+            onDismiss = { showVolumeSheet = false },
         )
     }
 }
