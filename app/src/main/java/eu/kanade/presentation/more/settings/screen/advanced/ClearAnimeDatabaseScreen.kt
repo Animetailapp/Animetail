@@ -24,11 +24,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -87,9 +84,9 @@ fun ClearAnimeDatabaseScreen() {
     val viewModel = metroViewModel<ClearAnimeDatabaseViewModel>()
     val state by viewModel.state.collectAsState()
     val scope = rememberCoroutineScope()
-    val confirmClear by remember { context.appGraph.libraryPreferences.confirmDatabaseClear }.collectAsState()
-
-    var keepWatchedAnime by rememberSaveable { mutableStateOf(true) }
+    val libraryPreferences = remember { context.appGraph.libraryPreferences }
+    val confirmClear by libraryPreferences.confirmDatabaseClear.collectAsState()
+    val keepWatchedAnime by libraryPreferences.keepWatchedAnimeOnClear.collectAsState()
 
     fun clearSelected() {
         scope.launchUI {
@@ -185,7 +182,7 @@ fun ClearAnimeDatabaseScreen() {
                                     label = TLMR.strings.clear_db_keep_seen,
                                     warning = TLMR.strings.clear_db_seen_warning,
                                     checked = keepWatchedAnime,
-                                    onCheckedChange = { keepWatchedAnime = it },
+                                    onCheckedChange = libraryPreferences.keepWatchedAnimeOnClear::set,
                                 )
                             }
                             items(s.items) { sourceWithCount ->

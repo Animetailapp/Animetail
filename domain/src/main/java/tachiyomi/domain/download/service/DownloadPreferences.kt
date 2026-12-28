@@ -126,6 +126,11 @@ class DownloadPreferences(
         true,
     )
 
+    val saveMp4Directly: Preference<Boolean> = preferenceStore.getBoolean(
+        "download_mp4_directly",
+        true,
+    )
+
     val convertDownloads: Preference<Boolean> = preferenceStore.getBoolean("download_convert", false)
 
     val conversionPreset: Preference<DownloadConversionPreset> = preferenceStore.getEnum(
