@@ -150,6 +150,10 @@ import com.animetail.desktop.ui.components.LoadingState
 import com.animetail.desktop.ui.components.MediaPosterCard
 import com.animetail.desktop.ui.components.SearchTopAppBar
 import com.animetail.desktop.ui.components.SourceFilterDialog
+import eu.kanade.tachiyomi.ui.browse.anime.extension.details.AnimeExtensionDetailsViewModel
+import eu.kanade.tachiyomi.ui.browse.anime.extension.details.AnimeSourcePreferencesScreen
+import eu.kanade.tachiyomi.ui.browse.manga.extension.details.MangaExtensionDetailsViewModel
+import eu.kanade.tachiyomi.ui.browse.manga.extension.details.MangaSourcePreferencesScreen
 import com.animetail.desktop.ui.components.SourcePreferencesDialog
 import com.animetail.desktop.ui.components.SwitchPreferenceWidget
 import com.animetail.desktop.ui.components.openUrlInBrowser
@@ -374,16 +378,19 @@ fun ExtensionDetailsScreen(
 
                     val trustedPkgs by appState.extensionManager.trustedPkgs.collectAsState()
                     val isTrusted = ext.pkgName in trustedPkgs
+                    val isMangaOnly = ext.mangaSources.isNotEmpty() && ext.animeSources.isEmpty()
+                    val animeVm = remember(ext) { AnimeExtensionDetailsViewModel(appState.extensionManager, ext) }
+                    val mangaVm = remember(ext) { MangaExtensionDetailsViewModel(appState.extensionManager, ext) }
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Button(
                             onClick = {
-                                if (isTrusted) {
-                                    appState.extensionManager.untrustExtension(ext.pkgName)
+                                if (isMangaOnly) {
+                                    mangaVm.setTrusted(!isTrusted)
                                 } else {
-                                    appState.extensionManager.trustExtension(ext.pkgName)
+                                    animeVm.setTrusted(!isTrusted)
                                 }
                             },
                             modifier = Modifier.weight(1f),
@@ -466,14 +473,34 @@ fun ExtensionDetailsScreen(
 
     prefsSourceId?.let { srcId ->
         val name = sourceItems.firstOrNull { it.first == srcId }?.second ?: ext.name
-        SourcePreferencesDialog(
-            sourceName = name,
-            animeSource = appState.extensionManager.getAnimeSource(srcId),
-            mangaSource = appState.extensionManager.getMangaSource(srcId),
-            prefsContext = prefsContext,
-            appState = appState,
-            onDismiss = { prefsSourceId = null },
-        )
+        val animeSrc = appState.extensionManager.getAnimeSource(srcId)
+        val mangaSrc = appState.extensionManager.getMangaSource(srcId)
+        if (mangaSrc != null && animeSrc == null) {
+            MangaSourcePreferencesScreen(
+                sourceName = name,
+                mangaSource = mangaSrc,
+                prefsContext = prefsContext,
+                appState = appState,
+                onDismiss = { prefsSourceId = null },
+            )
+        } else if (animeSrc != null) {
+            AnimeSourcePreferencesScreen(
+                sourceName = name,
+                animeSource = animeSrc,
+                prefsContext = prefsContext,
+                appState = appState,
+                onDismiss = { prefsSourceId = null },
+            )
+        } else {
+            SourcePreferencesDialog(
+                sourceName = name,
+                animeSource = animeSrc,
+                mangaSource = mangaSrc,
+                prefsContext = prefsContext,
+                appState = appState,
+                onDismiss = { prefsSourceId = null },
+            )
+        }
     }
 }
 

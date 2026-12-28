@@ -149,6 +149,10 @@ import com.animetail.desktop.ui.components.ListGroupHeader
 import com.animetail.desktop.ui.components.LoadingState
 import com.animetail.desktop.ui.components.MediaPosterCard
 import com.animetail.desktop.ui.components.SearchTopAppBar
+import eu.kanade.tachiyomi.ui.browse.anime.extension.details.AnimeSourcePreferencesScreen
+import eu.kanade.tachiyomi.ui.browse.anime.source.browse.SourceFilterAnimeDialog
+import eu.kanade.tachiyomi.ui.browse.manga.extension.details.MangaSourcePreferencesScreen
+import eu.kanade.tachiyomi.ui.browse.manga.source.browse.SourceFilterMangaDialog
 import com.animetail.desktop.ui.components.SourceFilterDialog
 import com.animetail.desktop.ui.components.SourcePreferencesDialog
 import com.animetail.desktop.ui.components.SwitchPreferenceWidget
@@ -912,44 +916,84 @@ fun SourceCatalogScreen(
     }
 
     if (showFiltersDialog) {
-        SourceFilterDialog(
-            sourceName = source.name,
-            animeFilters = activeAnimeFilters,
-            mangaFilters = activeMangaFilters,
-            onApplyAnime = { updated ->
-                activeAnimeFilters = updated
-                showFiltersDialog = false
-                if (mode == 2) load(reset = true) else mode = 2
-            },
-            onApplyManga = { updated ->
-                activeMangaFilters = updated
-                showFiltersDialog = false
-                if (mode == 2) load(reset = true) else mode = 2
-            },
-            onSaveToFeed = { savedName ->
-                appState.db.upsertFeedItem(
-                    FeedSavedSearchItem(
-                        mediaType = source.mediaType,
-                        sourceId = source.id,
-                        name = savedName.ifBlank { source.name },
-                        query = query.trim(),
-                    ),
-                )
-                appState.showMessage("${strings.getOrDefault("action_save", "Saved")}: $savedName")
-            },
-            onDismiss = { showFiltersDialog = false },
-        )
+        val saveToFeed: (String) -> Unit = { savedName ->
+            appState.db.upsertFeedItem(
+                FeedSavedSearchItem(
+                    mediaType = source.mediaType,
+                    sourceId = source.id,
+                    name = savedName.ifBlank { source.name },
+                    query = query.trim(),
+                ),
+            )
+            appState.showMessage("${strings.getOrDefault("action_save", "Saved")}: $savedName")
+        }
+        val animeFilters = activeAnimeFilters
+        val mangaFilters = activeMangaFilters
+        if (source.mediaType == MediaType.MANGA && mangaFilters != null) {
+            SourceFilterMangaDialog(
+                sourceName = source.name,
+                filters = mangaFilters,
+                onApply = { updated ->
+                    activeMangaFilters = updated
+                    showFiltersDialog = false
+                    if (mode == 2) load(reset = true) else mode = 2
+                },
+                onSaveToFeed = saveToFeed,
+                onDismiss = { showFiltersDialog = false },
+            )
+        } else if (animeFilters != null) {
+            SourceFilterAnimeDialog(
+                sourceName = source.name,
+                filters = animeFilters,
+                onApply = { updated ->
+                    activeAnimeFilters = updated
+                    showFiltersDialog = false
+                    if (mode == 2) load(reset = true) else mode = 2
+                },
+                onSaveToFeed = saveToFeed,
+                onDismiss = { showFiltersDialog = false },
+            )
+        } else {
+            SourceFilterDialog(
+                sourceName = source.name,
+                animeFilters = animeFilters,
+                mangaFilters = mangaFilters,
+                onApplyAnime = { updated ->
+                    activeAnimeFilters = updated
+                    showFiltersDialog = false
+                    if (mode == 2) load(reset = true) else mode = 2
+                },
+                onApplyManga = { updated ->
+                    activeMangaFilters = updated
+                    showFiltersDialog = false
+                    if (mode == 2) load(reset = true) else mode = 2
+                },
+                onSaveToFeed = saveToFeed,
+                onDismiss = { showFiltersDialog = false },
+            )
+        }
     }
 
     if (showPrefsDialog) {
-        SourcePreferencesDialog(
-            sourceName = source.name,
-            animeSource = appState.extensionManager.getAnimeSource(source.id),
-            mangaSource = appState.extensionManager.getMangaSource(source.id),
-            prefsContext = prefsContext,
-            appState = appState,
-            onDismiss = { showPrefsDialog = false },
-        )
+        val animeSrc = appState.extensionManager.getAnimeSource(source.id)
+        val mangaSrc = appState.extensionManager.getMangaSource(source.id)
+        if (source.mediaType == MediaType.MANGA && mangaSrc != null) {
+            MangaSourcePreferencesScreen(
+                sourceName = source.name,
+                mangaSource = mangaSrc,
+                prefsContext = prefsContext,
+                appState = appState,
+                onDismiss = { showPrefsDialog = false },
+            )
+        } else if (animeSrc != null) {
+            AnimeSourcePreferencesScreen(
+                sourceName = source.name,
+                animeSource = animeSrc,
+                prefsContext = prefsContext,
+                appState = appState,
+                onDismiss = { showPrefsDialog = false },
+            )
+        }
     }
 }
 

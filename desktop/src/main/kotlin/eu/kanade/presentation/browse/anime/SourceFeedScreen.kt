@@ -128,6 +128,8 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.animetail.desktop.core.LibraryDisplayMode
 import com.animetail.desktop.data.FeedSavedSearchItem
+import eu.kanade.tachiyomi.ui.browse.anime.source.browse.SavedSearchItem
+import eu.kanade.tachiyomi.ui.browse.anime.source.feed.SourceFeedScreenModel
 import com.animetail.desktop.data.MediaEntry
 import com.animetail.desktop.data.MediaType
 import com.animetail.desktop.extensions.DesktopSourceDescriptor
@@ -194,8 +196,9 @@ fun SourceFeedScreen(
 ) {
     val dbVersion by appState.db.changes.collectAsState()
     val listState = rememberLazyListState()
+    val feedModel = remember(appState, source) { SourceFeedScreenModel(appState, source) }
     val savedSearches = remember(dbVersion, source.id, source.mediaType) {
-        appState.db.getFeedItems().filter { it.sourceId == source.id && it.mediaType == source.mediaType }
+        feedModel.getSavedFeeds().map { SavedSearchItem.fromFeedItem(it) }
     }
     var refreshTick by remember { mutableIntStateOf(0) }
     var loading by remember { mutableStateOf(false) }
