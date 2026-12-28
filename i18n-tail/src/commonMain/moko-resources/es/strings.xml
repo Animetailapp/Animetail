@@ -769,4 +769,6 @@
   <string name="track_no_services_available">Ninguno de tus servicios de seguimiento conectados admite esta entrada</string>
   <string name="clear_db_keep_seen">Conservar títulos con episodios vistos</string>
   <string name="clear_db_seen_warning">Se perderán los episodios vistos y el progreso de los títulos fuera de tu biblioteca</string>
+  <string name="pref_player_dex_fullscreen">Pantalla completa en Samsung DeX</string>
+  <string name="pref_player_dex_fullscreen_summary">Oculta la barra de título de la ventana mientras el reproductor está abierto</string>
 </resources>
