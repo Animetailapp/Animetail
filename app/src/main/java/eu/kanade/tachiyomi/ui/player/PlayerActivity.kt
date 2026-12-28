@@ -110,11 +110,13 @@ import eu.kanade.tachiyomi.util.system.toShareIntent
 import eu.kanade.tachiyomi.util.system.toast
 import `is`.xyz.mpv.MPV
 import `is`.xyz.mpv.MPVNode
+import `is`.xyz.mpv.Utils
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
@@ -147,6 +149,7 @@ import java.io.OutputStream
 import java.util.Calendar
 import kotlin.math.ceil
 import kotlin.math.floor
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 class PlayerActivity : BaseActivity() {
@@ -1000,6 +1003,7 @@ class PlayerActivity : BaseActivity() {
                 viewModel.isLoading.update { false }
                 // Read from mpv: the observed position can still be the previous file's
                 viewModel.onPlaybackRestart(playbackId, mpv.getPropertyDouble("time-pos")?.toFloat() ?: 0f)
+                updateDiscordRPCAfterSeek()
             }
 
             MPV.mpvEvent.MPV_EVENT_END_FILE -> {
@@ -1838,10 +1842,40 @@ class PlayerActivity : BaseActivity() {
     }
 
     // AM (DISCORD) -->
+    private var hidePausedActivityJob: Job? = null
+
+    /** The video is also paused in the player while it plays on a cast device, that doesn't count. */
+    private fun isPausedHere() = viewModel.paused.value && !viewModel.isCasting.value
+
+    private fun hideActivityIfStillPaused(): Job? {
+        val minutes = connectionsPreferences.discordHidePausedAfter().get()
+        if (minutes == 0 || !isPausedHere()) return null
+        return viewModel.viewModelScope.launchIO {
+            delay(minutes.minutes)
+            DiscordRPCService.hideWhilePaused(applicationContext)
+        }
+    }
+
+    private var seekActivityJob: Job? = null
+
+    /** Discord counts the time by itself, so it needs the new position. Seeks in a row are sent as one. */
+    private fun updateDiscordRPCAfterSeek() {
+        seekActivityJob?.cancel()
+        seekActivityJob = viewModel.viewModelScope.launchIO {
+            delay(1.seconds)
+            updateDiscordRPC(exitingPlayer = false)
+        }
+    }
+
     private fun updateDiscordRPC(exitingPlayer: Boolean) {
         if (!connectionsPreferences.enableDiscordRPC().get()) return
+        seekActivityJob?.cancel()
+        hidePausedActivityJob?.cancel()
+        if (!exitingPlayer) hidePausedActivityJob = hideActivityIfStillPaused()
 
-        viewModel.viewModelScope.launchIO {
+        // The view model's scope is cancelled while the player closes, before the activity could be hidden
+        val scope = if (exitingPlayer) appGraph.coroutineScope else viewModel.viewModelScope
+        scope.launchIO {
             try {
                 if (!exitingPlayer) {
                     val timePos = mpv.getPropertyInt("time-pos") ?: return@launchIO
@@ -1882,11 +1916,12 @@ class PlayerActivity : BaseActivity() {
                             ),
                             startTimestamp = startTimestamp.timeInMillis,
                             endTimestamp = endTimestamp.timeInMillis,
+                            pausedAt = Utils.prettyTime(timePos).takeIf { isPausedHere() },
                         ),
                     )
                 } else {
                     val lastUsedScreen = DiscordRPCService.lastUsedScreen
-                    DiscordRPCService.setAnimeScreen(this@PlayerActivity, lastUsedScreen)
+                    DiscordRPCService.setAnimeScreen(applicationContext, lastUsedScreen)
                 }
             } catch (e: Exception) {
                 logcat(LogPriority.ERROR) { "Error updating Discord RPC: ${e.message}" }
