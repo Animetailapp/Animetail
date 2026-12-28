@@ -35,6 +35,8 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import logcat.LogPriority
 import mihon.domain.migration.usecases.MigrateMangaUseCase
+import mihon.domain.upcoming.manga.NamedChapter
+import mihon.domain.upcoming.manga.latestChapterNumber
 import mihon.feature.migration.list.models.MigratingManga
 import mihon.feature.migration.list.models.MigratingManga.SearchResult
 import mihon.feature.migration.list.search.SmartSourceSearchEngine
@@ -89,7 +91,7 @@ class MangaMigrationListViewModel(
                 .map {
                     async {
                         val manga = getManga.await(it) ?: return@async null
-                        val chapterInfo = getChapterInfo(it)
+                        val chapterInfo = getChapterInfo(manga)
                         MigratingManga(
                             manga = manga,
                             chapterCount = chapterInfo.chapterCount,
@@ -106,9 +108,12 @@ class MangaMigrationListViewModel(
         }
     }
 
-    private suspend fun getChapterInfo(id: Long) = getChaptersByMangaId.await(id).let { chapters ->
+    private suspend fun getChapterInfo(manga: Manga) = getChaptersByMangaId.await(manga.id).let { chapters ->
         ChapterInfo(
-            latestChapter = chapters.maxOfOrNull { it.chapterNumber },
+            latestChapter = latestChapterNumber(
+                mangaTitle = manga.title,
+                chapters = chapters.map { NamedChapter(it.name, it.chapterNumber, it.dateUpload) },
+            ),
             chapterCount = chapters.size,
         )
     }
@@ -193,7 +198,7 @@ class MangaMigrationListViewModel(
 
             val localManga = networkToLocalManga.await(searchResult)
             fetchChapters(localManga, source)
-            localManga to getChapterInfo(localManga.id)
+            localManga to getChapterInfo(localManga)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -313,7 +318,7 @@ class MangaMigrationListViewModel(
     }
 
     private suspend fun Manga.toSuccessSearchResult(): SearchResult.Success {
-        val chapterInfo = getChapterInfo(id)
+        val chapterInfo = getChapterInfo(this)
         return SearchResult.Success(
             manga = this,
             chapterCount = chapterInfo.chapterCount,
