@@ -40,8 +40,8 @@ fun migratedChapterProgress(
 }
 
 /**
- * A one-shot has no number to match by. Being the only chapter on both sides isn't enough: the names have to agree, or
- * both have to be the name of a one-shot.
+ * A one-shot has no number to match by. Being the only chapter on both sides isn't enough: they need the same name, or,
+ * when both only have the name of a one-shot, which any manga can have, the same manga title.
  */
 private fun isSameOneShot(
     currentTitle: String,
@@ -51,12 +51,16 @@ private fun isSameOneShot(
 ): Boolean {
     val current = currentChapters.singleOrNull() ?: return false
     val target = targetChapters.singleOrNull() ?: return false
-    return current.name.trim().equals(target.name.trim(), ignoreCase = true) ||
-        (current.isNamedAsOneShot(currentTitle) && target.isNamedAsOneShot(targetTitle))
+    if (current.isNamedAsOneShot(currentTitle) && target.isNamedAsOneShot(targetTitle)) {
+        return currentTitle.isSameNameAs(targetTitle)
+    }
+    return current.name.isSameNameAs(target.name)
 }
 
 private fun Chapter.isNamedAsOneShot(mangaTitle: String) =
-    OneShotName.containsMatchIn(name) || name.trim().equals(mangaTitle.trim(), ignoreCase = true)
+    OneShotName.containsMatchIn(name) || name.isSameNameAs(mangaTitle)
+
+private fun String.isSameNameAs(other: String) = trim().equals(other.trim(), ignoreCase = true)
 
 private fun List<Chapter>.numberedAlike() = map { it to 0.0 }
 

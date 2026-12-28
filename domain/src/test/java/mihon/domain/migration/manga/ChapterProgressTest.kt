@@ -56,6 +56,14 @@ class ChapterProgressTest {
     }
 
     @Test
+    fun `nothing moves between the one-shots of two unrelated manga`() {
+        val current = chapter(1, "One-shot", 0.0, read = true).copy(bookmark = true, lastPageRead = 7)
+        val target = listOf(chapter(11, "One-shot", 0.0))
+
+        assertEquals(emptyList<ChapterUpdate>(), migratedChapterProgress("Dawn", listOf(current), "Dusk", target))
+    }
+
+    @Test
     fun `the page, bookmark and fetch date move to the same chapter`() {
         val current = chapter(1, "Chapter 2", 2.0).copy(bookmark = true, lastPageRead = 7, dateFetch = 99)
         val target = listOf(chapter(11, "Chapter 0: Chapter 2", 0.0), chapter(12, "Chapter 0: Chapter 3", 0.0))
