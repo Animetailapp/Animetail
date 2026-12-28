@@ -79,6 +79,7 @@ class PlayerPreferences(
     // Display
 
     fun playerFullscreen() = preferenceStore.getBoolean("player_fullscreen", true)
+    fun dexFullscreen() = preferenceStore.getBoolean("pref_player_dex_fullscreen", true)
     fun hideControls() = preferenceStore.getBoolean("player_hide_controls", false)
     fun displayVolPer() = preferenceStore.getBoolean("pref_display_vol_as_per", true)
     fun showSystemStatusBar() = preferenceStore.getBoolean("pref_show_system_status_bar", false)

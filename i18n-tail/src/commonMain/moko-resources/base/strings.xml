@@ -708,4 +708,6 @@
     <string name="long_press_screenshot">Screenshot options</string>
     <string name="long_press_speed_2x">Hold to play at 2x speed</string>
     <string name="player_sheets_more_screenshot">Screenshot</string>
+    <string name="pref_player_dex_fullscreen">Full screen in older Samsung DeX</string>
+    <string name="pref_player_dex_fullscreen_summary">Hide the title bar while the player is open. Newer versions have their own full screen button</string>
 </resources>

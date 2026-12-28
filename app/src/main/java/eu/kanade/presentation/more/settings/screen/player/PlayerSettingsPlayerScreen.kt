@@ -45,6 +45,7 @@ import eu.kanade.tachiyomi.ui.player.utils.ChapterSkipMode
 import eu.kanade.tachiyomi.util.LocalHttpServerHolder
 import eu.kanade.tachiyomi.util.LocalHttpServerService
 import eu.kanade.tachiyomi.util.formatBinarySize
+import eu.kanade.tachiyomi.util.system.supportsSamsungDex
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
@@ -418,6 +419,12 @@ data object PlayerSettingsPlayerScreen : SearchableSettings {
                     preference = fullScreen,
                     title = stringResource(AYMR.strings.pref_player_fullscreen),
                     enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P,
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = playerPreferences.dexFullscreen(),
+                    title = stringResource(TLMR.strings.pref_player_dex_fullscreen),
+                    subtitle = stringResource(TLMR.strings.pref_player_dex_fullscreen_summary),
+                    enabled = supportsSamsungDex,
                 ),
                 Preference.PreferenceItem.SwitchPreference(
                     preference = hideControls,
