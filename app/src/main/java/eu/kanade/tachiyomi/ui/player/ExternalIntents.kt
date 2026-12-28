@@ -31,6 +31,7 @@ import eu.kanade.tachiyomi.ui.player.controls.components.sheets.HosterState
 import eu.kanade.tachiyomi.ui.player.loader.EpisodeLoader
 import eu.kanade.tachiyomi.ui.player.loader.HosterLoader
 import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
+import eu.kanade.tachiyomi.ui.player.utils.resumePositionMs
 import eu.kanade.tachiyomi.util.system.LocaleHelper
 import eu.kanade.tachiyomi.util.system.isOnline
 import eu.kanade.tachiyomi.util.system.localizedItemName
@@ -748,9 +749,6 @@ internal fun Context.externalEpisodeTitle(anime: Anime, episode: Episode): Strin
 }
 
 internal fun externalPlaybackPosition(episode: Episode, preservePosition: Boolean): Long {
-    return if (episode.seen && (!preservePosition || episode.lastSecondSeen == episode.totalSeconds)) {
-        1L
-    } else {
-        episode.lastSecondSeen
-    }
+    val position = episode.resumePositionMs(preservePosition)
+    return if (episode.seen) position.coerceAtLeast(1L) else position
 }

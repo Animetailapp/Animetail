@@ -21,6 +21,7 @@ import eu.kanade.tachiyomi.ui.player.cast.dlna.DlnaQueueItem
 import eu.kanade.tachiyomi.ui.player.cast.dlna.openDlnaControls
 import eu.kanade.tachiyomi.ui.player.loader.EpisodeLoader
 import eu.kanade.tachiyomi.ui.player.loader.HosterLoader
+import eu.kanade.tachiyomi.ui.player.utils.resumePositionMs
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -421,12 +422,9 @@ class EpisodeCastSender(private val context: Context) {
         return true
     }
 
-    // Same rule as the player: a seen episode starts over unless the user keeps watched positions.
     // The saved position trails the device by up to one save interval, so a live one wins over it.
-    private fun startPositionMs(episode: Episode): Long {
-        val keepsPosition = graph.playerPreferences.preserveWatchingPosition().get()
-        return if (episode.seen && !keepsPosition) 0L else episode.lastSecondSeen
-    }
+    private fun startPositionMs(episode: Episode): Long =
+        episode.resumePositionMs(graph.playerPreferences.preserveWatchingPosition().get())
 
     private fun loadRequest(
         mediaInfo: MediaInfo,
