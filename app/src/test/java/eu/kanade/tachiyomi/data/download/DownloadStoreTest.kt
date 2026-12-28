@@ -157,7 +157,7 @@ class DownloadStoreTest {
         store.addAll(downloads)
         val failure = AnimeDownload.Failure("HTTP error 403", listOf("Server A - 720p"))
         downloads[1].fail(failure)
-        store.updateFailures(listOf(downloads[1]))
+        store.updateStates(listOf(downloads[1]))
 
         val restored = animeStore().restore()
 
@@ -173,9 +173,20 @@ class DownloadStoreTest {
         download.fail(AnimeDownload.Failure("HTTP error 403", emptyList()))
         store.addAll(listOf(download))
         download.resetForRetry()
-        store.updateFailures(listOf(download))
+        store.updateStates(listOf(download))
 
         assertEquals(null, animeStore().restore().single().failure)
+    }
+
+    @Test
+    fun `a paused download is restored as paused`() = runTest {
+        val store = animeStore()
+        val downloads = animeDownloads(1, 2)
+        store.addAll(downloads)
+        downloads[0].paused = true
+        store.updateStates(listOf(downloads[0]))
+
+        assertEquals(listOf(true, false), animeStore().restore().map { it.paused })
     }
 
     @Test
@@ -185,7 +196,7 @@ class DownloadStoreTest {
         store.addAll(listOf(download))
         store.remove(download)
         download.fail(AnimeDownload.Failure("HTTP error 403", emptyList()))
-        store.updateFailures(listOf(download))
+        store.updateStates(listOf(download))
 
         assertEquals(emptyList<Long>(), animeStore().restore().episodeIds())
     }

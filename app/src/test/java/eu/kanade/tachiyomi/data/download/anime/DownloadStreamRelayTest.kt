@@ -258,6 +258,41 @@ class DownloadStreamRelayTest {
         host.requests.size shouldBe 1
     }
 
+    @Test
+    fun `a file saved directly goes on from where it stopped`(@TempDir dir: File) {
+        val fileHost = LimitedHost(Random(5).nextBytes(24 * 1024 * 1024 + 123), maxConnections = 16)
+        val half = 12 * 1024 * 1024 + 7
+        val target = File(dir, "video").apply { writeBytes(fileHost.file.copyOf(half)) }
+        fileHost.start(NanoHTTPD.SOCKET_READ_TIMEOUT, true)
+        val client = OkHttpClient.Builder().dns { listOf(InetAddress.getByName("127.0.0.1")) }.build()
+        val fileRelay = DownloadStreamRelay(client, Headers.headersOf()).open()
+        fileRelay.readAhead = true
+        val url = "http://cdn.example:${fileHost.listeningPort}/video.mp4"
+        val reports = mutableListOf<Long>()
+
+        try {
+            val size = fileRelay.fileSize(url)!!
+            size shouldBe fileHost.file.size.toLong()
+            fileHost.parts.set(0)
+            fileRelay.downloadFile(url, size, target) { reports += it }
+        } finally {
+            fileRelay.stop()
+            fileHost.stop()
+        }
+
+        target.readBytes().contentEquals(fileHost.file) shouldBe true
+        (fileHost.parts.get() in 12..13) shouldBe true
+        reports.first() shouldBe half.toLong()
+    }
+
+    @Test
+    fun `a host that can't send part of a file has no size to save it directly`() {
+        host.ignoreRanges = true
+        startAll()
+
+        relay.fileSize("${host.url}/seg005.ts").shouldBeNull()
+    }
+
     private fun downloadFrom(fileHost: LimitedHost, store: DownloadPartStore? = null): LimitedHost {
         fileHost.start(NanoHTTPD.SOCKET_READ_TIMEOUT, true)
         val client = OkHttpClient.Builder().dns { listOf(InetAddress.getByName("127.0.0.1")) }.build()

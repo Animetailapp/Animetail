@@ -95,7 +95,7 @@ class NotificationReceiver : BroadcastReceiver() {
             // Clear the download queue
             ACTION_CLEAR_DOWNLOADS -> mangaDownloadManager.clearQueue()
 
-            ACTION_RESUME_ANIME_DOWNLOADS -> animeDownloadManager.startDownloads()
+            ACTION_RESUME_ANIME_DOWNLOADS -> animeDownloadManager.resumeDownloads()
 
             ACTION_PAUSE_ANIME_DOWNLOADS -> animeDownloadManager.pauseDownloads()
 

@@ -55,16 +55,16 @@ class AnimeDownloadStore(
     }
 
     /**
-     * Updates the stored failures of [downloads], keeping their place in the queue. Downloads that were
+     * Updates the stored failure and pause of [downloads], keeping their place in the queue. Downloads that were
      * removed from the store in the meantime aren't added back.
      */
     @Synchronized
-    fun updateFailures(downloads: List<AnimeDownload>) {
+    fun updateStates(downloads: List<AnimeDownload>) {
         preferences.edit {
             downloads.forEach { download ->
                 val key = getKey(download)
                 val stored = preferences.getString(key, null)?.let(::deserialize) ?: return@forEach
-                putString(key, json.encodeToString(stored.copy(failure = download.failure)))
+                putString(key, json.encodeToString(stored.copy(failure = download.failure, paused = download.paused)))
             }
         }
     }
@@ -138,13 +138,14 @@ class AnimeDownloadStore(
         val downloads = mutableListOf<AnimeDownload>()
         if (objs.isNotEmpty()) {
             val cachedAnime = mutableMapOf<Long, Anime?>()
-            for ((animeId, episodeId, _, automatic, failure) in objs) {
+            for ((animeId, episodeId, _, automatic, failure, paused) in objs) {
                 val anime = cachedAnime.getOrPut(animeId) {
                     getAnime.await(animeId)
                 } ?: continue
                 val source = sourceManager.get(anime.source) as? AnimeHttpSource ?: continue
                 val episode = getEpisode.await(episodeId) ?: continue
                 val download = AnimeDownload(source, anime, episode, automatic = automatic)
+                download.paused = paused
                 failure?.let(download::fail)
                 downloads.add(download)
             }
@@ -167,6 +168,7 @@ class AnimeDownloadStore(
             order = counter++,
             automatic = download.automatic,
             failure = download.failure,
+            paused = download.paused,
         )
         return json.encodeToString(obj)
     }
@@ -193,6 +195,7 @@ class AnimeDownloadStore(
  * @param order the order of the download in the queue.
  * @param automatic whether the library update queued it, see [AnimeDownload.automatic].
  * @param failure why it failed, or null if it is still waiting to download.
+ * @param paused whether the user paused it alone, see [AnimeDownload.paused].
  */
 @Serializable
 private data class AnimeDownloadObject(
@@ -201,4 +204,5 @@ private data class AnimeDownloadObject(
     val order: Int,
     val automatic: Boolean = false,
     val failure: AnimeDownload.Failure? = null,
+    val paused: Boolean = false,
 )

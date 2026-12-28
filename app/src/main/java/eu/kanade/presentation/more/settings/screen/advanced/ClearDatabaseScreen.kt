@@ -17,11 +17,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -75,9 +72,9 @@ fun ClearDatabaseScreen() {
     val viewModel = metroViewModel<ClearDatabaseViewModel>()
     val state by viewModel.state.collectAsState()
     val scope = rememberCoroutineScope()
-    val confirmClear by remember { context.appGraph.libraryPreferences.confirmDatabaseClear }.collectAsState()
-
-    var keepReadManga by rememberSaveable { mutableStateOf(true) }
+    val libraryPreferences = remember { context.appGraph.libraryPreferences }
+    val confirmClear by libraryPreferences.confirmDatabaseClear.collectAsState()
+    val keepReadManga by libraryPreferences.keepReadMangaOnClear.collectAsState()
 
     fun clearSelected() {
         scope.launchUI {
@@ -173,7 +170,7 @@ fun ClearDatabaseScreen() {
                                 label = MR.strings.clear_db_exclude_read,
                                 warning = MR.strings.clear_database_history_warning,
                                 checked = keepReadManga,
-                                onCheckedChange = { keepReadManga = it },
+                                onCheckedChange = libraryPreferences.keepReadMangaOnClear::set,
                             )
                         }
                         items(s.items) { sourceWithCount ->
