@@ -269,11 +269,18 @@ class DownloadStreamRelay internal constructor(
         return segment
     }
 
-    /** Fetches a range, opening fewer connections from then on when the host refuses that many. */
+    /**
+     * Fetches a range, opening only as many connections as the host accepted from then on when it refuses one. A
+     * host that refuses the same range again counts them in another way, so it gets just a few.
+     */
     private fun fetchRange(url: HttpUrl, from: Long, to: Long, connections: HostConnections): ByteArray {
         for (attempt in 1 until MAX_ATTEMPTS) {
-            connections.withConnection { fetchRange(url, from, to, isLastAttempt = false) }?.let { return it }
-            connections.reduceTo(CAUTIOUS_PARALLEL_RANGES)
+            connections.withConnection {
+                fetchRange(url, from, to, isLastAttempt = false).also { bytes ->
+                    if (bytes == null) connections.reduceToAccepted(CAUTIOUS_PARALLEL_RANGES)
+                }
+            }?.let { return it }
+            if (attempt > 1) connections.reduceTo(CAUTIOUS_PARALLEL_RANGES)
             Thread.sleep(retryDelayMillis(attempt))
         }
         return connections.withConnection { fetchRange(url, from, to, isLastAttempt = true) }!!

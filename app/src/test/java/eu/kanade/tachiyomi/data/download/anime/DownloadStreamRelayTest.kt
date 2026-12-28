@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.data.download.anime
 
 import fi.iki.elonen.NanoHTTPD
+import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
@@ -209,6 +210,15 @@ class DownloadStreamRelayTest {
     }
 
     @Test
+    fun `a file is downloaded over as many connections as the host accepts`() {
+        val fileHost = downloadFrom(LimitedHost(Random(4).nextBytes(48 * 1024 * 1024), maxConnections = 10))
+
+        (fileHost.refused.get() in 1..12) shouldBe true
+        // The first 16 requests alone reach the host's limit, so only the later ones tell
+        fileHost.mostActiveAfterRefusal.get() shouldBeGreaterThan 6
+    }
+
+    @Test
     fun `a host that answers a whole file with 200 is still read in parts`() {
         val file = Random(3).nextBytes(24 * 1024 * 1024)
         val fileHost =
@@ -278,6 +288,7 @@ class DownloadStreamRelayTest {
     ) : NanoHTTPD("127.0.0.1", 0) {
         val refused = AtomicInteger()
         val parts = AtomicInteger()
+        val mostActiveAfterRefusal = AtomicInteger()
         private val active = AtomicInteger()
 
         override fun serve(session: IHTTPSession): Response {
@@ -289,7 +300,10 @@ class DownloadStreamRelayTest {
                 refused.incrementAndGet()
                 return newFixedLengthResponse(Response.Status.TOO_MANY_REQUESTS, MIME_PLAINTEXT, "")
             }
-            parts.incrementAndGet()
+            // The first requests are sent before the relay knows of any refusal
+            if (parts.incrementAndGet() > 2 * maxConnections) {
+                mostActiveAfterRefusal.accumulateAndGet(active.get(), ::maxOf)
+            }
             return part(start.toInt(), end.toInt()).apply {
                 data = SlowBody(data, end.toInt() - start.toInt() + 1) { active.decrementAndGet() }
             }
