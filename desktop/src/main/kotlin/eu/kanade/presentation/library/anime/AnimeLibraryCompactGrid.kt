@@ -7,6 +7,7 @@ import com.animetail.desktop.core.AppSettings
 import com.animetail.desktop.core.LibraryDisplayMode
 import com.animetail.desktop.data.MediaEntry
 import com.animetail.desktop.extensions.SmartUpdateSchedule
+import eu.kanade.presentation.library.components.CommonAnimeGridItem
 import eu.kanade.presentation.library.components.LazyLibraryGrid
 import eu.kanade.presentation.library.components.LibraryGridCard
 import eu.kanade.presentation.library.components.LibraryGroupHeader
@@ -48,7 +49,7 @@ fun AnimeLibraryCompactGrid(
                 }
             }
             items(group.entries, key = { "${group.key}_${it.id}" }) { entry ->
-                LibraryGridCard(
+                CommonAnimeGridItem(
                     entry = entry,
                     sourceName = sourceNameResolver(entry),
                     sourceLang = sourceLangMap[entry.sourceId].orEmpty(),

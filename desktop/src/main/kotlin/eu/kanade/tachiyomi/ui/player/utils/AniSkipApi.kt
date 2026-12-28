@@ -4,6 +4,7 @@ import eu.kanade.tachiyomi.animesource.model.ChapterType
 import eu.kanade.tachiyomi.animesource.model.TimeStamp
 import eu.kanade.tachiyomi.network.GET
 import eu.kanade.tachiyomi.network.POST
+import tachiyomi.domain.items.episode.segment.model.EpisodeSegment
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -63,6 +64,24 @@ class AniSkipApi(
             }
         }.getOrDefault(0L)
     }
+
+    fun missingDownloadSegments(
+        segments: List<EpisodeSegment>,
+        existingTypes: Set<ChapterType>,
+        fileSize: Long,
+    ): List<TimeStamp> = DownloadSegmentStamps.missingStamps(segments, existingTypes, fileSize)
+
+    fun createChapterUtils(): ChapterUtils = ChapterUtils()
+
+    fun createSkipPlanner(): ChapterSkipPlanner = ChapterSkipPlanner()
+
+    fun createEarlyEndDetector(
+        maxJumpSeconds: Float = 30f,
+        endMarginSeconds: Float = 60f,
+    ): PlaybackEarlyEndDetector = PlaybackEarlyEndDetector(
+        maxJumpSeconds = maxJumpSeconds,
+        endMarginSeconds = endMarginSeconds,
+    )
 }
 
 @Serializable

@@ -35,6 +35,21 @@ class TrackSelect {
         } ?: filtered.firstOrNull()
     }
 
+    fun resolveOriginalLanguageFromCountry(countryCode: String?): String? =
+        OriginalLanguageResolver.fromCountryOfOrigin(countryCode)
+
+    fun selectForAudioTarget(
+        tracks: List<PlayerVideoTrack>,
+        target: AudioLanguageTarget,
+        whitelistRaw: String = "",
+        blacklistRaw: String = "",
+    ): PlayerVideoTrack? = getPreferredTrackIndex(
+        tracks = tracks,
+        whitelistRaw = whitelistRaw,
+        blacklistRaw = blacklistRaw,
+        audioLanguages = target.languages,
+    )
+
     private fun containsLang(track: PlayerVideoTrack, locale: Locale): Boolean {
         val localName = locale.getDisplayName(locale)
         val englishName = locale.getDisplayName(Locale.ENGLISH).substringBefore(" (")

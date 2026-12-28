@@ -12,8 +12,14 @@ import com.animetail.desktop.player.VideoFilterSettings
 import eu.kanade.tachiyomi.ui.player.Panels
 import eu.kanade.tachiyomi.ui.player.controls.components.panels.AudioDelayPanel
 import eu.kanade.tachiyomi.ui.player.controls.components.panels.FilterSlider
+import eu.kanade.tachiyomi.ui.player.controls.components.panels.SubColorType
+import eu.kanade.tachiyomi.ui.player.controls.components.panels.SubtitleAssOverride
 import eu.kanade.tachiyomi.ui.player.controls.components.panels.SubtitleDelayPanel
+import eu.kanade.tachiyomi.ui.player.controls.components.panels.SubtitleSettingsColorsCard
+import eu.kanade.tachiyomi.ui.player.controls.components.panels.SubtitleSettingsTypographyCard
 import eu.kanade.tachiyomi.ui.player.controls.components.panels.SubtitleStyleSection
+import eu.kanade.tachiyomi.ui.player.controls.components.panels.SubtitlesBorderStyle
+import eu.kanade.tachiyomi.ui.player.controls.components.panels.SubtitlesMiscellaneousCard
 
 /**
  * 1:1 desktop port of Android's `PlayerPanels` dispatcher covering every [Panels] mode.
@@ -33,6 +39,8 @@ fun PlayerPanels(
     onSubStyleChange: (SubtitleStyleSettings) -> Unit = {},
     onSubFontChange: (String) -> Unit = {},
     onSubMarginYChange: (Int) -> Unit = {},
+    availableFonts: List<String> = emptyList(),
+    showDetailedSubtitleCards: Boolean = false,
     videoFilters: VideoFilterSettings = VideoFilterSettings(),
     onVideoFiltersChange: (VideoFilterSettings) -> Unit = {},
     onBrightnessChange: (Int) -> Unit = {},
@@ -50,14 +58,63 @@ fun PlayerPanels(
             modifier = modifier,
         )
 
-        Panels.SubtitleSettings -> SubtitleStyleSection(
-            subStyle = subStyle,
-            subFont = subFont,
-            subMarginY = subMarginY,
-            onChange = onSubStyleChange,
-            onFontChange = onSubFontChange,
-            onMarginYChange = onSubMarginYChange,
-        )
+        Panels.SubtitleSettings -> Column(
+            modifier = modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            SubtitleStyleSection(
+                subStyle = subStyle,
+                subFont = subFont,
+                subMarginY = subMarginY,
+                onChange = onSubStyleChange,
+                onFontChange = onSubFontChange,
+                onMarginYChange = onSubMarginYChange,
+            )
+            if (showDetailedSubtitleCards) {
+                SubtitleSettingsTypographyCard(
+                    style = subStyle,
+                    selectedFont = subFont,
+                    availableFonts = availableFonts,
+                    selectedBorderStyle = SubtitlesBorderStyle.OutlineAndShadow,
+                    onStyleChange = onSubStyleChange,
+                    onFontChange = onSubFontChange,
+                    onBorderStyleChange = {},
+                    onResetTypography = { onSubStyleChange(SubtitleStyleSettings()) },
+                )
+                SubtitleSettingsColorsCard(
+                    textColorHex = subStyle.colorHex,
+                    borderColorHex = subStyle.borderColorHex,
+                    backgroundColorHex = "#00000000",
+                    onColorChange = { type, hex ->
+                        when (type) {
+                            SubColorType.Text -> onSubStyleChange(subStyle.copy(colorHex = hex))
+                            SubColorType.Border -> onSubStyleChange(subStyle.copy(borderColorHex = hex))
+                            SubColorType.Background -> Unit
+                        }
+                    },
+                    onResetColor = { type ->
+                        when (type) {
+                            SubColorType.Text -> onSubStyleChange(subStyle.copy(colorHex = "#FFFFFFFF"))
+                            SubColorType.Border -> onSubStyleChange(subStyle.copy(borderColorHex = "#FF000000"))
+                            SubColorType.Background -> Unit
+                        }
+                    },
+                )
+                SubtitlesMiscellaneousCard(
+                    overrideAss = if (subStyle.overrideAss) SubtitleAssOverride.Force else SubtitleAssOverride.No,
+                    subScale = (subStyle.fontSize / 55f).coerceIn(0.5f, 5f),
+                    subPos = subStyle.pos,
+                    onOverrideAssChange = { mode ->
+                        onSubStyleChange(subStyle.copy(overrideAss = mode != SubtitleAssOverride.No))
+                    },
+                    onSubScaleChange = { scale ->
+                        onSubStyleChange(subStyle.copy(fontSize = (scale * 55f).toInt().coerceIn(20, 120)))
+                    },
+                    onSubPosChange = { pos -> onSubStyleChange(subStyle.copy(pos = pos)) },
+                    onResetMisc = { onSubStyleChange(SubtitleStyleSettings()) },
+                )
+            }
+        }
 
         Panels.VideoFilters -> Column(
             modifier = modifier.fillMaxWidth(),

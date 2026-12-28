@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.ui.reader.viewer.webtoon
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -15,6 +16,7 @@ import androidx.compose.ui.unit.dp
 fun WebtoonRecyclerView(
     state: LazyListState,
     itemSpacing: Dp = 0.dp,
+    contentPadding: PaddingValues = PaddingValues(),
     modifier: Modifier = Modifier,
     content: LazyListScope.() -> Unit,
 ) {
@@ -22,6 +24,7 @@ fun WebtoonRecyclerView(
         state = state,
         modifier = modifier.fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally,
+        contentPadding = contentPadding,
         verticalArrangement = Arrangement.spacedBy(itemSpacing),
         content = content,
     )

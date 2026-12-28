@@ -148,6 +148,18 @@ import com.animetail.desktop.ui.components.EmptyState
 import com.animetail.desktop.ui.components.LoadingState
 import com.animetail.desktop.ui.components.pickFileSuspend
 import eu.kanade.tachiyomi.network.NetworkHelper
+import eu.kanade.tachiyomi.ui.reader.model.ReaderPage as DomainReaderPage
+import eu.kanade.tachiyomi.ui.reader.viewer.ReaderPageImageView
+import eu.kanade.tachiyomi.ui.reader.viewer.ReaderThemedContent
+import eu.kanade.tachiyomi.ui.reader.viewer.readerTapGestures
+import eu.kanade.tachiyomi.ui.reader.viewer.pager.Pager
+import eu.kanade.tachiyomi.ui.reader.viewer.pager.PagerPageHolder
+import eu.kanade.tachiyomi.ui.reader.viewer.pager.PagerTransitionHolder
+import eu.kanade.tachiyomi.ui.reader.viewer.webtoon.WebtoonFrame
+import eu.kanade.tachiyomi.ui.reader.viewer.webtoon.WebtoonPageHolder
+import eu.kanade.tachiyomi.ui.reader.viewer.webtoon.WebtoonRecyclerView
+import eu.kanade.tachiyomi.ui.reader.viewer.webtoon.WebtoonTransitionHolder
+import androidx.recyclerview.widget.WebtoonLayoutManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -750,10 +762,10 @@ fun MangaReaderScreen(
         }
     }
 
-    Box(
+    ReaderThemedContent(
+        backgroundColor = bgColor,
         modifier = Modifier
             .fillMaxSize()
-            .background(bgColor)
             .onSizeChanged { viewportSize = it }
             .onPointerEvent(PointerEventType.Scroll) { ev ->
                 if (ev.keyboardModifiers.isCtrlPressed) {
@@ -862,67 +874,68 @@ fun MangaReaderScreen(
                 val webtoonPages = webtoonViewer.adapter.items.filterIsInstance<WebtoonItem.Page>()
                     .mapNotNull { it.page.data }
                     .ifEmpty { pages }
-                Box(
+                val webtoonLayoutManager = remember(webtoonState) { WebtoonLayoutManager(webtoonState) }
+                WebtoonFrame(
                     modifier = Modifier
                         .fillMaxSize()
-                        .pointerInput(tapZoneMode, effectiveReaderMode, viewportSize, settings.readerDoubleTapZoom) {
-                            detectTapGestures(
-                                onTap = { offset -> handleTapAt(offset) },
-                                onDoubleTap = {
-                                    if (settings.readerDoubleTapZoom) {
-                                        targetZoom = if (targetZoom > 1.15f) 1f else 1.85f
-                                    }
-                                },
-                            )
-                        },
+                        .readerTapGestures(
+                            key = Triple(tapZoneMode, effectiveReaderMode, viewportSize to settings.readerDoubleTapZoom),
+                            onTap = { offset -> handleTapAt(offset) },
+                            onDoubleTap = {
+                                if (settings.readerDoubleTapZoom) {
+                                    targetZoom = if (targetZoom > 1.15f) 1f else 1.85f
+                                }
+                            },
+                        ),
                 ) {
-                    LazyColumn(
+                    WebtoonRecyclerView(
                         state = webtoonState,
-                        modifier = Modifier.fillMaxSize(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
+                        itemSpacing = itemGap,
                         contentPadding = PaddingValues(vertical = 52.dp),
-                        verticalArrangement = Arrangement.spacedBy(itemGap),
                     ) {
                         itemsIndexed(webtoonPages, key = { idx, _ -> idx }) { idx, page ->
                             LaunchedEffect(idx) {
                                 currentPage = idx
-                                webtoonViewer.tracker.update(idx, webtoonState.firstVisibleItemScrollOffset.coerceAtLeast(0))
+                                webtoonViewer.tracker.update(idx, webtoonLayoutManager.firstVisibleItemScrollOffset().coerceAtLeast(0))
                             }
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth(maxWidthFraction)
-                                    .pointerInput(page.index, tapZoneMode, viewportSize) {
-                                        detectTapGestures(
-                                            onTap = { localOffset ->
-                                                val centeredX =
-                                                    (viewportSize.width - size.width) / 2f + localOffset.x
-                                                val clampedY = localOffset.y.coerceAtMost(
-                                                    viewportSize.height.toFloat(),
-                                                )
-                                                handleTapAt(Offset(centeredX, clampedY))
-                                            },
-                                            onLongPress = { actionTargetPage = page },
-                                        )
+                            val domainPage = remember(idx, page) { DomainReaderPage(index = idx, data = page) }
+                            val webtoonItemModifier = Modifier
+                                .fillMaxWidth(maxWidthFraction)
+                                .readerTapGestures(
+                                    key = Triple(page.index, tapZoneMode, viewportSize),
+                                    onTap = { localOffset ->
+                                        val centeredX = (viewportSize.width / 2f)
+                                        val clampedY = localOffset.y.coerceAtMost(viewportSize.height.toFloat())
+                                        handleTapAt(Offset(centeredX, clampedY))
                                     },
-                            ) {
-                                ReaderPageImage(
-                                    page = page,
-                                    contentScale = if (effectiveScaleType == ReaderScaleType.STRETCH) {
-                                        ContentScale.FillBounds
-                                    } else {
-                                        ContentScale.FillWidth
-                                    },
+                                    onLongTap = { actionTargetPage = page },
+                                )
+                            if (effectiveScaleType == ReaderScaleType.STRETCH) {
+                                Box(modifier = webtoonItemModifier) {
+                                    ReaderPageImageView(
+                                        page = page,
+                                        contentScale = ContentScale.FillBounds,
+                                        cropBorders = settings.readerCropBorders,
+                                        splitTallImages = settings.readerSplitTallImages,
+                                        colorFilter = colorFilter,
+                                        networkHelper = networkHelper,
+                                    )
+                                }
+                            } else {
+                                WebtoonPageHolder(
+                                    page = domainPage,
                                     cropBorders = settings.readerCropBorders,
                                     splitTallImages = settings.readerSplitTallImages,
                                     colorFilter = colorFilter,
                                     networkHelper = networkHelper,
+                                    modifier = webtoonItemModifier,
                                 )
                             }
                         }
 
                         if (settings.readerShowTransitions) {
                             item(key = "transition_card") {
-                                ChapterTransitionCard(
+                                WebtoonTransitionHolder(
                                     currentChapter = activeChapterState,
                                     prevChapter = prevChapter,
                                     nextChapter = nextChapter,
@@ -1080,7 +1093,7 @@ fun MangaReaderScreen(
                     }
 
                     if (atEnd && settings.readerShowTransitions && !showHud) {
-                        ReaderTransitionView(
+                        PagerTransitionHolder(
                             currentChapter = activeChapterState,
                             prevChapter = prevChapter,
                             nextChapter = nextChapter,
@@ -1114,30 +1127,32 @@ fun MangaReaderScreen(
                     contentScale
                 }
 
-                Box(
+                val activeDomainPage = remember(safeIdx, activePage) {
+                    DomainReaderPage(index = safeIdx, data = activePage)
+                }
+                Pager(
                     modifier = Modifier
                         .fillMaxSize()
-                        .pointerInput(
-                            tapZoneMode,
-                            effectiveReaderMode,
-                            settings.readerInvertTapZones,
-                            settings.readerDualPageSplit,
-                            currentPageIsWide,
-                            splitHalfIndex,
-                            viewportSize,
-                            pages.size,
-                            safeIdx,
-                        ) {
-                            detectTapGestures(
-                                onTap = { offset -> handleTapAt(offset) },
-                                onDoubleTap = {
-                                    if (settings.readerDoubleTapZoom) {
-                                        targetZoom = if (targetZoom > 1.15f) 1f else 2.0f
-                                    }
-                                },
-                                onLongPress = { actionTargetPage = activePage },
-                            )
-                        },
+                        .readerTapGestures(
+                            key = listOf(
+                                tapZoneMode,
+                                effectiveReaderMode,
+                                settings.readerInvertTapZones,
+                                settings.readerDualPageSplit,
+                                currentPageIsWide,
+                                splitHalfIndex,
+                                viewportSize,
+                                pages.size,
+                                safeIdx,
+                            ),
+                            onTap = { offset -> handleTapAt(offset) },
+                            onDoubleTap = {
+                                if (settings.readerDoubleTapZoom) {
+                                    targetZoom = if (targetZoom > 1.15f) 1f else 2.0f
+                                }
+                            },
+                            onLongTap = { actionTargetPage = activePage },
+                        ),
                 ) {
                     val pageKey = "$safeIdx:${dualSplitSide ?: -1}"
                     if (settings.readerAnimateTransitions) {
@@ -1152,7 +1167,7 @@ fun MangaReaderScreen(
                                 modifier = Modifier.fillMaxSize(),
                                 contentAlignment = zoomStartAlignment,
                             ) {
-                                ReaderPageImage(
+                                ReaderPageImageView(
                                     page = activePage,
                                     contentScale = effectiveSingleScale,
                                     cropBorders = settings.readerCropBorders,
@@ -1173,18 +1188,32 @@ fun MangaReaderScreen(
                                 .align(Alignment.Center),
                             contentAlignment = Alignment.Center,
                         ) {
-                            ReaderPageImage(
-                                page = activePage,
-                                contentScale = effectiveSingleScale,
-                                cropBorders = settings.readerCropBorders,
-                                splitTallImages = settings.readerSplitTallImages,
-                                dualPageSplitSide = dualSplitSide,
-                                onWideDetected = { currentPageIsWide = it },
-                                colorFilter = colorFilter,
-                                networkHelper = networkHelper,
-                                fillMaxWidth = effectiveScaleType == ReaderScaleType.FIT_WIDTH ||
-                                    effectiveScaleType == ReaderScaleType.STRETCH,
-                            )
+                            if (dualSplitSide == null &&
+                                effectiveScaleType != ReaderScaleType.FIT_WIDTH &&
+                                effectiveScaleType != ReaderScaleType.STRETCH
+                            ) {
+                                PagerPageHolder(
+                                    page = activeDomainPage,
+                                    contentScale = effectiveSingleScale,
+                                    cropBorders = settings.readerCropBorders,
+                                    splitTallImages = settings.readerSplitTallImages,
+                                    colorFilter = colorFilter,
+                                    networkHelper = networkHelper,
+                                )
+                            } else {
+                                ReaderPageImageView(
+                                    page = activePage,
+                                    contentScale = effectiveSingleScale,
+                                    cropBorders = settings.readerCropBorders,
+                                    splitTallImages = settings.readerSplitTallImages,
+                                    dualPageSplitSide = dualSplitSide,
+                                    onWideDetected = { currentPageIsWide = it },
+                                    colorFilter = colorFilter,
+                                    networkHelper = networkHelper,
+                                    fillMaxWidth = effectiveScaleType == ReaderScaleType.FIT_WIDTH ||
+                                        effectiveScaleType == ReaderScaleType.STRETCH,
+                                )
+                            }
                         }
                     }
                     IconButton(
@@ -1209,7 +1238,7 @@ fun MangaReaderScreen(
                     }
 
                     if (atEnd && settings.readerShowTransitions && !showHud) {
-                        ReaderTransitionView(
+                        PagerTransitionHolder(
                             currentChapter = activeChapterState,
                             prevChapter = prevChapter,
                             nextChapter = nextChapter,

@@ -187,6 +187,7 @@ import eu.kanade.presentation.more.settings.screen.formatBytes
 import eu.kanade.presentation.more.settings.screen.buildSettingsSearchIndex
 import eu.kanade.presentation.more.settings.screen.SettingsSearchEntry
 import eu.kanade.presentation.more.settings.screen.AppearanceSettingsPane
+import eu.kanade.presentation.more.settings.screen.about.OpenSourceLicensesDialog
 import eu.kanade.presentation.more.settings.screen.appearance.AppLanguagePickerDialog
 import eu.kanade.presentation.more.settings.screen.appearance.CustomThemeColorPickerDialog
 import eu.kanade.presentation.more.settings.screen.LibrarySettingsPane
@@ -376,36 +377,7 @@ internal fun AboutSettingsPane(appState: DesktopAppState, highlightedKey: String
     }
 
     if (showLicenses) {
-        val licScroll = rememberScrollState()
-        AlertDialog(
-            onDismissRequest = { showLicenses = false },
-            title = { Text(stringRes("desktop_licenses", "Open-source licenses")) },
-            text = {
-                Box(modifier = Modifier.heightIn(max = 360.dp)) {
-                    Column(
-                        modifier = Modifier.verticalScroll(licScroll).padding(end = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        listOf(
-                            "Animetail — Apache License 2.0",
-                            "Compose Multiplatform / Kotlin — Apache License 2.0",
-                            "libmpv — LGPL-2.1+ / GPL-2.0+",
-                            "OkHttp & Okio — Apache License 2.0",
-                            "Coil 3 — Apache License 2.0",
-                            "Jsoup — MIT License",
-                            "SQLite JDBC — Apache License 2.0",
-                            "JNA — Apache License 2.0 / LGPL-2.1",
-                            "dex2jar — Apache License 2.0",
-                            "apk-parser — BSD 2-Clause",
-                        ).forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
-                    }
-                    DesktopVerticalScrollbar(licScroll)
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showLicenses = false }) { Text(stringRes("action_close", "Close")) }
-            },
-        )
+        OpenSourceLicensesDialog(onDismiss = { showLicenses = false })
     }
 }
 

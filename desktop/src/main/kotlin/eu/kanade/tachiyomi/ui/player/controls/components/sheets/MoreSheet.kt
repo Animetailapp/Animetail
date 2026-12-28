@@ -48,6 +48,8 @@ import com.animetail.desktop.data.CustomButtonItem
 import com.animetail.desktop.i18n.stringRes
 import eu.kanade.presentation.player.components.CustomButtonsFlowRow
 import eu.kanade.presentation.player.components.DockedPlayerSheet
+import eu.kanade.presentation.player.components.SwitchPreference
+import eu.kanade.tachiyomi.ui.player.controls.components.dialogs.IntegerPickerDialog
 
 /**
  * 1:1 desktop port of Android's `MoreSheet`.
@@ -72,6 +74,7 @@ fun MoreSheet(
     modifier: Modifier = Modifier,
 ) {
     var isSleepTimerDialogShown by remember { mutableStateOf(false) }
+    var isCustomTimerPickerShown by remember { mutableStateOf(false) }
 
     DockedPlayerSheet(
         title = stringRes("player_sheets_more_title", "More"),
@@ -109,6 +112,9 @@ fun MoreSheet(
                         )
                     }
                 }
+                TextButton(onClick = { isCustomTimerPickerShown = true }) {
+                    Text(text = stringRes("action_edit", "Minutes"))
+                }
                 TextButton(onClick = onEnterFiltersPanel) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -127,6 +133,31 @@ fun MoreSheet(
                     onTimeSelect = onStartTimer,
                 )
             }
+            if (isCustomTimerPickerShown) {
+                IntegerPickerDialog(
+                    title = stringRes("timer_title", "Sleep timer"),
+                    initialValue = (remainingTimeSeconds / 60).coerceIn(1, 240),
+                    min = 1,
+                    max = 240,
+                    step = 5,
+                    suffix = "min",
+                    onConfirm = { mins ->
+                        isCustomTimerPickerShown = false
+                        onStartTimer(mins)
+                    },
+                    onDismiss = { isCustomTimerPickerShown = false },
+                )
+            }
+            SwitchPreference(
+                value = statisticsPage > 0,
+                onValueChange = { enabled -> onSelectStatisticsPage(if (enabled) 1 else 0) },
+                content = {
+                    Text(
+                        text = stringRes("player_sheets_stats_page_title", "Statistics"),
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                },
+            )
 
             Text(
                 text = stringRes("player_hwdec_mode", "Hardware decoder"),

@@ -183,6 +183,9 @@ import java.util.Locale
 import kotlin.math.abs
 import eu.kanade.presentation.browse.*
 import eu.kanade.presentation.browse.anime.*
+import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.ui.window.Dialog
+import eu.kanade.presentation.browse.anime.SourceFeedOrderScreen
 import eu.kanade.presentation.browse.components.FeedOrderListItem
 import eu.kanade.presentation.browse.components.SourceFeedAddDialog
 import eu.kanade.presentation.browse.SOURCE_BADGE_COLORS
@@ -199,6 +202,7 @@ fun FeedTab(appState: DesktopAppState) {
     val resultsByFeedId = remember { mutableStateMapOf<Long, List<MediaEntry>>() }
     var loadingFeed by remember { mutableStateOf(false) }
     var showAddDialog by remember { mutableStateOf(false) }
+    var showOrderDialog by remember { mutableStateOf(false) }
 
     fun loadAllFeeds() {
         if (feedItems.isEmpty()) return
@@ -246,6 +250,14 @@ fun FeedTab(appState: DesktopAppState) {
                 fontWeight = FontWeight.Bold,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (feedItems.size > 1) {
+                    IconButton(onClick = { showOrderDialog = true }) {
+                        Icon(
+                            Icons.Default.SwapVert,
+                            contentDescription = stringRes("action_sort", "Reorder"),
+                        )
+                    }
+                }
                 IconButton(onClick = { loadAllFeeds() }, enabled = !loadingFeed) {
                     Icon(Icons.Default.Refresh, contentDescription = stringRes("action_retry", "Refresh"))
                 }
@@ -334,6 +346,41 @@ fun FeedTab(appState: DesktopAppState) {
                     }
                 }
                 DesktopVerticalScrollbar(listState)
+            }
+        }
+    }
+
+    if (showOrderDialog) {
+        Dialog(onDismissRequest = { showOrderDialog = false }) {
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.width(520.dp).height(520.dp),
+            ) {
+                SourceFeedOrderScreen(
+                    title = stringRes("feed", "Feed"),
+                    items = feedItems,
+                    subtitleOf = { item ->
+                        val src = sources.firstOrNull {
+                            it.id == item.sourceId && it.mediaType == item.mediaType
+                        }
+                        (src?.name ?: "#${item.sourceId}") +
+                            if (item.query.isNotBlank()) "  •  \"${item.query}\"" else ""
+                    },
+                    onMove = { fromIdx, toIdx ->
+                        if (fromIdx in feedItems.indices && toIdx in feedItems.indices) {
+                            val ids = feedItems.map { it.id }.toMutableList()
+                            val moved = ids.removeAt(fromIdx)
+                            ids.add(toIdx, moved)
+                            appState.db.updateFeedItemOrder(ids)
+                        }
+                    },
+                    onDelete = { item ->
+                        appState.db.deleteFeedItem(item.id)
+                        resultsByFeedId.remove(item.id)
+                    },
+                    onBack = { showOrderDialog = false },
+                )
             }
         }
     }

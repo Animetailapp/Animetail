@@ -221,6 +221,12 @@ internal fun BrowseSettingsPane(
     HighlightableSection("browse_ext", highlightedKey) {
         Column {
             PreferenceGroupHeader(stringRes("label_extensions", "Extensions"))
+            TextPreferenceWidget(
+                title = stringRes("label_anime_extension_repos", "Extension stores"),
+                subtitle = stringRes("label_extensions", "Extensions"),
+                icon = Icons.Default.Extension,
+                onClick = { appState.push(DesktopRoute.ExtensionStores) },
+            )
             SwitchPreferenceWidget(
                 title = stringRes("desktop_check_ext_updates", "Check for extension updates"),
                 checked = settings.checkExtensionUpdates,

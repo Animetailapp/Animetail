@@ -183,6 +183,7 @@ import java.util.Locale
 import kotlin.math.abs
 import eu.kanade.presentation.browse.*
 import eu.kanade.presentation.browse.anime.*
+import eu.kanade.presentation.browse.GlobalSearchResultItems
 import eu.kanade.presentation.browse.anime.components.GlobalAnimeSearchCardRowItem
 import eu.kanade.presentation.browse.anime.components.GlobalAnimeSearchToolbar
 import eu.kanade.presentation.browse.manga.components.GlobalMangaSearchCardRowItem
@@ -494,66 +495,39 @@ fun GlobalSearchScreen(
                                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                                     )
                                 } else {
-                                    LazyRow(
-                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                    ) {
-                                        val hideGlobalItems = result.items.filter { entry ->
-                                            val isFav = Triple(entry.mediaType, entry.sourceId, entry.url) in favoriteKeys
-                                            val hideFlag = settings.hideInLibraryItems ||
-                                                if (entry.mediaType == MediaType.ANIME) {
-                                                    settings.hideInAnimeLibraryItems
-                                                } else {
-                                                    settings.hideInMangaLibraryItems
-                                                }
-                                            !(hideFlag && isFav)
-                                        }
-                                        items(hideGlobalItems, key = { "${src.id}_${it.url}" }) { entry ->
+                                    val hideGlobalItems = result.items.filter { entry ->
+                                        val isFav = Triple(entry.mediaType, entry.sourceId, entry.url) in favoriteKeys
+                                        val hideFlag = settings.hideInLibraryItems ||
+                                            if (entry.mediaType == MediaType.ANIME) {
+                                                settings.hideInAnimeLibraryItems
+                                            } else {
+                                                settings.hideInMangaLibraryItems
+                                            }
+                                        !(hideFlag && isFav)
+                                    }
+                                    GlobalSearchResultItems(
+                                        items = hideGlobalItems,
+                                        isFavorite = { entry ->
+                                            Triple(entry.mediaType, entry.sourceId, entry.url) in favoriteKeys
+                                        },
+                                        onItemClick = { entry -> appState.openOrCreateEntry(entry) },
+                                        onItemLongClick = { entry ->
                                             val key = Triple(entry.mediaType, entry.sourceId, entry.url)
                                             val isFav = key in favoriteKeys
-                                            if (entry.mediaType == MediaType.MANGA) {
-                                                GlobalMangaSearchCardRowItem(
-                                                    title = entry.title,
-                                                    coverUrl = entry.thumbnailUrl,
-                                                    isFavorite = isFav,
-                                                    onClick = { appState.openOrCreateEntry(entry) },
-                                                    onLongClick = {
-                                                        val persistedId = appState.db.upsertEntry(entry)
-                                                        val nextFav = !isFav
-                                                        appState.db.setFavorite(persistedId, nextFav)
-                                                        appState.showMessage(
-                                                            if (nextFav) {
-                                                                "${entry.title} — " +
-                                                                    strings.getOrDefault("in_library", "In library")
-                                                            } else {
-                                                                "${entry.title} — " +
-                                                                    strings.getOrDefault("action_delete", "Removed")
-                                                            },
-                                                        )
-                                                    },
-                                                )
-                                            } else GlobalAnimeSearchCardRowItem(
-                                                title = entry.title,
-                                                coverUrl = entry.thumbnailUrl,
-                                                isFavorite = isFav,
-                                                onClick = { appState.openOrCreateEntry(entry) },
-                                                onLongClick = {
-                                                    val persistedId = appState.db.upsertEntry(entry)
-                                                    val nextFav = !isFav
-                                                    appState.db.setFavorite(persistedId, nextFav)
-                                                    appState.showMessage(
-                                                        if (nextFav) {
-                                                            "${entry.title} — " +
-                                                                strings.getOrDefault("in_library", "In library")
-                                                        } else {
-                                                            "${entry.title} — " +
-                                                                strings.getOrDefault("action_delete", "Removed")
-                                                        },
-                                                    )
+                                            val persistedId = appState.db.upsertEntry(entry)
+                                            val nextFav = !isFav
+                                            appState.db.setFavorite(persistedId, nextFav)
+                                            appState.showMessage(
+                                                if (nextFav) {
+                                                    "${entry.title} — " +
+                                                        strings.getOrDefault("in_library", "In library")
+                                                } else {
+                                                    "${entry.title} — " +
+                                                        strings.getOrDefault("action_delete", "Removed")
                                                 },
                                             )
-                                        }
-                                    }
+                                        },
+                                    )
                                 }
                             }
                         }

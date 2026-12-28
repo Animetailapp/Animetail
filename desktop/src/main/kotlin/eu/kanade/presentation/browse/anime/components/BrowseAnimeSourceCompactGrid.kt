@@ -1,6 +1,8 @@
 package eu.kanade.presentation.browse.anime.components
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import com.animetail.desktop.data.MediaType
+import eu.kanade.presentation.browse.manga.components.BrowseMangaInLibraryBadge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
@@ -56,7 +58,12 @@ fun BrowseAnimeSourceCompactGridItem(
                     .alpha(if (isFavorite) 0.34f else 1f),
             )
             if (isFavorite) {
-                BrowseAnimeInLibraryBadge(modifier = Modifier.align(Alignment.TopStart).padding(4.dp))
+                val badgeModifier = Modifier.align(Alignment.TopStart).padding(4.dp)
+                if (entry.mediaType == MediaType.MANGA) {
+                    BrowseMangaInLibraryBadge(modifier = badgeModifier)
+                } else {
+                    BrowseAnimeInLibraryBadge(modifier = badgeModifier)
+                }
             }
             if (compact) {
                 Box(

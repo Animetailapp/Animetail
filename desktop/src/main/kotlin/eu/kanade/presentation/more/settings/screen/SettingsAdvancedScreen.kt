@@ -206,7 +206,9 @@ import eu.kanade.presentation.more.settings.screen.BackupCheckRow
 import eu.kanade.presentation.more.settings.screen.debug.BackupSchemaViewerDialog
 import eu.kanade.presentation.more.settings.screen.SecuritySettingsPane
 import eu.kanade.presentation.more.settings.screen.AdvancedSettingsPane
+import eu.kanade.presentation.more.settings.screen.advanced.ClearAnimeDatabaseDialog
 import eu.kanade.presentation.more.settings.screen.advanced.ClearDatabaseDialog
+import eu.kanade.presentation.more.settings.screen.debug.LogViewerScreen
 import eu.kanade.presentation.more.settings.screen.about.AboutSettingsPane
 import eu.kanade.presentation.more.settings.screen.debug.buildDebugInfoText
 import eu.kanade.presentation.more.settings.screen.debug.WorkerInfoDialog
@@ -498,7 +500,11 @@ internal fun AdvancedSettingsPane(
     }
 
     clearDbDialogType?.let { type ->
-        ClearDatabaseDialog(appState = appState, initialType = type) { clearDbDialogType = null }
+        if (type == MediaType.ANIME) {
+            ClearAnimeDatabaseDialog(appState = appState) { clearDbDialogType = null }
+        } else {
+            ClearDatabaseDialog(appState = appState, initialType = type) { clearDbDialogType = null }
+        }
     }
 
     if (showWorkerInfo) {
@@ -536,92 +542,7 @@ internal fun AdvancedSettingsPane(
     }
 
     if (showCrashLog) {
-        var logFilter by remember { mutableStateOf("") }
-        var logTick by remember { mutableIntStateOf(0) }
-        val logScroll = rememberScrollState()
-        val rawLog = remember(showCrashLog, logTick) {
-            if (crashLogFile.exists()) {
-                runCatching { crashLogFile.readText(Charsets.UTF_8).takeLast(30_000) }
-                    .getOrDefault("Could not read crash.log")
-            } else {
-                "No crash.log at ${crashLogFile.absolutePath}"
-            }
-        }
-        val displayedLog = remember(rawLog, logFilter) {
-            val q = logFilter.trim().lowercase(Locale.ROOT)
-            if (q.isEmpty()) {
-                rawLog
-            } else {
-                rawLog.lineSequence().filter { it.lowercase(Locale.ROOT).contains(q) }.joinToString("\n")
-                    .ifBlank { "(No matches)" }
-            }
-        }
-        AlertDialog(
-            onDismissRequest = { showCrashLog = false },
-            title = { Text(stringRes("desktop_log_viewer", "Log viewer (crash.log)")) },
-            text = {
-                Column(
-                    modifier = Modifier.width(620.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    OutlinedTextField(
-                        value = logFilter,
-                        onValueChange = { logFilter = it },
-                        placeholder = { Text(stringRes("action_filter", "Filter…")) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Box(modifier = Modifier.fillMaxWidth().height(340.dp)) {
-                        Text(
-                            text = displayedLog,
-                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                            modifier = Modifier.fillMaxSize().verticalScroll(logScroll).padding(end = 10.dp),
-                        )
-                        DesktopVerticalScrollbar(logScroll)
-                    }
-                }
-            },
-            dismissButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(
-                        onClick = {
-                            runCatching {
-                                Toolkit.getDefaultToolkit().systemClipboard.setContents(
-                                    StringSelection(rawLog),
-                                    null,
-                                )
-                            }
-                            appState.showMessage(strings.getOrDefault("action_copy_to_clipboard", "Copied"))
-                        },
-                    ) { Text(stringRes("action_copy_to_clipboard", "Copy")) }
-                    TextButton(
-                        onClick = {
-                            pickFileAsync(
-                                title = strings.getOrDefault("pref_dump_crash_logs", "Export log"),
-                                extensions = listOf("txt", "log"),
-                                saveMode = true,
-                                defaultName = "animetail-crash.log",
-                            ) { file ->
-                                if (file != null) {
-                                    runCatching { file.writeText(rawLog, Charsets.UTF_8) }
-                                    appState.showMessage(strings.getOrDefault("action_save", "Saved"))
-                                }
-                            }
-                        },
-                    ) { Text(stringRes("action_save", "Export")) }
-                    TextButton(
-                        onClick = {
-                            runCatching { if (crashLogFile.exists()) crashLogFile.delete() }
-                            logTick++
-                            appState.showMessage(strings.getOrDefault("desktop_clear", "Cleared"))
-                        },
-                    ) { Text(stringRes("desktop_clear", "Clear")) }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showCrashLog = false }) { Text(stringRes("action_close", "Close")) }
-            },
-        )
+        LogViewerScreen(appState = appState, onDismiss = { showCrashLog = false })
     }
 }
 

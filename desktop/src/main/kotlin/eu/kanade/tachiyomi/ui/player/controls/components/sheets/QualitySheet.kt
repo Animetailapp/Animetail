@@ -30,6 +30,7 @@ fun QualitySheetRow(
     failed: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    isDownloaded: Boolean = false,
 ) {
     Surface(
         color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
@@ -54,6 +55,7 @@ fun QualitySheetRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            VideoDownloadStatusIndicator(isDownloaded = isDownloaded)
         }
     }
 }

@@ -147,6 +147,11 @@ import java.util.Locale
 
 import eu.kanade.presentation.more.ToolTopBar
 import eu.kanade.presentation.more.formatBytes
+import eu.kanade.presentation.category.components.CategoryCreateDialog
+import eu.kanade.presentation.category.components.CategoryDeleteDialog
+import eu.kanade.presentation.category.components.CategoryFloatingActionButton
+import eu.kanade.presentation.category.components.CategoryListItem
+import eu.kanade.presentation.category.components.CategoryRenameDialog
 import eu.kanade.presentation.more.formatWatchDuration
 import eu.kanade.presentation.more.computeFolderBytes
 import eu.kanade.presentation.more.copyTextToClipboard
@@ -189,170 +194,73 @@ fun CategoriesManagerScreen(appState: DesktopAppState) {
             )
         }
 
-        if (categories.isEmpty()) {
-            EmptyState(
-                icon = Icons.AutoMirrored.Filled.Label,
-                title = stringRes("information_empty_category", "No categories"),
-                subtitle = stringRes("action_add_category", "Add category"),
-            )
-        } else {
-            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            if (categories.isEmpty()) {
+                EmptyState(
+                    icon = Icons.AutoMirrored.Filled.Label,
+                    title = stringRes("information_empty_category", "No categories"),
+                    subtitle = stringRes("action_add_category", "Add category"),
+                )
+            } else {
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(24.dp),
+                    contentPadding = PaddingValues(start = 24.dp, top = 24.dp, end = 24.dp, bottom = 88.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     itemsIndexed(categories, key = { _, cat -> cat.id }) { index, category ->
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainer,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                Icon(
-                                    imageVector = if (category.hidden) {
-                                        Icons.Default.Lock
-                                    } else {
-                                        Icons.AutoMirrored.Filled.Label
-                                    },
-                                    contentDescription = null,
-                                    tint = if (category.hidden) {
-                                        MaterialTheme.colorScheme.tertiary
-                                    } else {
-                                        MaterialTheme.colorScheme.primary
-                                    },
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = category.name,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                    if (category.hidden) {
-                                        Text(
-                                            text = stringRes("pref_category_security", "Hidden category"),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.tertiary,
-                                        )
-                                    }
+                        CategoryListItem(
+                            category = category,
+                            canMoveUp = index > 0,
+                            canMoveDown = index < categories.lastIndex,
+                            onMoveUp = { swapCategoryOrder(appState, categories, index, index - 1) },
+                            onMoveDown = { swapCategoryOrder(appState, categories, index, index + 1) },
+                            onToggleHidden = {
+                                appState.db.setCategoryHidden(category.id, !category.hidden)
+                            },
+                            onRename = { renameTarget = category },
+                            onDelete = {
+                                if (!category.isSystemCategory) {
+                                    deleteTarget = category
                                 }
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    IconButton(
-                                        enabled = index > 0,
-                                        onClick = {
-                                            swapCategoryOrder(appState, categories, index, index - 1)
-                                        },
-                                    ) {
-                                        Icon(
-                                            Icons.Default.ArrowUpward,
-                                            contentDescription = stringRes("action_asc", "Move up"),
-                                        )
-                                    }
-                                    IconButton(
-                                        enabled = index < categories.lastIndex,
-                                        onClick = {
-                                            swapCategoryOrder(appState, categories, index, index + 1)
-                                        },
-                                    ) {
-                                        Icon(
-                                            Icons.Default.ArrowDownward,
-                                            contentDescription = stringRes("action_desc", "Move down"),
-                                        )
-                                    }
-                                    IconButton(
-                                        onClick = {
-                                            appState.db.setCategoryHidden(category.id, !category.hidden)
-                                        },
-                                    ) {
-                                        Icon(
-                                            imageVector = if (category.hidden) {
-                                                Icons.Default.Lock
-                                            } else {
-                                                Icons.Default.LockOpen
-                                            },
-                                            contentDescription = stringRes("pref_category_security", "Hidden"),
-                                            tint = if (category.hidden) {
-                                                MaterialTheme.colorScheme.tertiary
-                                            } else {
-                                                MaterialTheme.colorScheme.onSurfaceVariant
-                                            },
-                                        )
-                                    }
-                                    IconButton(onClick = { renameTarget = category }) {
-                                        Icon(
-                                            Icons.Default.Edit,
-                                            contentDescription = stringRes("action_rename_category", "Rename"),
-                                        )
-                                    }
-                                    IconButton(onClick = { deleteTarget = category }) {
-                                        Icon(
-                                            Icons.Default.Delete,
-                                            contentDescription = stringRes("action_delete", "Delete"),
-                                            tint = MaterialTheme.colorScheme.error,
-                                        )
-                                    }
-                                }
-                            }
-                        }
+                            },
+                        )
                     }
                 }
                 DesktopVerticalScrollbar(listState)
             }
+            CategoryFloatingActionButton(
+                onCreate = { showCreateDialog = true },
+                modifier = Modifier.align(Alignment.BottomEnd).padding(24.dp),
+            )
         }
     }
 
     if (showCreateDialog) {
-        CategoryNameDialog(
-            title = stringRes("action_add_category", "Add category"),
-            initialName = "",
-            confirmLabel = stringRes("action_add", "Add"),
-            onConfirm = { name ->
+        CategoryCreateDialog(
+            onDismissRequest = { showCreateDialog = false },
+            onCreate = { name ->
                 appState.db.upsertCategory(activeType, name, order = categories.size.toLong())
-                showCreateDialog = false
             },
-            onDismiss = { showCreateDialog = false },
         )
     }
 
     renameTarget?.let { cat ->
-        CategoryNameDialog(
-            title = stringRes("action_rename_category", "Rename category"),
-            initialName = cat.name,
-            confirmLabel = stringRes("action_save", "Save"),
-            onConfirm = { newName ->
+        CategoryRenameDialog(
+            currentName = cat.name,
+            onDismissRequest = { renameTarget = null },
+            onRename = { newName ->
                 appState.db.renameCategory(cat.id, newName)
-                renameTarget = null
             },
-            onDismiss = { renameTarget = null },
         )
     }
 
     deleteTarget?.let { cat ->
-        AlertDialog(
+        CategoryDeleteDialog(
+            categoryName = cat.name,
             onDismissRequest = { deleteTarget = null },
-            title = { Text(stringRes("delete_category", "Delete category"), fontWeight = FontWeight.Bold) },
-            text = { Text(stringRes("delete_category_confirmation", "Delete \"%s\"?", cat.name)) },
-            dismissButton = {
-                TextButton(onClick = { deleteTarget = null }) { Text(stringRes("action_cancel", "Cancel")) }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        appState.db.deleteCategory(cat.id)
-                        deleteTarget = null
-                    },
-                ) {
-                    Text(
-                        stringRes("action_delete", "Delete"),
-                        color = MaterialTheme.colorScheme.error,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
+            onDelete = {
+                appState.db.deleteCategory(cat.id)
             },
         )
     }

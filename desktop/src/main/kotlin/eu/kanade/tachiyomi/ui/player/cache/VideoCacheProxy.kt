@@ -1,5 +1,7 @@
 package eu.kanade.tachiyomi.ui.player.cache
 
+import kotlinx.coroutines.CoroutineScope
+import okhttp3.HttpUrl
 import java.io.File
 
 /**
@@ -16,6 +18,36 @@ object VideoCacheProxy {
     }
 
     fun getStore(): VideoCacheStore? = store
+
+    fun parseByteRange(header: String): ByteRange? = ByteRange.parse(header)
+
+    fun isHlsPlaylist(contentType: String?, url: HttpUrl): Boolean = HlsPlaylist.isPlaylist(contentType, url)
+
+    fun isLoopbackUrl(url: String): Boolean = url.isLoopbackUrl()
+
+    fun openCachedRangeStream(
+        resource: VideoCacheStore.Resource,
+        length: Long,
+        start: Long,
+        endInclusive: Long,
+        openUpstream: (offset: Long) -> UpstreamBody,
+    ): CachedRangeStream = CachedRangeStream(
+        resource = resource,
+        length = length,
+        start = start,
+        endInclusive = endInclusive,
+        openUpstream = openUpstream,
+    )
+
+    fun createSegmentPrefetcher(
+        scope: CoroutineScope,
+        maxAhead: Int = 3,
+        fetchSegment: suspend (String) -> Unit,
+    ): SegmentPrefetcher = SegmentPrefetcher(
+        scope = scope,
+        maxAhead = maxAhead,
+        fetchSegment = fetchSegment,
+    )
 
     fun clearAll() {
         store?.clear()

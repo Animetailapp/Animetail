@@ -1,7 +1,7 @@
 package eu.kanade.presentation.browse.anime.components
 
 import androidx.compose.runtime.Composable
-import eu.kanade.presentation.browse.components.GlobalSearchCardRowItem
+import eu.kanade.presentation.browse.GlobalSerachCard
 
 @Composable
 fun GlobalAnimeSearchCardRowItem(
@@ -11,7 +11,7 @@ fun GlobalAnimeSearchCardRowItem(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
-    GlobalSearchCardRowItem(
+    GlobalSerachCard(
         title = title,
         coverUrl = coverUrl,
         isFavorite = isFavorite,

@@ -54,7 +54,10 @@ import com.animetail.desktop.ui.components.WindowsCustomFrameController
 import com.animetail.desktop.ui.isSupportedBackupFile
 import com.animetail.desktop.ui.routeDisplayLabel
 import com.animetail.desktop.ui.theme.AnimetailTheme
+import eu.kanade.presentation.crash.CrashScreen
+import eu.kanade.presentation.util.formattedMessage
 import eu.kanade.tachiyomi.crash.GlobalExceptionHandler
+import eu.kanade.tachiyomi.ui.base.delegate.ThemingDelegateImpl
 import eu.kanade.tachiyomi.data.coil.AnimeCoverKeyer
 import eu.kanade.tachiyomi.data.coil.AnimeImageFetcher
 import eu.kanade.tachiyomi.data.coil.BufferedSourceFetcher
@@ -468,13 +471,13 @@ fun main(args: Array<String>) {
     GlobalExceptionHandler.install(paths) { throwable ->
         val appState = activeAppState.get()
         if (appState != null) {
+            appState.reportCrash(throwable)
             runCatching {
-                val label = throwable::class.simpleName ?: "Exception"
                 appState.showMessage(
                     LocaleManager.trOrDefault(
                         "desktop_unexpected_error",
                         "Unexpected error (%s): check crash.log",
-                        label,
+                        throwable.formattedMessage,
                     ),
                 )
             }
@@ -758,7 +761,14 @@ fun main(args: Array<String>) {
                 }
 
                 ProvideDesktopStrings(languageTag = settings.appLanguage) {
-                    val isDarkTheme = settings.themeMode.isDark(isSystemInDarkTheme())
+                    val themingDelegate = remember { ThemingDelegateImpl() }
+                    val domainMode = when (settings.themeMode) {
+                        com.animetail.desktop.core.DesktopThemeMode.LIGHT -> eu.kanade.domain.ui.model.ThemeMode.LIGHT
+                        com.animetail.desktop.core.DesktopThemeMode.DARK -> eu.kanade.domain.ui.model.ThemeMode.DARK
+                        com.animetail.desktop.core.DesktopThemeMode.SYSTEM -> eu.kanade.domain.ui.model.ThemeMode.SYSTEM
+                    }
+                    val isDarkTheme = themingDelegate.resolveDarkTheme(domainMode, isSystemInDarkTheme())
+                    val lastCrash by remember { appState.lastCrash }.collectAsState()
                     AnimetailTheme(
                         colorTheme = settings.colorTheme,
                         themeMode = settings.themeMode,
@@ -766,19 +776,38 @@ fun main(args: Array<String>) {
                         customThemeColorHex = settings.customThemeColorHex,
                         systemIsDark = isSystemInDarkTheme(),
                     ) {
-                        DesktopWindowFrame(
-                            window = window,
-                            windowState = windowState,
-                            appState = appState,
-                            settings = settings,
-                            isDarkTheme = isDarkTheme,
-                            isFullscreen = isFullscreen,
-                            isWindowVisible = isWindowVisible,
-                            lastFloatingBounds = lastFloatingBounds,
-                            useNativeWindowsFrame = useNativeWindowsFrame,
-                            onCloseRequest = handleCloseRequest,
-                        ) {
-                            AppShell(appState)
+                        val activeCrash = lastCrash
+                        if (activeCrash != null) {
+                            val stackText = remember(activeCrash) {
+                                activeCrash.formattedMessage + "\n\n" + activeCrash.stackTraceToString().take(8000)
+                            }
+                            CrashScreen(
+                                exceptionText = stackText,
+                                onRestartClick = { appState.clearCrash() },
+                                onCopyClick = {
+                                    runCatching {
+                                        java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(
+                                            java.awt.datatransfer.StringSelection(stackText),
+                                            null,
+                                        )
+                                    }
+                                },
+                            )
+                        } else {
+                            DesktopWindowFrame(
+                                window = window,
+                                windowState = windowState,
+                                appState = appState,
+                                settings = settings,
+                                isDarkTheme = isDarkTheme,
+                                isFullscreen = isFullscreen,
+                                isWindowVisible = isWindowVisible,
+                                lastFloatingBounds = lastFloatingBounds,
+                                useNativeWindowsFrame = useNativeWindowsFrame,
+                                onCloseRequest = handleCloseRequest,
+                            ) {
+                                AppShell(appState)
+                            }
                         }
                         if (showExitConfirm) {
                             AlertDialog(

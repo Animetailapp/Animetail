@@ -87,6 +87,13 @@ sealed interface DesktopRoute {
     data object CategoriesManager : DesktopRoute
     data class NewUpdate(val release: AppUpdateRelease) : DesktopRoute
     data object NetworkStream : DesktopRoute
+    data object CustomButtons : DesktopRoute
+    data object ExtensionStores : DesktopRoute
+    data object MpvEditor : DesktopRoute
+    data class DeepLink(
+        val type: eu.kanade.tachiyomi.ui.deeplink.DeepLinkScreenType,
+        val query: String,
+    ) : DesktopRoute
     data class SourceCatalog(
         val source: DesktopSourceDescriptor,
         val initialQuery: String = "",
@@ -536,6 +543,17 @@ class DesktopAppState(
         settingsStore.current.appLockEnabled && settingsStore.current.appLockPinHash.isNotBlank(),
     )
     val isAppLocked: StateFlow<Boolean> = _isAppLocked.asStateFlow()
+
+    private val _lastCrash = MutableStateFlow<Throwable?>(null)
+    val lastCrash: StateFlow<Throwable?> = _lastCrash.asStateFlow()
+
+    fun reportCrash(throwable: Throwable) {
+        _lastCrash.value = throwable
+    }
+
+    fun clearCrash() {
+        _lastCrash.value = null
+    }
 
     private val _extensionUpdatesCount = MutableStateFlow(0)
     val extensionUpdatesCount: StateFlow<Int> = _extensionUpdatesCount.asStateFlow()

@@ -151,10 +151,13 @@ import eu.kanade.presentation.more.formatBytes
 import eu.kanade.presentation.more.formatWatchDuration
 import eu.kanade.presentation.more.computeFolderBytes
 import eu.kanade.presentation.more.copyTextToClipboard
+import eu.kanade.tachiyomi.ui.stats.anime.AnimeStatsTab
+import eu.kanade.tachiyomi.ui.stats.manga.MangaStatsTab
 
 @Composable
 fun StatsScreen(appState: DesktopAppState) {
     var activeType by remember { mutableStateOf(MediaType.ANIME) }
+    var viewTab by remember { mutableIntStateOf(0) }
     val dbVersion by appState.db.changes.collectAsState()
     val scrollState = rememberScrollState()
     val strings = LocalStrings.current
@@ -234,7 +237,35 @@ fun StatsScreen(appState: DesktopAppState) {
             )
         }
 
-        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+        PrimaryTabRow(selectedTabIndex = viewTab) {
+            Tab(
+                selected = viewTab == 0,
+                onClick = { viewTab = 0 },
+                text = { Text(stringRes("label_overview_section", "Overview")) },
+            )
+            Tab(
+                selected = viewTab == 1,
+                onClick = { viewTab = 1 },
+                text = { Text(stringRes("desktop_stats_status_dist", "Breakdown")) },
+            )
+        }
+
+        if (viewTab == 0) {
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                if (activeType == MediaType.ANIME) {
+                    AnimeStatsTab.Content(
+                        viewModel = animeStatsVm,
+                        contentPadding = PaddingValues(16.dp),
+                    )
+                } else {
+                    MangaStatsTab.Content(
+                        viewModel = mangaStatsVm,
+                        contentPadding = PaddingValues(16.dp),
+                    )
+                }
+            }
+        } else {
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -341,6 +372,7 @@ fun StatsScreen(appState: DesktopAppState) {
                 }
             }
             DesktopVerticalScrollbar(scrollState)
+            }
         }
     }
 }

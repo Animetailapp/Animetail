@@ -214,23 +214,76 @@ import eu.kanade.presentation.more.settings.screen.debug.WorkerStatusCard
 
 @Composable
 fun LogViewerScreen(appState: DesktopAppState, onDismiss: () -> Unit) {
-    val logText = remember(appState.paths.rootDir) {
-        val logFile = File(appState.paths.rootDir, "logs/animetail.log")
-        if (logFile.isFile) logFile.readText(Charsets.UTF_8).takeLast(16_000) else buildDebugInfoText(appState)
+    val strings = LocalStrings.current
+    val crashLogFile = remember(appState.paths.logsDir) { File(appState.paths.logsDir, "crash.log") }
+    val appLogFile = remember(appState.paths.rootDir) { File(appState.paths.rootDir, "logs/animetail.log") }
+    var logFilter by remember { mutableStateOf("") }
+    var logTick by remember { mutableIntStateOf(0) }
+    val rawLog = remember(appState.paths.rootDir, logTick) {
+        when {
+            crashLogFile.isFile -> runCatching { crashLogFile.readText(Charsets.UTF_8).takeLast(30_000) }
+                .getOrDefault("Could not read crash.log")
+            appLogFile.isFile -> runCatching { appLogFile.readText(Charsets.UTF_8).takeLast(30_000) }
+                .getOrDefault("Could not read animetail.log")
+            else -> buildDebugInfoText(appState)
+        }
+    }
+    val displayedLog = remember(rawLog, logFilter) {
+        val q = logFilter.trim().lowercase(Locale.ROOT)
+        if (q.isEmpty()) {
+            rawLog
+        } else {
+            rawLog.lineSequence().filter { it.lowercase(Locale.ROOT).contains(q) }.joinToString("\n")
+                .ifBlank { "(No matches)" }
+        }
     }
     val scroll = rememberScrollState()
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringRes("pref_dump_crash_logs", "Crash / application logs")) },
+        title = { Text(stringRes("desktop_log_viewer", "Log viewer (crash.log)")) },
         text = {
-            Box(modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
-                Text(
-                    text = logText,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 11.sp,
-                    modifier = Modifier.verticalScroll(scroll).padding(end = 10.dp),
+            Column(
+                modifier = Modifier.width(620.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedTextField(
+                    value = logFilter,
+                    onValueChange = { logFilter = it },
+                    placeholder = { Text(stringRes("action_filter", "Filter…")) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
                 )
-                DesktopVerticalScrollbar(scroll)
+                Box(modifier = Modifier.fillMaxWidth().height(340.dp)) {
+                    Text(
+                        text = displayedLog,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.sp,
+                        modifier = Modifier.fillMaxSize().verticalScroll(scroll).padding(end = 10.dp),
+                    )
+                    DesktopVerticalScrollbar(scroll)
+                }
+            }
+        },
+        dismissButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TextButton(
+                    onClick = {
+                        runCatching {
+                            Toolkit.getDefaultToolkit().systemClipboard.setContents(
+                                StringSelection(rawLog),
+                                null,
+                            )
+                        }
+                        appState.showMessage(strings.getOrDefault("action_copy_to_clipboard", "Copied"))
+                    },
+                ) { Text(stringRes("action_copy_to_clipboard", "Copy")) }
+                TextButton(
+                    onClick = {
+                        runCatching { if (crashLogFile.exists()) crashLogFile.delete() }
+                        logTick++
+                        appState.showMessage(strings.getOrDefault("desktop_clear", "Cleared"))
+                    },
+                ) { Text(stringRes("desktop_clear", "Clear")) }
             }
         },
         confirmButton = {

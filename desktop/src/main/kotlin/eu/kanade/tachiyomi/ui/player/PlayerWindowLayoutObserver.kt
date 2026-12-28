@@ -1,5 +1,8 @@
 package eu.kanade.tachiyomi.ui.player
 
+import com.animetail.desktop.core.PlayerAspectMode
+import eu.kanade.tachiyomi.ui.player.utils.PlayerWindowLayout
+import eu.kanade.tachiyomi.ui.player.utils.VideoAspectMpv
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -20,6 +23,11 @@ class PlayerWindowLayoutObserver {
 
     private val _metrics = MutableStateFlow(LayoutMetrics())
     val metrics: StateFlow<LayoutMetrics> = _metrics.asStateFlow()
+
+    fun aspectPropertiesFor(aspect: PlayerAspectMode): Map<String, String> =
+        VideoAspectMpv.propertiesFor(aspect, _metrics.value.aspectRatio)
+
+    fun windowLayout(): PlayerWindowLayout = PlayerWindowLayout.Full
 
     fun update(widthPx: Int, heightPx: Int, isFullscreen: Boolean = false, isPip: Boolean = false) {
         _metrics.value = LayoutMetrics(

@@ -82,6 +82,8 @@ import com.animetail.desktop.ui.theme.DISABLED_ALPHA
 import com.animetail.desktop.ui.theme.SECONDARY_ALPHA
 import eu.kanade.presentation.history.HistoryDeleteAllDialog
 import eu.kanade.presentation.history.HistoryDeleteDialog
+import eu.kanade.presentation.history.anime.components.AnimeHistoryItem
+import eu.kanade.presentation.history.manga.components.MangaHistoryItem
 import eu.kanade.presentation.history.manga.MangaHistoryRow
 import eu.kanade.presentation.library.anime.SecretCategoryLock
 import java.util.Calendar
@@ -281,7 +283,7 @@ fun HistoryScreen(appState: DesktopAppState) {
                             }
 
                             if (h.mediaType == MediaType.ANIME) {
-                                AnimeHistoryRow(
+                                AnimeHistoryItem(
                                     item = h,
                                     displayTitle = displayTitle,
                                     displayCover = displayCover,
@@ -295,7 +297,7 @@ fun HistoryScreen(appState: DesktopAppState) {
                                     onDeleteSeriesImmediate = deleteSeries,
                                 )
                             } else {
-                                MangaHistoryRow(
+                                MangaHistoryItem(
                                     item = h,
                                     displayTitle = displayTitle,
                                     displayCover = displayCover,

@@ -1,5 +1,9 @@
 package eu.kanade.presentation.library.anime
 
+import eu.kanade.presentation.library.components.LibraryToolbar
+import eu.kanade.presentation.library.manga.MangaLibraryPager
+import eu.kanade.presentation.library.manga.MangaLibrarySettingsDialog
+import eu.kanade.tachiyomi.ui.library.SecretCategoryFilter
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -303,15 +307,13 @@ fun LibraryScreen(appState: DesktopAppState, mediaType: MediaType = MediaType.AN
         allCategories.filter { it.hidden }.mapTo(hashSetOf()) { it.id }
     }
     val effectiveUnlocked = showHiddenCategories || secretUnlocked
-    val visibleCategories = remember(allCategories, effectiveUnlocked, secretCategoryIds) {
-        allCategories.filter { cat ->
-            val isSecret = cat.id in secretCategoryIds
-            when {
-                isSecret -> effectiveUnlocked
-                cat.hidden -> showHiddenCategories
-                else -> true
-            }
-        }
+    val visibleCategories = remember(allCategories, effectiveUnlocked, secretCategoryIds, showHiddenCategories) {
+        SecretCategoryFilter.filterVisibleCategories(
+            allCategories = allCategories,
+            secretCategoryIds = secretCategoryIds,
+            unlocked = effectiveUnlocked,
+            showHidden = showHiddenCategories,
+        )
     }
 
     LaunchedEffect(effectiveUnlocked, selectedCategoryId, hiddenCategoryIds, secretCategoryIds) {
@@ -324,10 +326,7 @@ fun LibraryScreen(appState: DesktopAppState, mediaType: MediaType = MediaType.AN
 
     val allEntries = remember(dbVersion, activeType) { appState.db.getLibraryEntries(activeType) }
     val visibleEntries = remember(allEntries, showHiddenCategories, secretUnlocked, hiddenCategoryIds, secretCategoryIds) {
-        allEntries.filter { entry ->
-            if (!secretUnlocked && secretCategoryIds.isNotEmpty() && entry.categoryIds.any { it in secretCategoryIds }) {
-                return@filter false
-            }
+        SecretCategoryFilter.withoutSecretEntries(allEntries, secretCategoryIds, secretUnlocked).filter { entry ->
             if (!showHiddenCategories && hiddenCategoryIds.isNotEmpty() &&
                 entry.categoryIds.isNotEmpty() && entry.categoryIds.all { it in hiddenCategoryIds }
             ) {
@@ -493,12 +492,29 @@ fun LibraryScreen(appState: DesktopAppState, mediaType: MediaType = MediaType.AN
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        Box(
-            modifier = Modifier.fillMaxWidth().clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-            ) {
-                if (!selectionMode && SecretCategoryLock.registerTap()) {
+        LibraryToolbar(
+            title = if (activeType == MediaType.ANIME) {
+                stringRes("label_anime", "Anime")
+            } else {
+                stringRes("label_manga", "Manga")
+            },
+            countBadge = filtered.size,
+            searchQuery = searchQuery,
+            onSearchQueryChange = { searchQuery = it },
+            filtersActive = filters.activeCount > 0,
+            selectionMode = selectionMode,
+            selectedCount = selectedIds.size,
+            onCancelSelection = exitSelection,
+            onSelectAll = { selectedIds = filtered.mapTo(hashSetOf()) { it.id } },
+            onSelectInverse = {
+                val allIds = filtered.mapTo(hashSetOf()) { it.id }
+                val inverted = allIds - selectedIds
+                selectedIds = inverted
+                if (inverted.isEmpty()) selectionMode = false
+            },
+            onOpenFilters = { showSettingsDialog = true },
+            onTitleTap = {
+                if (SecretCategoryLock.registerTap()) {
                     if (secretUnlocked || showHiddenCategories) {
                         SecretCategoryLock.lock()
                         showHiddenCategories = false
@@ -514,49 +530,7 @@ fun LibraryScreen(appState: DesktopAppState, mediaType: MediaType = MediaType.AN
                     }
                 }
             },
-        ) {
-            SearchTopAppBar(
-            title = if (activeType == MediaType.ANIME) {
-                stringRes("label_anime", "Anime")
-            } else {
-                stringRes("label_manga", "Manga")
-            },
-            countBadge = filtered.size,
-            searchQuery = searchQuery,
-            onSearchQueryChange = { searchQuery = it },
-            searchPlaceholder = "${stringRes("action_search", "Search")}…",
-            actionModeCount = if (selectionMode) selectedIds.size else 0,
-            onCancelActionMode = exitSelection,
-            actionModeActions = {
-                IconButton(onClick = { selectedIds = filtered.mapTo(hashSetOf()) { it.id } }) {
-                    Icon(Icons.Default.SelectAll, contentDescription = stringRes("action_select_all", "Select all"))
-                }
-                IconButton(
-                    onClick = {
-                        val allIds = filtered.mapTo(hashSetOf()) { it.id }
-                        val inverted = allIds - selectedIds
-                        selectedIds = inverted
-                        if (inverted.isEmpty()) selectionMode = false
-                    },
-                ) {
-                    Icon(
-                        Icons.Default.FlipToFront,
-                        contentDescription = stringRes("action_select_inverse", "Select inverse"),
-                    )
-                }
-            },
-            actions = {
-                IconButton(onClick = { showSettingsDialog = true }) {
-                    Icon(
-                        imageVector = Icons.Default.FilterList,
-                        contentDescription = stringRes("action_filter", "Filter"),
-                        tint = if (filters.activeCount > 0) {
-                            MaterialTheme.colorScheme.active
-                        } else {
-                            MaterialTheme.colorScheme.onSurface
-                        },
-                    )
-                }
+            overflowMenu = {
                 Box {
                     IconButton(onClick = { showOverflowMenu = true }) {
                         Icon(Icons.Default.MoreVert, contentDescription = stringRes("action_menu", "Menu"))
@@ -716,7 +690,6 @@ fun LibraryScreen(appState: DesktopAppState, mediaType: MediaType = MediaType.AN
                 }
             },
         )
-        }
 
         if (settings.showCategoryTabs &&
             settings.libraryGroupMode == LibraryGroupMode.DEFAULT &&
@@ -910,66 +883,6 @@ fun LibraryScreen(appState: DesktopAppState, mediaType: MediaType = MediaType.AN
                         }
                     },
                 )
-            } else if (effectiveDisplay.displayMode == LibraryDisplayMode.LIST) {
-                val showHeaders = settings.libraryGroupMode != LibraryGroupMode.DEFAULT &&
-                    settings.libraryGroupMode != LibraryGroupMode.UNGROUPED
-                val onItemClick: (MediaEntry) -> Unit = { entry ->
-                    if (selectionMode) toggleSelected(entry.id) else appState.push(DesktopRoute.Detail(entry))
-                }
-                val onItemLongClick: (MediaEntry) -> Unit = { entry ->
-                    selectionMode = true
-                    selectedIds = selectedIds + entry.id
-                }
-                val onItemCategories: (MediaEntry) -> Unit = { entry ->
-                    selectedIds = setOf(entry.id)
-                    showBulkCategoriesDialog = true
-                }
-                val onItemRemove: (MediaEntry) -> Unit = { entry ->
-                    selectedIds = setOf(entry.id)
-                    showBulkDeleteConfirm = true
-                }
-                if (activeType == MediaType.ANIME) {
-                    AnimeLibraryList(
-                        groups = groups,
-                        showHeaders = showHeaders,
-                        settings = settings,
-                        sourceNameResolver = { appState.resolveEntrySourceName(it) },
-                        sourceLangMap = sourceLangMap,
-                        downloadedCounts = downloadedCounts,
-                        airingTimesMillis = airingTimes.mapValues { it.value.nextAiringTime },
-                        selectionMode = selectionMode,
-                        selectedIds = selectedIds,
-                        onClick = onItemClick,
-                        onLongClick = onItemLongClick,
-                        onContinue = onContinueEntry,
-                        onOpenCategories = onItemCategories,
-                        onMarkAllSeen = { markEntryAllSeen(it, true) },
-                        onMarkAllUnseen = { markEntryAllSeen(it, false) },
-                        onDownloadNext5 = { downloadNextForEntry(it, 5) },
-                        onMigrate = { appState.push(DesktopRoute.Migration(it)) },
-                        onRemoveFromLibrary = onItemRemove,
-                    )
-                } else {
-                    MangaLibraryList(
-                        groups = groups,
-                        showHeaders = showHeaders,
-                        settings = settings,
-                        sourceNameResolver = { appState.resolveEntrySourceName(it) },
-                        sourceLangMap = sourceLangMap,
-                        downloadedCounts = downloadedCounts,
-                        selectionMode = selectionMode,
-                        selectedIds = selectedIds,
-                        onClick = onItemClick,
-                        onLongClick = onItemLongClick,
-                        onContinue = onContinueEntry,
-                        onOpenCategories = onItemCategories,
-                        onMarkAllRead = { markEntryAllSeen(it, true) },
-                        onMarkAllUnread = { markEntryAllSeen(it, false) },
-                        onDownloadNext5 = { downloadNextForEntry(it, 5) },
-                        onMigrate = { appState.push(DesktopRoute.Migration(it)) },
-                        onRemoveFromLibrary = onItemRemove,
-                    )
-                }
             } else {
                 val showHeaders = settings.libraryGroupMode != LibraryGroupMode.DEFAULT &&
                     settings.libraryGroupMode != LibraryGroupMode.UNGROUPED
@@ -988,34 +901,12 @@ fun LibraryScreen(appState: DesktopAppState, mediaType: MediaType = MediaType.AN
                     selectedIds = setOf(entry.id)
                     showBulkDeleteConfirm = true
                 }
-                if (activeType == MediaType.ANIME && effectiveDisplay.displayMode == LibraryDisplayMode.COMFORTABLE_GRID) {
-                    AnimeLibraryComfortableGrid(
-                        groups = groups,
-                        showHeaders = showHeaders,
-                        columns = effectiveDisplay.columns,
-                        settings = settings,
-                        sourceNameResolver = { appState.resolveEntrySourceName(it) },
-                        sourceLangMap = sourceLangMap,
-                        downloadedCounts = downloadedCounts,
-                        airingTimesMillis = airingTimes.mapValues { it.value.nextAiringTime },
-                        selectionMode = selectionMode,
-                        selectedIds = selectedIds,
-                        onClick = onItemClick,
-                        onLongClick = onItemLongClick,
-                        onContinue = onContinueEntry,
-                        onOpenCategories = onItemCategories,
-                        onMarkAllSeen = { markEntryAllSeen(it, true) },
-                        onMarkAllUnseen = { markEntryAllSeen(it, false) },
-                        onDownloadNext5 = { downloadNextForEntry(it, 5) },
-                        onMigrate = { appState.push(DesktopRoute.Migration(it)) },
-                        onRemoveFromLibrary = onItemRemove,
-                    )
-                } else if (activeType == MediaType.ANIME) {
-                    AnimeLibraryCompactGrid(
-                        groups = groups,
-                        showHeaders = showHeaders,
-                        columns = effectiveDisplay.columns,
+                if (activeType == MediaType.ANIME) {
+                    AnimeLibraryPager(
                         displayMode = effectiveDisplay.displayMode,
+                        groups = groups,
+                        showHeaders = showHeaders,
+                        columns = effectiveDisplay.columns,
                         settings = settings,
                         sourceNameResolver = { appState.resolveEntrySourceName(it) },
                         sourceLangMap = sourceLangMap,
@@ -1034,11 +925,11 @@ fun LibraryScreen(appState: DesktopAppState, mediaType: MediaType = MediaType.AN
                         onRemoveFromLibrary = onItemRemove,
                     )
                 } else {
-                    MangaLibraryCompactGrid(
+                    MangaLibraryPager(
+                        displayMode = effectiveDisplay.displayMode,
                         groups = groups,
                         showHeaders = showHeaders,
                         columns = effectiveDisplay.columns,
-                        displayMode = effectiveDisplay.displayMode,
                         settings = settings,
                         sourceNameResolver = { appState.resolveEntrySourceName(it) },
                         sourceLangMap = sourceLangMap,
@@ -1260,25 +1151,46 @@ fun LibraryScreen(appState: DesktopAppState, mediaType: MediaType = MediaType.AN
         val activeCategoryName = selectedCategoryId?.let { id ->
             allCategories.firstOrNull { it.id == id }?.name
         }
-        LibrarySettingsDialog(
-            mediaType = activeType,
-            selectedCategoryId = selectedCategoryId,
-            selectedCategoryName = activeCategoryName,
-            effectiveDisplay = effectiveDisplay,
-            filters = filters,
-            availableTrackers = availableTrackers,
-            onFiltersChange = { filters = it },
-            settings = settings,
-            onUpdateSettings = { transform ->
-                val prevSort = effectiveDisplay.sortMode
-                val next = appState.settingsStore.update(transform)
-                val nextSort = resolveCategoryDisplay(next, selectedCategoryId).sortMode
-                if (nextSort == LibrarySortMode.RANDOM && prevSort != LibrarySortMode.RANDOM) {
-                    randomSeed = System.currentTimeMillis()
-                }
-            },
-            onDismiss = { showSettingsDialog = false },
-        )
+        if (activeType == MediaType.MANGA) {
+            MangaLibrarySettingsDialog(
+                selectedCategoryId = selectedCategoryId,
+                selectedCategoryName = activeCategoryName,
+                effectiveDisplay = effectiveDisplay,
+                filters = filters,
+                availableTrackers = availableTrackers,
+                onFiltersChange = { filters = it },
+                settings = settings,
+                onUpdateSettings = { transform ->
+                    val prevSort = effectiveDisplay.sortMode
+                    val next = appState.settingsStore.update(transform)
+                    val nextSort = resolveCategoryDisplay(next, selectedCategoryId).sortMode
+                    if (nextSort == LibrarySortMode.RANDOM && prevSort != LibrarySortMode.RANDOM) {
+                        randomSeed = System.currentTimeMillis()
+                    }
+                },
+                onDismiss = { showSettingsDialog = false },
+            )
+        } else {
+            LibrarySettingsDialog(
+                mediaType = activeType,
+                selectedCategoryId = selectedCategoryId,
+                selectedCategoryName = activeCategoryName,
+                effectiveDisplay = effectiveDisplay,
+                filters = filters,
+                availableTrackers = availableTrackers,
+                onFiltersChange = { filters = it },
+                settings = settings,
+                onUpdateSettings = { transform ->
+                    val prevSort = effectiveDisplay.sortMode
+                    val next = appState.settingsStore.update(transform)
+                    val nextSort = resolveCategoryDisplay(next, selectedCategoryId).sortMode
+                    if (nextSort == LibrarySortMode.RANDOM && prevSort != LibrarySortMode.RANDOM) {
+                        randomSeed = System.currentTimeMillis()
+                    }
+                },
+                onDismiss = { showSettingsDialog = false },
+            )
+        }
     }
 
     if (showNewCategoryDialog) {

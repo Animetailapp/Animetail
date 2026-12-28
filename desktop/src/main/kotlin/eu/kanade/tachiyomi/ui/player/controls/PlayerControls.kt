@@ -19,8 +19,17 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import eu.kanade.presentation.player.components.LeftSideOvalShape
+import eu.kanade.presentation.player.components.RightSideOvalShape
+import eu.kanade.tachiyomi.ui.player.controls.components.BrightnessOverlay
+import eu.kanade.tachiyomi.ui.player.controls.components.DoubleTapSeekTriangles
+import eu.kanade.tachiyomi.ui.player.controls.components.PlayerUpdatePill
+import eu.kanade.tachiyomi.ui.player.controls.components.ThumbnailPreview
+import eu.kanade.tachiyomi.ui.player.controls.components.VerticalBrightnessSlider
+import eu.kanade.tachiyomi.ui.player.controls.components.VerticalVolumeSlider
 
 /**
  * 1:1 desktop port of Android's `PlayerControls` container.
@@ -45,6 +54,16 @@ fun PlayerControls(
     videoContent: @Composable BoxScope.() -> Unit = {},
     sidePanelContent: @Composable () -> Unit = {},
     skipBarContent: @Composable () -> Unit = {},
+    osdText: String = "",
+    doubleTapSeek: Pair<Boolean, Int>? = null,
+    overlayBrightness: Float = 0f,
+    verticalVolume: Int? = null,
+    verticalBrightness: Int? = null,
+    maxVolume: Int = 150,
+    onVerticalVolumeChange: (Int) -> Unit = {},
+    onVerticalBrightnessChange: (Int) -> Unit = {},
+    thumbnailPreviewPosition: Double? = null,
+    thumbnailPreviewModel: Any? = null,
 ) {
     if (useDockedBars) {
         Column(modifier = modifier.fillMaxSize().background(Color.Black)) {
@@ -70,6 +89,49 @@ fun PlayerControls(
             Row(modifier = Modifier.weight(1f).fillMaxWidth().background(Color.Black)) {
                 Box(modifier = Modifier.weight(1f).fillMaxHeight().background(Color.Black)) {
                     videoContent()
+                    if (overlayBrightness < 0f) {
+                        BrightnessOverlay(brightness = overlayBrightness)
+                    }
+                    if (doubleTapSeek != null) {
+                        val (isForward, seconds) = doubleTapSeek
+                        Box(
+                            modifier = Modifier
+                                .align(if (isForward) Alignment.CenterEnd else Alignment.CenterStart)
+                                .clip(if (isForward) RightSideOvalShape else LeftSideOvalShape)
+                                .background(Color.Black.copy(alpha = 0.4f))
+                                .padding(horizontal = 24.dp, vertical = 18.dp),
+                        ) {
+                            DoubleTapSeekTriangles(isForward = isForward, seconds = seconds)
+                        }
+                    }
+                    if (verticalVolume != null) {
+                        VerticalVolumeSlider(
+                            volume = verticalVolume,
+                            maxVolume = maxVolume,
+                            onVolumeChange = onVerticalVolumeChange,
+                            modifier = Modifier.align(Alignment.CenterEnd).padding(end = 16.dp),
+                        )
+                    }
+                    if (verticalBrightness != null) {
+                        VerticalBrightnessSlider(
+                            brightness = verticalBrightness,
+                            onBrightnessChange = onVerticalBrightnessChange,
+                            modifier = Modifier.align(Alignment.CenterStart).padding(start = 16.dp),
+                        )
+                    }
+                    if (osdText.isNotBlank()) {
+                        PlayerUpdatePill(
+                            text = osdText,
+                            modifier = Modifier.align(Alignment.TopCenter).padding(top = 12.dp),
+                        )
+                    }
+                    if (thumbnailPreviewPosition != null) {
+                        ThumbnailPreview(
+                            positionSeconds = thumbnailPreviewPosition,
+                            thumbnailModel = thumbnailPreviewModel,
+                            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp),
+                        )
+                    }
                     Box(modifier = Modifier.align(Alignment.Center)) {
                         middle()
                     }

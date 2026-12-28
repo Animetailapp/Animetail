@@ -207,6 +207,7 @@ import eu.kanade.presentation.more.settings.screen.debug.BackupSchemaViewerDialo
 import eu.kanade.presentation.more.settings.screen.SecuritySettingsPane
 import eu.kanade.presentation.more.settings.screen.AdvancedSettingsPane
 import eu.kanade.presentation.more.settings.screen.advanced.ClearDatabaseDialog
+import eu.kanade.presentation.components.ConnectionsLogoIcon
 import eu.kanade.presentation.more.settings.screen.about.AboutSettingsPane
 import eu.kanade.presentation.more.settings.screen.debug.buildDebugInfoText
 import eu.kanade.presentation.more.settings.screen.debug.WorkerInfoDialog
@@ -229,11 +230,11 @@ internal fun ConnectionsSettingsPane(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(
-                    imageVector = SimpleIcons.Discord,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(18.dp),
+                ConnectionsLogoIcon(
+                    serviceName = "Discord",
+                    logoColor = Color(0xFF5865F2),
+                    icon = SimpleIcons.Discord,
+                    modifier = Modifier.size(32.dp),
                 )
                 Box(
                     modifier = Modifier

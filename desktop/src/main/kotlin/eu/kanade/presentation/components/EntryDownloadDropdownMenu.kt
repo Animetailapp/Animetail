@@ -4,7 +4,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import tachiyomi.i18n.MR
+import eu.kanade.presentation.manga.DownloadAction
 import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
@@ -26,18 +26,33 @@ fun EntryDownloadDropdownMenu(
     isManga: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val downloadAmount = if (isManga) MR.plurals.download_amount else AYMR.plurals.download_amount_anime
-    val downloadUnviewed = if (isManga) MR.strings.download_unread else AYMR.strings.download_unseen
-    val options = buildList {
-        add(EntryDownloadAction.NEXT_1_ITEM to pluralStringResource(downloadAmount, 1, 1))
-        add(EntryDownloadAction.NEXT_5_ITEMS to pluralStringResource(downloadAmount, 5, 5))
-        add(EntryDownloadAction.NEXT_10_ITEMS to pluralStringResource(downloadAmount, 10, 10))
-        add(EntryDownloadAction.NEXT_25_ITEMS to pluralStringResource(downloadAmount, 25, 25))
-        add(EntryDownloadAction.UNVIEWED_ITEMS to stringResource(downloadUnviewed))
-        if (isManga) {
-            add(EntryDownloadAction.BOOKMARKED_ITEMS to stringResource(MR.strings.download_bookmarked))
-        }
+    if (isManga) {
+        DownloadDropdownMenu(
+            modifier = modifier,
+            expanded = expanded,
+            onDismissRequest = onDismissRequest,
+            onDownloadClicked = { action ->
+                val mapped = when (action) {
+                    DownloadAction.NEXT_1_CHAPTER -> EntryDownloadAction.NEXT_1_ITEM
+                    DownloadAction.NEXT_5_CHAPTERS -> EntryDownloadAction.NEXT_5_ITEMS
+                    DownloadAction.NEXT_10_CHAPTERS -> EntryDownloadAction.NEXT_10_ITEMS
+                    DownloadAction.NEXT_25_CHAPTERS -> EntryDownloadAction.NEXT_25_ITEMS
+                    DownloadAction.UNREAD_CHAPTERS -> EntryDownloadAction.UNVIEWED_ITEMS
+                    DownloadAction.BOOKMARKED_CHAPTERS -> EntryDownloadAction.BOOKMARKED_ITEMS
+                }
+                onDownloadClicked(mapped)
+            },
+        )
+        return
     }
+
+    val options = listOf(
+        EntryDownloadAction.NEXT_1_ITEM to pluralStringResource(AYMR.plurals.download_amount_anime, 1, 1),
+        EntryDownloadAction.NEXT_5_ITEMS to pluralStringResource(AYMR.plurals.download_amount_anime, 5, 5),
+        EntryDownloadAction.NEXT_10_ITEMS to pluralStringResource(AYMR.plurals.download_amount_anime, 10, 10),
+        EntryDownloadAction.NEXT_25_ITEMS to pluralStringResource(AYMR.plurals.download_amount_anime, 25, 25),
+        EntryDownloadAction.UNVIEWED_ITEMS to stringResource(AYMR.strings.download_unseen),
+    )
 
     DropdownMenu(
         expanded = expanded,

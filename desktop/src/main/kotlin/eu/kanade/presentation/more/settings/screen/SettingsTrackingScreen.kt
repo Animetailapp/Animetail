@@ -296,7 +296,7 @@ internal fun TrackersSettingsPane(
                 appState.settingsStore.update { it.copy(appExtra = it.appExtra.copy(anilistToken = "", anilistUsername = "")) }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedButton(onClick = { openUrlInBrowser(appState.aniListService.authUrl()) }) {
+                OutlinedButton(onClick = { eu.kanade.tachiyomi.ui.setting.track.TrackLoginActivity().openAuthorizationUrl(appState.aniListService.authUrl()) }) {
                     Text(stringRes("desktop_oauth_label", "OAuth"))
                 }
                 OutlinedTextField(
@@ -331,7 +331,7 @@ internal fun TrackersSettingsPane(
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedButton(onClick = { openUrlInBrowser(appState.malService.createAuthUrl()) }) {
+                OutlinedButton(onClick = { eu.kanade.tachiyomi.ui.setting.track.TrackLoginActivity().openAuthorizationUrl(appState.malService.createAuthUrl()) }) {
                     Text(stringRes("desktop_oauth_label", "OAuth"))
                 }
                 OutlinedTextField(

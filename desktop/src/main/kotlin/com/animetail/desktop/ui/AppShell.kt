@@ -108,13 +108,29 @@ import eu.kanade.tachiyomi.ui.entries.anime.AnimeScreen as AnimeMediaDetailScree
 import eu.kanade.tachiyomi.ui.entries.manga.MangaScreen as MangaMediaDetailScreen
 import eu.kanade.presentation.home.HomeFeedScreen
 import eu.kanade.presentation.libraryupdateerror.LibraryUpdateErrorsScreen
+import eu.kanade.presentation.components.AppStateBanners
+import eu.kanade.presentation.components.libraryprogress.LibraryProgressBanner
 import eu.kanade.presentation.more.onboarding.OnboardingScreen
 import eu.kanade.presentation.more.settings.screen.SettingsScreen
-import eu.kanade.presentation.more.storage.StorageScreen
+import eu.kanade.presentation.more.settings.screen.browse.ExtensionStoresScreen
+import eu.kanade.presentation.more.settings.screen.player.custombutton.PlayerSettingsCustomButtonScreen
+import eu.kanade.presentation.more.settings.screen.player.editor.PlayerEditorFileItem
+import eu.kanade.presentation.more.settings.screen.player.editor.PlayerEditorScreenState
+import eu.kanade.presentation.more.settings.screen.player.editor.PlayerSettingsEditorScreenModel
+import eu.kanade.presentation.more.settings.screen.player.editor.codeeditor.CodeEditScreen
+import eu.kanade.presentation.more.settings.screen.player.editor.codeeditor.CodeEditScreenModel
+import eu.kanade.presentation.more.settings.screen.player.editor.components.EditorCreateFileDialog
+import eu.kanade.presentation.more.settings.screen.player.editor.components.EditorDeleteFileDialog
+import eu.kanade.presentation.more.settings.screen.player.editor.components.EditorScreen
+import eu.kanade.tachiyomi.ui.deeplink.DeepLinkScreenType
+import eu.kanade.tachiyomi.ui.deeplink.anime.DeepLinkAnimeScreen
+import eu.kanade.tachiyomi.ui.deeplink.manga.DeepLinkMangaScreen
 import eu.kanade.tachiyomi.ui.more.MoreTab
 import eu.kanade.tachiyomi.ui.more.NetworkStreamScreen
 import eu.kanade.tachiyomi.ui.more.NewUpdateScreen
 import eu.kanade.tachiyomi.ui.stats.StatsTab
+import eu.kanade.tachiyomi.ui.storage.StorageTab
+import tachiyomi.domain.library.service.LibraryPreferences.ProgressBannerStyle
 import eu.kanade.tachiyomi.ui.player.EmbeddedPlayerScreen
 import eu.kanade.tachiyomi.ui.player.controls.PlayerOverlayDialog
 import eu.kanade.tachiyomi.ui.reader.MangaReaderScreen
@@ -159,6 +175,14 @@ internal fun routeDisplayLabel(route: DesktopRoute, strings: DesktopStrings): St
     is DesktopRoute.NewUpdate -> strings.getOrDefault("update_check_notification_update_available", "New version available")
 
     is DesktopRoute.NetworkStream -> strings.getOrDefault("network_stream", "Network stream")
+
+    is DesktopRoute.CustomButtons -> strings.getOrDefault("pref_player_custom_button", "Custom buttons")
+
+    is DesktopRoute.ExtensionStores -> strings.getOrDefault("label_anime_extension_repos", "Extension stores")
+
+    is DesktopRoute.MpvEditor -> strings.getOrDefault("pref_player_editor", "Script editor")
+
+    is DesktopRoute.DeepLink -> route.query.ifBlank { strings.getOrDefault("browse", "Browse") }
 
     is DesktopRoute.SourceCatalog -> route.source.name
 
@@ -249,7 +273,10 @@ fun AppShell(appState: DesktopAppState) {
                         route is DesktopRoute.Migration ||
                         route is DesktopRoute.CategoriesManager ||
                         route is DesktopRoute.NewUpdate ||
-                        route is DesktopRoute.NetworkStream
+                        route is DesktopRoute.NetworkStream ||
+                        route is DesktopRoute.CustomButtons ||
+                        route is DesktopRoute.ExtensionStores ||
+                        route is DesktopRoute.MpvEditor
 
                     val navItems = buildList {
                         if (settings.showHomeTab) {
@@ -339,84 +366,32 @@ fun AppShell(appState: DesktopAppState) {
 
                 Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
                     if (!isFullscreenContent) {
-                        if (settings.downloadedOnly) {
-                            Surface(
-                                color = MaterialTheme.colorScheme.tertiary,
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text(
-                                    text = stringRes("label_downloaded_only", "Downloaded only"),
-                                    color = MaterialTheme.colorScheme.onTertiary,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    textAlign = TextAlign.Center,
-                                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                                )
-                            }
-                        }
-                        if (settings.incognitoMode) {
-                            Surface(
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text(
-                                    text = stringRes("pref_incognito_mode", "Incognito mode"),
-                                    color = MaterialTheme.colorScheme.onPrimary,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    textAlign = TextAlign.Center,
-                                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                                )
-                            }
-                        }
-                        if (updateProgress.isRunning) {
-                            val updatingLabel = stringRes("updating_library", "Updating library")
-                            Surface(
-                                color = MaterialTheme.colorScheme.primaryContainer,
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Column(modifier = Modifier.fillMaxWidth()) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 5.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        Icon(
-                                            Icons.Default.Sync,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                        Text(
-                                            text = "$updatingLabel " +
-                                                "${updateProgress.current}/${updateProgress.total} — " +
-                                                updateProgress.currentTitle,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                    val fraction = if (updateProgress.total > 0) {
-                                        (updateProgress.current.toFloat() / updateProgress.total.toFloat())
-                                            .coerceIn(0f, 1f)
-                                    } else {
-                                        0f
-                                    }
-                                    LinearProgressIndicator(
-                                        progress = { fraction },
-                                        modifier = Modifier.fillMaxWidth().height(2.dp),
-                                    )
-                                }
-                            }
-                        }
+                        AppStateBanners(
+                            downloadedOnlyMode = settings.downloadedOnly,
+                            incognitoMode = settings.incognitoMode,
+                        )
+                        val jobState by appState.libraryJobProgress.state.collectAsState()
+                        var progressExpanded by remember { mutableStateOf(false) }
+                        LibraryProgressBanner(
+                            state = jobState,
+                            style = ProgressBannerStyle.DETAILED,
+                            expanded = progressExpanded,
+                            onExpandedChange = { progressExpanded = it },
+                            onCancel = { appState.stopLibraryUpdate() },
+                        )
                     }
 
                     Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                         when (val r = route) {
-                            is DesktopRoute.Home -> HomeFeedScreen(appState)
+                            is DesktopRoute.Home -> eu.kanade.tachiyomi.ui.home.HomeTab.Content(appState)
 
-                            is DesktopRoute.Library -> LibraryScreen(appState, r.mediaType)
+                            is DesktopRoute.Library -> if (r.mediaType == MediaType.MANGA) {
+                                eu.kanade.tachiyomi.ui.library.manga.MangaLibraryTab.Content(appState)
+                            } else {
+                                eu.kanade.tachiyomi.ui.library.anime.AnimeLibraryTab.Content(appState)
+                            }
 
-                            is DesktopRoute.Updates -> UpdatesScreen(appState)
+                            is DesktopRoute.Updates -> eu.kanade.tachiyomi.ui.updates.UpdatesTab.Content(appState)
 
                             is DesktopRoute.Browse -> BrowseTab(appState, r.initialQuery, r.initialTab)
 
@@ -456,17 +431,109 @@ fun AppShell(appState: DesktopAppState) {
                                 onNavigateUp = { appState.pop() },
                             )
 
-                            is DesktopRoute.Storage -> StorageScreen(appState)
+                            is DesktopRoute.Storage -> StorageTab.Content(appState)
+
+                            is DesktopRoute.CustomButtons -> {
+                                val vm = remember(appState) {
+                                    appState.viewModelFactory.create<eu.kanade.presentation.more.settings.screen.player.custombutton.PlayerSettingsCustomButtonScreenModel>()
+                                }
+                                PlayerSettingsCustomButtonScreen(
+                                    screenModel = vm,
+                                    navigateUp = { appState.pop() },
+                                )
+                            }
+
+                            is DesktopRoute.ExtensionStores -> {
+                                val vm = remember(appState) {
+                                    appState.viewModelFactory.create<eu.kanade.presentation.more.settings.screen.browse.ExtensionStoresViewModel>()
+                                }
+                                ExtensionStoresScreen(
+                                    viewModel = vm,
+                                    onOpenWebsite = { store ->
+                                        runCatching {
+                                            if (java.awt.Desktop.isDesktopSupported()) {
+                                                java.awt.Desktop.getDesktop().browse(java.net.URI(store.website))
+                                            }
+                                        }
+                                    },
+                                    navigateUp = { appState.pop() },
+                                )
+                            }
+
+                            is DesktopRoute.MpvEditor -> {
+                                val vm = remember(appState) {
+                                    appState.viewModelFactory.create<PlayerSettingsEditorScreenModel>()
+                                }
+                                val editorState by vm.state.collectAsState()
+                                var editingFile by remember { mutableStateOf<PlayerEditorFileItem?>(null) }
+                                val activeFile = editingFile
+                                if (activeFile != null) {
+                                    val codeVm = remember(activeFile.file.absolutePath) {
+                                        CodeEditScreenModel(activeFile.file)
+                                    }
+                                    CodeEditScreen(
+                                        screenModel = codeVm,
+                                        navigateUp = {
+                                            editingFile = null
+                                            vm.refresh()
+                                        },
+                                    )
+                                } else {
+                                    EditorScreen(
+                                        state = editorState,
+                                        onSelectType = vm::selectType,
+                                        onClickCreate = { vm.setCreateDialogVisible(true) },
+                                        onClickFile = { editingFile = it },
+                                        onClickDelete = { vm.setDeleteTarget(it) },
+                                        navigateUp = { appState.pop() },
+                                    )
+                                    val s = editorState as? PlayerEditorScreenState.Success
+                                    if (s?.showCreateDialog == true) {
+                                        EditorCreateFileDialog(
+                                            onDismissRequest = { vm.setCreateDialogVisible(false) },
+                                            onConfirm = { name ->
+                                                val created = vm.createFile(name, s.selectedType)
+                                                vm.setCreateDialogVisible(false)
+                                                editingFile = PlayerEditorFileItem(created, s.selectedType)
+                                            },
+                                        )
+                                    }
+                                    s?.deleteTarget?.let { target ->
+                                        EditorDeleteFileDialog(
+                                            fileName = target.file.name,
+                                            onDismissRequest = { vm.setDeleteTarget(null) },
+                                            onDelete = { vm.deleteFile(target) },
+                                        )
+                                    }
+                                }
+                            }
+
+                            is DesktopRoute.DeepLink -> when (r.type) {
+                                DeepLinkScreenType.ANIME -> DeepLinkAnimeScreen(
+                                    query = r.query,
+                                    appState = appState,
+                                    onSearchFallback = { q ->
+                                        appState.navigateRoot(DesktopRoute.Browse(initialQuery = q, initialTab = 0))
+                                    },
+                                )
+                                DeepLinkScreenType.MANGA -> DeepLinkMangaScreen(
+                                    query = r.query,
+                                    appState = appState,
+                                    onSearchFallback = { q ->
+                                        appState.navigateRoot(DesktopRoute.Browse(initialQuery = q, initialTab = 1))
+                                    },
+                                )
+                            }
 
                             is DesktopRoute.DownloadQueue -> DownloadQueueScreen(appState)
 
                             is DesktopRoute.DownloadsLibrary -> DownloadsLibraryScreen(appState)
 
-                            is DesktopRoute.LibraryUpdateErrors -> LibraryUpdateErrorsScreen(appState)
+                            is DesktopRoute.LibraryUpdateErrors -> eu.kanade.tachiyomi.ui.libraryupdateerror.LibraryUpdateErrorsScreen(appState)
 
                             is DesktopRoute.Migration -> MigrationScreen(appState, r.entry)
 
-                            is DesktopRoute.CategoriesManager -> CategoriesManagerScreen(appState)
+                            is DesktopRoute.CategoriesManager -> eu.kanade.tachiyomi.ui.category.CategoriesTab.Content(appState)
 
                             is DesktopRoute.SourceCatalog -> if (r.source.mediaType == MediaType.MANGA) {
                                 BrowseMangaSourceScreen(appState, r.source, r.initialQuery)

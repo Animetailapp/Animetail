@@ -193,7 +193,9 @@ import eu.kanade.presentation.more.settings.screen.LibrarySettingsPane
 import eu.kanade.presentation.more.settings.screen.formatCategoryFilterSummary
 import eu.kanade.presentation.more.settings.screen.CategoryIncludeExcludeDialog
 import eu.kanade.presentation.more.settings.screen.player.PlayerSettingsPane
+import eu.kanade.presentation.more.settings.screen.player.HosterPriorityDialog
 import eu.kanade.presentation.more.settings.screen.player.custombuttons.CustomButtonsManagerDialog
+import eu.kanade.presentation.more.settings.screen.player.editor.PlayerSettingsEditorScreen
 import eu.kanade.presentation.more.settings.screen.ReaderSettingsPane
 import eu.kanade.presentation.more.settings.screen.DownloadsSettingsPane
 import eu.kanade.presentation.more.settings.screen.TrackersSettingsPane
@@ -224,6 +226,19 @@ internal fun PlayerSettingsPane(
     val detected = remember(settings.mpvPath) { appState.mpvController.detectPlayerBinary(settings.mpvPath) }
     var showMpvConfigEditor by remember { mutableStateOf(false) }
     var showCustomButtonsDialog by remember { mutableStateOf(false) }
+    var showHosterPriorityDialog by remember { mutableStateOf(false) }
+    val hosterPriorityFile = remember(appState.paths.rootDir) {
+        java.io.File(appState.paths.rootDir, "hoster_priority.txt")
+    }
+    var hosterPriorityList by remember(hosterPriorityFile) {
+        mutableStateOf(
+            if (hosterPriorityFile.isFile) {
+                hosterPriorityFile.readLines(Charsets.UTF_8).map { it.trim() }.filter { it.isNotEmpty() }
+            } else {
+                emptyList()
+            },
+        )
+    }
     var hosterCacheRefresh by remember { mutableIntStateOf(0) }
     var torrentTestResult by remember { mutableStateOf("") }
     var testingTorrent by remember { mutableStateOf(false) }
@@ -807,8 +822,21 @@ internal fun PlayerSettingsPane(
                     onClick = { showMpvConfigEditor = true },
                 )
                 TextPreferenceWidget(
+                    title = stringRes("pref_player_editor", "Script editor"),
+                    subtitle = "mpv.conf / input.conf / .lua / .glsl",
+                    icon = Icons.Default.Edit,
+                    onClick = { appState.push(DesktopRoute.MpvEditor) },
+                )
+                TextPreferenceWidget(
                     title = stringRes("pref_player_custom_button", "Custom player buttons"),
-                    onClick = { showCustomButtonsDialog = true },
+                    onClick = { appState.push(DesktopRoute.CustomButtons) },
+                )
+                TextPreferenceWidget(
+                    title = stringRes("pref_hosters_priority", "Hoster priority"),
+                    subtitle = hosterPriorityList.joinToString(", ").ifBlank {
+                        stringRes("none", "None")
+                    },
+                    onClick = { showHosterPriorityDialog = true },
                 )
                 TextPreferenceWidget(
                     title = stringRes("pref_external_player_preference", "External mpv executable"),
@@ -962,28 +990,21 @@ internal fun PlayerSettingsPane(
     }
 
     if (showMpvConfigEditor) {
-        val configDir = remember { MpvConfigManager.mpvConfigDir(appState.paths.rootDir) }
-        MpvConfigEditorDialog(
-            initialMpvConf = settings.mpvConfContent,
-            initialInputConf = settings.mpvInputConfContent,
-            mpvConfEnabled = settings.mpvConfEnabled,
-            configDir = configDir,
-            onDismiss = { showMpvConfigEditor = false },
-            onSave = { mpvConf, inputConf, enabled ->
-                appState.settingsStore.update {
-                    it.copy(
-                        mpvConfContent = mpvConf,
-                        mpvInputConfContent = inputConf,
-                        mpvConfEnabled = enabled,
-                    )
-                }
+        PlayerSettingsEditorScreen(appState = appState, onDismiss = { showMpvConfigEditor = false })
+    }
+
+    if (showHosterPriorityDialog) {
+        HosterPriorityDialog(
+            initialPriorities = hosterPriorityList,
+            onConfirm = { list ->
+                hosterPriorityList = list
                 runCatching {
-                    MpvConfigManager.saveMpvConf(configDir, mpvConf)
-                    MpvConfigManager.saveInputConf(configDir, inputConf)
+                    hosterPriorityFile.parentFile?.mkdirs()
+                    hosterPriorityFile.writeText(list.joinToString("\n"), Charsets.UTF_8)
                 }
-                showMpvConfigEditor = false
-                appState.showMessage(strings.getOrDefault("action_save", "Saved"))
+                showHosterPriorityDialog = false
             },
+            onDismissRequest = { showHosterPriorityDialog = false },
         )
     }
 
