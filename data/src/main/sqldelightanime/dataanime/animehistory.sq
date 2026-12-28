@@ -73,3 +73,13 @@ DO UPDATE
 SET
     last_seen = :seenAt
 WHERE episode_id = :episodeId;
+
+getSeenCountsSince:
+SELECT episodes.anime_id, COUNT(*) AS seen_count
+FROM animehistory
+JOIN episodes
+ON episodes._id = animehistory.episode_id
+WHERE animehistory.last_seen >= :since
+AND episodes.seen = 1
+GROUP BY episodes.anime_id
+ORDER BY seen_count DESC;
