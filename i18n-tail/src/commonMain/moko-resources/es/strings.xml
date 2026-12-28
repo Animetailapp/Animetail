@@ -444,6 +444,8 @@
   <string name="pref_prefetch_video_segments_summary">En videos HLS descarga en paralelo los siguientes ~40 segundos para evitar pausas en servidores lentos. En servidores lentos también descarga los demás videos con varias conexiones. Usa más datos si dejas de ver antes</string>
   <string name="pref_fast_video_start">Inicio rápido de video</string>
   <string name="pref_fast_video_start_summary">Analiza menos el video antes de reproducirlo para que empiece antes, y carga los demás subtítulos mientras ya se reproduce. Si un video sale sin audio, sin imagen o con el tamaño incorrecto, desactiva esta opción. Se aplica la próxima vez que abras el reproductor</string>
+  <string name="pref_start_at_keyframe">Reanudar unos segundos antes</string>
+  <string name="pref_start_at_keyframe_summary">Empieza antes a reproducir un episodio repitiendo unos segundos previos al punto donde lo dejaste, en vez de preparar el segundo exacto. Se nota sobre todo en formatos pesados como AV1.</string>
   <string name="pref_retry_failed_video_parts">Reintentar partes del video que fallan</string>
   <string name="no_working_video">Ningún servidor de la fuente dio un enlace que funcione para este video. Prueba más tarde o usa otra fuente.</string>
   <string name="pref_reload_links_when_none_work">Volver a pedir los enlaces si ninguno funciona</string>
