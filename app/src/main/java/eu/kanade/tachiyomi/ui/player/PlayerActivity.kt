@@ -78,6 +78,7 @@ import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.data.connections.discord.DiscordRPCService
 import eu.kanade.tachiyomi.data.connections.discord.PlayerData
+import eu.kanade.tachiyomi.data.database.models.anime.toDomainEpisode
 import eu.kanade.tachiyomi.data.notification.NotificationReceiver
 import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.data.player.service.SourceServerLeases
@@ -102,6 +103,7 @@ import eu.kanade.tachiyomi.ui.player.utils.LanguageTags
 import eu.kanade.tachiyomi.ui.player.utils.VerticalVideoMemory
 import eu.kanade.tachiyomi.ui.player.utils.isNearSquare
 import eu.kanade.tachiyomi.ui.player.utils.isVerticalVideo
+import eu.kanade.tachiyomi.ui.player.utils.resumePositionMs
 import eu.kanade.tachiyomi.ui.player.utils.shouldStartInPortrait
 import eu.kanade.tachiyomi.ui.player.utils.toRequestedOrientation
 import eu.kanade.tachiyomi.util.system.powerManager
@@ -1463,13 +1465,10 @@ class PlayerActivity : BaseActivity() {
 
         if (viewModel.isLoadingEpisode.value) {
             viewModel.currentEpisode.value?.let { episode ->
-                val preservePos = playerPreferences.preserveWatchingPosition().get()
+                val keepSeenPosition = playerPreferences.preserveWatchingPosition().get()
                 val resumePosition = position
-                    ?: if (episode.seen && !preservePos) {
-                        0L
-                    } else {
-                        episode.last_second_seen
-                    }
+                    ?: episode.toDomainEpisode()?.resumePositionMs(keepSeenPosition)
+                    ?: 0L
                 mpv.command("set", "start", "${resumePosition / 1000F}")
                 viewModel.onVideoStartSet(resumePosition / 1000F)
             }
