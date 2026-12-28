@@ -568,41 +568,30 @@ fun SettingsScreen(appState: DesktopAppState, initialCategory: String? = null) {
                             BrowseSettingsPane(appState, settings, highlightedKey)
                         }
                     }
+                    SettingsCategory.DATA -> {
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                            DataSettingsPane(appState, settings, highlightedKey)
+                        }
+                    }
                     SettingsCategory.SECURITY -> {
                         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                             SecuritySettingsPane(appState, settings, highlightedKey)
                         }
                     }
-                    else -> {
+                    SettingsCategory.ADVANCED -> {
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                            AdvancedSettingsPane(appState, settings, highlightedKey)
+                        }
+                    }
+                    SettingsCategory.ABOUT -> {
                         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                             LazyColumn(
                                 state = contentListState,
                                 modifier = Modifier.fillMaxSize(),
                                 contentPadding = PaddingValues(bottom = 32.dp),
                             ) {
-                                when (selectedCategory) {
-                                    SettingsCategory.DATA -> item {
-                                        DataSettingsPane(appState, settings, highlightedKey)
-                                    }
-
-                                    SettingsCategory.ADVANCED -> item {
-                                        AdvancedSettingsPane(appState, settings, highlightedKey)
-                                    }
-
-                                    SettingsCategory.ABOUT -> item {
-                                        AboutSettingsPane(appState, highlightedKey)
-                                    }
-
-                                    SettingsCategory.APPEARANCE,
-                                    SettingsCategory.LIBRARY,
-                                    SettingsCategory.READER,
-                                    SettingsCategory.PLAYER,
-                                    SettingsCategory.DOWNLOADS,
-                                    SettingsCategory.TRACKERS,
-                                    SettingsCategory.CONNECTIONS,
-                                    SettingsCategory.BROWSE,
-                                    SettingsCategory.SECURITY,
-                                    -> Unit
+                                item {
+                                    AboutSettingsPane(appState, highlightedKey)
                                 }
                             }
                             DesktopVerticalScrollbar(contentListState)
