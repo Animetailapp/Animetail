@@ -45,6 +45,10 @@ class AnimeDownload(
     @Transient
     var videoLabel: String? = null
 
+    /** The server and title of the video being downloaded, which the parts kept of it belong to. */
+    @Transient
+    var downloadingVideoLabel: String? = null
+
     /**
      * The videos that failed before the user picked another one to retry with, so they stay
      * listed as failed and aren't offered again.
@@ -68,6 +72,24 @@ class AnimeDownload(
             _failureFlow.value = value
         }
 
+    @Transient
+    private val _pausedFlow = MutableStateFlow(false)
+
+    /** Whether the user paused this download alone; the downloader skips it until it's resumed. */
+    @Transient
+    val pausedFlow = _pausedFlow.asStateFlow()
+    var paused: Boolean
+        get() = _pausedFlow.value
+        set(value) {
+            _pausedFlow.value = value
+        }
+
+    fun fail(failure: Failure) {
+        this.failure = failure
+        paused = false
+        status = State.ERROR
+    }
+
     /**
      * Queues the failed download again. With [video], one of the episode's other videos picked by
      * the user, the videos that failed so far stay listed as failed; without it, the download
@@ -82,6 +104,7 @@ class AnimeDownload(
             this.videoLabel = videoLabel
         }
         failure = null
+        paused = false
         progress = 0
         conversion = null
         status = State.QUEUE

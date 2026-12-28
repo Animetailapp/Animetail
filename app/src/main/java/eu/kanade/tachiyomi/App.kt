@@ -346,7 +346,9 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
         Anime.getCustomAnimeInfo = graph.getCustomAnimeInfo
         Manga.getCustomMangaInfo = graph.getCustomMangaInfo
 
-        GlobalExceptionHandler.initialize(applicationContext, CrashActivity::class.java)
+        // The crash screen runs in its own process. If that one fails too, reopening it would never end.
+        val isMainProcess = isMainProcess()
+        if (isMainProcess) GlobalExceptionHandler.initialize(applicationContext, CrashActivity::class.java)
 
         // TLS 1.3 support for Android < 10
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
@@ -390,14 +392,6 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
 
         setAppCompatDelegateThemeMode(uiPreferences.themeMode.get())
 
-        // Updates widget update
-        with(mangaWidgetManager) {
-            init(scope)
-        }
-        with(animeWidgetManager) {
-            init(scope)
-        }
-
         if (!LogcatLogger.isInstalled) {
             val minLogPriority = when {
                 networkPreferences.verboseLogging().get() -> LogPriority.VERBOSE
@@ -407,6 +401,17 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
             LogcatLogger.install()
             LogcatLogger.loggers += AndroidLogcatLogger(minLogPriority)
             LogcatLogger.loggers += FileLogcatLogger(FileLogcatLogger.currentFile(this), minLogPriority)
+        }
+
+        // WorkManager only exists in the main process, and the rest of the background work belongs there too.
+        if (!isMainProcess) return
+
+        // Updates widget update
+        with(mangaWidgetManager) {
+            init(scope)
+        }
+        with(animeWidgetManager) {
+            init(scope)
         }
 
         initializeMigrator()

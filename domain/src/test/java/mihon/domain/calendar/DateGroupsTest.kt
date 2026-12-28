@@ -84,6 +84,7 @@ class DateGroupsTest {
         )
         assertTrue(items[0].isGroup)
         assertEquals(newestChapter, items[0].newest)
+        assertEquals(listOf(olderChapter), items[0].older)
     }
 
     @Test

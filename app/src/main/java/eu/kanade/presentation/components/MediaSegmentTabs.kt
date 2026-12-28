@@ -37,7 +37,8 @@ import tachiyomi.presentation.core.i18n.stringResource
 data class MediaSegment(val icon: ImageVector, val labelRes: StringResource)
 
 /**
- * Equal-width segments with an icon and a label; the selected one is tinted with [accent] and underlined by it.
+ * Equal-width segments with an icon and a label; the selected one is tinted with [accent] and underlined with
+ * [indicator].
  * [background] is read while drawing so a caller can animate it without recomposing the tabs.
  */
 @Composable
@@ -51,6 +52,7 @@ fun MediaSegmentTabs(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     minHeight: Dp = 52.dp,
+    indicator: Color = accent,
 ) {
     Column(modifier.fillMaxWidth().drawBehind { drawRect(background()) }) {
         HorizontalDivider(color = accent.copy(alpha = 0.16f))
@@ -87,7 +89,7 @@ fun MediaSegmentTabs(
                         )
                     }
                     if (active) {
-                        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp).background(accent))
+                        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp).background(indicator))
                     }
                 }
             }

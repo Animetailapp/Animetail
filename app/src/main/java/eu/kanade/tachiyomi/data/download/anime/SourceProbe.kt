@@ -18,6 +18,7 @@ internal data class SourceProbe(
     val variantProgramId: Int?,
     val videoFrameRate: Double? = null,
     val isHls: Boolean = false,
+    val isMp4: Boolean = false,
 ) {
     companion object {
         /** ffprobe arguments that print what [parse] reads. */
@@ -38,6 +39,8 @@ internal data class SourceProbe(
                 variantProgramId = variantProgramId,
                 videoFrameRate = result.downloadedVideo(variantProgramId)?.avgFrameRate?.let(::parseFrameRate),
                 isHls = result.format?.formatName == "hls",
+                // FFmpeg reads the whole family with one demuxer: "mov,mp4,m4a,3gp,3g2,mj2"
+                isMp4 = "mp4" in result.format?.formatName.orEmpty().split(','),
             )
         }
 

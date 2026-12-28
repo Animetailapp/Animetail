@@ -75,6 +75,7 @@ import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.data.cache.AnimeBackgroundCache
 import eu.kanade.tachiyomi.data.cache.AnimeCoverCache
+import eu.kanade.tachiyomi.data.connections.discord.log.DiscordActivityLog
 import eu.kanade.tachiyomi.data.database.models.anime.Episode
 import eu.kanade.tachiyomi.data.database.models.anime.EpisodeImpl
 import eu.kanade.tachiyomi.data.database.models.anime.isRecognizedNumber
@@ -213,6 +214,8 @@ private const val EXTRACTION_PERMITS = 2
 // Video index of a remembered video, resolved by title once its hoster is loaded.
 private const val REMEMBERED_VIDEO = -2
 
+private const val HOLD_SPEED = 2f
+
 // mpv only gives a track its id once it is loaded
 private const val NOT_LOADED_TRACK_ID = -2
 
@@ -259,6 +262,7 @@ class PlayerViewModel(
     private val localEpisodeThumbnailManager: LocalEpisodeThumbnailManager,
     private val trackerManager: TrackerManager,
     private val json: Json,
+    private val discordActivityLog: DiscordActivityLog,
 ) : ViewModel() {
 
     @AssistedFactory
@@ -344,6 +348,9 @@ class PlayerViewModel(
 
     val isLoading = MutableStateFlow(true)
     val playbackSpeed = MutableStateFlow(playerPreferences.playerSpeed().get())
+    private var speedBeforeHold: Float? = null
+    val isHoldingSpeed: Boolean
+        get() = speedBeforeHold != null
 
     private val _subtitleTracks = MutableStateFlow<List<VideoTrack>>(emptyList())
     val subtitleTracks = _subtitleTracks.asStateFlow()
@@ -1099,6 +1106,34 @@ class PlayerViewModel(
 
     fun displayVolumeSlider() {
         isVolumeSliderShown.update { true }
+    }
+
+    /** Plays at [HOLD_SPEED], or at the current speed if it's already faster, until [endSpeedHold]. */
+    fun startSpeedHold() {
+        if (isHoldingSpeed) return
+        val currentSpeed = playbackSpeed.value
+        speedBeforeHold = currentSpeed
+        val holdSpeed = maxOf(HOLD_SPEED, currentSpeed)
+        mpv.setPropertyDouble("speed", holdSpeed.toDouble())
+        playerUpdate.update { PlayerUpdates.HoldSpeed(holdSpeed) }
+    }
+
+    /** Plays at [speed]. During a hold, it also replaces the speed that comes back when it ends. */
+    fun swipeSpeedTo(speed: Float) {
+        mpv.setPropertyDouble("speed", speed.toDouble())
+        if (isHoldingSpeed) {
+            speedBeforeHold = speed
+            playerUpdate.update { PlayerUpdates.HoldSpeed(speed) }
+        }
+    }
+
+    fun endSpeedHold() {
+        val previousSpeed = speedBeforeHold ?: return
+        speedBeforeHold = null
+        mpv.setPropertyDouble("speed", previousSpeed.toDouble())
+        // Leaving the player stops listening to mpv, and the next hold would restore the old speed.
+        playbackSpeed.update { previousSpeed }
+        playerUpdate.update { PlayerUpdates.None }
     }
 
     fun displaySpeedSlider() {
@@ -2873,6 +2908,7 @@ class PlayerViewModel(
 
         val seconds = position * 1000L
         val totalSeconds = duration * 1000L
+        logEpisodeStarted(currentEp)
         // Save last second seen and mark as seen if needed
         currentEp.last_second_seen = seconds
         currentEp.total_seconds = totalSeconds
@@ -2882,6 +2918,9 @@ class PlayerViewModel(
         val progress = playerPreferences.progressPreference().get()
         val shouldTrack = !incognitoMode || hasTrackers
         if (seconds >= totalSeconds * progress && shouldTrack && episodeCompletion.complete(currentEp.id)) {
+            if (!isNetworkStreamSession && !currentEp.seen) {
+                currentEp.toDomainEpisode()?.let(discordActivityLog::onEpisodeSeen)
+            }
             // Mark it seen now: saveWatchingProgress() below persists the flag from its own
             // coroutine, which can run before updateEpisodeProgressOnComplete() sets it
             if (!isNetworkStreamSession) currentEp.seen = true
@@ -2898,6 +2937,17 @@ class PlayerViewModel(
         }
         if (seconds.toDouble() / totalSeconds > PRELOAD_NEXT_EPISODE_PROGRESS) {
             preloadNextEpisode()
+        }
+    }
+
+    private var startedEpisodeId = -1L
+
+    private fun logEpisodeStarted(episode: Episode) {
+        val id = episode.id ?: return
+        if (isNetworkStreamSession || id == startedEpisodeId) return
+        startedEpisodeId = id
+        if (!episode.seen && episode.last_second_seen == 0L) {
+            episode.toDomainEpisode()?.let(discordActivityLog::onEpisodeStarted)
         }
     }
 

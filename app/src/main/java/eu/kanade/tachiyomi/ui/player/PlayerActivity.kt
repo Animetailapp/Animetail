@@ -78,6 +78,7 @@ import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.data.connections.discord.DiscordRPCService
 import eu.kanade.tachiyomi.data.connections.discord.PlayerData
+import eu.kanade.tachiyomi.data.database.models.anime.toDomainEpisode
 import eu.kanade.tachiyomi.data.notification.NotificationReceiver
 import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.data.player.service.SourceServerLeases
@@ -102,18 +103,22 @@ import eu.kanade.tachiyomi.ui.player.utils.LanguageTags
 import eu.kanade.tachiyomi.ui.player.utils.VerticalVideoMemory
 import eu.kanade.tachiyomi.ui.player.utils.isNearSquare
 import eu.kanade.tachiyomi.ui.player.utils.isVerticalVideo
+import eu.kanade.tachiyomi.ui.player.utils.resumePositionMs
 import eu.kanade.tachiyomi.ui.player.utils.shouldStartInPortrait
 import eu.kanade.tachiyomi.ui.player.utils.toRequestedOrientation
+import eu.kanade.tachiyomi.util.system.isInSamsungDex
 import eu.kanade.tachiyomi.util.system.powerManager
 import eu.kanade.tachiyomi.util.system.toShareIntent
 import eu.kanade.tachiyomi.util.system.toast
 import `is`.xyz.mpv.MPV
 import `is`.xyz.mpv.MPVNode
+import `is`.xyz.mpv.Utils
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
@@ -147,6 +152,7 @@ import java.io.OutputStream
 import java.util.Calendar
 import kotlin.math.ceil
 import kotlin.math.floor
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 class PlayerActivity : BaseActivity() {
@@ -305,6 +311,7 @@ class PlayerActivity : BaseActivity() {
         )
 
         viewModel.saveCurrentEpisodeWatchingProgress()
+        if (viewModel.currentEpisode.value != null) clearCurrentVideo()
 
         lifecycleScope.launchNonCancellable {
             viewModel.updateIsLoadingEpisode(true)
@@ -362,6 +369,14 @@ class PlayerActivity : BaseActivity() {
         setIntent(intent)
     }
 
+    /** The next video doesn't start while the previous one is still selected. */
+    private fun clearCurrentVideo() {
+        viewModel.pause()
+        viewModel.isLoading.update { true }
+        viewModel.resetState()
+        viewModel.cancelHosterVideoLinksJob()
+    }
+
     @SuppressLint("ClickableViewAccessibility")
     @OptIn(ExperimentalCoroutinesApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -414,10 +429,6 @@ class PlayerActivity : BaseActivity() {
 
                     is PlayerViewModel.Event.ChangeQueueTitle -> {
                         if (viewModel.isLoadingEpisode.value) return@onEach
-                        viewModel.pause()
-                        viewModel.isLoading.update { true }
-                        viewModel.resetState()
-                        viewModel.cancelHosterVideoLinksJob()
                         onNewIntent(
                             newIntent(this@PlayerActivity, event.animeId, event.episodeId)
                                 .putExtra(PLAYBACK_QUEUE, intent.getLongArrayExtra(PLAYBACK_QUEUE))
@@ -613,6 +624,9 @@ class PlayerActivity : BaseActivity() {
     }
 
     override fun onPause() {
+        // The release of a held finger never arrives if the activity is recreated or leaves the screen.
+        viewModel.endSpeedHold()
+
         // The cast device keeps its state when the player leaves the screen: pausing it here
         // stopped the TV every time the cast controls opened.
         viewModel.saveCurrentEpisodeWatchingProgress()
@@ -690,6 +704,15 @@ class PlayerActivity : BaseActivity() {
         }
     }
 
+    // Hiding the bars through the insets controller alone leaves the window's title bar in DeX on Android 12.
+    @Suppress("DEPRECATION")
+    private fun hideDexTitleBar() {
+        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
+            View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+            View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+            View.SYSTEM_UI_FLAG_LOW_PROFILE
+    }
+
     override fun onStart() {
         super.onStart()
         runCatching { setPictureInPictureParams(createPipParams()) }
@@ -699,6 +722,7 @@ class PlayerActivity : BaseActivity() {
             WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
         )
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        if (playerPreferences.dexFullscreen().get() && isInSamsungDex()) hideDexTitleBar()
         windowInsetsController.hide(WindowInsetsCompat.Type.systemBars())
         windowInsetsController.hide(WindowInsetsCompat.Type.navigationBars())
         windowInsetsController.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -889,7 +913,7 @@ class PlayerActivity : BaseActivity() {
     fun showSoftwareKeyboard() {
         val view = currentFocus ?: window.decorView
         val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-        imm?.showSoftInput(view, InputMethodManager.SHOW_IMPLICIT)
+        imm?.showSoftInput(view, 0)
     }
 
     fun hideSoftwareKeyboard() {
@@ -1041,6 +1065,7 @@ class PlayerActivity : BaseActivity() {
                     mpv.getPropertyDouble("time-pos")?.toFloat() ?: 0f,
                     mpv.getPropertyDouble("duration")?.toFloat() ?: 0f,
                 )
+                updateDiscordRPCAfterSeek()
             }
 
             MPV.mpvEvent.MPV_EVENT_END_FILE -> {
@@ -1459,13 +1484,10 @@ class PlayerActivity : BaseActivity() {
 
         if (viewModel.isLoadingEpisode.value) {
             viewModel.currentEpisode.value?.let { episode ->
-                val preservePos = playerPreferences.preserveWatchingPosition().get()
+                val keepSeenPosition = playerPreferences.preserveWatchingPosition().get()
                 val resumePosition = position
-                    ?: if (episode.seen && !preservePos) {
-                        0L
-                    } else {
-                        episode.last_second_seen
-                    }
+                    ?: episode.toDomainEpisode()?.resumePositionMs(keepSeenPosition)
+                    ?: 0L
                 mpv.command("set", "start", "${resumePosition / 1000F}")
                 viewModel.onVideoStartSet(resumePosition / 1000F)
             }
@@ -1912,10 +1934,40 @@ class PlayerActivity : BaseActivity() {
     }
 
     // AM (DISCORD) -->
+    private var hidePausedActivityJob: Job? = null
+
+    /** The video is also paused in the player while it plays on a cast device, that doesn't count. */
+    private fun isPausedHere() = viewModel.paused.value && !viewModel.isCasting.value
+
+    private fun hideActivityIfStillPaused(): Job? {
+        val minutes = connectionsPreferences.discordHidePausedAfter().get()
+        if (minutes == 0 || !isPausedHere()) return null
+        return viewModel.viewModelScope.launchIO {
+            delay(minutes.minutes)
+            DiscordRPCService.hideWhilePaused(applicationContext)
+        }
+    }
+
+    private var seekActivityJob: Job? = null
+
+    /** Discord counts the time by itself, so it needs the new position. Seeks in a row are sent as one. */
+    private fun updateDiscordRPCAfterSeek() {
+        seekActivityJob?.cancel()
+        seekActivityJob = viewModel.viewModelScope.launchIO {
+            delay(1.seconds)
+            updateDiscordRPC(exitingPlayer = false)
+        }
+    }
+
     private fun updateDiscordRPC(exitingPlayer: Boolean) {
         if (!connectionsPreferences.enableDiscordRPC().get()) return
+        seekActivityJob?.cancel()
+        hidePausedActivityJob?.cancel()
+        if (!exitingPlayer) hidePausedActivityJob = hideActivityIfStillPaused()
 
-        viewModel.viewModelScope.launchIO {
+        // The view model's scope is cancelled while the player closes, before the activity could be hidden
+        val scope = if (exitingPlayer) appGraph.coroutineScope else viewModel.viewModelScope
+        scope.launchIO {
             try {
                 if (!exitingPlayer) {
                     val timePos = mpv.getPropertyInt("time-pos") ?: return@launchIO
@@ -1956,11 +2008,12 @@ class PlayerActivity : BaseActivity() {
                             ),
                             startTimestamp = startTimestamp.timeInMillis,
                             endTimestamp = endTimestamp.timeInMillis,
+                            pausedAt = Utils.prettyTime(timePos).takeIf { isPausedHere() },
                         ),
                     )
                 } else {
                     val lastUsedScreen = DiscordRPCService.lastUsedScreen
-                    DiscordRPCService.setAnimeScreen(this@PlayerActivity, lastUsedScreen)
+                    DiscordRPCService.setAnimeScreen(applicationContext, lastUsedScreen)
                 }
             } catch (e: Exception) {
                 logcat(LogPriority.ERROR) { "Error updating Discord RPC: ${e.message}" }
