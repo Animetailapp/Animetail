@@ -18,6 +18,7 @@ import eu.kanade.domain.track.anime.service.DelayedAnimeTrackingUpdateJob
 import eu.kanade.domain.track.anime.store.DelayedAnimeTrackingStore
 import eu.kanade.domain.track.service.TrackPreferences
 import eu.kanade.tachiyomi.animesource.AnimeSource
+import eu.kanade.tachiyomi.animesource.model.Track
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.data.connections.discord.DiscordRPCService
@@ -257,10 +258,10 @@ class ExternalIntents(context: Context) {
             videoHeaders(video)?.forEach { (name, value) -> headers.putString(name, value) }
 
             val localLangName = LocaleHelper.getSimpleLocaleDisplayName()
-            val subtitle = video.subtitleTracks.firstOrNull { it.lang.contains(localLangName, true) }
-                ?: video.subtitleTracks.firstOrNull()
-            subtitle?.let {
-                val subtitleUri = readableSubtitleUri(context, it.url)
+            val subtitles = readableSubtitles(context, video)
+            val subtitle = subtitles.firstOrNull { (track, _) -> track.lang.contains(localLangName, true) }
+                ?: subtitles.firstOrNull()
+            subtitle?.let { (_, subtitleUri) ->
                 putExtra("subtitle", subtitleUri.toString())
                 grantReadAccess(context, listOf(subtitleUri))
             }
@@ -294,17 +295,16 @@ class ExternalIntents(context: Context) {
             // Add support for Subtitles to external players
 
             val localLangName = LocaleHelper.getSimpleLocaleDisplayName()
-            val langIndex = video.subtitleTracks.indexOfFirst {
-                it.lang.contains(localLangName, true)
-            }
-            val requestedLanguage = if (langIndex == -1) 0 else langIndex
-            val subtitleUris = video.subtitleTracks.map { readableSubtitleUri(context, it.url) }
-            val requestedUri = subtitleUris.getOrNull(requestedLanguage)
+            val subtitles = readableSubtitles(context, video)
+            val subtitleUris = subtitles.map { (_, uri) -> uri }
+            val requestedSubtitle = subtitles.firstOrNull { (track, _) -> track.lang.contains(localLangName, true) }
+                ?: subtitles.firstOrNull()
+            val requestedUri = requestedSubtitle?.second
             grantReadAccess(context, subtitleUris)
 
             // Just, Next, MX Player, mpv
             putExtra("subs", subtitleUris.toTypedArray())
-            putExtra("subs.name", video.subtitleTracks.map { it.lang }.toTypedArray())
+            putExtra("subs.name", subtitles.map { (track, _) -> track.lang }.toTypedArray())
             putExtra("subs.enable", requestedUri?.let { arrayOf(it) } ?: emptyArray())
 
             // VLC - seems to only work for local sub files
@@ -312,16 +312,21 @@ class ExternalIntents(context: Context) {
         }
     }
 
+    // Leaves out the subtitles that can't be shared: the player couldn't open them, and Android can refuse
+    // to launch an intent with a file link.
+    private fun readableSubtitles(context: Context, video: Video): List<Pair<Track, Uri>> =
+        video.subtitleTracks.mapNotNull { track -> readableSubtitleUri(context, track.url)?.let { track to it } }
+
     // Extensions may save the subtitles in the app's private storage, where other apps can't read them.
-    private fun readableSubtitleUri(context: Context, url: String): Uri {
+    private fun readableSubtitleUri(context: Context, url: String): Uri? {
         val uri = url.toUri()
-        val path = uri.path
-        if (uri.scheme != ContentResolver.SCHEME_FILE || path == null) return uri
+        if (uri.scheme != ContentResolver.SCHEME_FILE) return uri
+        val path = uri.path ?: return null
         return try {
             File(path).getUriCompat(context)
         } catch (e: IllegalArgumentException) {
-            logcat(LogPriority.WARN, e) { "Couldn't share a subtitle with the external player" }
-            uri
+            logcat(LogPriority.WARN, e) { "Skipped a subtitle that can't be shared with the external player" }
+            null
         }
     }
 
