@@ -438,9 +438,66 @@ class DesktopDatabase(val dbFile: File) : Closeable {
                 }
             }
         }
+        sqlDelight.upsertEntry(entry)
         if (notify) notifyChanged()
         id
     }
+
+    private fun getEntryKeyById(entryId: Long): Triple<MediaType, Long, String>? =
+        connection.prepareStatement("SELECT media_type, source_id, url FROM media_entries WHERE id = ?").use { ps ->
+            ps.setLong(1, entryId)
+            ps.executeQuery().use { rs ->
+                if (rs.next()) {
+                    Triple(
+                        MediaType.valueOf(rs.getString("media_type")),
+                        rs.getLong("source_id"),
+                        rs.getString("url"),
+                    )
+                } else {
+                    null
+                }
+            }
+        }
+
+    private fun getEpisodeKeyById(episodeId: Long): Triple<Long, String, String>? =
+        connection.prepareStatement(
+            "SELECT m.source_id, m.url AS anime_url, e.url AS ep_url FROM episodes e JOIN media_entries m ON m.id = e.anime_id WHERE e.id = ?",
+        ).use { ps ->
+            ps.setLong(1, episodeId)
+            ps.executeQuery().use { rs ->
+                if (rs.next()) Triple(rs.getLong("source_id"), rs.getString("anime_url"), rs.getString("ep_url")) else null
+            }
+        }
+
+    private fun getChapterKeyById(chapterId: Long): Triple<Long, String, String>? =
+        connection.prepareStatement(
+            "SELECT m.source_id, m.url AS manga_url, c.url AS ch_url FROM chapters c JOIN media_entries m ON m.id = c.manga_id WHERE c.id = ?",
+        ).use { ps ->
+            ps.setLong(1, chapterId)
+            ps.executeQuery().use { rs ->
+                if (rs.next()) Triple(rs.getLong("source_id"), rs.getString("manga_url"), rs.getString("ch_url")) else null
+            }
+        }
+
+    private fun getCategoryKeyById(categoryId: Long): Pair<MediaType, String>? =
+        connection.prepareStatement("SELECT media_type, name FROM categories WHERE id = ?").use { ps ->
+            ps.setLong(1, categoryId)
+            ps.executeQuery().use { rs ->
+                if (rs.next()) MediaType.valueOf(rs.getString("media_type")) to rs.getString("name") else null
+            }
+        }
+
+    private fun getCustomButtonNameById(id: Long): String? =
+        connection.prepareStatement("SELECT name FROM custom_buttons WHERE id = ?").use { ps ->
+            ps.setLong(1, id)
+            ps.executeQuery().use { rs -> if (rs.next()) rs.getString("name") else null }
+        }
+
+    private fun getRepoBaseUrlById(id: Long): String? =
+        connection.prepareStatement("SELECT base_url FROM extension_repos WHERE id = ?").use { ps ->
+            ps.setLong(1, id)
+            ps.executeQuery().use { rs -> if (rs.next()) rs.getString("base_url") else null }
+        }
 
     private fun findEntryId(mediaType: MediaType, sourceId: Long, url: String): Long? {
         return connection.prepareStatement(
@@ -604,6 +661,9 @@ class DesktopDatabase(val dbFile: File) : Closeable {
             ps.setLong(5, entryId)
             ps.executeUpdate()
         }
+        getEntryKeyById(entryId)?.let { (mt, srcId, url) ->
+            sqlDelight.setFavorite(mt, srcId, url, favorite, now)
+        }
         notifyChanged()
     }
 
@@ -698,6 +758,9 @@ class DesktopDatabase(val dbFile: File) : Closeable {
             ps.setLong(3, entryId)
             ps.executeUpdate()
         }
+        getEntryKeyById(entryId)?.let { (mt, srcId, url) ->
+            sqlDelight.updateEntryNotes(mt, srcId, url, notes, now)
+        }
         notifyChanged()
     }
 
@@ -711,6 +774,11 @@ class DesktopDatabase(val dbFile: File) : Closeable {
             ps.setLong(3, now)
             ps.setLong(4, entryId)
             ps.executeUpdate()
+        }
+        getEntryKeyById(entryId)?.let { (mt, srcId, url) ->
+            if (mt == MediaType.ANIME) {
+                sqlDelight.updateEntryAudioLanguage(srcId, url, audioLanguage.trim())
+            }
         }
         notifyChanged()
     }
@@ -835,6 +903,7 @@ class DesktopDatabase(val dbFile: File) : Closeable {
                 ps.generatedKeys.use { keys -> if (keys.next()) keys.getLong(1) else 0L }
             }
         }
+        sqlDelight.upsertCategory(mediaType, trimmed, order, flags)
         if (notify) notifyChanged()
         id
     }
@@ -850,6 +919,9 @@ class DesktopDatabase(val dbFile: File) : Closeable {
             ps.setInt(1, updateStrategy)
             ps.setLong(2, entryId)
             ps.executeUpdate()
+        }
+        getEntryKeyById(entryId)?.let { (mt, srcId, url) ->
+            sqlDelight.updateEntryUpdateStrategy(mt, srcId, url, updateStrategy)
         }
         if (notify) notifyChanged()
     }
@@ -877,6 +949,9 @@ class DesktopDatabase(val dbFile: File) : Closeable {
             ps.setInt(1, if (secret) 1 else 0)
             ps.setLong(2, categoryId)
             ps.executeUpdate()
+        }
+        getCategoryKeyById(categoryId)?.let { (mt, catName) ->
+            sqlDelight.setCategorySecret(mt, catName, secret)
         }
         if (notify) notifyChanged()
     }
@@ -908,25 +983,32 @@ class DesktopDatabase(val dbFile: File) : Closeable {
             ps.setLong(2, categoryId)
             ps.executeUpdate()
         }
+        getCategoryKeyById(categoryId)?.let { (mt, catName) ->
+            sqlDelight.setCategoryHidden(mt, catName, hidden)
+        }
         notifyChanged()
     }
 
     fun renameCategory(categoryId: Long, newName: String) = synchronized(lock) {
         val trimmed = newName.trim()
         if (trimmed.isEmpty()) return@synchronized
+        val prev = getCategoryKeyById(categoryId)
         connection.prepareStatement("UPDATE categories SET name = ? WHERE id = ?").use { ps ->
             ps.setString(1, trimmed)
             ps.setLong(2, categoryId)
             ps.executeUpdate()
         }
+        prev?.let { (mt, oldName) -> sqlDelight.renameCategory(mt, oldName, trimmed) }
         notifyChanged()
     }
 
     fun deleteCategory(categoryId: Long) = synchronized(lock) {
+        val prev = getCategoryKeyById(categoryId)
         connection.prepareStatement("DELETE FROM categories WHERE id = ?").use { ps ->
             ps.setLong(1, categoryId)
             ps.executeUpdate()
         }
+        prev?.let { (mt, catName) -> sqlDelight.deleteCategory(mt, catName) }
         notifyChanged()
     }
 
@@ -968,6 +1050,10 @@ class DesktopDatabase(val dbFile: File) : Closeable {
                 ps.addBatch()
             }
             ps.executeBatch()
+        }
+        getEntryKeyById(entryId)?.let { (mt, srcId, url) ->
+            val catNames = categoryIds.distinct().mapNotNull { getCategoryKeyById(it)?.second }
+            sqlDelight.setEntryCategories(mt, srcId, url, catNames)
         }
         if (notify) notifyChanged()
     }
@@ -1069,6 +1155,9 @@ class DesktopDatabase(val dbFile: File) : Closeable {
         } finally {
             connection.autoCommit = true
         }
+        getEntryKeyById(animeId)?.let { (_, srcId, url) ->
+            sqlDelight.upsertEpisodes(srcId, url, episodes, System.currentTimeMillis())
+        }
         if (notify) notifyChanged()
     }
 
@@ -1118,6 +1207,9 @@ class DesktopDatabase(val dbFile: File) : Closeable {
                 upsertHistoryInternal(MediaType.ANIME, animeId, episodeId, System.currentTimeMillis())
             }
         }
+        getEpisodeKeyById(episodeId)?.let { (srcId, animeUrl, epUrl) ->
+            sqlDelight.updateEpisodeProgress(srcId, animeUrl, epUrl, lastSecondSeen.coerceAtLeast(0), totalSeconds.coerceAtLeast(0), seen)
+        }
         notifyChanged()
     }
 
@@ -1126,6 +1218,9 @@ class DesktopDatabase(val dbFile: File) : Closeable {
             ps.setInt(1, if (seen) 1 else 0)
             ps.setLong(2, episodeId)
             ps.executeUpdate()
+        }
+        getEpisodeKeyById(episodeId)?.let { (srcId, animeUrl, epUrl) ->
+            sqlDelight.setEpisodeFlag(srcId, animeUrl, epUrl, seen = seen)
         }
         notifyChanged()
     }
@@ -1136,6 +1231,9 @@ class DesktopDatabase(val dbFile: File) : Closeable {
             ps.setLong(2, episodeId)
             ps.executeUpdate()
         }
+        getEpisodeKeyById(episodeId)?.let { (srcId, animeUrl, epUrl) ->
+            sqlDelight.setEpisodeFlag(srcId, animeUrl, epUrl, fillermark = fillermark)
+        }
         notifyChanged()
     }
 
@@ -1145,6 +1243,9 @@ class DesktopDatabase(val dbFile: File) : Closeable {
             ps.setLong(2, episodeId)
             ps.executeUpdate()
         }
+        getEpisodeKeyById(episodeId)?.let { (srcId, animeUrl, epUrl) ->
+            sqlDelight.setEpisodeFlag(srcId, animeUrl, epUrl, bookmark = bookmark)
+        }
         notifyChanged()
     }
 
@@ -1153,6 +1254,9 @@ class DesktopDatabase(val dbFile: File) : Closeable {
             ps.setLong(1, dateMillis.coerceAtLeast(0))
             ps.setLong(2, episodeId)
             ps.executeUpdate()
+        }
+        getEpisodeKeyById(episodeId)?.let { (srcId, animeUrl, epUrl) ->
+            sqlDelight.setEpisodeFlag(srcId, animeUrl, epUrl, dateUploadOverride = dateMillis.coerceAtLeast(0))
         }
         notifyChanged()
     }
@@ -1233,6 +1337,9 @@ class DesktopDatabase(val dbFile: File) : Closeable {
         } finally {
             connection.autoCommit = true
         }
+        getEntryKeyById(mangaId)?.let { (_, srcId, url) ->
+            sqlDelight.upsertChapters(srcId, url, chapters, System.currentTimeMillis())
+        }
         if (notify) notifyChanged()
     }
 
@@ -1280,6 +1387,9 @@ class DesktopDatabase(val dbFile: File) : Closeable {
                 upsertHistoryInternal(MediaType.MANGA, mangaId, chapterId, System.currentTimeMillis())
             }
         }
+        getChapterKeyById(chapterId)?.let { (srcId, mangaUrl, chUrl) ->
+            sqlDelight.setChapterFlag(srcId, mangaUrl, chUrl, read = read, lastPageRead = lastPageRead.coerceAtLeast(0))
+        }
         notifyChanged()
     }
 
@@ -1288,6 +1398,9 @@ class DesktopDatabase(val dbFile: File) : Closeable {
             ps.setInt(1, if (read) 1 else 0)
             ps.setLong(2, chapterId)
             ps.executeUpdate()
+        }
+        getChapterKeyById(chapterId)?.let { (srcId, mangaUrl, chUrl) ->
+            sqlDelight.setChapterFlag(srcId, mangaUrl, chUrl, read = read)
         }
         notifyChanged()
     }
@@ -1298,6 +1411,9 @@ class DesktopDatabase(val dbFile: File) : Closeable {
             ps.setLong(2, chapterId)
             ps.executeUpdate()
         }
+        getChapterKeyById(chapterId)?.let { (srcId, mangaUrl, chUrl) ->
+            sqlDelight.setChapterFlag(srcId, mangaUrl, chUrl, bookmark = bookmark)
+        }
         notifyChanged()
     }
 
@@ -1306,6 +1422,9 @@ class DesktopDatabase(val dbFile: File) : Closeable {
             ps.setLong(1, dateMillis.coerceAtLeast(0))
             ps.setLong(2, chapterId)
             ps.executeUpdate()
+        }
+        getChapterKeyById(chapterId)?.let { (srcId, mangaUrl, chUrl) ->
+            sqlDelight.setChapterFlag(srcId, mangaUrl, chUrl, dateUploadOverride = dateMillis.coerceAtLeast(0))
         }
         notifyChanged()
     }
@@ -1334,6 +1453,10 @@ class DesktopDatabase(val dbFile: File) : Closeable {
             ps.setLong(3, itemId)
             ps.setLong(4, lastReadAt)
             ps.executeUpdate()
+        }
+        val itemKey = if (mediaType == MediaType.ANIME) getEpisodeKeyById(itemId) else getChapterKeyById(itemId)
+        itemKey?.let { (srcId, entryUrl, itemUrl) ->
+            sqlDelight.upsertHistory(mediaType, srcId, entryUrl, itemUrl, lastReadAt)
         }
     }
 
@@ -1451,15 +1574,26 @@ class DesktopDatabase(val dbFile: File) : Closeable {
     }
 
     fun deleteHistoryItem(historyId: Long) = synchronized(lock) {
+        val histInfo = connection.prepareStatement("SELECT media_type, item_id FROM history WHERE id = ?").use { ps ->
+            ps.setLong(1, historyId)
+            ps.executeQuery().use { rs ->
+                if (rs.next()) MediaType.valueOf(rs.getString("media_type")) to rs.getLong("item_id") else null
+            }
+        }
         connection.prepareStatement("DELETE FROM history WHERE id = ?").use { ps ->
             ps.setLong(1, historyId)
             ps.executeUpdate()
+        }
+        histInfo?.let { (mt, itemId) ->
+            val key = if (mt == MediaType.ANIME) getEpisodeKeyById(itemId) else getChapterKeyById(itemId)
+            key?.let { (srcId, entryUrl, itemUrl) -> sqlDelight.resetHistoryByItem(mt, srcId, entryUrl, itemUrl) }
         }
         notifyChanged()
     }
 
     fun clearHistory() = synchronized(lock) {
         connection.createStatement().use { stmt -> stmt.execute("DELETE FROM history") }
+        sqlDelight.clearHistory()
         notifyChanged()
     }
 
@@ -1501,10 +1635,21 @@ class DesktopDatabase(val dbFile: File) : Closeable {
             ps.setInt(14, if (track.isPrivate) 1 else 0)
             ps.executeUpdate()
         }
+        getEntryKeyById(track.entryId)?.let { (_, srcId, url) ->
+            sqlDelight.upsertTrack(srcId, url, track)
+        }
         if (notify) notifyChanged()
     }
 
     fun getTracks(entryId: Long): List<TrackItem> = synchronized(lock) {
+        val entryKey = getEntryKeyById(entryId)
+        if (entryKey != null) {
+            val (mt, srcId, url) = entryKey
+            val live = sqlDelight.getTracksByKey(mt, srcId, url)
+            if (live.isNotEmpty()) {
+                return@synchronized live.map { it.copy(entryId = entryId) }
+            }
+        }
         connection.prepareStatement("SELECT * FROM tracks WHERE entry_id = ?").use { ps ->
             ps.setLong(1, entryId)
             ps.executeQuery().use { rs ->
@@ -1543,6 +1688,9 @@ class DesktopDatabase(val dbFile: File) : Closeable {
             ps.setLong(2, trackerId)
             ps.executeUpdate()
         }
+        getEntryKeyById(entryId)?.let { (mt, srcId, url) ->
+            sqlDelight.deleteTrack(mt, srcId, url, trackerId)
+        }
         notifyChanged()
     }
 
@@ -1566,6 +1714,7 @@ class DesktopDatabase(val dbFile: File) : Closeable {
             ps.setInt(6, if (repo.enabled) 1 else 0)
             ps.executeUpdate()
         }
+        sqlDelight.upsertExtensionRepo(repo)
         notifyChanged()
     }
 
@@ -1607,10 +1756,12 @@ class DesktopDatabase(val dbFile: File) : Closeable {
     }
 
     fun deleteExtensionRepo(repoId: Long) = synchronized(lock) {
+        val baseUrl = getRepoBaseUrlById(repoId)
         connection.prepareStatement("DELETE FROM extension_repos WHERE id = ?").use { ps ->
             ps.setLong(1, repoId)
             ps.executeUpdate()
         }
+        baseUrl?.let { sqlDelight.deleteExtensionRepoByBaseUrl(it) }
         notifyChanged()
     }
 
@@ -2015,6 +2166,18 @@ class DesktopDatabase(val dbFile: File) : Closeable {
     }
 
     fun getCustomButtons(): List<CustomButtonItem> = synchronized(lock) {
+        val desktopIdByName = mutableMapOf<String, Long>()
+        connection.prepareStatement("SELECT id, name FROM custom_buttons").use { ps ->
+            ps.executeQuery().use { rs ->
+                while (rs.next()) desktopIdByName[rs.getString("name")] = rs.getLong("id")
+            }
+        }
+        val live = sqlDelight.getCustomButtons().filter { it.name in desktopIdByName }
+        if (live.isNotEmpty() || desktopIdByName.isEmpty()) {
+            return@synchronized live.map { btn ->
+                btn.copy(id = desktopIdByName[btn.name] ?: btn.id)
+            }
+        }
         val list = mutableListOf<CustomButtonItem>()
         connection.prepareStatement(
             "SELECT * FROM custom_buttons ORDER BY sort_index ASC, id ASC",
@@ -2039,6 +2202,7 @@ class DesktopDatabase(val dbFile: File) : Closeable {
     }
 
     fun upsertCustomButton(btn: CustomButtonItem, notify: Boolean = true): Long = synchronized(lock) {
+        val prevName = if (btn.id > 0L) getCustomButtonNameById(btn.id) else null
         val resultId = if (btn.id > 0L) {
             connection.prepareStatement(
                 """
@@ -2075,25 +2239,30 @@ class DesktopDatabase(val dbFile: File) : Closeable {
                 ps.generatedKeys.use { keys -> if (keys.next()) keys.getLong(1) else 0L }
             }
         }
+        sqlDelight.upsertCustomButton(btn, previousName = prevName)
         if (notify) notifyChanged()
         resultId
     }
 
     fun deleteCustomButton(id: Long) = synchronized(lock) {
+        val prevName = getCustomButtonNameById(id)
         connection.prepareStatement("DELETE FROM custom_buttons WHERE id = ?").use { ps ->
             ps.setLong(1, id)
             ps.executeUpdate()
         }
+        prevName?.let { sqlDelight.deleteCustomButtonByName(it) }
         notifyChanged()
     }
 
     fun toggleCustomButtonFavorite(id: Long) = synchronized(lock) {
+        val prevName = getCustomButtonNameById(id)
         connection.prepareStatement(
             "UPDATE custom_buttons SET is_favorite = CASE WHEN is_favorite = 1 THEN 0 ELSE 1 END WHERE id = ?",
         ).use { ps ->
             ps.setLong(1, id)
             ps.executeUpdate()
         }
+        prevName?.let { sqlDelight.toggleCustomButtonFavoriteByName(it) }
         notifyChanged()
     }
 
@@ -2127,6 +2296,15 @@ class DesktopDatabase(val dbFile: File) : Closeable {
     fun deleteNonLibraryEntries(mediaType: MediaType, sourceIds: List<Long>): Int = synchronized(lock) {
         if (sourceIds.isEmpty()) return 0
         val placeholders = sourceIds.joinToString(",") { "?" }
+        val toDelete = connection.prepareStatement(
+            "SELECT source_id, url FROM media_entries WHERE media_type = ? AND favorite = 0 AND source_id IN ($placeholders)",
+        ).use { ps ->
+            ps.setString(1, mediaType.name)
+            sourceIds.forEachIndexed { idx, sid -> ps.setLong(idx + 2, sid) }
+            ps.executeQuery().use { rs ->
+                buildList { while (rs.next()) add(rs.getLong(1) to rs.getString(2)) }
+            }
+        }
         val deleted = connection.prepareStatement(
             """
             DELETE FROM media_entries
@@ -2137,6 +2315,7 @@ class DesktopDatabase(val dbFile: File) : Closeable {
             sourceIds.forEachIndexed { idx, sid -> ps.setLong(idx + 2, sid) }
             ps.executeUpdate()
         }
+        toDelete.forEach { (sid, url) -> sqlDelight.deleteEntryByKey(mediaType, sid, url) }
         if (deleted > 0) notifyChanged()
         deleted
     }
@@ -2190,6 +2369,19 @@ class DesktopDatabase(val dbFile: File) : Closeable {
         } else {
             ""
         }
+        val toDelete = connection.prepareStatement(
+            """
+            SELECT source_id, url FROM media_entries
+            WHERE media_type = ? AND favorite = 0 AND source_id IN ($placeholders)
+            $extraClause
+            """.trimIndent(),
+        ).use { ps ->
+            ps.setString(1, mediaType.name)
+            sourceIds.forEachIndexed { idx, sid -> ps.setLong(idx + 2, sid) }
+            ps.executeQuery().use { rs ->
+                buildList { while (rs.next()) add(rs.getLong(1) to rs.getString(2)) }
+            }
+        }
         val deleted = connection.prepareStatement(
             """
             DELETE FROM media_entries
@@ -2201,6 +2393,7 @@ class DesktopDatabase(val dbFile: File) : Closeable {
             sourceIds.forEachIndexed { idx, sid -> ps.setLong(idx + 2, sid) }
             ps.executeUpdate()
         }
+        toDelete.forEach { (sid, url) -> sqlDelight.deleteEntryByKey(mediaType, sid, url) }
         if (deleted > 0) notifyChanged()
         deleted
     }
@@ -2209,6 +2402,7 @@ class DesktopDatabase(val dbFile: File) : Closeable {
         val updated = connection.createStatement().use { stmt ->
             stmt.executeUpdate("UPDATE media_entries SET viewer_flags = 0 WHERE viewer_flags != 0")
         }
+        sqlDelight.resetAllViewerFlags()
         if (updated > 0) notifyChanged()
         updated
     }
@@ -2224,6 +2418,9 @@ class DesktopDatabase(val dbFile: File) : Closeable {
             ps.setInt(1, viewerFlags)
             ps.setLong(2, entryId)
             ps.executeUpdate()
+        }
+        getEntryKeyById(entryId)?.let { (mt, srcId, url) ->
+            sqlDelight.updateEntryViewerFlags(mt, srcId, url, viewerFlags.toLong())
         }
         if (notify) notifyChanged()
     }

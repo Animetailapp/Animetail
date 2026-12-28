@@ -536,6 +536,824 @@ class AndroidSqlDelightStore(
         )
     }
 
+    // ---- Live CRUD helpers backed by real Android SQLDelight *Queries ----
+
+    private val emptyMemo: JsonObject = buildJsonObject {}
+
+    fun upsertEntry(entry: MediaEntry): Long {
+        val now = System.currentTimeMillis()
+        val lastMod = if (entry.lastModifiedAt > 0L) entry.lastModifiedAt else now
+        val dateAdded = if (entry.dateAdded > 0L) entry.dateAdded else now
+        return if (entry.mediaType == MediaType.ANIME) {
+            val strategy = AnimeUpdateStrategy.ALWAYS_UPDATE
+            val fetchType = if (entry.fetchType.equals("SEASONS", ignoreCase = true)) {
+                FetchType.Seasons
+            } else {
+                FetchType.Episodes
+            }
+            val existing = animeDatabase.animesQueries
+                .getAnimeByUrlAndSource(entry.url, entry.sourceId)
+                .executeAsOneOrNull()
+            if (existing != null) {
+                animeDatabase.animesQueries.update(
+                    source = null,
+                    url = null,
+                    artist = entry.artist,
+                    author = entry.author,
+                    description = entry.description,
+                    genre = entry.genres,
+                    title = entry.title,
+                    status = entry.status.toLong(),
+                    thumbnailUrl = entry.thumbnailUrl,
+                    favorite = entry.favorite,
+                    lastUpdate = lastMod,
+                    nextUpdate = null,
+                    initialized = entry.initialized,
+                    viewer = null,
+                    episodeFlags = null,
+                    coverLastModified = lastMod,
+                    dateAdded = if (existing.date_added == 0L) dateAdded else null,
+                    updateStrategy = null,
+                    calculateInterval = null,
+                    version = null,
+                    isSyncing = null,
+                    fetchType = fetchType,
+                    parentId = null,
+                    seasonFlags = null,
+                    seasonNumber = entry.seasonNumber.takeIf { it >= 0.0 },
+                    seasonSourceOrder = null,
+                    backgroundUrl = entry.backgroundUrl,
+                    backgroundLastModified = null,
+                    cast = null,
+                    memo = null,
+                    notes = entry.notes,
+                    audioLanguage = entry.audioLanguage.takeIf { it.isNotBlank() },
+                    originalLanguage = null,
+                    autoDownload = null,
+                    animeId = existing._id,
+                )
+                existing._id
+            } else {
+                animeDatabase.animesQueries.insertReturningId(
+                    source = entry.sourceId,
+                    url = entry.url,
+                    artist = entry.artist,
+                    author = entry.author,
+                    description = entry.description,
+                    genre = entry.genres,
+                    title = entry.title,
+                    status = entry.status.toLong(),
+                    thumbnailUrl = entry.thumbnailUrl,
+                    favorite = entry.favorite,
+                    lastUpdate = lastMod,
+                    nextUpdate = null,
+                    initialized = entry.initialized,
+                    viewerFlags = 0L,
+                    episodeFlags = 0L,
+                    coverLastModified = lastMod,
+                    dateAdded = dateAdded,
+                    updateStrategy = strategy,
+                    calculateInterval = 0L,
+                    version = 0L,
+                    fetchType = fetchType,
+                    parentId = null,
+                    seasonFlags = 0L,
+                    seasonNumber = entry.seasonNumber,
+                    seasonSourceOrder = 0L,
+                    backgroundUrl = entry.backgroundUrl,
+                    backgroundLastModified = 0L,
+                    cast = emptyList(),
+                    memo = emptyMemo,
+                    notes = entry.notes,
+                    audioLanguage = entry.audioLanguage,
+                    autoDownload = 0L,
+                ).executeAsOne()
+            }
+        } else {
+            val existing = mangaDatabase.mangaQueries
+                .getMangaByUrlAndSource(entry.sourceId, entry.url)
+                .executeAsOneOrNull()
+            if (existing != null) {
+                mangaDatabase.mangaQueries.updateRemote(
+                    remoteTitle = entry.title,
+                    remoteAuthor = entry.author,
+                    remoteArtist = entry.artist,
+                    remoteDescription = entry.description,
+                    remoteGenre = entry.genres,
+                    remoteStatus = entry.status.toLong(),
+                    remoteCover = entry.thumbnailUrl,
+                    remoteUpdateStrategy = existing.remote_update_strategy,
+                    remoteMemo = existing.remote_memo,
+                    stateCoverLastModified = lastMod,
+                    stateInitialized = entry.initialized,
+                    id = existing.id,
+                )
+                mangaDatabase.mangaQueries.update(
+                    userFavoriteAtSet = true,
+                    userFavoriteAt = if (entry.favorite) existing.user_favorite_at ?: dateAdded else null,
+                    userNotes = entry.notes,
+                    userReaderFlags = null,
+                    userChapterFlags = null,
+                    stateChapterLastUpdate = lastMod,
+                    stateChapterNextUpdate = null,
+                    stateChapterFetchInterval = null,
+                    stateCoverLastModified = lastMod,
+                    id = existing.id,
+                )
+                existing.id
+            } else {
+                mangaDatabase.mangaQueries.insertReturningId(
+                    sourceId = entry.sourceId,
+                    remoteUrl = entry.url,
+                    remoteTitle = entry.title,
+                    remoteAuthor = entry.author,
+                    remoteArtist = entry.artist,
+                    remoteDescription = entry.description,
+                    remoteGenre = entry.genres,
+                    remoteStatus = entry.status.toLong(),
+                    remoteCover = entry.thumbnailUrl,
+                    remoteUpdateStrategy = UpdateStrategy.ALWAYS_UPDATE,
+                    remoteMemo = emptyMemo,
+                    userFavoriteAt = if (entry.favorite) dateAdded else null,
+                    userNotes = entry.notes,
+                    userReaderFlags = 0L,
+                    userChapterFlags = 0L,
+                    stateChapterLastUpdate = lastMod,
+                    stateChapterNextUpdate = null,
+                    stateChapterFetchInterval = 0L,
+                    stateCoverLastModified = lastMod,
+                    stateInitialized = entry.initialized,
+                ).executeAsOne()
+            }
+        }
+    }
+
+    fun getAnimeRow(sourceId: Long, url: String): Animes? =
+        animeDatabase.animesQueries.getAnimeByUrlAndSource(url, sourceId).executeAsOneOrNull()
+
+    fun getMangaRow(sourceId: Long, url: String): Manga? =
+        mangaDatabase.mangaQueries.getMangaByUrlAndSource(sourceId, url).executeAsOneOrNull()
+
+    fun setFavorite(mediaType: MediaType, sourceId: Long, url: String, favorite: Boolean, now: Long) {
+        if (mediaType == MediaType.ANIME) {
+            val row = getAnimeRow(sourceId, url) ?: return
+            animeDatabase.animesQueries.update(
+                source = null, url = null, artist = null, author = null, description = null,
+                genre = null, title = null, status = null, thumbnailUrl = null,
+                favorite = favorite,
+                lastUpdate = now, nextUpdate = null, initialized = null, viewer = null,
+                episodeFlags = null, coverLastModified = null,
+                dateAdded = if (favorite && row.date_added == 0L) now else null,
+                updateStrategy = null, calculateInterval = null, version = null, isSyncing = null,
+                fetchType = null, parentId = null, seasonFlags = null, seasonNumber = null,
+                seasonSourceOrder = null, backgroundUrl = null, backgroundLastModified = null,
+                cast = null, memo = null, notes = null, audioLanguage = null,
+                originalLanguage = null, autoDownload = null, animeId = row._id,
+            )
+        } else {
+            val row = getMangaRow(sourceId, url) ?: return
+            mangaDatabase.mangaQueries.update(
+                userFavoriteAtSet = true,
+                userFavoriteAt = if (favorite) row.user_favorite_at ?: now else null,
+                userNotes = null, userReaderFlags = null, userChapterFlags = null,
+                stateChapterLastUpdate = now, stateChapterNextUpdate = null,
+                stateChapterFetchInterval = null, stateCoverLastModified = null,
+                id = row.id,
+            )
+        }
+    }
+
+    fun updateEntryNotes(mediaType: MediaType, sourceId: Long, url: String, notes: String, now: Long) {
+        if (mediaType == MediaType.ANIME) {
+            val row = getAnimeRow(sourceId, url) ?: return
+            animeDatabase.animesQueries.update(
+                source = null, url = null, artist = null, author = null, description = null,
+                genre = null, title = null, status = null, thumbnailUrl = null, favorite = null,
+                lastUpdate = now, nextUpdate = null, initialized = null, viewer = null,
+                episodeFlags = null, coverLastModified = null, dateAdded = null,
+                updateStrategy = null, calculateInterval = null, version = null, isSyncing = null,
+                fetchType = null, parentId = null, seasonFlags = null, seasonNumber = null,
+                seasonSourceOrder = null, backgroundUrl = null, backgroundLastModified = null,
+                cast = null, memo = null, notes = notes, audioLanguage = null,
+                originalLanguage = null, autoDownload = null, animeId = row._id,
+            )
+        } else {
+            val row = getMangaRow(sourceId, url) ?: return
+            mangaDatabase.mangaQueries.update(
+                userFavoriteAtSet = false, userFavoriteAt = null,
+                userNotes = notes, userReaderFlags = null, userChapterFlags = null,
+                stateChapterLastUpdate = now, stateChapterNextUpdate = null,
+                stateChapterFetchInterval = null, stateCoverLastModified = null,
+                id = row.id,
+            )
+        }
+    }
+
+    fun updateEntryAudioLanguage(sourceId: Long, url: String, audioLanguage: String) {
+        val row = getAnimeRow(sourceId, url) ?: return
+        animeDatabase.animesQueries.update(
+            source = null, url = null, artist = null, author = null, description = null,
+            genre = null, title = null, status = null, thumbnailUrl = null, favorite = null,
+            lastUpdate = null, nextUpdate = null, initialized = null, viewer = null,
+            episodeFlags = null, coverLastModified = null, dateAdded = null,
+            updateStrategy = null, calculateInterval = null, version = null, isSyncing = null,
+            fetchType = null, parentId = null, seasonFlags = null, seasonNumber = null,
+            seasonSourceOrder = null, backgroundUrl = null, backgroundLastModified = null,
+            cast = null, memo = null, notes = null, audioLanguage = audioLanguage,
+            originalLanguage = null, autoDownload = null, animeId = row._id,
+        )
+    }
+
+    fun updateEntryUpdateStrategy(mediaType: MediaType, sourceId: Long, url: String, strategyOrdinal: Int) {
+        if (mediaType == MediaType.ANIME) {
+            val row = getAnimeRow(sourceId, url) ?: return
+            val strategy = AnimeUpdateStrategy.entries.getOrElse(strategyOrdinal) {
+                AnimeUpdateStrategy.ALWAYS_UPDATE
+            }
+            animeDatabase.animesQueries.update(
+                source = null, url = null, artist = null, author = null, description = null,
+                genre = null, title = null, status = null, thumbnailUrl = null, favorite = null,
+                lastUpdate = null, nextUpdate = null, initialized = null, viewer = null,
+                episodeFlags = null, coverLastModified = null, dateAdded = null,
+                updateStrategy = strategy, calculateInterval = null, version = null, isSyncing = null,
+                fetchType = null, parentId = null, seasonFlags = null, seasonNumber = null,
+                seasonSourceOrder = null, backgroundUrl = null, backgroundLastModified = null,
+                cast = null, memo = null, notes = null, audioLanguage = null,
+                originalLanguage = null, autoDownload = null, animeId = row._id,
+            )
+        } else {
+            val row = getMangaRow(sourceId, url) ?: return
+            val strategy = UpdateStrategy.entries.getOrElse(strategyOrdinal) {
+                UpdateStrategy.ALWAYS_UPDATE
+            }
+            mangaDatabase.mangaQueries.updateRemote(
+                remoteTitle = row.remote_title,
+                remoteAuthor = row.remote_author,
+                remoteArtist = row.remote_artist,
+                remoteDescription = row.remote_description,
+                remoteGenre = row.remote_genre,
+                remoteStatus = row.remote_status,
+                remoteCover = row.remote_cover,
+                remoteUpdateStrategy = strategy,
+                remoteMemo = row.remote_memo,
+                stateCoverLastModified = row.state_cover_last_modified,
+                stateInitialized = row.state_initialized,
+                id = row.id,
+            )
+        }
+    }
+
+    fun updateEntryViewerFlags(mediaType: MediaType, sourceId: Long, url: String, viewerFlags: Long) {
+        if (mediaType == MediaType.ANIME) {
+            val row = getAnimeRow(sourceId, url) ?: return
+            animeDatabase.animesQueries.update(
+                source = null, url = null, artist = null, author = null, description = null,
+                genre = null, title = null, status = null, thumbnailUrl = null, favorite = null,
+                lastUpdate = null, nextUpdate = null, initialized = null, viewer = viewerFlags,
+                episodeFlags = null, coverLastModified = null, dateAdded = null,
+                updateStrategy = null, calculateInterval = null, version = null, isSyncing = null,
+                fetchType = null, parentId = null, seasonFlags = null, seasonNumber = null,
+                seasonSourceOrder = null, backgroundUrl = null, backgroundLastModified = null,
+                cast = null, memo = null, notes = null, audioLanguage = null,
+                originalLanguage = null, autoDownload = null, animeId = row._id,
+            )
+        } else {
+            val row = getMangaRow(sourceId, url) ?: return
+            mangaDatabase.mangaQueries.update(
+                userFavoriteAtSet = false, userFavoriteAt = null, userNotes = null,
+                userReaderFlags = viewerFlags, userChapterFlags = null,
+                stateChapterLastUpdate = null, stateChapterNextUpdate = null,
+                stateChapterFetchInterval = null, stateCoverLastModified = null,
+                id = row.id,
+            )
+        }
+    }
+
+    fun resetAllViewerFlags() {
+        animeDatabase.animesQueries.resetViewerFlags()
+        mangaDatabase.mangaQueries.resetViewerFlags()
+    }
+
+    fun deleteEntryByKey(mediaType: MediaType, sourceId: Long, url: String) {
+        if (mediaType == MediaType.ANIME) {
+            val row = getAnimeRow(sourceId, url) ?: return
+            animeDatabase.animesQueries.deleteAnimesNotInLibraryByAnimeIds(listOf(row._id))
+        } else {
+            mangaDatabase.mangaQueries.getMangaByUrlAndSource(sourceId, url).executeAsOneOrNull()
+                ?.let { row ->
+                    mangaDatabase.mangaQueries.update(
+                        userFavoriteAtSet = true, userFavoriteAt = null,
+                        userNotes = null, userReaderFlags = null, userChapterFlags = null,
+                        stateChapterLastUpdate = null, stateChapterNextUpdate = null,
+                        stateChapterFetchInterval = null, stateCoverLastModified = null,
+                        id = row.id,
+                    )
+                    mangaDatabase.mangaQueries.deleteNonLibraryManga(listOf(sourceId), 0L)
+                }
+        }
+    }
+
+    fun upsertEpisodes(animeSourceId: Long, animeUrl: String, episodes: List<EpisodeItem>, now: Long) {
+        val anime = getAnimeRow(animeSourceId, animeUrl) ?: return
+        animeDatabase.episodesQueries.transaction {
+            episodes.forEach { ep ->
+                val existing = animeDatabase.episodesQueries
+                    .getEpisodeByUrlAndAnimeId(ep.url, anime._id)
+                    .executeAsOneOrNull()
+                if (existing != null) {
+                    animeDatabase.episodesQueries.update(
+                        animeId = null,
+                        url = null,
+                        name = ep.name,
+                        scanlator = ep.scanlator,
+                        seen = if (ep.seen) true else null,
+                        bookmark = if (ep.bookmark) true else null,
+                        lastSecondSeen = if (ep.lastSecondSeen > existing.last_second_seen) ep.lastSecondSeen else null,
+                        totalSeconds = if (ep.totalSeconds > existing.total_seconds) ep.totalSeconds else null,
+                        episodeNumber = ep.episodeNumber,
+                        sourceOrder = ep.sourceOrder,
+                        dateFetch = null,
+                        dateUpload = if (ep.dateUpload > 0L) ep.dateUpload else null,
+                        version = null,
+                        isSyncing = null,
+                        summary = ep.summary,
+                        previewUrl = ep.previewUrl,
+                        fillermark = if (ep.fillermark) true else null,
+                        memo = null,
+                        dateUploadOverride = if (ep.dateUploadOverride > 0L) ep.dateUploadOverride else null,
+                        episodeId = existing._id,
+                    )
+                } else {
+                    animeDatabase.episodesQueries.insertReturningId(
+                        animeId = anime._id,
+                        url = ep.url,
+                        name = ep.name,
+                        scanlator = ep.scanlator,
+                        seen = ep.seen,
+                        bookmark = ep.bookmark,
+                        lastSecondSeen = ep.lastSecondSeen,
+                        totalSeconds = ep.totalSeconds,
+                        episodeNumber = ep.episodeNumber,
+                        sourceOrder = ep.sourceOrder,
+                        dateFetch = if (ep.dateFetch > 0L) ep.dateFetch else now,
+                        dateUpload = ep.dateUpload,
+                        version = 0L,
+                        summary = ep.summary,
+                        previewUrl = ep.previewUrl,
+                        fillermark = ep.fillermark,
+                        memo = emptyMemo,
+                        dateUploadOverride = ep.dateUploadOverride,
+                    ).executeAsOne()
+                }
+            }
+        }
+    }
+
+    fun getEpisodesByKey(animeSourceId: Long, animeUrl: String): List<Episodes> {
+        val anime = getAnimeRow(animeSourceId, animeUrl) ?: return emptyList()
+        return animeDatabase.episodesQueries.getEpisodesByAnimeId(anime._id).executeAsList()
+    }
+
+    fun updateEpisodeProgress(
+        animeSourceId: Long,
+        animeUrl: String,
+        episodeUrl: String,
+        lastSecondSeen: Long,
+        totalSeconds: Long,
+        seen: Boolean,
+    ) {
+        val anime = getAnimeRow(animeSourceId, animeUrl) ?: return
+        val existing = animeDatabase.episodesQueries
+            .getEpisodeByUrlAndAnimeId(episodeUrl, anime._id)
+            .executeAsOneOrNull() ?: return
+        animeDatabase.episodesQueries.update(
+            animeId = null, url = null, name = null, scanlator = null,
+            seen = if (seen) true else null, bookmark = null,
+            lastSecondSeen = lastSecondSeen,
+            totalSeconds = if (totalSeconds > 0L) totalSeconds else null,
+            episodeNumber = null, sourceOrder = null, dateFetch = null, dateUpload = null,
+            version = null, isSyncing = null, summary = null, previewUrl = null,
+            fillermark = null, memo = null, dateUploadOverride = null,
+            episodeId = existing._id,
+        )
+    }
+
+    fun setEpisodeFlag(
+        animeSourceId: Long,
+        animeUrl: String,
+        episodeUrl: String,
+        seen: Boolean? = null,
+        bookmark: Boolean? = null,
+        fillermark: Boolean? = null,
+        dateUploadOverride: Long? = null,
+    ) {
+        val anime = getAnimeRow(animeSourceId, animeUrl) ?: return
+        val existing = animeDatabase.episodesQueries
+            .getEpisodeByUrlAndAnimeId(episodeUrl, anime._id)
+            .executeAsOneOrNull() ?: return
+        animeDatabase.episodesQueries.update(
+            animeId = null, url = null, name = null, scanlator = null,
+            seen = seen, bookmark = bookmark, lastSecondSeen = null, totalSeconds = null,
+            episodeNumber = null, sourceOrder = null, dateFetch = null, dateUpload = null,
+            version = null, isSyncing = null, summary = null, previewUrl = null,
+            fillermark = fillermark, memo = null, dateUploadOverride = dateUploadOverride,
+            episodeId = existing._id,
+        )
+    }
+
+    fun upsertChapters(mangaSourceId: Long, mangaUrl: String, chapters: List<ChapterItem>, now: Long) {
+        val manga = getMangaRow(mangaSourceId, mangaUrl) ?: return
+        mangaDatabase.chapterQueries.transaction {
+            chapters.forEach { ch ->
+                val existing = mangaDatabase.chapterQueries
+                    .getChapterByUrlAndMangaId(manga.id, ch.url)
+                    .executeAsOneOrNull()
+                if (existing != null) {
+                    mangaDatabase.chapterQueries.updateRemote(
+                        remoteName = ch.name,
+                        remoteScanlator = ch.scanlator,
+                        remoteChapterNumber = ch.chapterNumber,
+                        remoteOrder = ch.sourceOrder,
+                        remoteDateUpload = if (ch.dateUpload > 0L) ch.dateUpload else existing.remote_date_upload,
+                        remoteMemo = existing.remote_memo,
+                        id = existing.id,
+                    )
+                    mangaDatabase.chapterQueries.update(
+                        userRead = if (ch.read) true else null,
+                        userBookmark = if (ch.bookmark) true else null,
+                        userLastPageRead = if (ch.lastPageRead > existing.user_last_page_read) ch.lastPageRead else null,
+                        stateDateFetch = null,
+                        userDateUploadOverride = if (ch.dateUploadOverride > 0L) ch.dateUploadOverride else null,
+                        id = existing.id,
+                    )
+                } else {
+                    mangaDatabase.chapterQueries.insertReturningId(
+                        mangaId = manga.id,
+                        remoteUrl = ch.url,
+                        remoteName = ch.name,
+                        remoteScanlator = ch.scanlator,
+                        remoteChapterNumber = ch.chapterNumber,
+                        remoteDateUpload = ch.dateUpload,
+                        remoteOrder = ch.sourceOrder,
+                        remoteMemo = emptyMemo,
+                        userRead = ch.read,
+                        userBookmark = ch.bookmark,
+                        userLastPageRead = ch.lastPageRead,
+                        userDateUploadOverride = ch.dateUploadOverride,
+                        stateDateFetch = if (ch.dateFetch > 0L) ch.dateFetch else now,
+                    ).executeAsOne()
+                }
+            }
+        }
+    }
+
+    fun getChaptersByKey(mangaSourceId: Long, mangaUrl: String): List<Chapter> {
+        val manga = getMangaRow(mangaSourceId, mangaUrl) ?: return emptyList()
+        return mangaDatabase.chapterQueries.getChaptersByMangaId(manga.id, 0L).executeAsList()
+    }
+
+    fun setChapterFlag(
+        mangaSourceId: Long,
+        mangaUrl: String,
+        chapterUrl: String,
+        read: Boolean? = null,
+        bookmark: Boolean? = null,
+        lastPageRead: Long? = null,
+        dateUploadOverride: Long? = null,
+    ) {
+        val manga = getMangaRow(mangaSourceId, mangaUrl) ?: return
+        val existing = mangaDatabase.chapterQueries
+            .getChapterByUrlAndMangaId(manga.id, chapterUrl)
+            .executeAsOneOrNull() ?: return
+        mangaDatabase.chapterQueries.update(
+            userRead = read,
+            userBookmark = bookmark,
+            userLastPageRead = lastPageRead,
+            stateDateFetch = null,
+            userDateUploadOverride = dateUploadOverride,
+            id = existing.id,
+        )
+    }
+
+    fun upsertCategory(mediaType: MediaType, name: String, order: Long, flags: Long): Long {
+        val trimmed = name.trim()
+        return if (mediaType == MediaType.ANIME) {
+            val existing = animeDatabase.categoriesQueries.getCategories().executeAsList()
+                .firstOrNull { it.name == trimmed }
+            if (existing != null) {
+                animeDatabase.categoriesQueries.updateOrder(order, existing.id)
+                animeDatabase.categoriesQueries.updateFlags(flags, existing.id)
+                existing.id
+            } else {
+                animeDatabase.categoriesQueries.insert(trimmed, flags)
+                val inserted = animeDatabase.categoriesQueries.getCategories().executeAsList()
+                    .first { it.name == trimmed }
+                if (order != 0L) animeDatabase.categoriesQueries.updateOrder(order, inserted.id)
+                inserted.id
+            }
+        } else {
+            val existing = mangaDatabase.categoryQueries.getCategories().executeAsList()
+                .firstOrNull { it.name == trimmed }
+            if (existing != null) {
+                mangaDatabase.categoryQueries.updateOrder(order, existing.id)
+                mangaDatabase.categoryQueries.updateFlags(flags, existing.id)
+                existing.id
+            } else {
+                mangaDatabase.categoryQueries.insert(trimmed, flags)
+                val inserted = mangaDatabase.categoryQueries.getCategories().executeAsList()
+                    .first { it.name == trimmed }
+                if (order != 0L) mangaDatabase.categoryQueries.updateOrder(order, inserted.id)
+                inserted.id
+            }
+        }
+    }
+
+    fun setCategorySecret(mediaType: MediaType, name: String, secret: Boolean) {
+        val flag = if (secret) 1L else 0L
+        if (mediaType == MediaType.ANIME) {
+            animeDatabase.categoriesQueries.getCategories().executeAsList()
+                .firstOrNull { it.name == name }
+                ?.let { animeDatabase.categoriesQueries.updateSecret(flag, it.id) }
+        } else {
+            mangaDatabase.categoryQueries.getCategories().executeAsList()
+                .firstOrNull { it.name == name }
+                ?.let { mangaDatabase.categoryQueries.updateSecret(flag, it.id) }
+        }
+    }
+
+    fun setCategoryHidden(mediaType: MediaType, name: String, hidden: Boolean) {
+        val flag = if (hidden) 1L else 0L
+        if (mediaType == MediaType.ANIME) {
+            animeDatabase.categoriesQueries.getCategories().executeAsList()
+                .firstOrNull { it.name == name }
+                ?.let { animeDatabase.categoriesQueries.updateHidden(flag, it.id) }
+        } else {
+            mangaDatabase.categoryQueries.getCategories().executeAsList()
+                .firstOrNull { it.name == name }
+                ?.let { mangaDatabase.categoryQueries.updateHidden(flag, it.id) }
+        }
+    }
+
+    fun renameCategory(mediaType: MediaType, oldName: String, newName: String) {
+        val trimmed = newName.trim()
+        if (trimmed.isEmpty()) return
+        if (mediaType == MediaType.ANIME) {
+            animeDatabase.categoriesQueries.getCategories().executeAsList()
+                .firstOrNull { it.name == oldName }
+                ?.let { animeDatabase.categoriesQueries.updateName(trimmed, it.id) }
+        } else {
+            mangaDatabase.categoryQueries.getCategories().executeAsList()
+                .firstOrNull { it.name == oldName }
+                ?.let { mangaDatabase.categoryQueries.updateName(trimmed, it.id) }
+        }
+    }
+
+    fun deleteCategory(mediaType: MediaType, name: String) {
+        if (mediaType == MediaType.ANIME) {
+            animeDatabase.categoriesQueries.getCategories().executeAsList()
+                .firstOrNull { it.name == name }
+                ?.let { animeDatabase.categoriesQueries.delete(it.id) }
+        } else {
+            mangaDatabase.categoryQueries.getCategories().executeAsList()
+                .firstOrNull { it.name == name }
+                ?.let { mangaDatabase.categoryQueries.delete(it.id) }
+        }
+    }
+
+    fun setEntryCategories(mediaType: MediaType, sourceId: Long, url: String, categoryNames: List<String>) {
+        if (mediaType == MediaType.ANIME) {
+            val anime = getAnimeRow(sourceId, url) ?: return
+            val allCats = animeDatabase.categoriesQueries.getCategories().executeAsList().associateBy { it.name }
+            animeDatabase.animes_categoriesQueries.deleteAnimeCategoryByAnimeId(anime._id)
+            categoryNames.distinct().forEach { name ->
+                allCats[name]?.let { cat ->
+                    animeDatabase.animes_categoriesQueries.insert(anime._id, cat.id)
+                }
+            }
+        } else {
+            val manga = getMangaRow(sourceId, url) ?: return
+            val allCats = mangaDatabase.categoryQueries.getCategories().executeAsList().associateBy { it.name }
+            mangaDatabase.manga_categoryQueries.deleteMangaCategoryByMangaId(manga.id)
+            categoryNames.distinct().forEach { name ->
+                allCats[name]?.let { cat ->
+                    mangaDatabase.manga_categoryQueries.insert(manga.id, cat.id)
+                }
+            }
+        }
+    }
+
+    fun upsertHistory(mediaType: MediaType, entrySourceId: Long, entryUrl: String, itemUrl: String, lastReadAt: Long) {
+        if (mediaType == MediaType.ANIME) {
+            val anime = getAnimeRow(entrySourceId, entryUrl) ?: return
+            val ep = animeDatabase.episodesQueries
+                .getEpisodeByUrlAndAnimeId(itemUrl, anime._id)
+                .executeAsOneOrNull() ?: return
+            animeDatabase.animehistoryQueries.upsert(ep._id, Date(lastReadAt))
+        } else {
+            val manga = getMangaRow(entrySourceId, entryUrl) ?: return
+            val ch = mangaDatabase.chapterQueries
+                .getChapterByUrlAndMangaId(manga.id, itemUrl)
+                .executeAsOneOrNull() ?: return
+            mangaDatabase.historyQueries.upsert(Date(lastReadAt), 0L, ch.id)
+        }
+    }
+
+    fun resetHistoryByItem(mediaType: MediaType, entrySourceId: Long, entryUrl: String, itemUrl: String) {
+        if (mediaType == MediaType.ANIME) {
+            val anime = getAnimeRow(entrySourceId, entryUrl) ?: return
+            animeDatabase.animehistoryQueries
+                .getHistoryByEpisodeUrlAndAnimeId(itemUrl, anime._id)
+                .executeAsOneOrNull()
+                ?.let { animeDatabase.animehistoryQueries.resetAnimeHistoryById(it._id) }
+        } else {
+            val manga = getMangaRow(entrySourceId, entryUrl) ?: return
+            val ch = mangaDatabase.chapterQueries
+                .getChapterByUrlAndMangaId(manga.id, itemUrl)
+                .executeAsOneOrNull() ?: return
+            mangaDatabase.historyQueries.getHistoryByMangaId(manga.id).executeAsList()
+                .firstOrNull { it.chapter_id == ch.id }
+                ?.let { mangaDatabase.historyQueries.resetHistoryById(it.id) }
+        }
+    }
+
+    fun clearHistory() {
+        animeDatabase.animehistoryQueries.removeAllHistory()
+        mangaDatabase.historyQueries.removeAllHistory()
+    }
+
+    fun upsertTrack(entrySourceId: Long, entryUrl: String, track: TrackItem) {
+        if (track.mediaType == MediaType.ANIME) {
+            val anime = getAnimeRow(entrySourceId, entryUrl) ?: return
+            animeDatabase.anime_syncQueries.upsert(
+                animeId = anime._id,
+                syncId = track.trackerId,
+                remoteId = track.remoteId,
+                libraryId = track.libraryId,
+                title = track.title,
+                lastEpisodeSeen = track.progress,
+                totalEpisodes = track.totalCount,
+                status = track.status,
+                score = track.score,
+                remoteUrl = track.remoteUrl,
+                startDate = track.startDate,
+                finishDate = track.finishDate,
+                `private` = track.isPrivate,
+            )
+        } else {
+            val manga = getMangaRow(entrySourceId, entryUrl) ?: return
+            mangaDatabase.manga_trackQueries.upsert(
+                mangaId = manga.id,
+                trackerId = track.trackerId,
+                remoteId = track.remoteId,
+                remoteUrl = track.remoteUrl,
+                libraryId = track.libraryId,
+                title = track.title,
+                lastChapterRead = track.progress,
+                totalChapters = track.totalCount,
+                status = track.status,
+                score = track.score,
+                startDate = track.startDate,
+                finishDate = track.finishDate,
+                `private` = track.isPrivate,
+            )
+        }
+    }
+
+    fun getTracksByKey(mediaType: MediaType, entrySourceId: Long, entryUrl: String): List<TrackItem> {
+        return if (mediaType == MediaType.ANIME) {
+            val anime = getAnimeRow(entrySourceId, entryUrl) ?: return emptyList()
+            animeDatabase.anime_syncQueries.getTracksByAnimeId(anime._id).executeAsList().map { row ->
+                TrackItem(
+                    id = row._id,
+                    mediaType = MediaType.ANIME,
+                    entryId = row.anime_id,
+                    trackerId = row.sync_id,
+                    remoteId = row.remote_id,
+                    libraryId = row.library_id,
+                    title = row.title,
+                    progress = row.last_episode_seen,
+                    totalCount = row.total_episodes,
+                    status = row.status,
+                    score = row.score,
+                    remoteUrl = row.remote_url,
+                    startDate = row.start_date,
+                    finishDate = row.finish_date,
+                    isPrivate = row.private_,
+                )
+            }
+        } else {
+            val manga = getMangaRow(entrySourceId, entryUrl) ?: return emptyList()
+            mangaDatabase.manga_trackQueries.getTracksByMangaId(manga.id).executeAsList().map { row ->
+                TrackItem(
+                    id = row.id,
+                    mediaType = MediaType.MANGA,
+                    entryId = row.manga_id,
+                    trackerId = row.tracker_id,
+                    remoteId = row.remote_id,
+                    libraryId = row.library_id,
+                    title = row.title,
+                    progress = row.last_chapter_read,
+                    totalCount = row.total_chapters,
+                    status = row.status,
+                    score = row.score,
+                    remoteUrl = row.remote_url,
+                    startDate = row.start_date,
+                    finishDate = row.finish_date,
+                    isPrivate = row.private_,
+                )
+            }
+        }
+    }
+
+    fun deleteTrack(mediaType: MediaType, entrySourceId: Long, entryUrl: String, trackerId: Long) {
+        if (mediaType == MediaType.ANIME) {
+            val anime = getAnimeRow(entrySourceId, entryUrl) ?: return
+            animeDatabase.anime_syncQueries.delete(anime._id, trackerId)
+        } else {
+            val manga = getMangaRow(entrySourceId, entryUrl) ?: return
+            mangaDatabase.manga_trackQueries.delete(manga.id, trackerId)
+        }
+    }
+
+    fun upsertCustomButton(btn: CustomButtonItem, previousName: String? = null): Long {
+        val all = animeDatabase.custom_buttonsQueries.findAll().executeAsList()
+        val existing = (previousName?.let { prev -> all.firstOrNull { it.name == prev } })
+            ?: all.firstOrNull { it.name == btn.name }
+        return if (existing != null) {
+            animeDatabase.custom_buttonsQueries.update(
+                name = btn.name,
+                isFavorite = btn.isFavorite,
+                sortIndex = btn.sortIndex,
+                content = btn.content,
+                longPressContent = btn.longPressContent,
+                onStartup = btn.onStartup,
+                customButtonId = existing._id,
+            )
+            existing._id
+        } else {
+            animeDatabase.custom_buttonsQueries.insert(
+                name = btn.name,
+                isFavorite = btn.isFavorite,
+                sortIndex = btn.sortIndex,
+                content = btn.content,
+                longPressContent = btn.longPressContent,
+                onStartup = btn.onStartup,
+            ).executeAsOne()
+        }
+    }
+
+    fun deleteCustomButtonByName(name: String) {
+        animeDatabase.custom_buttonsQueries.findAll().executeAsList()
+            .firstOrNull { it.name == name }
+            ?.let { animeDatabase.custom_buttonsQueries.delete(it._id) }
+    }
+
+    fun toggleCustomButtonFavoriteByName(name: String) {
+        animeDatabase.custom_buttonsQueries.findAll().executeAsList()
+            .firstOrNull { it.name == name }
+            ?.let { existing ->
+                animeDatabase.custom_buttonsQueries.update(
+                    name = null,
+                    isFavorite = !existing.isFavorite,
+                    sortIndex = null,
+                    content = null,
+                    longPressContent = null,
+                    onStartup = null,
+                    customButtonId = existing._id,
+                )
+            }
+    }
+
+    fun getCustomButtons(): List<CustomButtonItem> =
+        animeDatabase.custom_buttonsQueries.findAll().executeAsList().map { row ->
+            CustomButtonItem(
+                id = row._id,
+                name = row.name,
+                isFavorite = row.isFavorite,
+                sortIndex = row.sortIndex,
+                content = row.content,
+                longPressContent = row.longPressContent,
+                onStartup = row.onStartup,
+            )
+        }
+
+    fun upsertExtensionRepo(repo: ExtensionRepo) {
+        val existing = mangaDatabase.extension_reposQueries.findOne(repo.baseUrl).executeAsOneOrNull()
+        val fingerprint = existing?.signing_key_fingerprint
+            ?: "desktop-${repo.baseUrl}".hashCode().toUInt().toString(16)
+        mangaDatabase.extension_reposQueries.upsert(
+            base_url = repo.baseUrl,
+            name = repo.name,
+            short_name = existing?.short_name,
+            website = existing?.website ?: repo.baseUrl,
+            fingerprint = fingerprint,
+        )
+    }
+
+    fun deleteExtensionRepoByBaseUrl(baseUrl: String) {
+        mangaDatabase.extension_reposQueries.delete(baseUrl)
+    }
+
     override fun close() {
         runCatching { animeDriver.close() }
         runCatching { mangaDriver.close() }
