@@ -782,4 +782,22 @@
   <string name="track_no_services_available">Ninguno de tus servicios de seguimiento conectados admite esta entrada</string>
   <string name="clear_db_keep_seen">Conservar títulos con episodios vistos</string>
   <string name="clear_db_seen_warning">Se perderán los episodios vistos y el progreso de los títulos fuera de tu biblioteca</string>
+  <string name="updates_layout_title">Vista</string>
+  <string name="updates_layout_cards">Tarjetas</string>
+  <string name="updates_layout_compact">Lista compacta</string>
+  <string name="updates_show_cards">Ver como tarjetas</string>
+  <string name="updates_show_compact">Ver como lista compacta</string>
+  <string name="updates_same_design">Mismo diseño en Novedades y Próximamente</string>
+  <string name="updates_same_design_summary">Próximamente usa el diseño de Novedades. Desactívalo para personalizar cada una por separado</string>
+  <string name="updates_compact_size">Tamaño</string>
+  <string name="updates_compact_size_small">Pequeño</string>
+  <string name="updates_compact_size_medium">Mediano</string>
+  <string name="updates_compact_size_large">Grande</string>
+  <string name="updates_compact_style">Filas</string>
+  <string name="updates_compact_style_joined">Unidas</string>
+  <string name="updates_compact_style_separated">Separadas</string>
+  <string name="updates_compact_style_divided">Con divisores</string>
+  <string name="updates_compact_blur">Fondo difuminado con la portada</string>
+  <string name="updates_compact_covers">Mostrar portadas</string>
+  <string name="updates_show_genres">Mostrar géneros y etiquetas en Próximamente</string>
 </resources>
