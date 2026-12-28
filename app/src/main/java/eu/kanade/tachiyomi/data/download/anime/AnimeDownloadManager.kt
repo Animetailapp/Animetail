@@ -114,6 +114,20 @@ class AnimeDownloadManager(
      */
     fun retryFailedAndStartDownloads() {
         downloader.retry(queueState.value.filter { it.failure != null })
+        resumeDownloads()
+    }
+
+    /** Starts the queue again. The downloads paused alone stay paused, unless there is nothing else to start. */
+    fun resumeDownloads() {
+        downloader.resumePausedIfNothingElseToStart()
+        startDownloads()
+    }
+
+    /** Pauses [download] alone. */
+    fun pauseDownload(download: AnimeDownload) = downloader.setPaused(listOf(download), paused = true)
+
+    fun resumeDownload(download: AnimeDownload) {
+        downloader.setPaused(listOf(download), paused = false)
         startDownloads()
     }
 
@@ -147,6 +161,7 @@ class AnimeDownloadManager(
         // If not in queue try to start a new download
         val toAdd = existingDownload ?: downloadFromEpisodeId(episodeId) ?: return
         if (existingDownload?.failure != null) downloader.retry(listOf(existingDownload))
+        if (existingDownload?.paused == true) downloader.setPaused(listOf(existingDownload), paused = false)
         queueState.value.toMutableList().apply {
             existingDownload?.let { remove(it) }
             add(0, toAdd)

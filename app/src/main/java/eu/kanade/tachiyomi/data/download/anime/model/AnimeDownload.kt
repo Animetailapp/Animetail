@@ -72,8 +72,21 @@ class AnimeDownload(
             _failureFlow.value = value
         }
 
+    @Transient
+    private val _pausedFlow = MutableStateFlow(false)
+
+    /** Whether the user paused this download alone; the downloader skips it until it's resumed. */
+    @Transient
+    val pausedFlow = _pausedFlow.asStateFlow()
+    var paused: Boolean
+        get() = _pausedFlow.value
+        set(value) {
+            _pausedFlow.value = value
+        }
+
     fun fail(failure: Failure) {
         this.failure = failure
+        paused = false
         status = State.ERROR
     }
 
@@ -91,6 +104,7 @@ class AnimeDownload(
             this.videoLabel = videoLabel
         }
         failure = null
+        paused = false
         progress = 0
         conversion = null
         status = State.QUEUE
