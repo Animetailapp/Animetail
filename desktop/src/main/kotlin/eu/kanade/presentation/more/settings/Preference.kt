@@ -122,6 +122,18 @@ sealed class Preference {
             override val onValueChanged: suspend (value: String) -> Boolean = { true }
         }
 
+        data class ConnectionsPreference(
+            override val title: String,
+            override val subtitle: String? = null,
+            val isLoggedIn: Boolean = false,
+            val logo: @Composable () -> Unit,
+            val onClick: () -> Unit,
+        ) : PreferenceItem<String>() {
+            override val enabled: Boolean = true
+            override val icon: ImageVector? = null
+            override val onValueChanged: suspend (value: String) -> Boolean = { true }
+        }
+
         data class InfoPreference(
             override val title: String,
             override val enabled: Boolean = true,

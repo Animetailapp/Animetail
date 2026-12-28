@@ -538,6 +538,16 @@ fun SettingsScreen(appState: DesktopAppState, initialCategory: String? = null) {
                             TrackersSettingsPane(appState, settings, highlightedKey)
                         }
                     }
+                    SettingsCategory.CONNECTIONS -> {
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                            ConnectionsSettingsPane(appState, settings, highlightedKey)
+                        }
+                    }
+                    SettingsCategory.SECURITY -> {
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                            SecuritySettingsPane(appState, settings, highlightedKey)
+                        }
+                    }
                     else -> {
                         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                             LazyColumn(
@@ -562,20 +572,12 @@ fun SettingsScreen(appState: DesktopAppState, initialCategory: String? = null) {
                                         DownloadsSettingsPane(appState, settings, highlightedKey)
                                     }
 
-                                    SettingsCategory.CONNECTIONS -> item {
-                                        ConnectionsSettingsPane(appState, settings, highlightedKey)
-                                    }
-
                                     SettingsCategory.BROWSE -> item {
                                         BrowseSettingsPane(appState, settings, highlightedKey)
                                     }
 
                                     SettingsCategory.DATA -> item {
                                         DataSettingsPane(appState, settings, highlightedKey)
-                                    }
-
-                                    SettingsCategory.SECURITY -> item {
-                                        SecuritySettingsPane(appState, settings, highlightedKey)
                                     }
 
                                     SettingsCategory.ADVANCED -> item {
@@ -586,7 +588,11 @@ fun SettingsScreen(appState: DesktopAppState, initialCategory: String? = null) {
                                         AboutSettingsPane(appState, highlightedKey)
                                     }
 
-                                    SettingsCategory.PLAYER, SettingsCategory.TRACKERS -> Unit
+                                    SettingsCategory.PLAYER,
+                                    SettingsCategory.TRACKERS,
+                                    SettingsCategory.CONNECTIONS,
+                                    SettingsCategory.SECURITY,
+                                    -> Unit
                                 }
                             }
                             DesktopVerticalScrollbar(contentListState)

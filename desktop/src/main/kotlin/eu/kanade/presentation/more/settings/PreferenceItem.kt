@@ -167,6 +167,18 @@ internal fun PreferenceItem(
                     onClick = { if (item.isLoggedIn) item.logout() else item.login() },
                 )
             }
+            is Preference.PreferenceItem.ConnectionsPreference -> {
+                TrackingPreferenceWidget(
+                    trackerName = item.title,
+                    displayUsername = item.subtitle.orEmpty(),
+                    isLoggedIn = item.isLoggedIn,
+                    isRefreshing = false,
+                    isEnhanced = true,
+                    highlighted = item.title == highlightKey,
+                    logo = item.logo,
+                    onClick = item.onClick,
+                )
+            }
             is Preference.PreferenceItem.InfoPreference -> {
                 InfoWidget(text = item.title)
             }
