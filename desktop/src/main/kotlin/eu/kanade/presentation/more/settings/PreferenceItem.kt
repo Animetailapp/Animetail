@@ -15,6 +15,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.more.settings.widget.EditTextPreferenceWidget
 import eu.kanade.presentation.more.settings.widget.InfoWidget
@@ -25,6 +26,8 @@ import eu.kanade.presentation.more.settings.widget.PrefsVerticalPadding
 import eu.kanade.presentation.more.settings.widget.SwitchPreferenceWidget
 import eu.kanade.presentation.more.settings.widget.TextPreferenceWidget
 import eu.kanade.presentation.more.settings.widget.TitleFontSize
+import eu.kanade.presentation.more.settings.widget.TrackingPreferenceWidget
+import eu.kanade.presentation.track.components.TrackLogoIcon
 import kotlinx.coroutines.launch
 import tachiyomi.presentation.core.components.BaseSliderItem
 
@@ -120,6 +123,50 @@ internal fun PreferenceItem(
                     onConfirm = { newValue -> item.onValueChanged(newValue) },
                 )
             }
+            is Preference.PreferenceItem.EditTextInfoPreference -> {
+                EditTextPreferenceWidget(
+                    title = item.title,
+                    subtitle = item.subtitle,
+                    dialogSubtitle = item.dialogSubtitle,
+                    icon = item.icon,
+                    value = item.value,
+                    singleLine = true,
+                    canBeBlank = true,
+                    validate = item.validate,
+                    errorMessage = item.errorMessage,
+                    keyboardOptions = item.keyboardOptions,
+                    onConfirm = { newValue -> item.onValueChanged(newValue) },
+                )
+            }
+            is Preference.PreferenceItem.MultiLineEditTextPreference -> {
+                EditTextPreferenceWidget(
+                    title = item.title,
+                    subtitle = item.subtitle,
+                    icon = item.icon,
+                    value = item.value,
+                    singleLine = false,
+                    canBeBlank = item.canBeBlank,
+                    formatSubtitle = false,
+                    onConfirm = { newValue -> item.onValueChanged(newValue) },
+                )
+            }
+            is Preference.PreferenceItem.TrackerPreference -> {
+                TrackingPreferenceWidget(
+                    trackerName = item.tracker.name,
+                    displayUsername = item.displayUsername,
+                    isLoggedIn = item.isLoggedIn,
+                    isRefreshing = item.isRefreshing,
+                    isEnhanced = item.isEnhanced,
+                    highlighted = item.title == highlightKey,
+                    logo = {
+                        TrackLogoIcon(
+                            tracker = item.tracker,
+                        )
+                    },
+                    onRefresh = item.onRefresh,
+                    onClick = { if (item.isLoggedIn) item.logout() else item.login() },
+                )
+            }
             is Preference.PreferenceItem.InfoPreference -> {
                 InfoWidget(text = item.title)
             }
@@ -135,11 +182,10 @@ private fun <T> renderListPreference(
     item: Preference.PreferenceItem.ListPreference<T>,
     launch: (suspend () -> Unit) -> Unit,
 ) {
-    val label = item.entries[item.value]
     ListPreferenceWidget(
         value = item.value,
         title = item.title,
-        subtitle = item.subtitle?.let { fmt -> if (label != null) fmt.format(label) else null },
+        subtitle = item.subtitleProvider(item.value, item.entries),
         icon = item.icon,
         entries = item.entries,
         onValueChange = { newValue ->

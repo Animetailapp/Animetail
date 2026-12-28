@@ -28,6 +28,23 @@ class TrackerManager(
 ) {
     val trackers: List<Tracker> = trackersList
 
+    val myAnimeList: Tracker get() = get(MY_ANIME_LIST) ?: error("MyAnimeList tracker not registered")
+    val aniList: Tracker get() = get(ANILIST) ?: error("AniList tracker not registered")
+    val kitsu: Tracker get() = get(KITSU) ?: error("Kitsu tracker not registered")
+    val shikimori: Tracker get() = get(SHIKIMORI) ?: error("Shikimori tracker not registered")
+    val bangumi: Tracker get() = get(BANGUMI) ?: error("Bangumi tracker not registered")
+    val komga: Tracker get() = get(KOMGA) ?: error("Komga tracker not registered")
+    val mangaUpdates: Tracker get() = get(MANGA_UPDATES) ?: error("MangaUpdates tracker not registered")
+    val kavita: Tracker get() = get(KAVITA) ?: error("Kavita tracker not registered")
+    val suwayomi: Tracker get() = get(SUWAYOMI) ?: error("Suwayomi tracker not registered")
+    val hikka: Tracker get() = get(HIKKA) ?: error("Hikka tracker not registered")
+    val comick: Tracker get() = get(COMICK) ?: error("Comick tracker not registered")
+    val mangaBaka: Tracker get() = get(MANGABAKA) ?: error("MangaBaka tracker not registered")
+    val simkl: Tracker get() = get(SIMKL) ?: error("Simkl tracker not registered")
+    val jellyfin: Tracker get() = get(JELLYFIN) ?: error("Jellyfin tracker not registered")
+    val tmdb: Tracker get() = get(TMDB) ?: error("TMDB tracker not registered")
+    val trakt: Tracker get() = get(TRAKT) ?: error("Trakt tracker not registered")
+
     fun get(id: Long): Tracker? = trackers.firstOrNull { it.id == id }
 
     fun loggedInTrackers(): List<Tracker> = trackers.filter { it.isLoggedIn }

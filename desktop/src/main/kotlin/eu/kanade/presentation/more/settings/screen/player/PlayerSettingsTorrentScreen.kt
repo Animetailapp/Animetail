@@ -1,219 +1,137 @@
 package eu.kanade.presentation.more.settings.screen.player
 
-import androidx.compose.animation.animateColorAsState
-import mihon.icons.simpleicons.Discord
-import mihon.icons.simpleicons.Github
-import mihon.icons.simpleicons.SimpleIcons
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.BugReport
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.CollectionsBookmark
-import androidx.compose.material.icons.filled.Cookie
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Explore
-import androidx.compose.material.icons.filled.Extension
-import androidx.compose.material.icons.filled.Forum
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.NewReleases
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.StarBorder
-import androidx.compose.material.icons.filled.Storage
-import androidx.compose.material.icons.filled.Sync
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Slider
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.TriStateCheckbox
-import androidx.compose.material3.VerticalDivider
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.state.ToggleableState
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.input.KeyboardType
 import com.animetail.desktop.core.AppSettings
-import com.animetail.desktop.core.CastSendMode
-import com.animetail.desktop.core.DataSaverMode
-import com.animetail.desktop.core.DebandMode
-import com.animetail.desktop.core.DecoderMode
-import com.animetail.desktop.core.DesktopColorTheme
-import com.animetail.desktop.core.DesktopThemeMode
-import com.animetail.desktop.core.DiscordAccountProfile
-import com.animetail.desktop.core.DohProviderOption
-import com.animetail.desktop.core.LibraryDisplayMode
-import com.animetail.desktop.core.LibraryGroupMode
-import com.animetail.desktop.core.LibraryProgressBannerStyle
-import com.animetail.desktop.core.PlayerAspectMode
-import com.animetail.desktop.core.PlayerTapAction
-import com.animetail.desktop.core.ReaderBackground
-import com.animetail.desktop.core.ReaderMode
-import com.animetail.desktop.core.ReaderScaleType
-import com.animetail.desktop.core.SkipMode
-import com.animetail.desktop.core.SwipeAction
-import com.animetail.desktop.core.ThemeStyle
 import com.animetail.desktop.core.TorrentProxyMode
-import com.animetail.desktop.data.BackupManager
-import com.animetail.desktop.data.BackupOptions
-import com.animetail.desktop.data.BackupPreview
-import com.animetail.desktop.data.CategoryItem
-import com.animetail.desktop.data.CustomButtonItem
-import com.animetail.desktop.data.MediaType
-import com.animetail.desktop.data.RestoreOptions
-import com.animetail.desktop.download.DownloadStatus
-import com.animetail.desktop.i18n.DesktopStrings
-import com.animetail.desktop.i18n.LocalStrings
-import com.animetail.desktop.i18n.LocaleManager
-import com.animetail.desktop.i18n.rememberSupportedAppLanguages
 import com.animetail.desktop.i18n.stringRes
-import com.animetail.desktop.network.LibraryCsvExporter
-import com.animetail.desktop.network.testFlareSolverr
-import com.animetail.desktop.player.LibMpvLoader
-import com.animetail.desktop.player.MpvConfigEditorDialog
-import com.animetail.desktop.player.MpvConfigManager
-import com.animetail.desktop.player.TorrentServerConfig
 import com.animetail.desktop.player.TorrentStreamService
-import com.animetail.desktop.ui.AppUpdateRelease
 import com.animetail.desktop.ui.DesktopAppState
-import com.animetail.desktop.ui.DesktopRoute
-import com.animetail.desktop.ui.components.DesktopVerticalScrollbar
-import com.animetail.desktop.ui.components.EditTextPreferenceWidget
-import com.animetail.desktop.ui.components.ListPreferenceWidget
-import com.animetail.desktop.ui.components.LogoHeader
-import com.animetail.desktop.ui.components.PreferenceGroupHeader
-import com.animetail.desktop.ui.components.SliderPreferenceWidget
-import com.animetail.desktop.ui.components.SwitchPreferenceWidget
-import com.animetail.desktop.ui.components.TextPreferenceWidget
-import com.animetail.desktop.ui.components.formatRelativeDateTime
-import com.animetail.desktop.ui.components.openUrlInBrowser
-import com.animetail.desktop.ui.components.pickDirectoryAsync
-import com.animetail.desktop.ui.components.pickFileAsync
-import com.animetail.desktop.ui.theme.palerSurface
-import com.animetail.desktop.ui.theme.resolveColorScheme
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.awt.Toolkit
-import java.awt.datatransfer.StringSelection
-import java.io.File
-import java.util.Locale
-import kotlin.math.abs
-import kotlin.math.roundToInt
+import eu.kanade.presentation.more.settings.Preference
+import eu.kanade.presentation.more.settings.PreferenceScaffold
+import java.net.URI
 
-
-import eu.kanade.presentation.more.settings.screen.HighlightableSection
-import eu.kanade.presentation.more.settings.screen.SettingsCategory
-import eu.kanade.presentation.more.settings.screen.SettingsGroupBlock
-import eu.kanade.presentation.more.settings.screen.formatBytes
-import eu.kanade.presentation.more.settings.screen.buildSettingsSearchIndex
-import eu.kanade.presentation.more.settings.screen.SettingsSearchEntry
-import eu.kanade.presentation.more.settings.screen.AppearanceSettingsPane
-import eu.kanade.presentation.more.settings.screen.appearance.AppLanguagePickerDialog
-import eu.kanade.presentation.more.settings.screen.appearance.CustomThemeColorPickerDialog
-import eu.kanade.presentation.more.settings.screen.LibrarySettingsPane
-import eu.kanade.presentation.more.settings.screen.formatCategoryFilterSummary
-import eu.kanade.presentation.more.settings.screen.CategoryIncludeExcludeDialog
-import eu.kanade.presentation.more.settings.screen.player.PlayerSettingsPane
-import eu.kanade.presentation.more.settings.screen.player.custombuttons.CustomButtonsManagerDialog
-import eu.kanade.presentation.more.settings.screen.ReaderSettingsPane
-import eu.kanade.presentation.more.settings.screen.DownloadsSettingsPane
-import eu.kanade.presentation.more.settings.screen.TrackersSettingsPane
-import eu.kanade.presentation.more.settings.screen.TrackerStatusRow
-import eu.kanade.presentation.more.settings.screen.TokenTrackerSection
-import eu.kanade.presentation.more.settings.screen.ConnectionsSettingsPane
-import eu.kanade.presentation.more.settings.screen.BrowseSettingsPane
-import eu.kanade.presentation.more.settings.screen.DataSettingsPane
-import eu.kanade.presentation.more.settings.screen.BackupCheckRow
-import eu.kanade.presentation.more.settings.screen.debug.BackupSchemaViewerDialog
-import eu.kanade.presentation.more.settings.screen.SecuritySettingsPane
-import eu.kanade.presentation.more.settings.screen.AdvancedSettingsPane
-import eu.kanade.presentation.more.settings.screen.advanced.ClearDatabaseDialog
-import eu.kanade.presentation.more.settings.screen.about.AboutSettingsPane
-import eu.kanade.presentation.more.settings.screen.debug.buildDebugInfoText
-import eu.kanade.presentation.more.settings.screen.debug.WorkerInfoDialog
-import eu.kanade.presentation.more.settings.screen.debug.WorkerStatusCard
+/**
+ * 1:1 Android `PlayerSettingsTorrentScreen` (exact 6 items & order).
+ */
+@Composable
+fun PlayerSettingsTorrentScreen(
+    appState: DesktopAppState,
+    settings: AppSettings,
+    onBack: () -> Unit,
+) {
+    PreferenceScaffold(
+        titleKey = "pref_player_torrents",
+        defaultTitle = "Torrents",
+        onBackPressed = onBack,
+        itemsProvider = { playerSettingsTorrentItems(appState, settings) },
+    )
+}
 
 @Composable
-fun PlayerSettingsTorrentScreen(appState: DesktopAppState) {
-    val settings by appState.settingsStore.settings.collectAsState()
-    PlayerSettingsPane(appState, settings, "player_torrent")
+internal fun playerSettingsTorrentItems(
+    appState: DesktopAppState,
+    settings: AppSettings,
+): List<Preference> {
+    val enabled = settings.torrentServerEnabled
+    val proxyEntries = mapOf(
+        TorrentProxyMode.NONE to stringRes("pref_player_torrents_proxy_mode_none", "None"),
+        TorrentProxyMode.TRACKER to stringRes("pref_player_torrents_proxy_mode_tracker", "Tracker"),
+        TorrentProxyMode.PEERS to stringRes("pref_player_torrents_proxy_mode_peers", "Peers"),
+        TorrentProxyMode.FULL to stringRes("pref_player_torrents_proxy_mode_full", "Full"),
+    )
+    return listOf(
+        rememberSwitchPref(
+            key = "pref_player_torrents_enable",
+            checked = enabled,
+            title = stringRes("pref_player_torrents_enable", "Enable torrent server"),
+            onSet = { v ->
+                appState.settingsStore.update {
+                    it.copy(playerExtra = it.playerExtra.copy(torrentServerEnabled = v))
+                }
+            },
+        ),
+        Preference.PreferenceItem.EditTextInfoPreference(
+            value = settings.torrentServerPort.toString(),
+            dialogSubtitle = stringRes("pref_player_torrents_port_summary", "Local port for TorrServer (0–65535)"),
+            title = stringRes("pref_player_torrents_port", "Port"),
+            enabled = enabled,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            validate = { raw -> raw.toIntOrNull()?.let { it in 0..65535 } == true },
+            errorMessage = { _ -> stringRes("pref_player_torrents_port_error", "Invalid port (0–65535)") },
+            onValueChanged = { raw ->
+                val p = raw.toIntOrNull() ?: return@EditTextInfoPreference false
+                appState.settingsStore.update {
+                    it.copy(playerExtra = it.playerExtra.copy(torrentServerPort = p))
+                }
+                true
+            },
+        ),
+        Preference.PreferenceItem.MultiLineEditTextPreference(
+            value = settings.torrentTrackers,
+            title = stringRes("pref_player_torrents_trackers", "Trackers"),
+            subtitle = settings.torrentTrackers.lines().take(2).joinToString(
+                separator = "\n",
+                postfix = if (settings.torrentTrackers.lines().size > 2) "\n..." else "",
+            ),
+            canBeBlank = true,
+            enabled = enabled,
+            onValueChanged = { v ->
+                appState.settingsStore.update {
+                    it.copy(playerExtra = it.playerExtra.copy(torrentTrackers = v))
+                }
+                true
+            },
+        ),
+        Preference.PreferenceItem.TextPreference(
+            title = stringRes("pref_player_torrents_trackers_reset", "Reset trackers"),
+            enabled = enabled && settings.torrentTrackers.isNotBlank(),
+            onClick = {
+                appState.settingsStore.update {
+                    it.copy(playerExtra = it.playerExtra.copy(torrentTrackers = ""))
+                }
+            },
+        ),
+        Preference.PreferenceItem.ListPreference(
+            value = settings.torrentProxyMode,
+            entries = proxyEntries,
+            title = stringRes("pref_player_torrents_proxy_mode", "Proxy mode"),
+            enabled = enabled,
+            onValueChanged = { mode ->
+                appState.settingsStore.update {
+                    it.copy(playerExtra = it.playerExtra.copy(torrentProxyMode = mode))
+                }
+                true
+            },
+        ),
+        Preference.PreferenceItem.EditTextInfoPreference(
+            value = settings.torrentProxyUrl,
+            title = stringRes("pref_player_torrents_proxy_url", "Proxy URL"),
+            dialogSubtitle = stringRes(
+                "pref_player_torrents_proxy_url_dialog",
+                "Supported schemes: http, https, socks4, socks4a, socks5, socks5h",
+            ),
+            enabled = enabled && settings.torrentProxyMode != TorrentProxyMode.NONE,
+            validate = { raw ->
+                val uri = runCatching { URI(raw.trim()) }.getOrNull() ?: return@EditTextInfoPreference false
+                uri.scheme in setOf("http", "https", "socks4", "socks4a", "socks5", "socks5h") && !uri.host.isNullOrBlank()
+            },
+            errorMessage = { raw ->
+                val uri = runCatching { URI(raw.trim()) }.getOrNull()
+                when {
+                    uri == null || uri.scheme.isNullOrBlank() || uri.host.isNullOrBlank() ->
+                        stringRes("pref_player_torrents_proxy_url_invalid_uri", "Invalid URI")
+                    else ->
+                        stringRes("pref_player_torrents_proxy_url_invalid_protocol", "Unsupported protocol: %s", uri.scheme)
+                }
+            },
+            onValueChanged = { v ->
+                appState.settingsStore.update {
+                    it.copy(playerExtra = it.playerExtra.copy(torrentProxyUrl = v.trim()))
+                }
+                true
+            },
+        ),
+    )
 }

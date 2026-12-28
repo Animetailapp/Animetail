@@ -689,9 +689,19 @@ class ExtensionManager(
         }
         runCatching {
             val credits = if (entry.mediaType == MediaType.ANIME) {
-                animeSourcesMap[entry.sourceId]?.getAnimeDetails(entry.toSAnime())?.cast
+                animeSourcesMap[entry.sourceId]?.getAnimeEpisodeUpdate(
+                    anime = entry.toSAnime(),
+                    episodes = emptyList(),
+                    fetchDetails = true,
+                    fetchEpisodes = false,
+                )?.anime?.cast
             } else {
-                mangaSourcesMap[entry.sourceId]?.getMangaDetails(entry.toSManga())?.cast
+                mangaSourcesMap[entry.sourceId]?.getMangaUpdate(
+                    manga = entry.toSManga(),
+                    chapters = emptyList(),
+                    fetchDetails = true,
+                    fetchChapters = false,
+                )?.manga?.cast
             }.orEmpty()
             credits.map { c ->
                 CastMember(

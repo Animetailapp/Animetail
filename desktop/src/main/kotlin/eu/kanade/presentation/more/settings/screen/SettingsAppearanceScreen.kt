@@ -193,13 +193,10 @@ import eu.kanade.presentation.more.settings.screen.appearance.ThemePreviewCard
 import eu.kanade.presentation.more.settings.screen.LibrarySettingsPane
 import eu.kanade.presentation.more.settings.screen.formatCategoryFilterSummary
 import eu.kanade.presentation.more.settings.screen.CategoryIncludeExcludeDialog
-import eu.kanade.presentation.more.settings.screen.player.PlayerSettingsPane
 import eu.kanade.presentation.more.settings.screen.player.custombuttons.CustomButtonsManagerDialog
 import eu.kanade.presentation.more.settings.screen.ReaderSettingsPane
 import eu.kanade.presentation.more.settings.screen.DownloadsSettingsPane
 import eu.kanade.presentation.more.settings.screen.TrackersSettingsPane
-import eu.kanade.presentation.more.settings.screen.TrackerStatusRow
-import eu.kanade.presentation.more.settings.screen.TokenTrackerSection
 import eu.kanade.presentation.more.settings.screen.ConnectionsSettingsPane
 import eu.kanade.presentation.more.settings.screen.BrowseSettingsPane
 import eu.kanade.presentation.more.settings.screen.DataSettingsPane

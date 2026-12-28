@@ -193,13 +193,10 @@ import eu.kanade.presentation.more.settings.screen.appearance.CustomThemeColorPi
 import eu.kanade.presentation.more.settings.screen.LibrarySettingsPane
 import eu.kanade.presentation.more.settings.screen.formatCategoryFilterSummary
 import eu.kanade.presentation.more.settings.screen.CategoryIncludeExcludeDialog
-import eu.kanade.presentation.more.settings.screen.player.PlayerSettingsPane
 import eu.kanade.presentation.more.settings.screen.player.custombuttons.CustomButtonsManagerDialog
 import eu.kanade.presentation.more.settings.screen.ReaderSettingsPane
 import eu.kanade.presentation.more.settings.screen.DownloadsSettingsPane
 import eu.kanade.presentation.more.settings.screen.TrackersSettingsPane
-import eu.kanade.presentation.more.settings.screen.TrackerStatusRow
-import eu.kanade.presentation.more.settings.screen.TokenTrackerSection
 import eu.kanade.presentation.more.settings.screen.ConnectionsSettingsPane
 import eu.kanade.presentation.more.settings.screen.BrowseSettingsPane
 import eu.kanade.presentation.more.settings.screen.DataSettingsPane
@@ -215,6 +212,28 @@ import eu.kanade.presentation.more.settings.screen.about.AboutSettingsPane
 import eu.kanade.presentation.more.settings.screen.debug.buildDebugInfoText
 import eu.kanade.presentation.more.settings.screen.debug.WorkerInfoDialog
 import eu.kanade.presentation.more.settings.screen.debug.WorkerStatusCard
+
+@Composable
+internal fun TrackerStatusRow(username: String?, onLogout: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = username ?: stringRes("off", "Not logged in"),
+            fontWeight = FontWeight.SemiBold,
+            color = if (username != null) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+        )
+        if (username != null) {
+            OutlinedButton(onClick = onLogout) { Text(stringRes("logout", "Log out")) }
+        }
+    }
+}
 
 @Composable
 internal fun DataSettingsPane(

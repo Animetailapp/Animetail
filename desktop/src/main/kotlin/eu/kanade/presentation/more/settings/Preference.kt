@@ -3,6 +3,7 @@ package eu.kanade.presentation.more.settings
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.vector.ImageVector
+import eu.kanade.tachiyomi.data.track.Tracker
 import kotlinx.coroutines.flow.StateFlow
 
 sealed class Preference {
@@ -53,6 +54,8 @@ sealed class Preference {
             override val subtitle: String? = "%s",
             override val icon: ImageVector? = null,
             override val enabled: Boolean = true,
+            val subtitleProvider: @Composable (value: T, entries: Map<T, String>) -> String? =
+                { v, e -> subtitle?.let { fmt -> e[v]?.let { lbl -> fmt.format(lbl) } } },
             override val onValueChanged: suspend (value: T) -> Boolean = { true },
         ) : PreferenceItem<T>()
 
@@ -79,10 +82,50 @@ sealed class Preference {
             override val onValueChanged: suspend (value: String) -> Boolean = { true },
         ) : PreferenceItem<String>()
 
+        data class EditTextInfoPreference(
+            val value: String,
+            val dialogSubtitle: String?,
+            val validate: (String) -> Boolean = { true },
+            val errorMessage: @Composable ((String) -> String)? = null,
+            val keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+            override val title: String,
+            override val subtitle: String? = "%s",
+            override val icon: ImageVector? = null,
+            override val enabled: Boolean = true,
+            override val onValueChanged: suspend (value: String) -> Boolean = { true },
+        ) : PreferenceItem<String>()
+
+        data class MultiLineEditTextPreference(
+            val value: String,
+            val canBeBlank: Boolean = false,
+            override val title: String,
+            override val subtitle: String? = "%s",
+            override val icon: ImageVector? = null,
+            override val enabled: Boolean = true,
+            override val onValueChanged: suspend (value: String) -> Boolean = { true },
+        ) : PreferenceItem<String>()
+
+        data class TrackerPreference(
+            val tracker: Tracker,
+            val isLoggedIn: Boolean = tracker.isLoggedIn,
+            val displayUsername: String = tracker.getDisplayUsername(),
+            val isRefreshing: Boolean = false,
+            val isEnhanced: Boolean = false,
+            val login: () -> Unit,
+            val logout: () -> Unit,
+            val onRefresh: (() -> Unit)? = null,
+        ) : PreferenceItem<String>() {
+            override val title: String = tracker.name
+            override val enabled: Boolean = true
+            override val subtitle: String? = null
+            override val icon: ImageVector? = null
+            override val onValueChanged: suspend (value: String) -> Boolean = { true }
+        }
+
         data class InfoPreference(
             override val title: String,
+            override val enabled: Boolean = true,
         ) : PreferenceItem<String>() {
-            override val enabled: Boolean = true
             override val subtitle: String? = null
             override val icon: ImageVector? = null
             override val onValueChanged: suspend (value: String) -> Boolean = { true }

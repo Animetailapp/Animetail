@@ -192,13 +192,13 @@ import eu.kanade.presentation.more.settings.screen.appearance.CustomThemeColorPi
 import eu.kanade.presentation.more.settings.screen.LibrarySettingsPane
 import eu.kanade.presentation.more.settings.screen.formatCategoryFilterSummary
 import eu.kanade.presentation.more.settings.screen.CategoryIncludeExcludeDialog
-import eu.kanade.presentation.more.settings.screen.player.PlayerSettingsPane
+import eu.kanade.presentation.more.settings.screen.player.PlayerSettingsDetailPane
+import eu.kanade.presentation.more.settings.screen.player.PlayerSettingsMainMenu
+import eu.kanade.presentation.more.settings.screen.player.PlayerSettingsSection
 import eu.kanade.presentation.more.settings.screen.player.custombuttons.CustomButtonsManagerDialog
 import eu.kanade.presentation.more.settings.screen.ReaderSettingsPane
 import eu.kanade.presentation.more.settings.screen.DownloadsSettingsPane
 import eu.kanade.presentation.more.settings.screen.TrackersSettingsPane
-import eu.kanade.presentation.more.settings.screen.TrackerStatusRow
-import eu.kanade.presentation.more.settings.screen.TokenTrackerSection
 import eu.kanade.presentation.more.settings.screen.ConnectionsSettingsPane
 import eu.kanade.presentation.more.settings.screen.BrowseSettingsPane
 import eu.kanade.presentation.more.settings.screen.DataSettingsPane
@@ -233,19 +233,19 @@ internal enum class SettingsCategory(
         "Categories, grid, global update",
         Icons.Default.CollectionsBookmark,
     ),
-    PLAYER(
-        "label_player_settings",
-        "Player",
-        "pref_player_summary",
-        "libmpv, video, audio, subtitles",
-        Icons.Default.PlayArrow,
-    ),
     READER(
         "pref_category_reader",
         "Reader",
         "pref_reader_summary",
         "Reading mode, scale, filters",
         Icons.AutoMirrored.Filled.MenuBook,
+    ),
+    PLAYER(
+        "label_player",
+        "Player",
+        "pref_player_settings_summary",
+        "Internal player, gestures, decoder, subtitles, audio...",
+        Icons.Default.PlayArrow,
     ),
     DOWNLOADS(
         "pref_category_downloads",
@@ -320,6 +320,7 @@ fun SettingsScreen(appState: DesktopAppState, initialCategory: String? = null) {
     }
     var settingsQuery by remember { mutableStateOf("") }
     var highlightedKey by remember { mutableStateOf<String?>(null) }
+    var activePlayerSection by remember(initialCategory) { mutableStateOf<PlayerSettingsSection?>(null) }
 
     val sidebarScroll = rememberScrollState()
     val contentListState = rememberLazyListState()
@@ -421,6 +422,20 @@ fun SettingsScreen(appState: DesktopAppState, initialCategory: String? = null) {
                                             .clickable {
                                                 selectedCategory = hit.category
                                                 highlightedKey = hit.key
+                                                if (hit.category == SettingsCategory.PLAYER) {
+                                                    activePlayerSection = when (hit.key) {
+                                                        "player_decoder" -> PlayerSettingsSection.DECODER
+                                                        "player_subs" -> PlayerSettingsSection.SUBTITLE
+                                                        "player_aniskip" -> PlayerSettingsSection.INTERNAL
+                                                        "player_cast" -> PlayerSettingsSection.INTERNAL
+                                                        "player_torrent" -> PlayerSettingsSection.TORRENTS
+                                                        "player_custom_buttons" -> PlayerSettingsSection.CUSTOM_BUTTON
+                                                        "player_mpv_config" -> PlayerSettingsSection.EDITOR
+                                                        else -> null
+                                                    }
+                                                } else {
+                                                    activePlayerSection = null
+                                                }
                                             },
                                     ) {
                                         Column(
@@ -469,6 +484,7 @@ fun SettingsScreen(appState: DesktopAppState, initialCategory: String? = null) {
                                         onClick = {
                                             selectedCategory = cat
                                             highlightedKey = null
+                                            activePlayerSection = null
                                         },
                                     )
                                 }
@@ -489,75 +505,94 @@ fun SettingsScreen(appState: DesktopAppState, initialCategory: String? = null) {
                 .fillMaxHeight()
                 .background(MaterialTheme.colorScheme.surface),
         ) {
-            TopAppBar(
-                title = {
-                    Text(
-                        stringRes(selectedCategory.titleKey, selectedCategory.titleFallback),
-                        style = MaterialTheme.typography.titleLarge,
-                    )
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    titleContentColor = MaterialTheme.colorScheme.onSurface,
-                ),
-            )
-            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                LazyColumn(
-                    state = contentListState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = 32.dp),
-                ) {
-                    when (selectedCategory) {
-                        SettingsCategory.APPEARANCE -> item {
-                            AppearanceSettingsPane(appState, settings, highlightedKey)
-                        }
-
-                        SettingsCategory.LIBRARY -> item {
-                            LibrarySettingsPane(appState, settings, highlightedKey)
-                        }
-
-                        SettingsCategory.PLAYER -> item {
-                            PlayerSettingsPane(appState, settings, highlightedKey)
-                        }
-
-                        SettingsCategory.READER -> item {
-                            ReaderSettingsPane(appState, settings, highlightedKey)
-                        }
-
-                        SettingsCategory.DOWNLOADS -> item {
-                            DownloadsSettingsPane(appState, settings, highlightedKey)
-                        }
-
-                        SettingsCategory.TRACKERS -> item {
+            val currentPlayerSection = if (selectedCategory == SettingsCategory.PLAYER) activePlayerSection else null
+            if (currentPlayerSection != null) {
+                PlayerSettingsDetailPane(
+                    appState = appState,
+                    settings = settings,
+                    section = currentPlayerSection,
+                    highlightedKey = highlightedKey,
+                    onBack = { activePlayerSection = null },
+                )
+            } else {
+                TopAppBar(
+                    title = {
+                        Text(
+                            stringRes(selectedCategory.titleKey, selectedCategory.titleFallback),
+                            style = MaterialTheme.typography.titleLarge,
+                        )
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        titleContentColor = MaterialTheme.colorScheme.onSurface,
+                    ),
+                )
+                when (selectedCategory) {
+                    SettingsCategory.PLAYER -> {
+                        PlayerSettingsMainMenu(
+                            onSelectSection = { section -> activePlayerSection = section },
+                        )
+                    }
+                    SettingsCategory.TRACKERS -> {
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                             TrackersSettingsPane(appState, settings, highlightedKey)
                         }
+                    }
+                    else -> {
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                            LazyColumn(
+                                state = contentListState,
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(bottom = 32.dp),
+                            ) {
+                                when (selectedCategory) {
+                                    SettingsCategory.APPEARANCE -> item {
+                                        AppearanceSettingsPane(appState, settings, highlightedKey)
+                                    }
 
-                        SettingsCategory.CONNECTIONS -> item {
-                            ConnectionsSettingsPane(appState, settings, highlightedKey)
-                        }
+                                    SettingsCategory.LIBRARY -> item {
+                                        LibrarySettingsPane(appState, settings, highlightedKey)
+                                    }
 
-                        SettingsCategory.BROWSE -> item {
-                            BrowseSettingsPane(appState, settings, highlightedKey)
-                        }
+                                    SettingsCategory.READER -> item {
+                                        ReaderSettingsPane(appState, settings, highlightedKey)
+                                    }
 
-                        SettingsCategory.DATA -> item {
-                            DataSettingsPane(appState, settings, highlightedKey)
-                        }
+                                    SettingsCategory.DOWNLOADS -> item {
+                                        DownloadsSettingsPane(appState, settings, highlightedKey)
+                                    }
 
-                        SettingsCategory.SECURITY -> item {
-                            SecuritySettingsPane(appState, settings, highlightedKey)
-                        }
+                                    SettingsCategory.CONNECTIONS -> item {
+                                        ConnectionsSettingsPane(appState, settings, highlightedKey)
+                                    }
 
-                        SettingsCategory.ADVANCED -> item {
-                            AdvancedSettingsPane(appState, settings, highlightedKey)
-                        }
+                                    SettingsCategory.BROWSE -> item {
+                                        BrowseSettingsPane(appState, settings, highlightedKey)
+                                    }
 
-                        SettingsCategory.ABOUT -> item {
-                            AboutSettingsPane(appState, highlightedKey)
+                                    SettingsCategory.DATA -> item {
+                                        DataSettingsPane(appState, settings, highlightedKey)
+                                    }
+
+                                    SettingsCategory.SECURITY -> item {
+                                        SecuritySettingsPane(appState, settings, highlightedKey)
+                                    }
+
+                                    SettingsCategory.ADVANCED -> item {
+                                        AdvancedSettingsPane(appState, settings, highlightedKey)
+                                    }
+
+                                    SettingsCategory.ABOUT -> item {
+                                        AboutSettingsPane(appState, highlightedKey)
+                                    }
+
+                                    SettingsCategory.PLAYER, SettingsCategory.TRACKERS -> Unit
+                                }
+                            }
+                            DesktopVerticalScrollbar(contentListState)
                         }
                     }
                 }
-                DesktopVerticalScrollbar(contentListState)
             }
         }
     }
