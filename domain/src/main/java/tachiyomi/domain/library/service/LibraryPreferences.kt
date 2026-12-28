@@ -120,6 +120,12 @@ class LibraryPreferences(
     val confirmLibraryRemoval: Preference<Boolean> = preferenceStore.getBoolean("pref_confirm_library_removal", true)
 
     val confirmDatabaseClear: Preference<Boolean> = preferenceStore.getBoolean("pref_confirm_database_clear", true)
+    val keepReadMangaOnClear: Preference<Boolean> =
+        preferenceStore.getBoolean("clear_database_keep_read_manga", true)
+
+    val keepWatchedAnimeOnClear: Preference<Boolean> =
+        preferenceStore.getBoolean("clear_database_keep_watched_anime", true)
+
     // Common Cache
 
     val autoClearItemCache = preferenceStore.getBoolean("auto_clear_chapter_cache", false)
