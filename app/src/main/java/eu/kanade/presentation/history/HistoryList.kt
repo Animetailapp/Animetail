@@ -5,8 +5,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -98,21 +98,23 @@ fun HistoryList(
     // The two heights can be a frame apart when the window changes, and a negative padding crashes.
     val toolbarHeight = (chromeHeight - tabsHeight).coerceAtLeast(0.dp)
     val gapPx = with(LocalDensity.current) { OverlayTabsBottomSpace.roundToPx() }
-    val listPadding = PaddingValues(
-        start = contentPadding.calculateStartPadding(layoutDirection),
-        end = contentPadding.calculateEndPadding(layoutDirection),
-        top = if (heroEntries != null) tabsHeight else 8.dp,
-        bottom = contentPadding.calculateBottomPadding() + 16.dp,
-    )
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        // Centers the list on wide screens. It's padding, not a narrower list, so the carousel can reach the edges.
+        val sideSpace = ((maxWidth - MaxContentWidth) / 2).coerceAtLeast(0.dp)
+        val listPadding = PaddingValues(
+            start = sideSpace + contentPadding.calculateStartPadding(layoutDirection),
+            end = sideSpace + contentPadding.calculateEndPadding(layoutDirection),
+            top = if (heroEntries != null) tabsHeight else 8.dp,
+            bottom = contentPadding.calculateBottomPadding() + 16.dp,
+        )
         val insets = TimelineInsets(showRail = maxWidth >= MinWidthForRail)
         val maxCardHeight = maxHeight - chromeHeight - contentPadding.calculateBottomPadding() -
             HeroCardMargins - HeroTabsGap
         val railColor = MaterialTheme.colorScheme.outlineVariant
         FastScrollLazyColumn(
             modifier = Modifier
-                .widthIn(max = MaxContentWidth)
+                .fillMaxWidth()
                 .padding(top = if (heroEntries != null) toolbarHeight else chromeHeight),
             state = listState,
             contentPadding = listPadding,
@@ -127,6 +129,7 @@ fun HistoryList(
                         onLongClick = { sheetRow = HistoryRow(listOf(it)) },
                         maxCardHeight = maxCardHeight,
                         tabsSpace = tabsHeight,
+                        sideSpace = sideSpace,
                         modifier = Modifier
                             // The hero is pulled up by the tabs' height, so it scrolls that much less before the tabs pin.
                             .onSizeChanged { heroScroll.heroHeight = it.height - tabsHeightPx }

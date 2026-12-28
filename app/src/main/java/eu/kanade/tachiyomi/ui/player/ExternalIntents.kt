@@ -604,6 +604,7 @@ class ExternalIntents(context: Context) {
                     totalSeconds = totalSeconds,
                 ),
             )
+            if (seen && !currEp.seen) appGraph.discordActivityLog.onEpisodeSeen(currEp)
             if (trackPreferences.autoUpdateTrack.get() && currEp.seen) {
                 updateTrackEpisodeSeen(currEp.episodeNumber, anime)
             }
