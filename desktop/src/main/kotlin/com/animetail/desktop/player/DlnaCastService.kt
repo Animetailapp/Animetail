@@ -705,6 +705,26 @@ object CastSessionManager {
         speedController.defaultSpeed = speed.coerceIn(0.5f, 2.0f)
     }
 
+    fun addDirectCastDevice(name: String, host: String, port: Int) {
+        val cleanHost = host.trim()
+        if (cleanHost.isEmpty()) return
+        val safePort = port.coerceIn(1, 65535)
+        val dev = DiscoveredCastDevice(
+            id = "manual:$cleanHost:$safePort",
+            name = name.trim().ifBlank { cleanHost },
+            host = cleanHost,
+            port = safePort,
+            model = "Manual Cast V2",
+        )
+        _state.update { s ->
+            if (s.directCastDevices.any { it.id == dev.id }) {
+                s
+            } else {
+                s.copy(directCastDevices = s.directCastDevices + dev)
+            }
+        }
+    }
+
     fun scanDevices() {
         if (_state.value.scanning) return
         scope.launch {
@@ -1140,6 +1160,11 @@ fun CastPickerAndQueueDialog(
     var localRelayError by remember { mutableStateOf<String?>(null) }
     var draggingSeek by remember { mutableStateOf(false) }
     var dragPos by remember { mutableDoubleStateOf(0.0) }
+    var showAddCastDialog by remember { mutableStateOf(false) }
+    var showDisconnectDialog by remember { mutableStateOf(false) }
+    var showDirectDeviceSheet by remember { mutableStateOf(false) }
+    var showGoogleDeviceSheet by remember { mutableStateOf(false) }
+    var showGoogleQueueSheet by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         if (initialQueue.isNotEmpty() && castState.queue.isEmpty()) {
@@ -1193,6 +1218,11 @@ fun CastPickerAndQueueDialog(
                         selected = activeTab == 1,
                         onClick = { activeTab = 1 },
                         text = { Text("${stringRes("desktop_cast_queue", "Queue")} (${castState.queue.size})") },
+                    )
+                    Tab(
+                        selected = activeTab == 2,
+                        onClick = { activeTab = 2 },
+                        text = { Text(stringRes("action_cast", "Controls")) },
                     )
                 }
 
@@ -1248,6 +1278,24 @@ fun CastPickerAndQueueDialog(
                             }
                             Spacer(Modifier.width(6.dp))
                             Text(stringRes("desktop_cast_scan", "Scan"))
+                        }
+                    }
+
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        OutlinedButton(onClick = { showAddCastDialog = true }) {
+                            Text(stringRes("action_add", "Add IP"))
+                        }
+                        OutlinedButton(onClick = { showDirectDeviceSheet = true }) {
+                            Text("Cast V2 Sheet")
+                        }
+                        OutlinedButton(onClick = { showGoogleDeviceSheet = true }) {
+                            Text("Google Cast Sheet")
+                        }
+                        OutlinedButton(onClick = { showGoogleQueueSheet = true }) {
+                            Text("Queue Sheet")
                         }
                     }
 
@@ -1438,6 +1486,27 @@ fun CastPickerAndQueueDialog(
                             Text(it, color = MaterialTheme.colorScheme.error, fontSize = 11.sp)
                         }
                     }
+                } else if (activeTab == 2) {
+                    Box(modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp)) {
+                        eu.kanade.tachiyomi.ui.player.cast.CastControlsScreen(
+                            onSeek = { pos -> CastSessionManager.seekTo(pos) },
+                        )
+                    }
+                    if (castState.connectedDevice != null && castState.directCastDevices.isEmpty()) {
+                        eu.kanade.tachiyomi.ui.player.cast.dlna.DlnaCastScreen(
+                            state = eu.kanade.tachiyomi.ui.player.cast.dlna.DlnaPlayback.State(
+                                renderer = castState.connectedDevice,
+                                transportState = if (castState.status == CastPlaybackStatus.PLAYING) "PLAYING" else "PAUSED_PLAYBACK",
+                                positionSeconds = castState.positionSeconds,
+                                durationSeconds = castState.durationSeconds,
+                            ),
+                            onSeek = { pos -> CastSessionManager.seekTo(pos) },
+                            onPrevious = { CastSessionManager.previous() },
+                            onPlayPause = { CastSessionManager.togglePlayPause() },
+                            onNext = { CastSessionManager.next() },
+                            onDisconnect = { showDisconnectDialog = true },
+                        )
+                    }
                 } else {
                     // Queue & transport controls tab
                     val current = castState.currentItem
@@ -1603,7 +1672,7 @@ fun CastPickerAndQueueDialog(
         },
         confirmButton = {
             if (castState.connectedDevice != null) {
-                OutlinedButton(onClick = { CastSessionManager.disconnect() }) {
+                OutlinedButton(onClick = { showDisconnectDialog = true }) {
                     Text(stringRes("desktop_cast_disconnect", "Disconnect"))
                 }
             }
@@ -1614,4 +1683,76 @@ fun CastPickerAndQueueDialog(
             }
         },
     )
+
+    if (showAddCastDialog) {
+        eu.kanade.tachiyomi.ui.player.cast.components.sheet.AddCastDeviceDialog(
+            onAdd = { name, host, port -> CastSessionManager.addDirectCastDevice(name, host, port) },
+            onDismiss = { showAddCastDialog = false },
+        )
+    }
+
+    if (showDisconnectDialog) {
+        eu.kanade.tachiyomi.ui.player.cast.components.CastDisconnectDialog(
+            deviceName = castState.connectedDevice?.name ?: "Cast",
+            onDisconnect = {
+                CastSessionManager.disconnect()
+                showDisconnectDialog = false
+            },
+            onDismiss = { showDisconnectDialog = false },
+        )
+    }
+
+    if (showDirectDeviceSheet) {
+        eu.kanade.tachiyomi.ui.player.cast.components.sheet.DirectCastDeviceSheet(
+            devices = castState.directCastDevices,
+            onSelectDevice = { dev ->
+                CastSessionManager.directCastController.connect(dev)
+                showDirectDeviceSheet = false
+                activeTab = 2
+            },
+            onDismiss = { showDirectDeviceSheet = false },
+        )
+    }
+
+    if (showGoogleDeviceSheet) {
+        eu.kanade.tachiyomi.ui.player.cast.components.google.GoogleCastSheet(
+            onSelectDevice = { dev ->
+                CastSessionManager.directCastController.connect(dev)
+                showGoogleDeviceSheet = false
+                activeTab = 2
+            },
+            onDismiss = { showGoogleDeviceSheet = false },
+        )
+    }
+
+    if (showGoogleQueueSheet) {
+        val entries = castState.queue.mapIndexed { idx, item ->
+            eu.kanade.tachiyomi.ui.player.cast.components.queue.CastQueueEntry(
+                id = if (item.episodeId > 0L) item.episodeId.toInt() else idx + 1,
+                queueIndex = idx,
+                episode = item.title,
+                series = item.subtitle.takeIf { it.isNotBlank() },
+                imageUrl = item.coverUrl,
+                failed = false,
+            )
+        }
+        val cur = entries.getOrNull(castState.currentIndex)
+        val snap = eu.kanade.tachiyomi.ui.player.cast.components.queue.CastQueueSnapshot(
+            played = if (castState.currentIndex > 0) entries.take(castState.currentIndex) else emptyList(),
+            current = cur,
+            upcoming = if (cur != null && castState.currentIndex + 1 < entries.size) {
+                entries.drop(castState.currentIndex + 1)
+            } else if (cur == null) {
+                entries
+            } else {
+                emptyList()
+            },
+        )
+        eu.kanade.tachiyomi.ui.player.cast.components.google.GoogleCastQueueSheet(
+            snapshot = snap,
+            onPlay = { idx -> CastSessionManager.playQueueIndex(idx) },
+            onRemove = { idx -> CastSessionManager.removeFromQueue(idx) },
+            onDismiss = { showGoogleQueueSheet = false },
+        )
+    }
 }

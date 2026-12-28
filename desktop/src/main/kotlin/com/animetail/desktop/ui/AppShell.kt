@@ -507,6 +507,20 @@ fun AppShell(appState: DesktopAppState) {
         if (isDraggingFile && !isFullscreenContent) {
             FileDropOverlay()
         }
+
+        if (!isFullscreenContent) {
+            var showGlobalCastDialog by remember { mutableStateOf(false) }
+            Box(modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp)) {
+                eu.kanade.tachiyomi.ui.player.cast.CastMiniController(
+                    onOpen = { showGlobalCastDialog = true },
+                )
+            }
+            if (showGlobalCastDialog) {
+                com.animetail.desktop.player.CastPickerAndQueueDialog(
+                    onDismiss = { showGlobalCastDialog = false },
+                )
+            }
+        }
     }
 
     videoPicker?.let { picker ->
