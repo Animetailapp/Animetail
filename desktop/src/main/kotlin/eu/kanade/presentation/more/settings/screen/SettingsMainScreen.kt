@@ -538,6 +538,16 @@ fun SettingsScreen(appState: DesktopAppState, initialCategory: String? = null) {
                             AppearanceSettingsPane(appState, settings, highlightedKey)
                         }
                     }
+                    SettingsCategory.LIBRARY -> {
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                            LibrarySettingsPane(appState, settings, highlightedKey)
+                        }
+                    }
+                    SettingsCategory.READER -> {
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                            ReaderSettingsPane(appState, settings, highlightedKey)
+                        }
+                    }
                     SettingsCategory.DOWNLOADS -> {
                         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                             DownloadsSettingsPane(appState, settings, highlightedKey)
@@ -571,14 +581,6 @@ fun SettingsScreen(appState: DesktopAppState, initialCategory: String? = null) {
                                 contentPadding = PaddingValues(bottom = 32.dp),
                             ) {
                                 when (selectedCategory) {
-                                    SettingsCategory.LIBRARY -> item {
-                                        LibrarySettingsPane(appState, settings, highlightedKey)
-                                    }
-
-                                    SettingsCategory.READER -> item {
-                                        ReaderSettingsPane(appState, settings, highlightedKey)
-                                    }
-
                                     SettingsCategory.DATA -> item {
                                         DataSettingsPane(appState, settings, highlightedKey)
                                     }
@@ -592,6 +594,8 @@ fun SettingsScreen(appState: DesktopAppState, initialCategory: String? = null) {
                                     }
 
                                     SettingsCategory.APPEARANCE,
+                                    SettingsCategory.LIBRARY,
+                                    SettingsCategory.READER,
                                     SettingsCategory.PLAYER,
                                     SettingsCategory.DOWNLOADS,
                                     SettingsCategory.TRACKERS,
