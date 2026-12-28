@@ -1066,6 +1066,7 @@ class PlayerActivity : BaseActivity() {
 
             MPV.mpvEvent.MPV_EVENT_PLAYBACK_RESTART -> {
                 player.isExiting = false
+                viewModel.startSeekPrecision.usual?.let { mpv.setPropertyString("hr-seek", it) }
                 // A seek served from the demuxer cache can finish before "seeking" is observed
                 // as true, so its change never arrives and the spinner from the seek event stayed.
                 viewModel.isLoading.update { false }
@@ -1508,9 +1509,13 @@ class PlayerActivity : BaseActivity() {
             }
         }
 
-        val videoOptions = (video.mpvArgs + extensionServerOptions(video)).joinToString(",") { (option, value) ->
-            "$option=\"$value\""
+        val startOptions = if (playerPreferences.startAtKeyframe().get()) {
+            viewModel.startSeekPrecision.keyframeOptions { mpv.getPropertyString("hr-seek") }
+        } else {
+            emptyList()
         }
+        val videoOptions = (video.mpvArgs + extensionServerOptions(video) + startOptions)
+            .joinToString(",") { (option, value) -> "$option=\"$value\"" }
 
         if (torrentPreferences.torrServerEnable().get() &&
             (
