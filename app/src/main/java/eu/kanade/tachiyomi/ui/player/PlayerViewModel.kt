@@ -74,6 +74,7 @@ import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.data.cache.AnimeBackgroundCache
 import eu.kanade.tachiyomi.data.cache.AnimeCoverCache
+import eu.kanade.tachiyomi.data.connections.discord.log.DiscordActivityLog
 import eu.kanade.tachiyomi.data.database.models.anime.Episode
 import eu.kanade.tachiyomi.data.database.models.anime.EpisodeImpl
 import eu.kanade.tachiyomi.data.database.models.anime.isRecognizedNumber
@@ -260,6 +261,7 @@ class PlayerViewModel(
     private val localEpisodeThumbnailManager: LocalEpisodeThumbnailManager,
     private val trackerManager: TrackerManager,
     private val json: Json,
+    private val discordActivityLog: DiscordActivityLog,
 ) : ViewModel() {
 
     @AssistedFactory
@@ -2881,6 +2883,7 @@ class PlayerViewModel(
 
         val seconds = position * 1000L
         val totalSeconds = duration * 1000L
+        logEpisodeStarted(currentEp)
         // Save last second seen and mark as seen if needed
         currentEp.last_second_seen = seconds
         currentEp.total_seconds = totalSeconds
@@ -2890,6 +2893,9 @@ class PlayerViewModel(
         val progress = playerPreferences.progressPreference().get()
         val shouldTrack = !incognitoMode || hasTrackers
         if (seconds >= totalSeconds * progress && shouldTrack && episodeCompletion.complete(currentEp.id)) {
+            if (!isNetworkStreamSession && !currentEp.seen) {
+                currentEp.toDomainEpisode()?.let(discordActivityLog::onEpisodeSeen)
+            }
             // Mark it seen now: saveWatchingProgress() below persists the flag from its own
             // coroutine, which can run before updateEpisodeProgressOnComplete() sets it
             if (!isNetworkStreamSession) currentEp.seen = true
@@ -2906,6 +2912,17 @@ class PlayerViewModel(
         }
         if (seconds.toDouble() / totalSeconds > PRELOAD_NEXT_EPISODE_PROGRESS) {
             preloadNextEpisode()
+        }
+    }
+
+    private var startedEpisodeId = -1L
+
+    private fun logEpisodeStarted(episode: Episode) {
+        val id = episode.id ?: return
+        if (isNetworkStreamSession || id == startedEpisodeId) return
+        startedEpisodeId = id
+        if (!episode.seen && episode.last_second_seen == 0L) {
+            episode.toDomainEpisode()?.let(discordActivityLog::onEpisodeStarted)
         }
     }
 

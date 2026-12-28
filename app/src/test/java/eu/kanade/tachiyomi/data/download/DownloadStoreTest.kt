@@ -202,6 +202,17 @@ class DownloadStoreTest {
     }
 
     @Test
+    fun `a paused download is restored as paused`() = runTest {
+        val store = animeStore()
+        val downloads = animeDownloads(1, 2)
+        store.addAll(downloads)
+        downloads[0].paused = true
+        store.updateStates(listOf(downloads[0]))
+
+        assertEquals(listOf(true, false), animeStore().restore().map { it.paused })
+    }
+
+    @Test
     fun `a failure doesn't bring back a removed download`() = runTest {
         val store = animeStore()
         val download = animeDownloads(1).single()

@@ -78,6 +78,8 @@ fun DownloadQueueList(
     modifier: Modifier = Modifier,
     /** What an anime row shows, by episode id; read from Compose state so only changed rows recompose. */
     animeItemState: (episodeId: Long) -> AnimeDownloadItemState? = { null },
+    onPause: ((DownloadQueueEntry) -> Unit)? = null,
+    onResume: ((DownloadQueueEntry) -> Unit)? = null,
     onRetry: ((DownloadQueueEntry) -> Unit)? = null,
     onRetryWithOtherVideo: ((DownloadQueueEntry) -> Unit)? = null,
 ) {
@@ -200,6 +202,8 @@ fun DownloadQueueList(
                             onMoveSeries = { toTop -> onMoveSeries(download, toTop) },
                             onCancel = { onCancel(download) },
                             onCancelSeries = { onCancelSeries(download) },
+                            onPause = onPause?.let { pause -> { pause(download) } },
+                            onResume = onResume?.let { resume -> { resume(download) } },
                             onRetry = onRetry?.let { retry -> { retry(download) } },
                             onRetryWithOtherVideo = onRetryWithOtherVideo?.let { retry -> { retry(download) } },
                         )
@@ -324,6 +328,8 @@ private fun ReorderableCollectionItemScope.DownloadQueueItem(
     onMoveSeries: (toTop: Boolean) -> Unit,
     onCancel: () -> Unit,
     onCancelSeries: () -> Unit,
+    onPause: (() -> Unit)?,
+    onResume: (() -> Unit)?,
     onRetry: (() -> Unit)?,
     onRetryWithOtherVideo: (() -> Unit)?,
     modifier: Modifier = Modifier,
@@ -365,6 +371,8 @@ private fun ReorderableCollectionItemScope.DownloadQueueItem(
                 onMoveSeries = onMoveSeries,
                 onCancel = onCancel,
                 onCancelSeries = onCancelSeries,
+                onPause = onPause.takeIf { animeState?.canBePaused == true },
+                onResume = onResume.takeIf { animeState == AnimeDownloadItemState.PausedAlone },
                 onRetry = onRetry.takeIf { animeState is AnimeDownloadItemState.Failed },
                 onRetryWithOtherVideo = onRetryWithOtherVideo.takeIf { animeState is AnimeDownloadItemState.Failed },
             )
@@ -433,6 +441,8 @@ private fun DownloadQueueItemMenu(
     onMoveSeries: (toTop: Boolean) -> Unit,
     onCancel: () -> Unit,
     onCancelSeries: () -> Unit,
+    onPause: (() -> Unit)?,
+    onResume: (() -> Unit)?,
     onRetry: (() -> Unit)?,
     onRetryWithOtherVideo: (() -> Unit)?,
 ) {
@@ -446,6 +456,24 @@ private fun DownloadQueueItemMenu(
             )
         }
         DropdownMenu(expanded = expanded, onDismissRequest = closeMenu) {
+            if (onPause != null) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(MR.strings.action_pause)) },
+                    onClick = {
+                        closeMenu()
+                        onPause()
+                    },
+                )
+            }
+            if (onResume != null) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(MR.strings.action_resume)) },
+                    onClick = {
+                        closeMenu()
+                        onResume()
+                    },
+                )
+            }
             if (onRetry != null) {
                 DropdownMenuItem(
                     text = { Text(stringResource(MR.strings.action_retry)) },

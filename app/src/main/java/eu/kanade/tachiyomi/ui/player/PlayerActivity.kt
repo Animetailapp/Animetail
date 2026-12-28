@@ -106,6 +106,7 @@ import eu.kanade.tachiyomi.ui.player.utils.isVerticalVideo
 import eu.kanade.tachiyomi.ui.player.utils.resumePositionMs
 import eu.kanade.tachiyomi.ui.player.utils.shouldStartInPortrait
 import eu.kanade.tachiyomi.ui.player.utils.toRequestedOrientation
+import eu.kanade.tachiyomi.util.system.isInSamsungDex
 import eu.kanade.tachiyomi.util.system.powerManager
 import eu.kanade.tachiyomi.util.system.toShareIntent
 import eu.kanade.tachiyomi.util.system.toast
@@ -703,6 +704,15 @@ class PlayerActivity : BaseActivity() {
         }
     }
 
+    // Hiding the bars through the insets controller alone leaves the window's title bar in DeX on Android 12.
+    @Suppress("DEPRECATION")
+    private fun hideDexTitleBar() {
+        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
+            View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+            View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+            View.SYSTEM_UI_FLAG_LOW_PROFILE
+    }
+
     override fun onStart() {
         super.onStart()
         runCatching { setPictureInPictureParams(createPipParams()) }
@@ -712,6 +722,7 @@ class PlayerActivity : BaseActivity() {
             WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
         )
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        if (playerPreferences.dexFullscreen().get() && isInSamsungDex()) hideDexTitleBar()
         windowInsetsController.hide(WindowInsetsCompat.Type.systemBars())
         windowInsetsController.hide(WindowInsetsCompat.Type.navigationBars())
         windowInsetsController.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -902,7 +913,7 @@ class PlayerActivity : BaseActivity() {
     fun showSoftwareKeyboard() {
         val view = currentFocus ?: window.decorView
         val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-        imm?.showSoftInput(view, InputMethodManager.SHOW_IMPLICIT)
+        imm?.showSoftInput(view, 0)
     }
 
     fun hideSoftwareKeyboard() {

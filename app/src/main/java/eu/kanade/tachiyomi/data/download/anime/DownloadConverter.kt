@@ -15,6 +15,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
+import tachiyomi.domain.download.service.DownloadContainer
 import tachiyomi.domain.download.service.DownloadPreferences
 import java.io.File
 import kotlin.coroutines.resume
@@ -35,15 +36,18 @@ internal class DownloadConverter(
 ) {
 
     /**
-     * Converts [filename].mkv in [tmpDir] to [filename].mkv or [filename].mp4. The original is
-     * deleted, or kept as described in [KeptOriginalVideo]. Does nothing when conversion is off or
-     * the video already matches. [onProgress] gets how far FFmpeg is, from 0 to 1.
+     * Converts the video [filename] in [tmpDir], an MKV or an MP4 saved as its host served it, to
+     * [filename].mkv or [filename].mp4. The original is deleted, or kept as described in
+     * [KeptOriginalVideo]. Does nothing when conversion is off or the video already matches.
+     * [onProgress] gets how far FFmpeg is, from 0 to 1.
      *
      * @return false when the conversion failed and the downloaded video was kept instead.
      */
     suspend fun convert(tmpDir: UniFile, filename: String, episodeId: Long, onProgress: (Float) -> Unit): Boolean {
         if (!preferences.convertDownloads.get()) return true
-        val video = tmpDir.findFile("$filename.mkv") ?: return true
+        val downloaded = DownloadContainer.entries
+            .firstNotNullOfOrNull { type -> tmpDir.findFile("$filename.${type.extension}")?.let { it to type } }
+        val (video, downloadedContainer) = downloaded ?: return true
         // Already converted by an attempt that stopped before the episode was finalized
         if (KeptOriginalVideo.find(tmpDir) != null) return true
         val target = conversionTarget()
@@ -53,7 +57,7 @@ internal class DownloadConverter(
         // A saf: path only opens once, so FFprobe and FFmpeg each need their own
         val input = { video.toFFmpegString(context, "r") }
         val original = probe(input()) ?: return true
-        val outputArguments = plan.outputArguments(original) ?: return true
+        val outputArguments = plan.outputArguments(original, downloadedContainer) ?: return true
         val encodedVideoArguments = plan.encodedVideoArguments(original)
 
         val extension = container.extension
@@ -90,7 +94,7 @@ internal class DownloadConverter(
             return true
         } catch (e: Exception) {
             if (e is CancellationException) throw e
-            logcat(LogPriority.WARN, e) { "Kept $filename.mkv, converting it to $extension failed" }
+            logcat(LogPriority.WARN, e) { "Kept ${video.name}, converting it to $extension failed" }
             return false
         } finally {
             output.delete()

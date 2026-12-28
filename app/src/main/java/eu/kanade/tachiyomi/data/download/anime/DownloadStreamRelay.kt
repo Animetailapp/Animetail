@@ -5,6 +5,7 @@ import logcat.LogPriority
 import okhttp3.Dns
 import okhttp3.Headers
 import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -201,7 +202,7 @@ class DownloadStreamRelay internal constructor(
         val body = if (downloadsAhead && (code == 206 || servesRanges(url, upstream))) {
             val start = startOffset(upstream, range)
             upstream.close()
-            val connections = connectionsByHost.computeIfAbsent(url.host) { HostConnections(PARALLEL_RANGES) }
+            val connections = connectionsTo(url)
             val end = start + length
             val fileSize = upstream.header("Content-Range")?.substringAfter('/')?.toLongOrNull() ?: end
             ParallelRangeStream(start, end, RANGE_CHUNK_BYTES, connections::limit, readAheadExecutor) { from, to ->
@@ -228,6 +229,46 @@ class DownloadStreamRelay internal constructor(
         upstream.header("Accept-Ranges")?.let { response.addHeader("Accept-Ranges", it) }
         return response
     }
+
+    /**
+     * The size in bytes of the file at [url], or null when the host doesn't tell or can't send a part
+     * of it, as [openFile] needs.
+     */
+    fun fileSize(url: String): Long? {
+        return fetch(url.toHttpUrl(), "bytes=0-0").use { response ->
+            response.header("Content-Range")?.substringAfter('/')?.toLongOrNull()?.takeIf { response.code == 206 }
+        }
+    }
+
+    /**
+     * Reads the file at [url], of [size] bytes, from the byte [start] on. It is for a file that is saved
+     * as it comes instead of going through FFmpeg, so its ranges aren't kept in [parts].
+     */
+    fun openFile(url: String, start: Long, size: Long): InputStream {
+        val httpUrl = url.toHttpUrl()
+        if (readAhead && size - start >= MIN_PARALLEL_BYTES && httpUrl.host !in LOOPBACK_HOSTS) {
+            val connections = connectionsTo(httpUrl)
+            return ParallelRangeStream(start, size, RANGE_CHUNK_BYTES, connections::limit, readAheadExecutor) {
+                    from,
+                    to,
+                ->
+                fetchRange(httpUrl, from, to, connections)
+            }
+        }
+        val range = "bytes=$start-${size - 1}"
+        val response = fetch(httpUrl, range)
+        val responseStart = response.header("Content-Range")?.let(::contentRangeStart)
+        if (response.code != 206 || responseStart != start) {
+            response.close()
+            val error = IOException("Host didn't send $range (HTTP ${response.code}, starts at $responseStart)")
+            fail(httpUrl, error)
+            throw error
+        }
+        return ResumingInputStream(httpUrl, response, range)
+    }
+
+    private fun connectionsTo(url: HttpUrl): HostConnections =
+        connectionsByHost.computeIfAbsent(url.host) { HostConnections(PARALLEL_RANGES) }
 
     /** Requests [url], retrying network errors and server errors. */
     private fun fetch(url: HttpUrl, range: String?, client: OkHttpClient = clientFor(url)): okhttp3.Response {
