@@ -310,6 +310,7 @@ class PlayerActivity : BaseActivity() {
         )
 
         viewModel.saveCurrentEpisodeWatchingProgress()
+        if (viewModel.currentEpisode.value != null) clearCurrentVideo()
 
         lifecycleScope.launchNonCancellable {
             viewModel.updateIsLoadingEpisode(true)
@@ -367,6 +368,14 @@ class PlayerActivity : BaseActivity() {
         setIntent(intent)
     }
 
+    /** The next video doesn't start while the previous one is still selected. */
+    private fun clearCurrentVideo() {
+        viewModel.pause()
+        viewModel.isLoading.update { true }
+        viewModel.resetState()
+        viewModel.cancelHosterVideoLinksJob()
+    }
+
     @SuppressLint("ClickableViewAccessibility")
     @OptIn(ExperimentalCoroutinesApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -419,10 +428,6 @@ class PlayerActivity : BaseActivity() {
 
                     is PlayerViewModel.Event.ChangeQueueTitle -> {
                         if (viewModel.isLoadingEpisode.value) return@onEach
-                        viewModel.pause()
-                        viewModel.isLoading.update { true }
-                        viewModel.resetState()
-                        viewModel.cancelHosterVideoLinksJob()
                         onNewIntent(
                             newIntent(this@PlayerActivity, event.animeId, event.episodeId)
                                 .putExtra(PLAYBACK_QUEUE, intent.getLongArrayExtra(PLAYBACK_QUEUE))
