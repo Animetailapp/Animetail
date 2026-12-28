@@ -4,7 +4,6 @@ import com.animetail.desktop.data.DesktopDatabase
 import com.animetail.desktop.data.MediaType
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
-import tachiyomi.domain.entries.anime.model.AnimeCover
 import tachiyomi.domain.history.anime.model.AnimeHistory
 import tachiyomi.domain.history.anime.model.AnimeHistoryUpdate
 import tachiyomi.domain.history.anime.model.AnimeHistoryWithRelations
@@ -23,20 +22,17 @@ class AnimeHistoryRepositoryImpl(
                 .filter { q.isEmpty() || it.entryTitle.contains(q, ignoreCase = true) || it.itemName.contains(q, ignoreCase = true) }
                 .map { item ->
                     val entry = db.getEntryById(item.entryId)
-                    AnimeHistoryWithRelations(
-                        id = item.id,
-                        episodeId = item.itemId,
+                    AnimeHistoryMapper.mapAnimeHistoryWithRelations(
+                        historyId = item.id,
                         animeId = item.entryId,
+                        episodeId = item.itemId,
                         title = item.entryTitle,
+                        thumbnailUrl = item.thumbnailUrl,
+                        sourceId = item.sourceId,
+                        isFavorite = entry?.favorite ?: false,
+                        coverLastModified = entry?.lastModifiedAt ?: 0L,
                         episodeNumber = db.getEpisodes(item.entryId).firstOrNull { it.id == item.itemId }?.episodeNumber ?: -1.0,
                         seenAt = Date(item.lastReadAt),
-                        coverData = AnimeCover(
-                            animeId = item.entryId,
-                            sourceId = item.sourceId,
-                            isAnimeFavorite = entry?.favorite ?: false,
-                            url = item.thumbnailUrl,
-                            lastModified = entry?.lastModifiedAt ?: 0L,
-                        ),
                     )
                 }
         }
@@ -44,20 +40,17 @@ class AnimeHistoryRepositoryImpl(
     override suspend fun getLastAnimeHistory(): AnimeHistoryWithRelations? {
         val item = db.getHistory(limit = 50).firstOrNull { it.mediaType == MediaType.ANIME } ?: return null
         val entry = db.getEntryById(item.entryId)
-        return AnimeHistoryWithRelations(
-            id = item.id,
-            episodeId = item.itemId,
+        return AnimeHistoryMapper.mapAnimeHistoryWithRelations(
+            historyId = item.id,
             animeId = item.entryId,
+            episodeId = item.itemId,
             title = item.entryTitle,
+            thumbnailUrl = item.thumbnailUrl,
+            sourceId = item.sourceId,
+            isFavorite = entry?.favorite ?: false,
+            coverLastModified = entry?.lastModifiedAt ?: 0L,
             episodeNumber = db.getEpisodes(item.entryId).firstOrNull { it.id == item.itemId }?.episodeNumber ?: -1.0,
             seenAt = Date(item.lastReadAt),
-            coverData = AnimeCover(
-                animeId = item.entryId,
-                sourceId = item.sourceId,
-                isAnimeFavorite = entry?.favorite ?: false,
-                url = item.thumbnailUrl,
-                lastModified = entry?.lastModifiedAt ?: 0L,
-            ),
         )
     }
 
@@ -68,13 +61,15 @@ class AnimeHistoryRepositoryImpl(
     override suspend fun getHistoryByAnimeId(animeId: Long): List<AnimeHistory> =
         db.getHistory(limit = 1000)
             .filter { it.mediaType == MediaType.ANIME && it.entryId == animeId }
-            .map { AnimeHistory(id = it.id, episodeId = it.itemId, seenAt = Date(it.lastReadAt)) }
+            .map { AnimeHistoryMapper.mapAnimeHistory(id = it.id, episodeId = it.itemId, seenAt = Date(it.lastReadAt)) }
 
     override suspend fun getHistoryByAnimeIds(animeIds: List<Long>): Map<Long, List<AnimeHistory>> {
         val idSet = animeIds.toSet()
         return db.getHistory(limit = 5000)
             .filter { it.mediaType == MediaType.ANIME && it.entryId in idSet }
-            .groupBy({ it.entryId }) { AnimeHistory(id = it.id, episodeId = it.itemId, seenAt = Date(it.lastReadAt)) }
+            .groupBy({ it.entryId }) {
+                AnimeHistoryMapper.mapAnimeHistory(id = it.id, episodeId = it.itemId, seenAt = Date(it.lastReadAt))
+            }
     }
 
     override suspend fun resetHistoryByAnimeId(animeId: Long) {

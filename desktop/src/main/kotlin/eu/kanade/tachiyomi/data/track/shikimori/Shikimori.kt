@@ -28,21 +28,41 @@ import com.animetail.desktop.track.TmdbService
 import com.animetail.desktop.track.TrackerSearchResult
 import com.animetail.desktop.track.UnifiedTrackerManager
 
+import eu.kanade.tachiyomi.data.track.BaseTracker
+
 class ShikimoriTracker(
-    private val client: OkHttpClient,
-    private val settingsStore: SettingsStore,
+    client: OkHttpClient,
+    settingsStore: SettingsStore,
     private val aniListService: AniListService,
     private val malService: MyAnimeListService,
     private val tmdbService: TmdbService,
     private val jsonMime: okhttp3.MediaType,
     private val standardStatusLabelsFn: (MediaType) -> List<Pair<Long, String>>,
-) : DesktopTracker {
-    override val id: Long = TrackerIds.SHIKIMORI
-    override val name: String = "Shikimori"
+) : BaseTracker(
+    id = TrackerIds.SHIKIMORI,
+    name = "Shikimori",
+    dependencies = BaseTracker.defaultDependencies(client, settingsStore),
+) {
+    val api: ShikimoriApi by lazy {
+        ShikimoriApi(
+            buildAuthenticatedClient(
+                ShikimoriInterceptor(
+                    tokenProvider = { this.settingsStore.current.shikimoriToken },
+                    userAgent = UnifiedTrackerManager.DESKTOP_USER_AGENT,
+                ),
+            ),
+        )
+    }
+
     override val supportsAnime: Boolean = true
     override val supportsManga: Boolean = true
 
-    override fun isLoggedIn(): Boolean = settingsStore.current.shikimoriToken.isNotBlank()
+    fun statusToApiString(status: Long, isAnime: Boolean = false): String =
+        ShikimoriUtils.localStatusToApi(status, isAnime)
+    fun apiStatusToLocal(raw: String?): Long = ShikimoriUtils.apiStatusToLocal(raw)
+
+    override val isLoggedIn: Boolean
+        get() = settingsStore.current.shikimoriToken.isNotBlank()
     override fun username(): String = settingsStore.current.shikimoriUsername
     override fun statusLabels(mediaType: MediaType) = standardStatusLabelsFn(mediaType)
 

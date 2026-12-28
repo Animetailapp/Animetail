@@ -310,6 +310,11 @@ class DesktopAppState(
     val dlnaPlayback: eu.kanade.tachiyomi.ui.player.cast.dlna.DlnaPlayback by lazy { appGraph.resolve() }
     val directCastController: eu.kanade.tachiyomi.ui.player.cast.direct.DirectCastController by lazy { appGraph.resolve() }
     val torrentStreamService: com.animetail.desktop.player.TorrentStreamService by lazy { appGraph.resolve() }
+    val torrentServerService: eu.kanade.tachiyomi.data.torrent.service.TorrentServerService by lazy { appGraph.resolve() }
+    val httpServerService: eu.kanade.tachiyomi.data.player.service.HttpServerService by lazy { appGraph.resolve() }
+    val libraryExporter: eu.kanade.tachiyomi.data.export.LibraryExporter by lazy { appGraph.resolve() }
+    val imageSaver: eu.kanade.tachiyomi.data.saver.ImageSaver by lazy { appGraph.resolve() }
+    val appUpdateChecker: eu.kanade.tachiyomi.data.updater.AppUpdateChecker by lazy { appGraph.resolve() }
     val torrentServerUtils: aniyomi.core.common.torrent.TorrentServerUtils by lazy { appGraph.resolve() }
     val opDetectJob: eu.kanade.tachiyomi.data.opdetect.OpeningEndingDetectionJob by lazy { appGraph.resolve() }
     val trackSelect: eu.kanade.tachiyomi.ui.player.utils.TrackSelect by lazy { appGraph.resolve() }
@@ -450,6 +455,42 @@ class DesktopAppState(
     )
 
     val updateProgress: StateFlow<LibraryUpdateProgress> get() = libraryUpdater.progress
+    val libraryJobProgress: eu.kanade.tachiyomi.data.library.LibraryJobProgress get() = libraryUpdater.jobProgress
+    val updatingEntryIds: StateFlow<Set<Long>> get() = libraryUpdater.updatingEntries.ids
+
+    fun startAnimeLibraryUpdate(categoryId: Long? = null, isManual: Boolean = true) {
+        eu.kanade.tachiyomi.data.library.AnimeLibraryUpdateJob.startNow(libraryUpdater, categoryId, isManual)
+    }
+
+    fun startMangaLibraryUpdate(categoryId: Long? = null, isManual: Boolean = true) {
+        eu.kanade.tachiyomi.data.library.MangaLibraryUpdateJob.startNow(libraryUpdater, categoryId, isManual)
+    }
+
+    fun stopLibraryUpdate() {
+        eu.kanade.tachiyomi.data.library.LibraryJobCanceller.cancel(libraryUpdater)
+    }
+
+    fun exportLibraryCsv(
+        target: File,
+        options: eu.kanade.tachiyomi.data.export.ExportOptions = eu.kanade.tachiyomi.data.export.ExportOptions(),
+    ): Int = libraryExporter.exportCsv(target, options)
+
+    fun saveImageToPictures(
+        fileName: String,
+        source: java.io.InputStream,
+        outputDir: File? = null,
+    ): File = if (outputDir != null) {
+        imageSaver.saveImage(fileName, source, outputDir)
+    } else {
+        imageSaver.saveImage(fileName, source)
+    }
+
+    fun startSourceHttpServer(server: eu.kanade.tachiyomi.animesource.model.HttpServer): Int? =
+        httpServerService.start(server)
+
+    fun stopSourceHttpServer() {
+        httpServerService.stop()
+    }
 
     val snackbarHostState = SnackbarHostState()
 
@@ -790,28 +831,19 @@ class DesktopAppState(
 
     suspend fun checkAppUpdate(): Result<AppUpdateRelease?> = withContext(Dispatchers.IO) {
         runCatching {
-            val req = Request.Builder()
-                .url("https://api.github.com/repos/Animetailapp/Animetail/releases/latest")
-                .header("Accept", "application/vnd.github+json")
-                .header("User-Agent", "Animetail-Desktop/$APP_VERSION")
-                .build()
-            networkHelper.client.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) error("HTTP ${resp.code}")
-                val obj = JSONObject(resp.body.string())
-                val tag = obj.optString("tag_name").trim()
-                val cleanTag = tag.removePrefix("v").removePrefix("V")
-                if (cleanTag.isBlank() || !isNewerVersion(cleanTag, APP_VERSION)) {
-                    null
-                } else {
+            when (val result = appUpdateChecker.checkForUpdate()) {
+                is eu.kanade.tachiyomi.data.updater.AppUpdateResult.NewUpdate -> {
+                    val tag = "v${result.version}"
                     AppUpdateRelease(
                         versionTag = tag,
-                        title = obj.optString("name").ifBlank { "Animetail $tag" },
-                        notes = obj.optString("body")
+                        title = "Animetail $tag",
+                        notes = result.releaseNotes
                             .ifBlank { LocaleManager.trOrDefault("desktop_update_available", "New version available.") },
-                        releaseUrl = obj.optString("html_url")
+                        releaseUrl = result.releaseUrl
                             .ifBlank { "https://github.com/Animetailapp/Animetail/releases/latest" },
                     )
                 }
+                eu.kanade.tachiyomi.data.updater.AppUpdateResult.NoNewUpdate -> null
             }
         }
     }
@@ -1193,7 +1225,7 @@ class DesktopAppState(
                 }
                 if (completedNumber > tr.progress.toInt()) {
                     val tracker = trackerManager.trackerById(tr.trackerId) ?: return@forEach
-                    if (!tracker.isLoggedIn()) return@forEach
+                    if (!tracker.isLoggedIn) return@forEach
                     runCatching {
                         val status = if (tr.status > 0L) tr.status else 1L
                         val ok = tracker.syncProgress(
@@ -1334,7 +1366,8 @@ class DesktopAppState(
             runCatching { malService.stopLoopbackListener() }
         }
         runCatching { downloadManager.shutdown() }
-        runCatching { libraryUpdater.stop() }
+        runCatching { eu.kanade.tachiyomi.data.library.LibraryJobCanceller.cancel(libraryUpdater) }
+        runCatching { httpServerService.stop() }
         runCatching { autoBackupScheduler.stop() }
         runCatching { discordRpc.disconnect() }
         runCatching { eu.kanade.tachiyomi.data.connections.discord.DiscordRpcManager.attach(null) }

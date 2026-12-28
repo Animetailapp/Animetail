@@ -233,7 +233,7 @@ fun MultiTrackerDialog(
         }
     }
     val loggedInTrackers = remember(supportedTrackers, existingTracks) {
-        supportedTrackers.filter { it.isLoggedIn() || existingTracks.any { t -> t.trackerId == it.id } }
+        supportedTrackers.filter { it.isLoggedIn || existingTracks.any { t -> t.trackerId == it.id } }
     }
 
     var searchTracker by remember { mutableStateOf<DesktopTracker?>(null) }
@@ -244,7 +244,7 @@ fun MultiTrackerDialog(
 
     fun saveAndSync(tracker: DesktopTracker, updated: TrackItem) {
         appState.db.upsertTrack(updated)
-        if (tracker.isLoggedIn()) {
+        if (tracker.isLoggedIn) {
             scope.launch {
                 val ok = tracker.syncProgress(
                     mediaType = entry.mediaType,
@@ -270,7 +270,7 @@ fun MultiTrackerDialog(
 
     fun removeTrack(tracker: DesktopTracker, track: TrackItem) {
         appState.db.deleteTrack(entry.id, tracker.id)
-        if (tracker.isLoggedIn()) {
+        if (tracker.isLoggedIn) {
             scope.launch {
                 tracker.removeRemote(entry.mediaType, track.remoteId)
             }
@@ -958,7 +958,7 @@ fun TrackerSearchDialog(
     }
 
     LaunchedEffect(tracker.id) {
-        if (tracker.isLoggedIn() && query.isNotBlank()) {
+        if (tracker.isLoggedIn && query.isNotBlank()) {
             runSearch()
         } else {
             results = Result.success(emptyList())

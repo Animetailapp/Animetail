@@ -59,6 +59,7 @@ import eu.kanade.tachiyomi.data.coil.AnimeCoverKeyer
 import eu.kanade.tachiyomi.data.coil.AnimeImageFetcher
 import eu.kanade.tachiyomi.data.coil.BufferedSourceFetcher
 import eu.kanade.tachiyomi.data.coil.CoverRequestInterceptor
+import eu.kanade.tachiyomi.data.coil.DesktopImageDecoder
 import eu.kanade.tachiyomi.data.coil.ExtensionIconFetcher
 import eu.kanade.tachiyomi.data.coil.MangaCoverFetcher
 import eu.kanade.tachiyomi.data.coil.MangaCoverKeyer
@@ -556,7 +557,7 @@ fun main(args: Array<String>) {
             val windowIconImage: Image? = remember {
                 runCatching {
                     val stream = Thread.currentThread().contextClassLoader.getResourceAsStream("icon.png")
-                    stream?.use { ImageIO.read(it) }
+                    stream?.let { DesktopImageDecoder.decode(it) }
                 }.getOrNull()
             }
             val windowIcon = remember(windowIconImage) {

@@ -60,18 +60,18 @@ class MangaTrackRepositoryImpl(
         tracks.forEach { upsertManga(it) }
     }
 
-    private fun TrackItem.toDomain() = MangaTrack(
+    private fun TrackItem.toDomain() = MangaTrackMapper.mapTrack(
         id = id,
         mangaId = entryId,
         trackerId = trackerId,
         remoteId = remoteId,
+        remoteUrl = remoteUrl,
         libraryId = libraryId,
         title = title,
         lastChapterRead = progress,
         totalChapters = totalCount,
         status = status,
         score = score,
-        remoteUrl = remoteUrl,
         startDate = startDate,
         finishDate = finishDate,
         private = isPrivate,

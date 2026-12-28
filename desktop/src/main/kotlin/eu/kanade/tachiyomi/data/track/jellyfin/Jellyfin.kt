@@ -28,25 +28,39 @@ import com.animetail.desktop.track.TmdbService
 import com.animetail.desktop.track.TrackerSearchResult
 import com.animetail.desktop.track.UnifiedTrackerManager
 
+import eu.kanade.tachiyomi.data.track.BaseTracker
+
 class JellyfinTracker(
-    private val client: OkHttpClient,
-    private val settingsStore: SettingsStore,
+    client: OkHttpClient,
+    settingsStore: SettingsStore,
     private val aniListService: AniListService,
     private val malService: MyAnimeListService,
     private val tmdbService: TmdbService,
     private val jsonMime: okhttp3.MediaType,
     private val standardStatusLabelsFn: (MediaType) -> List<Pair<Long, String>>,
-) : DesktopTracker {
-    override val id: Long = TrackerIds.JELLYFIN
-    override val name: String = "Jellyfin"
+) : BaseTracker(
+    id = TrackerIds.JELLYFIN,
+    name = "Jellyfin",
+    dependencies = BaseTracker.defaultDependencies(client, settingsStore),
+) {
+    val api: JellyfinApi by lazy {
+        JellyfinApi(
+            client = buildAuthenticatedClient(
+                JellyfinInterceptor(apiKeyProvider = { this.settingsStore.current.jellyfinApiKey }),
+            ),
+            baseUrlProvider = { this.settingsStore.current.jellyfinUrl },
+        )
+    }
+
     override val supportsAnime: Boolean = true
     override val supportsManga: Boolean = false
 
-    override fun isLoggedIn(): Boolean =
+    override val isLoggedIn: Boolean
+        get() =
         settingsStore.current.jellyfinUrl.isNotBlank() && settingsStore.current.jellyfinApiKey.isNotBlank()
 
     override fun username(): String = settingsStore.current.jellyfinUsername.ifBlank {
-        if (isLoggedIn()) "Jellyfin" else ""
+        if (isLoggedIn) "Jellyfin" else ""
     }
 
     override fun statusLabels(mediaType: MediaType): List<Pair<Long, String>> = listOf(

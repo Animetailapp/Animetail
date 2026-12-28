@@ -4,30 +4,44 @@ import com.animetail.desktop.data.DesktopDatabase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import tachiyomi.data.subscribeToList as dbSubscribeToList
+import tachiyomi.data.subscribeToOne as dbSubscribeToOne
+import tachiyomi.data.subscribeToOneOrNull as dbSubscribeToOneOrNull
+import java.util.concurrent.atomic.AtomicLong
 
 class AndroidAnimeDatabaseHandler(
     private val db: DesktopDatabase,
 ) : AnimeDatabaseHandler {
+
+    private val txSeq = AtomicLong(0L)
+
     override suspend fun <T> await(inTransaction: Boolean, block: suspend DesktopDatabase.() -> T): T =
-        withContext(Dispatchers.IO) { db.block() }
+        if (inTransaction) {
+            withContext(Dispatchers.IO + AnimeTransactionContext(txSeq.incrementAndGet())) { db.block() }
+        } else {
+            withContext(Dispatchers.IO) { db.block() }
+        }
 
     override suspend fun <T : Any> awaitList(inTransaction: Boolean, block: suspend DesktopDatabase.() -> List<T>): List<T> =
-        withContext(Dispatchers.IO) { db.block() }
+        await(inTransaction, block)
 
     override suspend fun <T : Any> awaitOne(inTransaction: Boolean, block: suspend DesktopDatabase.() -> T): T =
-        withContext(Dispatchers.IO) { db.block() }
+        await(inTransaction, block)
 
     override suspend fun <T : Any> awaitOneOrNull(inTransaction: Boolean, block: suspend DesktopDatabase.() -> T?): T? =
-        withContext(Dispatchers.IO) { db.block() }
+        await(inTransaction, block)
 
     override fun <T : Any> subscribeToList(block: DesktopDatabase.() -> List<T>): Flow<List<T>> =
-        db.changes.map { db.block() }.flowOn(Dispatchers.IO)
+        db.dbSubscribeToList(block).flowOn(Dispatchers.IO)
 
     override fun <T : Any> subscribeToOne(block: DesktopDatabase.() -> T): Flow<T> =
-        db.changes.map { db.block() }.flowOn(Dispatchers.IO)
+        db.dbSubscribeToOne(block).flowOn(Dispatchers.IO)
 
     override fun <T : Any> subscribeToOneOrNull(block: DesktopDatabase.() -> T?): Flow<T?> =
-        db.changes.map { db.block() }.flowOn(Dispatchers.IO)
+        db.dbSubscribeToOneOrNull(block).flowOn(Dispatchers.IO)
+
+    fun <RowType : Any> createPagingSource(
+        provider: (limit: Long, offset: Long) -> List<RowType>,
+    ): QueryPagingAnimeSource<RowType> = QueryPagingAnimeSource(provider)
 }

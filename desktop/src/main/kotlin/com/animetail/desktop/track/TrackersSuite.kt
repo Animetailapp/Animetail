@@ -255,7 +255,7 @@ interface DesktopTracker {
     val name: String
     val supportsAnime: Boolean
     val supportsManga: Boolean
-    fun isLoggedIn(): Boolean
+    val isLoggedIn: Boolean
     fun username(): String
     fun statusLabels(mediaType: MediaType): List<Pair<Long, String>>
     suspend fun search(mediaType: MediaType, query: String): List<TrackerSearchResult>
@@ -303,7 +303,7 @@ class UnifiedTrackerManager(
 
     fun loggedInTrackers(mediaType: MediaType): List<DesktopTracker> = trackers.filter { tracker ->
         val supported = if (mediaType == MediaType.ANIME) tracker.supportsAnime else tracker.supportsManga
-        supported && tracker.isLoggedIn()
+        supported && tracker.isLoggedIn
     }
 
     suspend fun loginKitsu(email: String, password: String): String = withContext(Dispatchers.IO) {

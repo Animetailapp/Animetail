@@ -28,23 +28,38 @@ import com.animetail.desktop.track.TmdbService
 import com.animetail.desktop.track.TrackerSearchResult
 import com.animetail.desktop.track.UnifiedTrackerManager
 
+import eu.kanade.tachiyomi.data.track.BaseTracker
+
 class SuwayomiTracker(
-    private val client: OkHttpClient,
-    private val settingsStore: SettingsStore,
+    client: OkHttpClient,
+    settingsStore: SettingsStore,
     private val aniListService: AniListService,
     private val malService: MyAnimeListService,
     private val tmdbService: TmdbService,
     private val jsonMime: okhttp3.MediaType,
     private val standardStatusLabelsFn: (MediaType) -> List<Pair<Long, String>>,
-) : DesktopTracker {
-    override val id: Long = TrackerIds.SUWAYOMI
-    override val name: String = "Suwayomi"
+) : BaseTracker(
+    id = TrackerIds.SUWAYOMI,
+    name = "Suwayomi",
+    dependencies = BaseTracker.defaultDependencies(client, settingsStore),
+) {
+    val api: SuwayomiApi by lazy {
+        SuwayomiApi(
+            client = client,
+            baseUrlProvider = { this.settingsStore.current.suwayomiUrl },
+        )
+    }
+
     override val supportsAnime: Boolean = false
     override val supportsManga: Boolean = true
 
-    override fun isLoggedIn(): Boolean = settingsStore.current.suwayomiUrl.isNotBlank()
+    fun parseMangaId(raw: String): Long? = raw.toSuwayomiMangaId()
+    fun mangaUrl(mangaId: Long): String = buildSuwayomiMangaUrl(settingsStore.current.suwayomiUrl, mangaId)
+
+    override val isLoggedIn: Boolean
+        get() = settingsStore.current.suwayomiUrl.isNotBlank()
     override fun username(): String = settingsStore.current.suwayomiUsername.ifBlank {
-        if (isLoggedIn()) "Suwayomi" else ""
+        if (isLoggedIn) "Suwayomi" else ""
     }
 
     override fun statusLabels(mediaType: MediaType): List<Pair<Long, String>> = listOf(

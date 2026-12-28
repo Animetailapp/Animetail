@@ -28,21 +28,37 @@ import com.animetail.desktop.track.TmdbService
 import com.animetail.desktop.track.TrackerSearchResult
 import com.animetail.desktop.track.UnifiedTrackerManager
 
+import eu.kanade.tachiyomi.data.track.BaseTracker
+
 class HikkaTracker(
-    private val client: OkHttpClient,
-    private val settingsStore: SettingsStore,
+    client: OkHttpClient,
+    settingsStore: SettingsStore,
     private val aniListService: AniListService,
     private val malService: MyAnimeListService,
     private val tmdbService: TmdbService,
     private val jsonMime: okhttp3.MediaType,
     private val standardStatusLabelsFn: (MediaType) -> List<Pair<Long, String>>,
-) : DesktopTracker {
-    override val id: Long = TrackerIds.HIKKA
-    override val name: String = "Hikka"
+) : BaseTracker(
+    id = TrackerIds.HIKKA,
+    name = "Hikka",
+    dependencies = BaseTracker.defaultDependencies(client, settingsStore),
+) {
+    val api: HikkaApi by lazy {
+        HikkaApi(
+            buildAuthenticatedClient(
+                HikkaInterceptor(tokenProvider = { this.settingsStore.current.hikkaToken }),
+            ),
+        )
+    }
+
     override val supportsAnime: Boolean = true
     override val supportsManga: Boolean = true
 
-    override fun isLoggedIn(): Boolean = settingsStore.current.hikkaToken.isNotBlank()
+    fun parseNumericId(value: String): Long = stringToNumber(value)
+    fun apiStatusToLocal(status: String?): Long = toTrackStatus(status)
+
+    override val isLoggedIn: Boolean
+        get() = settingsStore.current.hikkaToken.isNotBlank()
     override fun username(): String = settingsStore.current.hikkaUsername
     override fun statusLabels(mediaType: MediaType) = standardStatusLabelsFn(mediaType)
 

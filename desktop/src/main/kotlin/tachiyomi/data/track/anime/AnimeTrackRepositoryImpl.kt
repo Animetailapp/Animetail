@@ -60,10 +60,10 @@ class AnimeTrackRepositoryImpl(
         tracks.forEach { upsertAnime(it) }
     }
 
-    private fun TrackItem.toDomain() = AnimeTrack(
+    private fun TrackItem.toDomain() = AnimeTrackMapper.mapTrack(
         id = id,
         animeId = entryId,
-        trackerId = trackerId,
+        syncId = trackerId,
         remoteId = remoteId,
         libraryId = libraryId,
         title = title,

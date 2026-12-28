@@ -28,21 +28,41 @@ import com.animetail.desktop.track.TmdbService
 import com.animetail.desktop.track.TrackerSearchResult
 import com.animetail.desktop.track.UnifiedTrackerManager
 
+import eu.kanade.tachiyomi.data.track.BaseTracker
+
 class AniListTracker(
-    private val client: OkHttpClient,
-    private val settingsStore: SettingsStore,
+    client: OkHttpClient,
+    settingsStore: SettingsStore,
     private val aniListService: AniListService,
     private val malService: MyAnimeListService,
     private val tmdbService: TmdbService,
     private val jsonMime: okhttp3.MediaType,
     private val standardStatusLabelsFn: (MediaType) -> List<Pair<Long, String>>,
-) : DesktopTracker {
-    override val id: Long = TrackerIds.ANILIST
-    override val name: String = "AniList"
+) : BaseTracker(
+    id = TrackerIds.ANILIST,
+    name = "AniList",
+    dependencies = BaseTracker.defaultDependencies(client, settingsStore),
+) {
+    val api: AnilistApi by lazy {
+        AnilistApi(
+            client = buildAuthenticatedClient(
+                AnilistInterceptor(
+                    tokenProvider = { this.settingsStore.current.anilistToken },
+                    userAgent = UnifiedTrackerManager.DESKTOP_USER_AGENT,
+                ),
+            ),
+            json = dependencies.json,
+        )
+    }
+
     override val supportsAnime: Boolean = true
     override val supportsManga: Boolean = true
 
-    override fun isLoggedIn(): Boolean = settingsStore.current.anilistToken.isNotBlank()
+    fun statusToApiString(status: Long): String = AnilistUtils.localStatusToMediaListStatus(status)
+    fun apiStatusToLocal(raw: String?): Long = AnilistUtils.mediaListStatusToLocal(raw)
+
+    override val isLoggedIn: Boolean
+        get() = settingsStore.current.anilistToken.isNotBlank()
     override fun username(): String = settingsStore.current.anilistUsername
     override fun statusLabels(mediaType: MediaType) = standardStatusLabelsFn(mediaType)
 

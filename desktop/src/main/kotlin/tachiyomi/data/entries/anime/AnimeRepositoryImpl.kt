@@ -177,9 +177,9 @@ class AnimeRepositoryImpl(
             db.getAllEntries(MediaType.ANIME)
                 .filter { !it.favorite && it.parentId == null }
                 .map { entry ->
-                    DeletableAnime(
-                        animeId = entry.id,
-                        sourceId = entry.sourceId,
+                    AnimeMapper.mapDeletableAnime(
+                        id = entry.id,
+                        source = entry.sourceId,
                         fetchType = runCatching {
                             eu.kanade.tachiyomi.animesource.model.FetchType.valueOf(entry.fetchType)
                         }.getOrDefault(eu.kanade.tachiyomi.animesource.model.FetchType.Episodes),

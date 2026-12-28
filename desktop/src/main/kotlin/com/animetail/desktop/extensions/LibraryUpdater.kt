@@ -8,6 +8,12 @@ import com.animetail.desktop.data.MediaEntry
 import com.animetail.desktop.data.MediaStatus
 import com.animetail.desktop.data.MediaType
 import com.animetail.desktop.i18n.LocaleManager
+import eu.kanade.tachiyomi.data.library.LibraryJobProgress
+import eu.kanade.tachiyomi.data.library.LibraryJobState
+import eu.kanade.tachiyomi.data.library.LibraryUpdateErrorLog
+import eu.kanade.tachiyomi.data.library.UpdatingEntries
+import eu.kanade.tachiyomi.data.library.isExpectedReleaseDay as androidIsExpectedReleaseDay
+import eu.kanade.tachiyomi.data.library.isNothingDue as androidIsNothingDue
 import kotlinx.coroutines.CancellationException
 import tachiyomi.domain.items.chapter.service.ChapterRecognition
 import tachiyomi.domain.items.episode.service.EpisodeRecognition
@@ -173,20 +179,19 @@ object SmartUpdateSchedule {
         intervalDays: Int,
         today: LocalDate,
         zoneId: ZoneId = ZoneId.systemDefault(),
-    ): Boolean {
-        val norm = normalizeEpochMillis(latestUploadMillis)
-        if (norm <= 0L || intervalDays <= 0) return false
-        val lastRelease = Instant.ofEpochMilli(norm).atZone(zoneId).toLocalDate()
-        val daysSinceRelease = ChronoUnit.DAYS.between(lastRelease, today)
-        return daysSinceRelease >= intervalDays && daysSinceRelease % intervalDays <= 1L
-    }
+    ): Boolean = androidIsExpectedReleaseDay(
+        latestUpload = latestUploadMillis,
+        interval = intervalDays,
+        today = today,
+        zone = zoneId,
+    )
 
     /**
      * Exact port of Android `NothingDue.kt`:
      * True only when the release period is the sole reason the update queue is empty.
      */
     fun isNothingDue(queuedCount: Int, skippedByReleasePeriod: Int): Boolean =
-        queuedCount == 0 && skippedByReleasePeriod > 0
+        androidIsNothingDue(queuedCount, skippedByReleasePeriod)
 
     private const val UPDATE_STRATEGY_ONLY_FETCH_ONCE = 1
 
@@ -275,6 +280,10 @@ class LibraryUpdater(
 
     private val _progress = MutableStateFlow(LibraryUpdateProgress())
     val progress: StateFlow<LibraryUpdateProgress> = _progress.asStateFlow()
+
+    val jobProgress: LibraryJobProgress = LibraryJobProgress()
+    val updatingEntries: UpdatingEntries = UpdatingEntries()
+    private val errorLog: LibraryUpdateErrorLog = LibraryUpdateErrorLog(db)
 
     @Volatile
     private var activeJob: Job? = null
@@ -383,9 +392,17 @@ class LibraryUpdater(
         }
         val ordered = SmartUpdateSchedule.orderEntriesForUpdate(result.eligible, shouldGroup)
         if (isManual && SmartUpdateSchedule.isNothingDue(ordered.size, result.skippedByReleasePeriod.size)) {
+            jobProgress.emitNothingDue(mediaType)
             onNothingDue?.invoke(mediaType)
+        } else {
+            jobProgress.clearNothingDue()
         }
-        launchUpdate(ordered, skippedCount = result.skipped.size)
+        launchUpdate(
+            ordered,
+            mediaType = mediaType,
+            skippedCount = result.skipped.size,
+            skippedByReleasePeriod = result.skippedByReleasePeriod.size,
+        )
     }
 
     fun startCategoryUpdate(mediaType: MediaType, categoryId: Long, isManual: Boolean = true) {
@@ -405,9 +422,17 @@ class LibraryUpdater(
         }
         val ordered = SmartUpdateSchedule.orderEntriesForUpdate(result.eligible, shouldGroup)
         if (isManual && SmartUpdateSchedule.isNothingDue(ordered.size, result.skippedByReleasePeriod.size)) {
+            jobProgress.emitNothingDue(mediaType)
             onNothingDue?.invoke(mediaType)
+        } else {
+            jobProgress.clearNothingDue()
         }
-        launchUpdate(ordered, skippedCount = result.skipped.size)
+        launchUpdate(
+            ordered,
+            mediaType = mediaType,
+            skippedCount = result.skipped.size,
+            skippedByReleasePeriod = result.skippedByReleasePeriod.size,
+        )
     }
 
     /** Manual override matching Android `library_menu_check_every_entry`: checks all entries ignoring release interval. */
@@ -437,16 +462,28 @@ class LibraryUpdater(
             MediaType.MANGA -> s?.mangaLibraryGroupUpdates == true
             null -> (s?.animeLibraryGroupUpdates == true) || (s?.mangaLibraryGroupUpdates == true)
         }
-        launchUpdate(SmartUpdateSchedule.orderEntriesForUpdate(eligible, shouldGroup), skippedCount = allEntries.size - eligible.size)
+        jobProgress.clearNothingDue()
+        launchUpdate(
+            SmartUpdateSchedule.orderEntriesForUpdate(eligible, shouldGroup),
+            mediaType = mediaType,
+            skippedCount = allEntries.size - eligible.size,
+        )
     }
 
     fun stop() {
         activeJob?.cancel()
         activeJob = null
+        updatingEntries.clear()
         _progress.value = _progress.value.copy(isRunning = false, currentTitle = "")
+        jobProgress.update(jobProgress.state.value.copy(isRunning = false, currentTitle = ""))
     }
 
-    private fun launchUpdate(entries: List<MediaEntry>, skippedCount: Int = 0) {
+    private fun launchUpdate(
+        entries: List<MediaEntry>,
+        mediaType: MediaType? = null,
+        skippedCount: Int = 0,
+        skippedByReleasePeriod: Int = 0,
+    ) {
         if (activeJob?.isActive == true) return
         val s = settingsProvider?.invoke()
         if (skippedCount > 0 && s?.notifySkippedUpdates == true) {
@@ -458,6 +495,15 @@ class LibraryUpdater(
                 current = 0,
                 total = 0,
                 skippedCount = skippedCount,
+            )
+            jobProgress.update(
+                LibraryJobState(
+                    isRunning = false,
+                    mediaType = mediaType,
+                    current = 0,
+                    total = 0,
+                    skippedByReleasePeriod = skippedByReleasePeriod,
+                ),
             )
             return
         }
@@ -477,6 +523,16 @@ class LibraryUpdater(
                 skippedCount = skippedCount,
                 startedAtMillis = startedAt,
             )
+            jobProgress.update(
+                LibraryJobState(
+                    isRunning = true,
+                    mediaType = mediaType,
+                    current = 0,
+                    total = total,
+                    currentTitle = entries.first().effectiveTitle,
+                    skippedByReleasePeriod = skippedByReleasePeriod,
+                ),
+            )
 
             try {
                 coroutineScope {
@@ -495,6 +551,17 @@ class LibraryUpdater(
                                     skippedCount = skippedCount,
                                     startedAtMillis = startedAt,
                                 )
+                                jobProgress.update(
+                                    LibraryJobState(
+                                        isRunning = true,
+                                        mediaType = mediaType,
+                                        current = done,
+                                        total = total,
+                                        currentTitle = entry.effectiveTitle,
+                                        skippedByReleasePeriod = skippedByReleasePeriod,
+                                        errorsCount = errors.get(),
+                                    ),
+                                )
                             }
                         }
                     }.awaitAll()
@@ -502,6 +569,7 @@ class LibraryUpdater(
             } catch (_: CancellationException) {
                 // Stopped by caller
             } finally {
+                updatingEntries.clear()
                 db.triggerRefresh()
                 val newTotal = addedItems.get()
                 _progress.value = LibraryUpdateProgress(
@@ -514,6 +582,17 @@ class LibraryUpdater(
                     skippedCount = skippedCount,
                     startedAtMillis = startedAt,
                 )
+                jobProgress.update(
+                    LibraryJobState(
+                        isRunning = false,
+                        mediaType = mediaType,
+                        current = completed.get(),
+                        total = total,
+                        currentTitle = "",
+                        skippedByReleasePeriod = skippedByReleasePeriod,
+                        errorsCount = errors.get(),
+                    ),
+                )
                 onUpdateFinished?.invoke(newTotal)
             }
         }
@@ -525,6 +604,7 @@ class LibraryUpdater(
         addedItems: AtomicInteger,
         depth: Int = 0,
     ) {
+        updatingEntries.add(entry.id)
         try {
             val s = settingsProvider?.invoke()
             val shouldRefreshMeta = s?.libraryAutoRefreshMetadata ?: true
@@ -585,14 +665,15 @@ class LibraryUpdater(
             throw e
         } catch (e: Exception) {
             errors.incrementAndGet()
-            val fallbackError = LocaleManager.currentStrings.value.getOrDefault("unknown", "Unknown")
-            db.insertLibraryUpdateError(
+            errorLog.record(
                 entryId = entry.id,
                 entryTitle = entry.effectiveTitle,
                 mediaType = entry.mediaType,
                 sourceId = entry.sourceId,
-                message = e.message?.ifBlank { e::class.simpleName.orEmpty() } ?: fallbackError,
+                error = e,
             )
+        } finally {
+            updatingEntries.remove(entry.id)
         }
     }
 

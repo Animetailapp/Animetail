@@ -8,7 +8,9 @@ import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.JsonObject
 import mihon.core.common.extensions.EMPTY
 import mihon.domain.upcoming.model.Release
+import tachiyomi.data.items.episode.EpisodeSanitizer.sanitize
 import tachiyomi.domain.items.episode.model.Episode
+import tachiyomi.data.items.episode.EpisodeSanitizer.sanitize
 import tachiyomi.domain.items.episode.model.EpisodeUpdate
 import tachiyomi.domain.items.episode.repository.EpisodeRepository
 
@@ -19,7 +21,14 @@ class EpisodeRepositoryImpl(
     override suspend fun addAllEpisodes(episodes: List<Episode>): List<Episode> {
         val grouped = episodes.groupBy { it.animeId }
         grouped.forEach { (animeId, list) ->
-            db.upsertEpisodes(animeId, list.map { it.toItem() })
+            val animeTitle = db.getEntryById(animeId)?.title.orEmpty()
+            db.upsertEpisodes(
+                animeId,
+                list.map { ep ->
+                    val sanitizedName = if (animeTitle.isNotBlank()) ep.name.sanitize(animeTitle) else ep.name
+                    ep.copy(name = sanitizedName.ifBlank { ep.name }).toItem()
+                },
+            )
         }
         return grouped.keys.flatMap { getEpisodeByAnimeId(it) }
     }

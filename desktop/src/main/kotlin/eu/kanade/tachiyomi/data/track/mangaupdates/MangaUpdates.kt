@@ -28,21 +28,34 @@ import com.animetail.desktop.track.TmdbService
 import com.animetail.desktop.track.TrackerSearchResult
 import com.animetail.desktop.track.UnifiedTrackerManager
 
+import eu.kanade.tachiyomi.data.track.BaseTracker
+
 class MangaUpdatesTracker(
-    private val client: OkHttpClient,
-    private val settingsStore: SettingsStore,
+    client: OkHttpClient,
+    settingsStore: SettingsStore,
     private val aniListService: AniListService,
     private val malService: MyAnimeListService,
     private val tmdbService: TmdbService,
     private val jsonMime: okhttp3.MediaType,
     private val standardStatusLabelsFn: (MediaType) -> List<Pair<Long, String>>,
-) : DesktopTracker {
-    override val id: Long = TrackerIds.MANGA_UPDATES
-    override val name: String = "MangaUpdates"
+) : BaseTracker(
+    id = TrackerIds.MANGA_UPDATES,
+    name = "MangaUpdates",
+    dependencies = BaseTracker.defaultDependencies(client, settingsStore),
+) {
+    val api: MangaUpdatesApi by lazy {
+        MangaUpdatesApi(
+            buildAuthenticatedClient(
+                MangaUpdatesInterceptor(tokenProvider = { this.settingsStore.current.mangaUpdatesToken }),
+            ),
+        )
+    }
+
     override val supportsAnime: Boolean = false
     override val supportsManga: Boolean = true
 
-    override fun isLoggedIn(): Boolean = settingsStore.current.mangaUpdatesToken.isNotBlank()
+    override val isLoggedIn: Boolean
+        get() = settingsStore.current.mangaUpdatesToken.isNotBlank()
     override fun username(): String = settingsStore.current.mangaUpdatesUsername
     override fun statusLabels(mediaType: MediaType): List<Pair<Long, String>> = listOf(
         0L to LocaleManager.trOrDefault("reading", "Reading"),

@@ -28,23 +28,35 @@ import com.animetail.desktop.track.TmdbService
 import com.animetail.desktop.track.TrackerSearchResult
 import com.animetail.desktop.track.UnifiedTrackerManager
 
+import eu.kanade.tachiyomi.data.track.BaseTracker
+
 class TmdbTracker(
-    private val client: OkHttpClient,
-    private val settingsStore: SettingsStore,
+    client: OkHttpClient,
+    settingsStore: SettingsStore,
     private val aniListService: AniListService,
     private val malService: MyAnimeListService,
     private val tmdbService: TmdbService,
     private val jsonMime: okhttp3.MediaType,
     private val standardStatusLabelsFn: (MediaType) -> List<Pair<Long, String>>,
-) : DesktopTracker {
-    override val id: Long = TrackerIds.TMDB
-    override val name: String = "TMDB"
+) : BaseTracker(
+    id = TrackerIds.TMDB,
+    name = "TMDB",
+    dependencies = BaseTracker.defaultDependencies(client, settingsStore),
+) {
+    val api: TmdbApi by lazy {
+        TmdbApi(
+            client = client,
+            apiKeyProvider = { this.settingsStore.current.tmdbApiKey },
+        )
+    }
+
     override val supportsAnime: Boolean = true
     override val supportsManga: Boolean = false
 
-    override fun isLoggedIn(): Boolean = settingsStore.current.tmdbApiKey.isNotBlank()
+    override val isLoggedIn: Boolean
+        get() = settingsStore.current.tmdbApiKey.isNotBlank()
     override fun username(): String = settingsStore.current.tmdbUsername.ifBlank {
-        if (isLoggedIn()) "API Key" else ""
+        if (isLoggedIn) "API Key" else ""
     }
 
     override fun statusLabels(mediaType: MediaType): List<Pair<Long, String>> = listOf(

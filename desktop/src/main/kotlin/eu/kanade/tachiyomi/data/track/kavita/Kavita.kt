@@ -28,25 +28,39 @@ import com.animetail.desktop.track.TmdbService
 import com.animetail.desktop.track.TrackerSearchResult
 import com.animetail.desktop.track.UnifiedTrackerManager
 
+import eu.kanade.tachiyomi.data.track.BaseTracker
+
 class KavitaTracker(
-    private val client: OkHttpClient,
-    private val settingsStore: SettingsStore,
+    client: OkHttpClient,
+    settingsStore: SettingsStore,
     private val aniListService: AniListService,
     private val malService: MyAnimeListService,
     private val tmdbService: TmdbService,
     private val jsonMime: okhttp3.MediaType,
     private val standardStatusLabelsFn: (MediaType) -> List<Pair<Long, String>>,
-) : DesktopTracker {
-    override val id: Long = TrackerIds.KAVITA
-    override val name: String = "Kavita"
+) : BaseTracker(
+    id = TrackerIds.KAVITA,
+    name = "Kavita",
+    dependencies = BaseTracker.defaultDependencies(client, settingsStore),
+) {
+    val api: KavitaApi by lazy {
+        KavitaApi(
+            client = buildAuthenticatedClient(
+                KavitaInterceptor(tokenProvider = { this.settingsStore.current.kavitaApiKey }),
+            ),
+            baseUrlProvider = { this.settingsStore.current.kavitaUrl },
+        )
+    }
+
     override val supportsAnime: Boolean = false
     override val supportsManga: Boolean = true
 
-    override fun isLoggedIn(): Boolean =
+    override val isLoggedIn: Boolean
+        get() =
         settingsStore.current.kavitaUrl.isNotBlank() && settingsStore.current.kavitaApiKey.isNotBlank()
 
     override fun username(): String = settingsStore.current.kavitaUsername.ifBlank {
-        if (isLoggedIn()) "Kavita" else ""
+        if (isLoggedIn) "Kavita" else ""
     }
 
     override fun statusLabels(mediaType: MediaType): List<Pair<Long, String>> = listOf(

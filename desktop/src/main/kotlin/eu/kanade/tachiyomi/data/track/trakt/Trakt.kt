@@ -28,21 +28,37 @@ import com.animetail.desktop.track.TmdbService
 import com.animetail.desktop.track.TrackerSearchResult
 import com.animetail.desktop.track.UnifiedTrackerManager
 
+import eu.kanade.tachiyomi.data.track.BaseTracker
+
 class TraktTracker(
-    private val client: OkHttpClient,
-    private val settingsStore: SettingsStore,
+    client: OkHttpClient,
+    settingsStore: SettingsStore,
     private val aniListService: AniListService,
     private val malService: MyAnimeListService,
     private val tmdbService: TmdbService,
     private val jsonMime: okhttp3.MediaType,
     private val standardStatusLabelsFn: (MediaType) -> List<Pair<Long, String>>,
-) : DesktopTracker {
-    override val id: Long = TrackerIds.TRAKT
-    override val name: String = "Trakt"
+) : BaseTracker(
+    id = TrackerIds.TRAKT,
+    name = "Trakt",
+    dependencies = BaseTracker.defaultDependencies(client, settingsStore),
+) {
+    val api: TraktApi by lazy {
+        TraktApi(
+            buildAuthenticatedClient(
+                TraktInterceptor(
+                    clientId = UnifiedTrackerManager.TRAKT_CLIENT_ID,
+                    tokenProvider = { this.settingsStore.current.traktToken },
+                ),
+            ),
+        )
+    }
+
     override val supportsAnime: Boolean = true
     override val supportsManga: Boolean = false
 
-    override fun isLoggedIn(): Boolean = settingsStore.current.traktToken.isNotBlank()
+    override val isLoggedIn: Boolean
+        get() = settingsStore.current.traktToken.isNotBlank()
     override fun username(): String = settingsStore.current.traktUsername
     override fun statusLabels(mediaType: MediaType) = standardStatusLabelsFn(mediaType)
 

@@ -71,7 +71,7 @@ class FeedSavedSearchRepositoryImpl(
         updates.forEach { updatePartial(it) }
     }
 
-    private fun FeedSavedSearchItem.toFeed() = FeedSavedSearch(
+    private fun FeedSavedSearchItem.toFeed() = FeedSavedSearchMapper.map(
         id = id,
         source = sourceId,
         savedSearch = id,
@@ -79,7 +79,7 @@ class FeedSavedSearchRepositoryImpl(
         feedOrder = sortOrder.toLong(),
     )
 
-    private fun FeedSavedSearchItem.toSavedSearch() = SavedSearch(
+    private fun FeedSavedSearchItem.toSavedSearch() = SavedSearchMapper.map(
         id = id,
         source = sourceId,
         name = name,

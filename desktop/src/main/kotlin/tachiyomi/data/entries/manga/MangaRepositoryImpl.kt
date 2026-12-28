@@ -62,15 +62,36 @@ class MangaRepositoryImpl(
         val flags = db.getEntryViewerFlags()
         return db.getLibraryEntries(MediaType.MANGA).map { entry ->
             val chapters = db.getChapters(entry.id)
-            LibraryManga(
-                manga = entry.toDomainManga(strategies[entry.id] ?: 0, flags[entry.id] ?: 0),
-                category = entry.categoryIds.firstOrNull() ?: 0L,
-                totalChapters = chapters.size.toLong(),
-                readCount = chapters.count { it.read }.toLong(),
-                bookmarkCount = chapters.count { it.bookmark }.toLong(),
+            MangaMapper.mapLibraryManga(
+                id = entry.id,
+                sourceId = entry.sourceId,
+                remoteUrl = entry.url,
+                remoteTitle = entry.effectiveTitle,
+                remoteAuthor = entry.effectiveAuthor,
+                remoteArtist = entry.effectiveArtist,
+                remoteDescription = entry.effectiveDescription,
+                remoteGenre = entry.effectiveGenres,
+                remoteStatus = entry.status.toLong(),
+                remoteCover = entry.thumbnailUrl,
+                remoteUpdateStrategy = eu.kanade.tachiyomi.source.model.UpdateStrategy.entries
+                    .getOrElse(strategies[entry.id] ?: 0) { eu.kanade.tachiyomi.source.model.UpdateStrategy.ALWAYS_UPDATE },
+                remoteMemo = kotlinx.serialization.json.JsonObject(emptyMap()),
+                userFavoriteAt = entry.dateAdded,
+                userNotes = entry.notes,
+                userReaderFlags = (flags[entry.id] ?: 0).toLong(),
+                userChapterFlags = 0L,
+                stateChapterLastUpdate = entry.lastUpdatedAt,
+                stateChapterNextUpdate = 0L,
+                stateChapterFetchInterval = 0L,
+                stateCoverLastModified = entry.lastModifiedAt,
+                stateInitialized = entry.initialized,
+                totalCount = chapters.size.toLong(),
+                readCount = chapters.count { it.read }.toDouble(),
                 latestUpload = chapters.maxOfOrNull { it.dateUpload } ?: 0L,
                 chapterFetchedAt = chapters.maxOfOrNull { it.dateFetch } ?: 0L,
                 lastRead = entry.lastReadAt,
+                bookmarkCount = chapters.count { it.bookmark }.toDouble(),
+                category = entry.categoryIds.firstOrNull() ?: 0L,
             )
         }
     }

@@ -8,8 +8,11 @@ import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.JsonObject
 import mihon.core.common.extensions.EMPTY
 import mihon.domain.upcoming.model.Release
+import tachiyomi.data.items.chapter.ChapterSanitizer.sanitize
 import tachiyomi.domain.items.chapter.model.Chapter
+import tachiyomi.data.items.chapter.ChapterSanitizer.sanitize
 import tachiyomi.domain.items.chapter.model.ChapterRemoteUpdate
+import tachiyomi.data.items.chapter.ChapterSanitizer.sanitize
 import tachiyomi.domain.items.chapter.model.ChapterUpdate
 import tachiyomi.domain.items.chapter.repository.ChapterRepository
 
@@ -41,9 +44,13 @@ class ChapterRepositoryImpl(
     ): List<Chapter> {
         val grouped = added.groupBy { it.mangaId }
         grouped.forEach { (mangaId, chapters) ->
+            val mangaTitle = db.getEntryById(mangaId)?.title.orEmpty()
             db.upsertChapters(
                 mangaId = mangaId,
-                chapters = chapters.map { it.toItem() },
+                chapters = chapters.map { ch ->
+                    val sanitizedName = if (mangaTitle.isNotBlank()) ch.name.sanitize(mangaTitle) else ch.name
+                    ch.copy(name = sanitizedName.ifBlank { ch.name }).toItem()
+                },
             )
         }
         return grouped.keys.flatMap { getChapterByMangaId(it) }
@@ -84,19 +91,19 @@ class ChapterRepositoryImpl(
     override suspend fun getChapterByUrlAndMangaId(url: String, mangaId: Long): Chapter? =
         db.getChapterByUrl(mangaId, url)?.toDomain()
 
-    private fun ChapterItem.toDomain() = Chapter(
+    private fun ChapterItem.toDomain() = ChapterMapper.mapChapter(
         id = id,
         mangaId = mangaId,
+        url = url,
+        name = name,
+        scanlator = scanlator,
         read = read,
         bookmark = bookmark,
         lastPageRead = lastPageRead,
-        dateFetch = dateFetch,
-        sourceOrder = sourceOrder,
-        url = url,
-        name = name,
-        dateUpload = dateUpload,
         chapterNumber = chapterNumber,
-        scanlator = scanlator,
+        sourceOrder = sourceOrder,
+        dateFetch = dateFetch,
+        dateUpload = dateUpload,
         dateUploadOverride = dateUploadOverride,
         memo = JsonObject.EMPTY,
     )

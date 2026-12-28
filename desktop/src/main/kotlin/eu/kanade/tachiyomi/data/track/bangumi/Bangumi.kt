@@ -28,21 +28,40 @@ import com.animetail.desktop.track.TmdbService
 import com.animetail.desktop.track.TrackerSearchResult
 import com.animetail.desktop.track.UnifiedTrackerManager
 
+import eu.kanade.tachiyomi.data.track.BaseTracker
+
 class BangumiTracker(
-    private val client: OkHttpClient,
-    private val settingsStore: SettingsStore,
+    client: OkHttpClient,
+    settingsStore: SettingsStore,
     private val aniListService: AniListService,
     private val malService: MyAnimeListService,
     private val tmdbService: TmdbService,
     private val jsonMime: okhttp3.MediaType,
     private val standardStatusLabelsFn: (MediaType) -> List<Pair<Long, String>>,
-) : DesktopTracker {
-    override val id: Long = TrackerIds.BANGUMI
-    override val name: String = "Bangumi"
+) : BaseTracker(
+    id = TrackerIds.BANGUMI,
+    name = "Bangumi",
+    dependencies = BaseTracker.defaultDependencies(client, settingsStore),
+) {
+    val api: BangumiApi by lazy {
+        BangumiApi(
+            buildAuthenticatedClient(
+                BangumiInterceptor(
+                    tokenProvider = { this.settingsStore.current.bangumiToken },
+                    userAgent = UnifiedTrackerManager.DESKTOP_USER_AGENT,
+                ),
+            ),
+        )
+    }
+
     override val supportsAnime: Boolean = true
     override val supportsManga: Boolean = true
 
-    override fun isLoggedIn(): Boolean = settingsStore.current.bangumiToken.isNotBlank()
+    fun statusToCollectionType(status: Long): Int = BangumiUtils.localToCollectionType(status)
+    fun collectionTypeToLocal(type: Int?): Long = BangumiUtils.collectionTypeToLocal(type)
+
+    override val isLoggedIn: Boolean
+        get() = settingsStore.current.bangumiToken.isNotBlank()
     override fun username(): String = settingsStore.current.bangumiUsername
     override fun statusLabels(mediaType: MediaType): List<Pair<Long, String>> {
         val doing = if (mediaType == MediaType.ANIME) {

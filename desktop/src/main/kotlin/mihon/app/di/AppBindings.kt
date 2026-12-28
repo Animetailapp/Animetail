@@ -141,7 +141,7 @@ import eu.kanade.tachiyomi.data.connections.ConnectionsManager
 import eu.kanade.tachiyomi.data.connections.discord.Discord
 import eu.kanade.tachiyomi.data.track.TrackerDependencies
 import eu.kanade.tachiyomi.data.track.TrackerManager
-import eu.kanade.tachiyomi.data.track.buildDesktopTrackers
+import eu.kanade.tachiyomi.data.track.buildAndroidTrackers
 import com.animetail.desktop.track.AniListService
 import com.animetail.desktop.track.MyAnimeListService
 import com.animetail.desktop.track.UnifiedTrackerManager
@@ -549,7 +549,7 @@ object AppBindings {
         val malService = MyAnimeListService(networkHelper.client)
         val unifiedTrackerManager = UnifiedTrackerManager(networkHelper.client, settingsStore, aniListService, malService)
         val trackerDependencies = TrackerDependencies(networkHelper.client, json, settingsStore)
-        val trackerManager = TrackerManager(buildDesktopTrackers(trackerDependencies, unifiedTrackerManager))
+        val trackerManager = TrackerManager(buildAndroidTrackers(trackerDependencies, unifiedTrackerManager))
         val filterSerializer = FilterSerializer()
         val torrentServerApi = TorrentServerApi(networkHelper, json)
 
@@ -1038,6 +1038,22 @@ object AppBindings {
         MetroInjektRegistrar.registerSingleton(CastSessionManager.directCastController, "core")
         MetroInjektRegistrar.registerSingleton(hlsFormatProbe, "core")
         MetroInjektRegistrar.registerSingleton(torrentStreamService, "core")
+        MetroInjektRegistrar.registerSingleton(
+            eu.kanade.tachiyomi.data.torrent.service.TorrentServerService(torrentStreamService),
+            "core",
+        )
+        MetroInjektRegistrar.registerSingleton(eu.kanade.tachiyomi.data.player.service.HttpServerService, "core")
+        MetroInjektRegistrar.registerSingleton(eu.kanade.tachiyomi.data.player.service.SourceServerLeases, "core")
+        MetroInjektRegistrar.registerSingleton(eu.kanade.tachiyomi.data.export.LibraryExporter(db), "core")
+        MetroInjektRegistrar.registerSingleton(eu.kanade.tachiyomi.data.saver.ImageSaver(), "core")
+        MetroInjektRegistrar.registerSingleton(
+            eu.kanade.tachiyomi.data.updater.AppUpdateChecker(
+                client = networkHelper.client,
+                currentVersion = com.animetail.desktop.ui.DesktopAppState.APP_VERSION,
+                releasesApiUrl = "https://api.github.com/repos/Animetailapp/Animetail/releases/latest",
+            ),
+            "core",
+        )
         MetroInjektRegistrar.registerSingleton(playerWindowLayoutObserver, "core")
         MetroInjektRegistrar.registerSingleton(playerObserver, "core")
         MetroInjektRegistrar.registerSingleton(hosterStateWriter, "core")

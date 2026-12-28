@@ -28,21 +28,37 @@ import com.animetail.desktop.track.TmdbService
 import com.animetail.desktop.track.TrackerSearchResult
 import com.animetail.desktop.track.UnifiedTrackerManager
 
+import eu.kanade.tachiyomi.data.track.BaseTracker
+
 class MangaBakaTracker(
-    private val client: OkHttpClient,
-    private val settingsStore: SettingsStore,
+    client: OkHttpClient,
+    settingsStore: SettingsStore,
     private val aniListService: AniListService,
     private val malService: MyAnimeListService,
     private val tmdbService: TmdbService,
     private val jsonMime: okhttp3.MediaType,
     private val standardStatusLabelsFn: (MediaType) -> List<Pair<Long, String>>,
-) : DesktopTracker {
-    override val id: Long = TrackerIds.MANGA_BAKA
-    override val name: String = "MangaBaka"
+) : BaseTracker(
+    id = TrackerIds.MANGA_BAKA,
+    name = "MangaBaka",
+    dependencies = BaseTracker.defaultDependencies(client, settingsStore),
+) {
+    val api: MangaBakaApi by lazy {
+        MangaBakaApi(
+            buildAuthenticatedClient(
+                MangaBakaInterceptor(tokenProvider = { this.settingsStore.current.mangaBakaToken }),
+            ),
+        )
+    }
+
     override val supportsAnime: Boolean = false
     override val supportsManga: Boolean = true
 
-    override fun isLoggedIn(): Boolean = settingsStore.current.mangaBakaToken.isNotBlank()
+    fun statusToApiState(status: Long): String = MangaBakaUtils.localStatusToApiState(status)
+    fun apiStateToLocal(state: String?): Long = MangaBakaUtils.apiStateToLocal(state)
+
+    override val isLoggedIn: Boolean
+        get() = settingsStore.current.mangaBakaToken.isNotBlank()
     override fun username(): String = settingsStore.current.mangaBakaUsername
     override fun statusLabels(mediaType: MediaType) = standardStatusLabelsFn(mediaType)
 

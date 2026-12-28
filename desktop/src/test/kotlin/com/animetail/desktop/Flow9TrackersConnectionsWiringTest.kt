@@ -40,11 +40,10 @@ import eu.kanade.tachiyomi.data.connections.discord.DiscordRpcManager
 import eu.kanade.tachiyomi.data.connections.discord.DiscordTokenStore
 import eu.kanade.tachiyomi.data.track.AnimeTracker
 import eu.kanade.tachiyomi.data.track.BaseTracker
-import eu.kanade.tachiyomi.data.track.DesktopTrackerAdapter
 import eu.kanade.tachiyomi.data.track.MangaTracker
 import eu.kanade.tachiyomi.data.track.TrackerDependencies
 import eu.kanade.tachiyomi.data.track.TrackerManager
-import eu.kanade.tachiyomi.data.track.buildDesktopTrackers
+import eu.kanade.tachiyomi.data.track.buildAndroidTrackers
 import eu.kanade.tachiyomi.data.track.model.AnimeTrackSearch
 import eu.kanade.tachiyomi.data.track.model.MangaTrackSearch
 import eu.kanade.tachiyomi.network.NetworkHelper
@@ -114,7 +113,7 @@ class Flow9TrackersConnectionsWiringTest {
             allTrackerIds.forEach { id ->
                 val tracker = trackerManager.get(id)
                 assertNotNull(tracker, "Missing tracker id=$id in TrackerManager")
-                assertTrue(tracker is DesktopTrackerAdapter, "Tracker id=$id should be DesktopTrackerAdapter")
+                assertTrue(tracker is BaseTracker, "Tracker id=$id should extend BaseTracker")
                 assertTrue(tracker is AnimeTracker, "Tracker id=$id should implement AnimeTracker")
                 assertTrue(tracker is MangaTracker, "Tracker id=$id should implement MangaTracker")
                 assertFalse(tracker!!.isLoggedIn, "Tracker id=$id should start logged out")
@@ -130,7 +129,7 @@ class Flow9TrackersConnectionsWiringTest {
             assertEquals("desktop-user", settingsStore.current.anilistUsername)
 
             // Fresh adapter over the same SettingsStore sees the persisted login immediately
-            val freshAniList = buildDesktopTrackers(deps, unified).first { it.id == TrackerManager.ANILIST }
+            val freshAniList = buildAndroidTrackers(deps, unified).first { it.id == TrackerManager.ANILIST }
             assertTrue(freshAniList.isLoggedIn)
             assertEquals("desktop-user", freshAniList.getUsername())
 
@@ -502,7 +501,7 @@ class Flow9TrackersConnectionsWiringTest {
             val animeUi = AnimeTrackUiEntry(
                 trackerId = desktopTrack.trackerId,
                 trackerName = "AniList",
-                logoColor = Color(DesktopTrackerAdapter.logoColorFor(desktopTrack.trackerId)),
+                logoColor = Color(TrackerManager.logoColorFor(desktopTrack.trackerId)),
                 track = desktopTrack,
                 statusLabel = "Watching",
                 scoreDisplay = "8/10",
@@ -510,7 +509,7 @@ class Flow9TrackersConnectionsWiringTest {
             val mangaUi = MangaTrackUiEntry(
                 trackerId = TrackerManager.MY_ANIME_LIST,
                 trackerName = "MyAnimeList",
-                logoColor = Color(DesktopTrackerAdapter.logoColorFor(TrackerManager.MY_ANIME_LIST)),
+                logoColor = Color(TrackerManager.logoColorFor(TrackerManager.MY_ANIME_LIST)),
                 track = desktopTrack.copy(mediaType = MediaType.MANGA, trackerId = TrackerManager.MY_ANIME_LIST),
                 statusLabel = "Reading",
                 scoreDisplay = "8/10",
@@ -537,6 +536,21 @@ class Flow9TrackersConnectionsWiringTest {
         val syncedMangaChapters = mutableListOf<Double>()
 
         override val isLoggedIn: Boolean = true
+        override val supportsAnime: Boolean = true
+        override val supportsManga: Boolean = true
+        override fun username(): String = "fake-user"
+        override fun statusLabels(mediaType: MediaType): List<Pair<Long, String>> = listOf(1L to "Active", 2L to "Done")
+        override suspend fun search(
+            mediaType: MediaType,
+            query: String,
+        ): List<com.animetail.desktop.track.TrackerSearchResult> = emptyList()
+        override suspend fun syncProgress(
+            mediaType: MediaType,
+            remoteId: Long,
+            progress: Int,
+            status: Long,
+            score: Double,
+        ): Boolean = !failUpdates
         override fun getLogo(): Int = 0
         override fun getLogoColor(): Int = 0
         override fun getCompletionStatus(): Long = 2L

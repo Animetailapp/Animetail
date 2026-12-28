@@ -41,7 +41,7 @@ class SavedSearchRepositoryImpl(
         savedSearch.forEach { insert(it) }
     }
 
-    private fun FeedSavedSearchItem.toDomain() = SavedSearch(
+    private fun FeedSavedSearchItem.toDomain() = SavedSearchMapper.map(
         id = id,
         source = sourceId,
         name = name,

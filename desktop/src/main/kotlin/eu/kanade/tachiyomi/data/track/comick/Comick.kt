@@ -28,21 +28,37 @@ import com.animetail.desktop.track.TmdbService
 import com.animetail.desktop.track.TrackerSearchResult
 import com.animetail.desktop.track.UnifiedTrackerManager
 
+import eu.kanade.tachiyomi.data.track.BaseTracker
+
 class ComickTracker(
-    private val client: OkHttpClient,
-    private val settingsStore: SettingsStore,
+    client: OkHttpClient,
+    settingsStore: SettingsStore,
     private val aniListService: AniListService,
     private val malService: MyAnimeListService,
     private val tmdbService: TmdbService,
     private val jsonMime: okhttp3.MediaType,
     private val standardStatusLabelsFn: (MediaType) -> List<Pair<Long, String>>,
-) : DesktopTracker {
-    override val id: Long = TrackerIds.COMICK
-    override val name: String = "Comick"
+) : BaseTracker(
+    id = TrackerIds.COMICK,
+    name = "Comick",
+    dependencies = BaseTracker.defaultDependencies(client, settingsStore),
+) {
+    val api: ComickApi by lazy {
+        ComickApi(
+            buildAuthenticatedClient(
+                ComickInterceptor(tokenProvider = { this.settingsStore.current.comickToken }),
+            ),
+        )
+    }
+
     override val supportsAnime: Boolean = true
     override val supportsManga: Boolean = true
 
-    override fun isLoggedIn(): Boolean = settingsStore.current.comickToken.isNotBlank()
+    fun parseHid(hid: String): Long = hid.asHidToLong()
+    fun apiStatusToLocal(raw: Long): Long = raw.fromApiListStatus()
+
+    override val isLoggedIn: Boolean
+        get() = settingsStore.current.comickToken.isNotBlank()
     override fun username(): String = settingsStore.current.comickUsername
     override fun statusLabels(mediaType: MediaType) = standardStatusLabelsFn(mediaType)
 
