@@ -423,7 +423,7 @@ internal object DesktopExtraStrings {
         put("desktop_window_restore", "Restore")
     }
 
-    private fun buildEs(): Map<String, String> = buildMap(444) {
+    private fun buildEs(): Map<String, String> = buildMap(449) {
         put("desktop_app_title", "Animetail Desktop")
         put("desktop_clear", "Limpiar")
         put("desktop_apply", "Aplicar")
@@ -883,6 +883,24 @@ internal object DesktopExtraStrings {
         put("pref_high_quality_renderer", "Usar renderizador de alta calidad")
         put("pref_log_viewer", "Visor de registros")
         put("pref_log_viewer_summary", "Leer el registro de la app sin salir de ella")
+        // Phase 2 Spanish summary fallbacks (#462)
+        put(
+            "pref_redact_sensitive_headers_summary",
+            "Oculta ciertos valores sensibles en los registros. Mantenlo activado por tu seguridad al compartir registros con otras personas.",
+        )
+        put(
+            "pref_player_subtitle_black_bars_summary",
+            "Mostrar los subtítulos en las barras negras cuando sea posible",
+        )
+        put(
+            "pref_player_torrents_notice_text",
+            "TorrServer se basa en el intercambio de archivos entre pares (P2P) para acceder al contenido. Al hacerlo, también subes archivos a otros usuarios. Cualquier contenido que compartas es tu exclusiva responsabilidad.",
+        )
+        put("pref_player_torrents_notice_footer", "No se mostrarán más avisos.")
+        put(
+            "pref_detect_op_ed_summary",
+            "Detecta el opening y el ending de los episodios descargados a partir del audio que comparten con los demás episodios descargados de la serie para poder omitirlos. Requiere al menos 2 episodios descargados y solo se usa cuando la fuente y AniSkip no tienen opening ni ending para el episodio.",
+        )
     }
 
     private fun buildPtBr(): Map<String, String> = buildMap(385) {
