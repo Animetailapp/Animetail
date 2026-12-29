@@ -70,7 +70,7 @@ class CastMediaBuilder(context: Context) {
         }
 
         val contentType = when {
-            HLS_EXTENSION in videoUrl -> HLS_CONTENT_TYPE
+            videoUrl.contains(".m3u8") -> HLS_CONTENT_TYPE
             videoUrl.contains(".mpd") -> "application/dash+xml"
             else -> "video/mp4"
         }
@@ -93,12 +93,8 @@ class CastMediaBuilder(context: Context) {
             .build()
     }
 
-    // Some hosters serve the sound in a playlist of its own, and a receiver that gets it as a track next to the
-    // video plays it silent, so both go in one stream.
     private fun withSeparateAudio(videoUrl: String, video: Video, source: AnimeHttpSource?): String? {
-        val audioTracks = video.audioTracks.filter { HLS_EXTENSION in it.url }
-        if (audioTracks.isEmpty() || HLS_EXTENSION !in video.videoUrl) return null
-        if (!hlsFormatProbe.isMediaPlaylist(videoUrl)) return null
+        val audioTracks = hlsFormatProbe.separateAudioOf(video, videoUrl).ifEmpty { return null }
         return CastVideoUrl.withAudio(context, videoUrl, video.copy(audioTracks = audioTracks), source)
     }
 
@@ -217,5 +213,4 @@ private const val LOOPBACK = "127.0.0.1"
 private const val LOCAL_SERVER_ATTEMPTS = 30
 private const val LOCAL_SERVER_POLL_MS = 100L
 
-private const val HLS_EXTENSION = ".m3u8"
 private const val HLS_CONTENT_TYPE = "application/x-mpegURL"

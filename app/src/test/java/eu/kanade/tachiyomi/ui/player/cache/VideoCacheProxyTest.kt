@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.ui.player.cache
 
+import eu.kanade.tachiyomi.animesource.model.Track
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
@@ -283,12 +284,15 @@ class VideoCacheProxyTest {
     fun `a video without sound is served with its audio under one URL`() {
         val proxy = VideoCacheProxy(upstreamServing(cachedContent), store())
         val video = proxy.proxyUrl("https://cdn.example/index-v1.m3u8")!!
-        val audio = listOf(AudioRendition("Audio", proxy.proxyUrl("https://cdn.example/index-a1.m3u8")!!))
+        val audioUrl = "https://cdn.example/index-a1.m3u8"
+        val audio = listOf(Track(audioUrl, "Audio"))
 
         val joined = proxy.playlistWithAudio(video, audio)!!
 
-        assertEquals(HlsPlaylist.withAudio(video, audio), get(joined))
+        val renditions = listOf(AudioRendition("Audio", proxy.proxyUrl(audioUrl)!!))
+        assertEquals(HlsPlaylist.withAudio(video, renditions), get(joined))
         assertEquals(joined, proxy.playlistWithAudio(video, audio))
+        assertEquals(null, proxy.playlistWithAudio(video, emptyList()))
         proxy.stop()
     }
 

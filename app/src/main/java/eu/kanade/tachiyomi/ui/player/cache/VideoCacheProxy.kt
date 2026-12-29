@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.ui.player.cache
 
 import android.content.Context
+import eu.kanade.tachiyomi.animesource.model.Track
 import eu.kanade.tachiyomi.network.interceptor.UserAgentInterceptor
 import eu.kanade.tachiyomi.ui.player.VideoDiskCache
 import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
@@ -122,13 +123,18 @@ class VideoCacheProxy(
     }
 
     /**
-     * URL of a stream that plays [videoUrl], an HLS playlist without sound, with its [audioTracks]. All of them
-     * are URLs of this proxy already. The same stream always gets the same URL.
+     * URL of a stream that plays [videoUrl], this proxy's URL of an HLS playlist without sound, with
+     * [audioTracks], fetched with [requiredHeaders]. Null when none of them can be served. The same stream
+     * always gets the same URL.
      */
     @Synchronized
-    fun playlistWithAudio(videoUrl: String, audioTracks: List<AudioRendition>): String? {
+    fun playlistWithAudio(videoUrl: String, audioTracks: List<Track>, requiredHeaders: Headers? = null): String? {
         val port = startedPort() ?: return null
-        val playlist = HlsPlaylist.withAudio(videoUrl, audioTracks)
+        val renditions = audioTracks.mapNotNull { track ->
+            proxyUrl(track.url, requiredHeaders = requiredHeaders)?.let { AudioRendition(track.lang, it) }
+        }
+        if (renditions.isEmpty()) return null
+        val playlist = HlsPlaylist.withAudio(videoUrl, renditions)
         val name = playlist.encodeUtf8().sha256().hex()
         synchronized(ownPlaylists) { ownPlaylists[name] = playlist }
         return "http://$host:$port/$token/$OWN_PLAYLIST_PATH/$name/master.m3u8"

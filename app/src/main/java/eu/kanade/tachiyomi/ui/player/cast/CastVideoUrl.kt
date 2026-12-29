@@ -6,7 +6,6 @@ import android.net.NetworkCapabilities
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.data.player.service.SourceServerLeases
-import eu.kanade.tachiyomi.ui.player.cache.AudioRendition
 import eu.kanade.tachiyomi.ui.player.cache.VideoCacheProxy
 import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
@@ -42,12 +41,7 @@ object CastVideoUrl {
     fun withAudio(context: Context, videoUrl: String, video: Video, source: AnimeHttpSource?): String? {
         val playable = withSourceServer(video, source, this) ?: return null
         val proxy = VideoCacheProxy.castProxy(context, localIpAddress(context) ?: return null)
-        val audioTracks = playable.audioTracks.mapNotNull { track ->
-            proxy.proxyUrl(track.url, requiredHeaders = playable.headers ?: source?.headers)
-                ?.let { AudioRendition(track.lang, it) }
-        }
-        if (audioTracks.isEmpty()) return null
-        return proxy.playlistWithAudio(videoUrl, audioTracks)
+        return proxy.playlistWithAudio(videoUrl, playable.audioTracks, playable.headers ?: source?.headers)
     }
 
     /** Stops the servers started for casting, once the session ends. */
