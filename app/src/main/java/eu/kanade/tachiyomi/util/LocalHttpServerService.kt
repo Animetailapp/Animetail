@@ -43,6 +43,7 @@ class LocalHttpServerService : Service() {
     private val prefserver by lazy { applicationContext.appGraph.localHttpServerHolder }
     private val port by lazy { prefserver.port().get() }
     var server: LocalHttpServer? = null
+    private val locks by lazy { CastStreamLocks(this, "local_http_server") }
 
     override fun onCreate() {
         super.onCreate()
@@ -90,12 +91,15 @@ class LocalHttpServerService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
             stopSelf()
+            return START_STICKY
         }
+        locks.acquire()
         return START_STICKY
     }
 
     override fun onDestroy() {
         server?.stop()
+        locks.release()
         logcat(LogPriority.DEBUG) { "Stopping local HTTP server" }
         super.onDestroy()
     }
