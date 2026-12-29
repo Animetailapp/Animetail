@@ -850,6 +850,7 @@
     <string name="discord_paused_at">En pausa en %1$s</string>
     <string name="pref_discord_title_in_status">Mostrar el título en tu estado</string>
     <string name="pref_discord_title_in_status_summary">Muestra el título del anime o manga junto a tu nombre en lugar del nombre de la app. Las entradas ocultas por el modo incógnito y las extensiones NSFW conservan el nombre de la app</string>
+    <string name="discord_login_optional">Tu actividad se muestra con la cuenta de la app de Discord de este dispositivo. Inicia sesión para usar otra o elegir tu estado</string>
     <string name="pref_show_feed_tab">Pestaña de Feed</string>
     <string name="pref_show_in_library_items">Mostrar las entradas que ya están en la biblioteca</string>
     <string name="pref_show_in_anime_library_items">Mostrar las entradas de anime que ya están en la biblioteca</string>
