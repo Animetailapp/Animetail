@@ -29,7 +29,8 @@ internal fun DownloadsSettingsPane(
     val dbVersion by appState.db.changes.collectAsState()
     val animeCategories = remember(dbVersion) { appState.db.getCategories(MediaType.ANIME) }
     val mangaCategories = remember(dbVersion) { appState.db.getCategories(MediaType.MANGA) }
-    var showAutoDownloadCategoriesDialog by remember { mutableStateOf(false) }
+    var showAutoDownloadAnimeCategoriesDialog by remember { mutableStateOf(false) }
+    var showAutoDownloadMangaCategoriesDialog by remember { mutableStateOf(false) }
 
     val offLabel = stringRes("off", "Off")
     val aheadEntries = mapOf(
@@ -38,6 +39,14 @@ internal fun DownloadsSettingsPane(
         3 to "3",
         5 to "5",
         10 to "10",
+    )
+    val removeAfterReadEntries = mapOf(
+        -1 to stringRes("disabled", "Disabled"),
+        0 to stringRes("last_read_chapter", "Last read"),
+        1 to stringRes("second_to_last", "2nd to last"),
+        2 to stringRes("third_to_last", "3rd to last"),
+        3 to stringRes("fourth_to_last", "4th to last"),
+        4 to stringRes("fifth_to_last", "5th to last"),
     )
     val slotEntries = (1..5).associateWith { it.toString() }
     val animeCatEntries = animeCategories.associate { it.id to it.name }
@@ -127,6 +136,20 @@ internal fun DownloadsSettingsPane(
                 }
             },
         ),
+        rememberSwitchPref(
+            key = "pref_download_read_ahead",
+            checked = settings.downloadReadAhead,
+            title = stringRes("pref_download_read_ahead", "Download ahead with multiple connections"),
+            subtitle = stringRes(
+                "pref_download_read_ahead_summary",
+                "Prefetch upcoming video segments while downloading",
+            ),
+            onSet = { v ->
+                appState.settingsStore.update {
+                    it.copy(appExtra = it.appExtra.copy(downloadReadAhead = v))
+                }
+            },
+        ),
         Preference.PreferenceGroup(
             title = stringRes("pref_category_delete_chapters", "Delete chapters"),
             preferenceItems = listOf(
@@ -138,6 +161,17 @@ internal fun DownloadsSettingsPane(
                         appState.settingsStore.update {
                             it.copy(appExtra = it.appExtra.copy(deleteAfterRead = v))
                         }
+                    },
+                ),
+                Preference.PreferenceItem.ListPreference(
+                    value = settings.removeAfterReadSlots,
+                    entries = removeAfterReadEntries,
+                    title = stringRes("pref_remove_after_read", "After reading/watching"),
+                    onValueChanged = { slot ->
+                        appState.settingsStore.update {
+                            it.copy(appExtra = it.appExtra.copy(removeAfterReadSlots = slot))
+                        }
+                        true
                     },
                 ),
                 rememberSwitchPref(
@@ -190,12 +224,17 @@ internal fun DownloadsSettingsPane(
             title = stringRes("pref_category_auto_download", "Auto-download"),
             preferenceItems = listOf(
                 rememberSwitchPref(
-                    key = "pref_download_new",
-                    checked = settings.autoDownloadNew,
-                    title = stringRes("pref_download_new", "Download new chapters/episodes"),
+                    key = "pref_download_new_episodes",
+                    checked = settings.autoDownloadNewEpisodes || settings.autoDownloadNew,
+                    title = stringRes("pref_download_new_episodes", "Download new episodes"),
                     onSet = { v ->
                         appState.settingsStore.update {
-                            it.copy(appExtra = it.appExtra.copy(autoDownloadNew = v))
+                            it.copy(
+                                appExtra = it.appExtra.copy(
+                                    autoDownloadNewEpisodes = v,
+                                    autoDownloadNew = v || it.appExtra.autoDownloadNewChapters,
+                                ),
+                            )
                         }
                     },
                 ),
@@ -203,10 +242,41 @@ internal fun DownloadsSettingsPane(
                     key = "pref_download_new_unseen_episodes_only",
                     checked = settings.downloadNewUnseenEpisodesOnly,
                     title = stringRes("pref_download_new_unseen_episodes_only", "Skip seen episodes"),
-                    enabled = settings.autoDownloadNew,
+                    enabled = settings.autoDownloadNewEpisodes || settings.autoDownloadNew,
                     onSet = { v ->
                         appState.settingsStore.update {
                             it.copy(appExtra = it.appExtra.copy(downloadNewUnseenEpisodesOnly = v))
+                        }
+                    },
+                ),
+                Preference.PreferenceItem.TextPreference(
+                    title = stringRes("anime_categories", "Anime categories"),
+                    subtitle = formatCategoryFilterSummary(
+                        included = settings.autoDownloadAnimeIncludedCategories.ifEmpty {
+                            settings.autoDownloadIncludedCategories
+                        },
+                        excluded = settings.autoDownloadAnimeExcludedCategories.ifEmpty {
+                            settings.autoDownloadExcludedCategories
+                        },
+                        allLabel = stringRes("label_all", "All"),
+                        includeLabel = stringRes("include", "Include"),
+                        excludeLabel = stringRes("exclude", "Exclude"),
+                    ),
+                    enabled = settings.autoDownloadNewEpisodes || settings.autoDownloadNew,
+                    onClick = { showAutoDownloadAnimeCategoriesDialog = true },
+                ),
+                rememberSwitchPref(
+                    key = "pref_download_new",
+                    checked = settings.autoDownloadNewChapters || settings.autoDownloadNew,
+                    title = stringRes("pref_download_new", "Download new chapters"),
+                    onSet = { v ->
+                        appState.settingsStore.update {
+                            it.copy(
+                                appExtra = it.appExtra.copy(
+                                    autoDownloadNewChapters = v,
+                                    autoDownloadNew = v || it.appExtra.autoDownloadNewEpisodes,
+                                ),
+                            )
                         }
                     },
                 ),
@@ -214,7 +284,7 @@ internal fun DownloadsSettingsPane(
                     key = "pref_download_new_unread_chapters_only",
                     checked = settings.downloadNewUnreadChaptersOnly,
                     title = stringRes("pref_download_new_unread_chapters_only", "Skip read chapters"),
-                    enabled = settings.autoDownloadNew,
+                    enabled = settings.autoDownloadNewChapters || settings.autoDownloadNew,
                     onSet = { v ->
                         appState.settingsStore.update {
                             it.copy(appExtra = it.appExtra.copy(downloadNewUnreadChaptersOnly = v))
@@ -222,16 +292,20 @@ internal fun DownloadsSettingsPane(
                     },
                 ),
                 Preference.PreferenceItem.TextPreference(
-                    title = stringRes("categories", "Categories"),
+                    title = stringRes("manga_categories", "Manga categories"),
                     subtitle = formatCategoryFilterSummary(
-                        included = settings.autoDownloadIncludedCategories,
-                        excluded = settings.autoDownloadExcludedCategories,
+                        included = settings.autoDownloadMangaIncludedCategories.ifEmpty {
+                            settings.autoDownloadIncludedCategories
+                        },
+                        excluded = settings.autoDownloadMangaExcludedCategories.ifEmpty {
+                            settings.autoDownloadExcludedCategories
+                        },
                         allLabel = stringRes("label_all", "All"),
                         includeLabel = stringRes("include", "Include"),
                         excludeLabel = stringRes("exclude", "Exclude"),
                     ),
-                    enabled = settings.autoDownloadNew,
-                    onClick = { showAutoDownloadCategoriesDialog = true },
+                    enabled = settings.autoDownloadNewChapters || settings.autoDownloadNew,
+                    onClick = { showAutoDownloadMangaCategoriesDialog = true },
                 ),
             ),
         ),
@@ -327,25 +401,47 @@ internal fun DownloadsSettingsPane(
 
     PreferenceScreen(items = items)
 
-    if (showAutoDownloadCategoriesDialog) {
+    if (showAutoDownloadAnimeCategoriesDialog) {
         CategoryIncludeExcludeDialog(
-            title = "${stringRes("pref_download_new", "Auto-download")} — ${stringRes("categories", "Categories")}",
+            title = stringRes("anime_categories", "Anime categories"),
             animeCategories = animeCategories,
-            mangaCategories = mangaCategories,
-            included = settings.autoDownloadIncludedCategories,
-            excluded = settings.autoDownloadExcludedCategories,
+            mangaCategories = emptyList(),
+            included = settings.autoDownloadAnimeIncludedCategories.ifEmpty { settings.autoDownloadIncludedCategories },
+            excluded = settings.autoDownloadAnimeExcludedCategories.ifEmpty { settings.autoDownloadExcludedCategories },
             onSave = { inc, exc ->
                 appState.settingsStore.update {
                     it.copy(
                         appExtra = it.appExtra.copy(
-                            autoDownloadIncludedCategories = inc,
-                            autoDownloadExcludedCategories = exc,
+                            autoDownloadAnimeIncludedCategories = inc,
+                            autoDownloadAnimeExcludedCategories = exc,
                         ),
                     )
                 }
-                showAutoDownloadCategoriesDialog = false
+                showAutoDownloadAnimeCategoriesDialog = false
             },
-            onDismiss = { showAutoDownloadCategoriesDialog = false },
+            onDismiss = { showAutoDownloadAnimeCategoriesDialog = false },
+        )
+    }
+
+    if (showAutoDownloadMangaCategoriesDialog) {
+        CategoryIncludeExcludeDialog(
+            title = stringRes("manga_categories", "Manga categories"),
+            animeCategories = emptyList(),
+            mangaCategories = mangaCategories,
+            included = settings.autoDownloadMangaIncludedCategories.ifEmpty { settings.autoDownloadIncludedCategories },
+            excluded = settings.autoDownloadMangaExcludedCategories.ifEmpty { settings.autoDownloadExcludedCategories },
+            onSave = { inc, exc ->
+                appState.settingsStore.update {
+                    it.copy(
+                        appExtra = it.appExtra.copy(
+                            autoDownloadMangaIncludedCategories = inc,
+                            autoDownloadMangaExcludedCategories = exc,
+                        ),
+                    )
+                }
+                showAutoDownloadMangaCategoriesDialog = false
+            },
+            onDismiss = { showAutoDownloadMangaCategoriesDialog = false },
         )
     }
 }
