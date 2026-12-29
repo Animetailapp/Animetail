@@ -998,7 +998,11 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
                                                         else -> ""
                                                     }
                                                     Text(
-                                                        stringRes("pref_download_new", "Auto-download") + ovLabel,
+                                                        (if (entry.mediaType == MediaType.ANIME) {
+                                                            stringRes("pref_download_new_episodes", "Download new episodes")
+                                                        } else {
+                                                            stringRes("pref_download_new", "Download new chapters")
+                                                        }) + ovLabel,
                                                     )
                                                 },
                                                 leadingIcon = {
@@ -2294,7 +2298,15 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
         val currentOv = settings.perEntryAutoDownload[entry.id] ?: 0
         AlertDialog(
             onDismissRequest = { showAutoDownloadDialog = false },
-            title = { Text(stringRes("pref_download_new", "Auto-download")) },
+            title = {
+                Text(
+                    if (entry.mediaType == MediaType.ANIME) {
+                        stringRes("pref_download_new_episodes", "Download new episodes")
+                    } else {
+                        stringRes("pref_download_new", "Download new chapters")
+                    },
+                )
+            },
             text = {
                 Column {
                     listOf(

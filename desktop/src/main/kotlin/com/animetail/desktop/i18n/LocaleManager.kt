@@ -461,6 +461,10 @@ object LocaleManager {
             }
             for (extraKey in buildExtraStringKeys(lang, country, script)) {
                 DesktopExtraStrings.forLocale(extraKey).forEach { (k, v) -> mergedStrings[k] = v }
+                DesktopExtraStrings.pluralsForLocale(extraKey).forEach { (k, v) ->
+                    val existing = mergedPlurals[k]
+                    mergedPlurals[k] = if (existing == null) v else existing + v
+                }
             }
         }
 

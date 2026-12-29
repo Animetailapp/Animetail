@@ -6,6 +6,17 @@ internal object DesktopExtraStrings {
 
     private val cache = ConcurrentHashMap<String, Map<String, String>>()
 
+    fun pluralsForLocale(localeKey: String): Map<String, Map<String, String>> = when (localeKey) {
+        "es" -> mapOf(
+            "missing_items" to mapOf(
+                "one" to "Falta %1\$s episodio",
+                "many" to "Faltan %1\$s episodios",
+                "other" to "Faltan %1\$s episodios",
+            ),
+        )
+        else -> emptyMap()
+    }
+
     fun forLocale(localeKey: String): Map<String, String> {
         val canonical = when (localeKey) {
             "pt" -> "pt-BR"
