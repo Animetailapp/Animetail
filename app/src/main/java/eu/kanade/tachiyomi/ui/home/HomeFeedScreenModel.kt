@@ -17,13 +17,13 @@ import eu.kanade.tachiyomi.data.library.pacedDuring
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.ui.library.SecretCategoryFilter
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onEach
@@ -53,6 +53,7 @@ import tachiyomi.domain.track.manga.interactor.GetMangaTracks
 import tachiyomi.source.local.entries.anime.isLocal
 import tachiyomi.source.local.entries.manga.isLocal
 import java.util.concurrent.TimeUnit
+import kotlin.random.Random
 
 enum class HomeMediaFilter {
     ALL,
@@ -131,6 +132,12 @@ class HomeFeedScreenModel(
     private var cachedRemoteManga: List<HomeItemData> = emptyList()
     private var cachedRemoteMovieSeries: List<HomeItemData> = emptyList()
 
+    /** The order of the shuffled sections, which only a refresh changes. */
+    @Volatile
+    private var shuffleSeed = Random.nextInt()
+
+    private val rebuildRequests = Channel<Unit>(Channel.CONFLATED)
+
     private val remoteAnimeState = MutableStateFlow<List<HomeItemData>>(emptyList())
     private val remoteMangaState = MutableStateFlow<List<HomeItemData>>(emptyList())
     private val remoteMovieSeriesState = MutableStateFlow<List<HomeItemData>>(emptyList())
@@ -141,12 +148,12 @@ class HomeFeedScreenModel(
     }
 
     fun refresh() {
+        shuffleSeed = Random.nextInt()
+        rebuildRequests.trySend(Unit)
         viewModelScope.launch {
             _state.update { current ->
-                val newShuffledRecs = current.recommendedList.shuffled()
                 current.copy(
                     isRefreshing = true,
-                    recommendedList = newShuffledRecs,
                 )
             }
             fetchRemoteTrendsAsync()
@@ -348,6 +355,14 @@ class HomeFeedScreenModel(
         // Set loading false immediately — UI is always interactive
         _state.update { it.copy(isLoading = false) }
 
+        viewModelScope.launch(Dispatchers.Default) {
+            for (request in rebuildRequests) {
+                // Every source and preference reports its first value on start, one right after another
+                delay(REBUILD_DELAY_MS)
+                rebuildState()
+            }
+        }
+
         // Observe uiPreferences changes so UI state updates instantly in real time
         viewModelScope.launch(Dispatchers.Default) {
             try {
@@ -368,8 +383,6 @@ class HomeFeedScreenModel(
                     uiPreferences.homeEnableTmdb.changes(),
                     uiPreferences.homeEnableAnilist.changes(),
                 )
-                    // Every preference emits its value on start
-                    .conflate()
                     .catch { e -> android.util.Log.e("HomeFeedDebug", "Error observing uiPreferences", e) }
                     .collect {
                         android.util.Log.d("HomeFeedDebug", "uiPreferences changed, updating state")
@@ -446,6 +459,7 @@ class HomeFeedScreenModel(
         viewModelScope.launch(Dispatchers.Default) {
             try {
                 getAnimeHistory.subscribe("")
+                    .pacedDuring(libraryJobProgress.state)
                     .catch { e -> android.util.Log.e("HomeFeedDebug", "Error observing anime history", e) }
                     .collect { histories ->
                         android.util.Log.d("HomeFeedDebug", "Anime history collected: size=${histories.size}")
@@ -460,6 +474,7 @@ class HomeFeedScreenModel(
         viewModelScope.launch(Dispatchers.Default) {
             try {
                 getMangaHistory.subscribe("")
+                    .pacedDuring(libraryJobProgress.state)
                     .catch { e -> android.util.Log.e("HomeFeedDebug", "Error observing manga history", e) }
                     .collect { histories ->
                         android.util.Log.d("HomeFeedDebug", "Manga history collected: size=${histories.size}")
@@ -526,6 +541,10 @@ class HomeFeedScreenModel(
         if (remoteManga != null) cachedRemoteManga = remoteManga
         if (remoteMovieSeries != null) cachedRemoteMovieSeries = remoteMovieSeries
 
+        rebuildRequests.trySend(Unit)
+    }
+
+    private fun rebuildState() {
         try {
             val libraryAnimeList = cachedLibraryAnime
             val libraryMangaList = cachedLibraryManga
@@ -568,7 +587,7 @@ class HomeFeedScreenModel(
 
             // 1. Continue Watching (Anime)
             val continueAnime = if (filter != HomeMediaFilter.MANGA_ONLY) {
-                animeHistories.map { relation ->
+                animeHistories.sortedByDescending { it.seenAt }.take(CONTINUE_LIMIT).map { relation ->
                     val epNum = if (relation.episodeNumber % 1.0 == 0.0) {
                         relation.episodeNumber.toInt().toString()
                     } else {
@@ -606,7 +625,7 @@ class HomeFeedScreenModel(
 
             // 2. Continue Reading (Manga)
             val continueManga = if (filter != HomeMediaFilter.VIDEO_ONLY) {
-                mangaHistories.map { relation ->
+                mangaHistories.sortedByDescending { it.readAt }.take(CONTINUE_LIMIT).map { relation ->
                     val chNum = if (relation.chapterNumber % 1.0 == 0.0) {
                         relation.chapterNumber.toInt().toString()
                     } else {
@@ -633,7 +652,7 @@ class HomeFeedScreenModel(
 
             val unifiedContinue = (continueAnime + continueManga)
                 .sortedByDescending { it.lastUpdatedTimestamp }
-                .take(20)
+                .take(CONTINUE_LIMIT)
 
             // 3. Library lists
             val nonLocalAnime = if (filter != HomeMediaFilter.MANGA_ONLY) {
@@ -804,7 +823,7 @@ class HomeFeedScreenModel(
 
             val filteredRecs = candidatePool
                 .filter { !hideCompleted || it.progress < 1.0f }
-            val unifiedRecommended = filteredRecs.shuffled()
+            val unifiedRecommended = filteredRecs.shuffledBy(shuffleSeed)
 
             val displayBecauseYouWatched = when (filter) {
                 HomeMediaFilter.VIDEO_ONLY -> becauseYouWatchedList.filter { it.mediaType != MediaType.MANGA }
@@ -820,12 +839,12 @@ class HomeFeedScreenModel(
 
             val allRemoteHeroItems = if (movieSeriesList.isNotEmpty()) {
                 (
-                    movieSeriesList.shuffled().take(
+                    movieSeriesList.shuffledBy(shuffleSeed).take(
                         4,
-                    ) + (processedRemoteAnime + processedRemoteManga).shuffled().take(3)
-                    ).shuffled()
+                    ) + (processedRemoteAnime + processedRemoteManga).shuffledBy(shuffleSeed).take(3)
+                    ).shuffledBy(shuffleSeed)
             } else {
-                (processedRemoteAnime + processedRemoteManga).shuffled()
+                (processedRemoteAnime + processedRemoteManga).shuffledBy(shuffleSeed)
             }
             val videoItems = animeItems.filter { it.mediaType != MediaType.MANGA }
             val fallbackCarousel = if (videoItems.isNotEmpty()) {
@@ -849,35 +868,37 @@ class HomeFeedScreenModel(
                     "heroSource=$heroSource",
             )
 
-            _state.value = State(
-                isLoading = false,
-                isRefreshing = false,
-                heroList = currentHeroList,
-                continueList = unifiedContinue,
-                becauseYouWatchedTitle = lastInteractedItem?.title,
-                becauseYouWatchedIsAnime = lastInteractedItem?.isAnime ?: true,
-                becauseYouWatchedList = displayBecauseYouWatched,
-                recommendedList = displayRecommended,
-                animeList = displayPopularAnime.take(limit),
-                mangaList = displayPopularManga.take(limit),
-                movieList = displayPopularMovies.take(limit),
-                seriesList = displayPopularSeries.take(limit),
-                showFeatured = showFeatured,
-                showContinue = showContinue,
-                showBecauseYouWatched = showBecauseYouWatched,
-                showRecommended = showRecommended,
-                showPopularAnime = showPopularAnime,
-                showPopularManga = showPopularManga,
-                showPopularMovies = showPopularMovies,
-                showPopularSeries = showPopularSeries,
-                mediaFilter = filter,
-                autoScrollHero = autoScrollHero,
-                heroSource = heroSource,
-                itemsPerSection = limit,
-                hideCompletedInRecommended = hideCompleted,
-                enableTmdb = enableTmdb,
-                enableAnilist = enableAnilist,
-            )
+            _state.update { current ->
+                State(
+                    isLoading = false,
+                    isRefreshing = current.isRefreshing,
+                    heroList = currentHeroList,
+                    continueList = unifiedContinue,
+                    becauseYouWatchedTitle = lastInteractedItem?.title,
+                    becauseYouWatchedIsAnime = lastInteractedItem?.isAnime ?: true,
+                    becauseYouWatchedList = displayBecauseYouWatched,
+                    recommendedList = displayRecommended,
+                    animeList = displayPopularAnime.take(limit),
+                    mangaList = displayPopularManga.take(limit),
+                    movieList = displayPopularMovies.take(limit),
+                    seriesList = displayPopularSeries.take(limit),
+                    showFeatured = showFeatured,
+                    showContinue = showContinue,
+                    showBecauseYouWatched = showBecauseYouWatched,
+                    showRecommended = showRecommended,
+                    showPopularAnime = showPopularAnime,
+                    showPopularManga = showPopularManga,
+                    showPopularMovies = showPopularMovies,
+                    showPopularSeries = showPopularSeries,
+                    mediaFilter = filter,
+                    autoScrollHero = autoScrollHero,
+                    heroSource = heroSource,
+                    itemsPerSection = limit,
+                    hideCompletedInRecommended = hideCompleted,
+                    enableTmdb = enableTmdb,
+                    enableAnilist = enableAnilist,
+                )
+            }
         } catch (e: Exception) {
             android.util.Log.e("HomeFeedDebug", "Error building home feed state", e)
         }
@@ -1036,5 +1057,10 @@ class HomeFeedScreenModel(
                     TimeUnit.MINUTES.toSeconds(TimeUnit.MILLISECONDS.toMinutes(milliseconds)),
             )
         }
+    }
+
+    private companion object {
+        const val REBUILD_DELAY_MS = 50L
+        const val CONTINUE_LIMIT = 20
     }
 }
