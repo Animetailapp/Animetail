@@ -19,6 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.animetail.desktop.i18n.stringRes
 import com.animetail.desktop.player.CastPlaybackStatus
 import com.animetail.desktop.player.CastSessionManager
 import eu.kanade.tachiyomi.ui.player.cast.components.CastButton
@@ -51,14 +52,21 @@ fun CastControlsScreen(
                 onDisconnect = { CastSessionManager.disconnect() },
             )
         }
+        val rawTitle = state.currentItem?.title?.takeIf { it.isNotBlank() } ?: state.connectedDevice?.name.orEmpty()
+        val displayTitle = rawTitle.split(" - ").let { parts ->
+            if (parts.size == 2 && parts[0].trim() == parts[1].trim()) parts[0].trim() else rawTitle
+        }
+        val displaySubtitle = state.currentItem?.subtitle?.takeIf { it.isNotBlank() }
+            ?: if (!connected) stringRes("cast_status_nothing_loaded", "Nothing is playing") else null
         NowPlayingPanel(
-            title = state.currentItem?.title ?: state.connectedDevice?.name.orEmpty(),
-            subtitle = state.currentItem?.subtitle,
+            title = displayTitle,
+            subtitle = displaySubtitle,
             imageUrl = state.currentItem?.coverUrl,
             status = state.status,
             positionSeconds = state.positionSeconds,
             durationSeconds = state.durationSeconds,
             onSeek = onSeek,
+            modifier = Modifier.padding(vertical = 4.dp),
         )
         Row(
             modifier = Modifier.fillMaxWidth(),
