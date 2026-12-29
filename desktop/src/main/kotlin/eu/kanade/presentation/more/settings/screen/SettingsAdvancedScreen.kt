@@ -74,12 +74,21 @@ internal fun AdvancedSettingsPane(
     val savedMsg = strings.getOrDefault("action_save", "Saved")
     val testingMsg = strings.getOrDefault("loading", "Testing…")
 
+    val flareSolverrTimeoutEntries = mapOf(
+        10_000 to "10s",
+        30_000 to "30s",
+        60_000 to "1m",
+        90_000 to "1.5m",
+        120_000 to "2m",
+    )
+    val dataSaverQualityEntries = listOf(10, 20, 40, 50, 70, 80, 90, 95).associateWith { "$it%" }
     val dataSaverItems = buildList<Preference.PreferenceItem<*>> {
         add(
             Preference.PreferenceItem.ListPreference(
                 value = settings.dataSaverMode,
                 entries = dataSaverEntries,
                 title = stringRes("data_saver", "Data saver"),
+                subtitle = stringRes("data_saver_summary", "Compress images via proxy service"),
                 onValueChanged = { mode ->
                     appState.settingsStore.update {
                         it.copy(appExtra = it.appExtra.copy(dataSaverMode = mode))
@@ -88,153 +97,195 @@ internal fun AdvancedSettingsPane(
                 },
             ),
         )
-        if (settings.dataSaverMode != DataSaverMode.NONE) {
-            if (settings.dataSaverMode == DataSaverMode.BANDWIDTH_HERO) {
-                add(
-                    Preference.PreferenceItem.EditTextPreference(
-                        value = settings.dataSaverServerUrl,
-                        title = "Bandwidth Hero URL",
-                        canBeBlank = true,
-                        onValueChanged = { u ->
-                            appState.settingsStore.update {
-                                it.copy(appExtra = it.appExtra.copy(dataSaverServerUrl = u.trim()))
-                            }
-                            true
-                        },
-                    ),
-                )
-            }
-            add(
-                Preference.PreferenceItem.SliderPreference(
-                    value = settings.dataSaverQuality.coerceIn(20, 100),
-                    valueRange = 20..100,
-                    steps = 0,
-                    title = stringRes("data_saver_image_quality", "Image quality"),
-                    subtitle = "${settings.dataSaverQuality}%",
-                    onValueChanged = { v ->
-                        appState.settingsStore.update {
-                            it.copy(appExtra = it.appExtra.copy(dataSaverQuality = v))
-                        }
-                        true
-                    },
-                ),
-            )
-            add(
-                rememberSwitchPref(
-                    key = "data_saver_grayscale",
-                    checked = settings.dataSaverGrayscale,
-                    title = stringRes("pref_grayscale", "Grayscale"),
-                    onSet = { v ->
-                        appState.settingsStore.update {
-                            it.copy(appExtra = it.appExtra.copy(dataSaverGrayscale = v))
-                        }
-                    },
-                ),
-            )
-            add(
-                rememberSwitchPref(
-                    key = "data_saver_downloader",
-                    checked = settings.dataSaverDownloader,
-                    title = stringRes("data_saver_downloader", "Use data saver in downloader"),
-                    onSet = { v ->
-                        appState.settingsStore.update {
-                            it.copy(appExtra = it.appExtra.copy(dataSaverDownloader = v))
-                        }
-                    },
-                ),
-            )
-            add(
-                rememberSwitchPref(
-                    key = "data_saver_ignore_jpeg",
-                    checked = settings.dataSaverIgnoreJpeg,
-                    title = stringRes("data_saver_ignore_jpeg", "Ignore JPEG images"),
-                    onSet = { v ->
-                        appState.settingsStore.update {
-                            it.copy(appExtra = it.appExtra.copy(dataSaverIgnoreJpeg = v))
-                        }
-                    },
-                ),
-            )
-            add(
-                rememberSwitchPref(
-                    key = "data_saver_ignore_gif",
-                    checked = settings.dataSaverIgnoreGif,
-                    title = stringRes("data_saver_ignore_gif", "Ignore GIF animations"),
-                    onSet = { v ->
-                        appState.settingsStore.update {
-                            it.copy(appExtra = it.appExtra.copy(dataSaverIgnoreGif = v))
-                        }
-                    },
-                ),
-            )
-            add(
-                rememberSwitchPref(
-                    key = "data_saver_image_format",
-                    checked = settings.dataSaverImageFormat,
-                    title = stringRes("data_saver_image_format", "Compress to JPEG"),
-                    onSet = { v ->
-                        appState.settingsStore.update {
-                            it.copy(appExtra = it.appExtra.copy(dataSaverImageFormat = v))
-                        }
-                    },
-                ),
-            )
-        }
+        add(
+            Preference.PreferenceItem.EditTextPreference(
+                value = settings.dataSaverServerUrl,
+                title = stringRes("bandwidth_data_saver_server", "Bandwidth Hero URL"),
+                subtitle = stringRes("data_saver_server_summary", settings.dataSaverServerUrl),
+                enabled = settings.dataSaverMode == DataSaverMode.BANDWIDTH_HERO,
+                canBeBlank = true,
+                onValueChanged = { u ->
+                    appState.settingsStore.update {
+                        it.copy(appExtra = it.appExtra.copy(dataSaverServerUrl = u.trim()))
+                    }
+                    true
+                },
+            ),
+        )
+        add(
+            rememberSwitchPref(
+                key = "data_saver_downloader",
+                checked = settings.dataSaverDownloader,
+                title = stringRes("data_saver_downloader", "Use data saver in downloader"),
+                enabled = settings.dataSaverMode != DataSaverMode.NONE,
+                onSet = { v ->
+                    appState.settingsStore.update {
+                        it.copy(appExtra = it.appExtra.copy(dataSaverDownloader = v))
+                    }
+                },
+            ),
+        )
+        add(
+            rememberSwitchPref(
+                key = "data_saver_ignore_jpeg",
+                checked = settings.dataSaverIgnoreJpeg,
+                title = stringRes("data_saver_ignore_jpeg", "Ignore JPEG images"),
+                enabled = settings.dataSaverMode != DataSaverMode.NONE,
+                onSet = { v ->
+                    appState.settingsStore.update {
+                        it.copy(appExtra = it.appExtra.copy(dataSaverIgnoreJpeg = v))
+                    }
+                },
+            ),
+        )
+        add(
+            rememberSwitchPref(
+                key = "data_saver_ignore_gif",
+                checked = settings.dataSaverIgnoreGif,
+                title = stringRes("data_saver_ignore_gif", "Ignore GIF animations"),
+                enabled = settings.dataSaverMode != DataSaverMode.NONE,
+                onSet = { v ->
+                    appState.settingsStore.update {
+                        it.copy(appExtra = it.appExtra.copy(dataSaverIgnoreGif = v))
+                    }
+                },
+            ),
+        )
+        add(
+            Preference.PreferenceItem.ListPreference(
+                value = settings.dataSaverQuality.let { q ->
+                    dataSaverQualityEntries.keys.minByOrNull { kotlin.math.abs(it - q) } ?: 80
+                },
+                entries = dataSaverQualityEntries,
+                title = stringRes("data_saver_image_quality", "Image quality"),
+                subtitle = stringRes("data_saver_image_quality_summary", "${settings.dataSaverQuality}%"),
+                enabled = settings.dataSaverMode != DataSaverMode.NONE,
+                onValueChanged = { v ->
+                    appState.settingsStore.update {
+                        it.copy(appExtra = it.appExtra.copy(dataSaverQuality = v))
+                    }
+                    true
+                },
+            ),
+        )
+        add(
+            rememberSwitchPref(
+                key = "data_saver_image_format",
+                checked = settings.dataSaverImageFormat,
+                title = stringRes("data_saver_image_format", "Compress to JPEG"),
+                subtitle = if (settings.dataSaverImageFormat) {
+                    stringRes("data_saver_image_format_summary_on", "Use JPEG format")
+                } else {
+                    stringRes("data_saver_image_format_summary_off", "Use WebP format")
+                },
+                enabled = settings.dataSaverMode != DataSaverMode.NONE && settings.dataSaverMode != DataSaverMode.RESMUSH_IT,
+                onSet = { v ->
+                    appState.settingsStore.update {
+                        it.copy(appExtra = it.appExtra.copy(dataSaverImageFormat = v))
+                    }
+                },
+            ),
+        )
+        add(
+            rememberSwitchPref(
+                key = "data_saver_color_bw",
+                checked = settings.dataSaverGrayscale,
+                title = stringRes("data_saver_color_bw", "Grayscale"),
+                enabled = settings.dataSaverMode == DataSaverMode.BANDWIDTH_HERO,
+                onSet = { v ->
+                    appState.settingsStore.update {
+                        it.copy(appExtra = it.appExtra.copy(dataSaverGrayscale = v))
+                    }
+                },
+            ),
+        )
     }
 
+    val reindexedMsg = strings.getOrDefault("download_cache_invalidated", "Reindexed")
     val items = listOf(
+        // Top-level diagnostics (exact Android order)
+        Preference.PreferenceItem.TextPreference(
+            title = stringRes("pref_dump_crash_logs", "Dump crash logs"),
+            subtitle = stringRes("pref_dump_crash_logs_summary", "Saves error logs to a file"),
+            icon = Icons.Default.BugReport,
+            onClick = {
+                val info = buildDebugInfoText(appState)
+                val target = File(appState.paths.logsDir, "animetail-dump-${System.currentTimeMillis()}.log")
+                runCatching {
+                    target.parentFile?.mkdirs()
+                    val crash = if (crashLogFile.isFile) crashLogFile.readText(Charsets.UTF_8) else ""
+                    target.writeText(info + "\n\n" + crash, Charsets.UTF_8)
+                }.onSuccess {
+                    appState.showMessage(target.name)
+                }.onFailure { err ->
+                    appState.showMessage("Error: ${err.message}")
+                }
+            },
+        ),
+        Preference.PreferenceItem.TextPreference(
+            title = stringRes("pref_log_viewer", "Log viewer"),
+            subtitle = stringRes("pref_log_viewer_summary", crashLogFile.name),
+            icon = Icons.Default.BugReport,
+            onClick = { showCrashLog = true },
+        ),
+        rememberSwitchPref(
+            key = "pref_verbose_logging",
+            checked = settings.verboseLogging,
+            title = stringRes("pref_verbose_logging", "Verbose logging"),
+            subtitle = stringRes("pref_verbose_logging_summary", "Print verbose logs to file"),
+            onSet = { v ->
+                appState.settingsStore.update {
+                    it.copy(appExtra = it.appExtra.copy(verboseLogging = v))
+                }
+            },
+        ),
+        rememberSwitchPref(
+            key = "pref_redact_sensitive_headers",
+            checked = settings.redactSensitiveHeaders,
+            title = stringRes("pref_redact_sensitive_headers", "Redact sensitive headers"),
+            subtitle = stringRes("pref_redact_sensitive_headers_summary", "Hide auth headers and cookies in logs"),
+            onSet = { v ->
+                appState.settingsStore.update {
+                    it.copy(appExtra = it.appExtra.copy(redactSensitiveHeaders = v))
+                }
+            },
+        ),
+        Preference.PreferenceItem.TextPreference(
+            title = stringRes("pref_debug_info", "Debug info"),
+            subtitle = "${DesktopAppState.APP_VERSION} • ${System.getProperty("os.name")}",
+            icon = Icons.Default.Info,
+            onClick = { showDebugInfo = true },
+        ),
+        Preference.PreferenceItem.TextPreference(
+            title = stringRes("pref_onboarding_guide", "Onboarding guide"),
+            onClick = {
+                appState.settingsStore.update { it.copy(onboardingCompleted = false) }
+            },
+        ),
+        Preference.PreferenceItem.TextPreference(
+            title = stringRes("desktop_worker_info", "Background jobs"),
+            subtitle = stringRes(
+                "desktop_worker_info_summary",
+                "Library updater, downloads, backup, sync & RPC status",
+            ),
+            icon = Icons.Default.Schedule,
+            onClick = { showWorkerInfo = true },
+        ),
+        // Group 1: Data
         Preference.PreferenceGroup(
             title = stringRes("label_data", "Data"),
             preferenceItems = listOf(
                 Preference.PreferenceItem.TextPreference(
-                    title = stringRes("desktop_clear_cookies", "Clear cookies"),
-                    subtitle = stringRes("pref_clear_cookies", "Remove all stored HTTP cookies"),
-                    icon = Icons.Default.Cookie,
-                    onClick = {
-                        appState.networkHelper.cookieJar.removeAll()
-                        appState.showMessage(cookiesClearedMsg)
-                    },
-                ),
-                Preference.PreferenceItem.TextPreference(
-                    title = stringRes("pref_clear_webview_data", "Clear WebView data"),
-                    subtitle = stringRes("desktop_webview_data_cleared", "Cookies, cache & sessions"),
-                    icon = Icons.Default.DeleteSweep,
-                    onClick = {
-                        scope.launch {
-                            val freed = appState.clearWebViewData()
-                            appState.showMessage("$webviewClearedMsg (${formatBytes(freed)})")
-                        }
-                    },
-                ),
-                Preference.PreferenceItem.TextPreference(
-                    title = stringRes("pref_clear_chapter_cache", "Clear cache"),
-                    subtitle = "${stringRes("pref_category_cache", "Cache")} (DEX / HTTP)",
-                    icon = Icons.Default.DeleteSweep,
-                    onClick = {
-                        scope.launch {
-                            val freed = withContext(Dispatchers.IO) { appState.clearDiskCachesInternal() }
-                            appState.showMessage("$clearedMsg: ${formatBytes(freed)}")
-                        }
-                    },
-                ),
-                rememberSwitchPref(
-                    key = "pref_auto_clear_chapter_cache",
-                    checked = settings.autoClearChapterCache,
-                    title = stringRes("pref_auto_clear_chapter_cache", "Clear cache on app launch"),
-                    onSet = { v ->
-                        appState.settingsStore.update {
-                            it.copy(appExtra = it.appExtra.copy(autoClearChapterCache = v))
-                        }
-                    },
-                ),
-                Preference.PreferenceItem.TextPreference(
-                    title = stringRes("pref_clear_anime_database", "Clear Anime database"),
+                    title = stringRes("pref_invalidate_download_cache", "Invalidate download index"),
                     subtitle = stringRes(
-                        "pref_clear_anime_database_summary",
-                        "Delete history for anime that are not saved in your library",
+                        "pref_invalidate_download_cache_summary",
+                        "Force app to recheck downloaded chapters and episodes",
                     ),
-                    icon = Icons.Default.Delete,
-                    onClick = { clearDbDialogType = MediaType.ANIME },
+                    icon = Icons.Default.Refresh,
+                    onClick = {
+                        appState.downloadManager.invalidateDownloadCache()
+                        appState.showMessage(reindexedMsg)
+                    },
                 ),
                 Preference.PreferenceItem.TextPreference(
                     title = stringRes("pref_clear_manga_database", "Clear Manga database"),
@@ -246,95 +297,38 @@ internal fun AdvancedSettingsPane(
                     onClick = { clearDbDialogType = MediaType.MANGA },
                 ),
                 Preference.PreferenceItem.TextPreference(
-                    title = stringRes("pref_reset_viewer_flags", "Reset per-series reader settings"),
+                    title = stringRes("pref_clear_anime_database", "Clear Anime database"),
                     subtitle = stringRes(
-                        "pref_reset_viewer_flags_summary",
-                        "Resets reading mode and orientation of all series",
+                        "pref_clear_anime_database_summary",
+                        "Delete history for anime that are not saved in your library",
                     ),
-                    icon = Icons.Default.Refresh,
-                    onClick = {
-                        appState.resetViewerFlags()
-                        appState.showMessage(resetMsg)
-                    },
-                ),
-                rememberSwitchPref(
-                    key = "pref_disallow_non_ascii_filenames",
-                    checked = settings.disallowNonAsciiFilenames,
-                    title = stringRes("pref_disallow_non_ascii_filenames", "Disallow non-ASCII filenames"),
-                    onSet = { v ->
-                        appState.settingsStore.update {
-                            it.copy(appExtra = it.appExtra.copy(disallowNonAsciiFilenames = v))
-                        }
-                    },
-                ),
-                rememberSwitchPref(
-                    key = "pref_enable_chapter_name_hash",
-                    checked = settings.enableChapterNameHash,
-                    title = stringRes("pref_enable_chapter_name_hash", "Enable chapter name hash suffix"),
-                    onSet = { v ->
-                        appState.settingsStore.update {
-                            it.copy(appExtra = it.appExtra.copy(enableChapterNameHash = v))
-                        }
-                    },
-                ),
-                Preference.PreferenceItem.TextPreference(
-                    title = stringRes("ext_revoke_trust", "Revoke trusted unknown extensions"),
-                    onClick = {
-                        val revoked = appState.extensionManager.revokeAllExtensionTrust()
-                        appState.showMessage("$clearedMsg: $revoked")
-                    },
+                    icon = Icons.Default.Delete,
+                    onClick = { clearDbDialogType = MediaType.ANIME },
                 ),
             ),
         ),
-        Preference.PreferenceGroup(
-            title = stringRes("desktop_debug_info", "Diagnostics"),
-            preferenceItems = listOf(
-                Preference.PreferenceItem.TextPreference(
-                    title = stringRes("desktop_log_viewer", "Log viewer"),
-                    subtitle = crashLogFile.name,
-                    icon = Icons.Default.BugReport,
-                    onClick = { showCrashLog = true },
-                ),
-                Preference.PreferenceItem.TextPreference(
-                    title = stringRes("desktop_debug_info", "Debug info"),
-                    subtitle = "${DesktopAppState.APP_VERSION} • ${System.getProperty("os.name")}",
-                    icon = Icons.Default.Info,
-                    onClick = { showDebugInfo = true },
-                ),
-                Preference.PreferenceItem.TextPreference(
-                    title = stringRes("desktop_worker_info", "Background jobs"),
-                    subtitle = stringRes(
-                        "desktop_worker_info_summary",
-                        "Library updater, downloads, backup, sync & RPC status",
-                    ),
-                    icon = Icons.Default.Schedule,
-                    onClick = { showWorkerInfo = true },
-                ),
-                rememberSwitchPref(
-                    key = "pref_verbose_logging",
-                    checked = settings.verboseLogging,
-                    title = stringRes("pref_verbose_logging", "Verbose logging"),
-                    onSet = { v ->
-                        appState.settingsStore.update {
-                            it.copy(appExtra = it.appExtra.copy(verboseLogging = v))
-                        }
-                    },
-                ),
-                rememberSwitchPref(
-                    key = "pref_redact_sensitive_headers",
-                    checked = settings.redactSensitiveHeaders,
-                    title = stringRes("pref_redact_sensitive_headers", "Redact sensitive headers"),
-                    onSet = { v ->
-                        appState.settingsStore.update {
-                            it.copy(appExtra = it.appExtra.copy(redactSensitiveHeaders = v))
-                        }
-                    },
-                ),
-            ),
-        ),
+        // Group 2: Networking
         Preference.PreferenceGroup(
             title = stringRes("label_network", "Networking"),
             preferenceItems = listOf(
+                Preference.PreferenceItem.TextPreference(
+                    title = stringRes("pref_clear_cookies", "Clear cookies"),
+                    icon = Icons.Default.Cookie,
+                    onClick = {
+                        appState.networkHelper.cookieJar.removeAll()
+                        appState.showMessage(cookiesClearedMsg)
+                    },
+                ),
+                Preference.PreferenceItem.TextPreference(
+                    title = stringRes("pref_clear_webview_data", "Clear WebView data"),
+                    icon = Icons.Default.DeleteSweep,
+                    onClick = {
+                        scope.launch {
+                            val freed = appState.clearWebViewData()
+                            appState.showMessage("$webviewClearedMsg (${formatBytes(freed)})")
+                        }
+                    },
+                ),
                 Preference.PreferenceItem.ListPreference(
                     value = settings.dohProvider,
                     entries = dohEntries,
@@ -396,9 +390,9 @@ internal fun AdvancedSettingsPane(
                     },
                 ),
                 rememberSwitchPref(
-                    key = "enable_flaresolverr",
+                    key = "pref_enable_flare_solverr",
                     checked = settings.enableFlareSolverr,
-                    title = "FlareSolverr",
+                    title = stringRes("pref_enable_flare_solverr", "Enable FlareSolverr"),
                     subtitle = stringRes("theme_cloudflare", "Cloudflare"),
                     onSet = { v ->
                         appState.settingsStore.update {
@@ -408,7 +402,7 @@ internal fun AdvancedSettingsPane(
                 ),
                 Preference.PreferenceItem.EditTextPreference(
                     value = settings.flareSolverrUrl,
-                    title = "FlareSolverr URL",
+                    title = stringRes("pref_flare_solverr_url", "FlareSolverr URL"),
                     subtitle = settings.flareSolverrUrl.ifBlank { "http://localhost:8191/v1" },
                     enabled = settings.enableFlareSolverr,
                     canBeBlank = true,
@@ -419,13 +413,14 @@ internal fun AdvancedSettingsPane(
                         true
                     },
                 ),
-                Preference.PreferenceItem.EditTextPreference(
-                    value = settings.flareSolverrTimeoutMs.toString(),
-                    title = "FlareSolverr Timeout (ms)",
+                Preference.PreferenceItem.ListPreference(
+                    value = settings.flareSolverrTimeoutMs.let { ms ->
+                        flareSolverrTimeoutEntries.keys.minByOrNull { kotlin.math.abs(it - ms) } ?: 30_000
+                    },
+                    entries = flareSolverrTimeoutEntries,
+                    title = stringRes("pref_flare_solverr_timeout", "FlareSolverr timeout"),
                     enabled = settings.enableFlareSolverr,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    onValueChanged = { t ->
-                        val parsed = t.filter { it.isDigit() }.toIntOrNull()?.coerceAtLeast(10_000) ?: 30_000
+                    onValueChanged = { parsed ->
                         appState.settingsStore.update {
                             it.copy(appExtra = it.appExtra.copy(flareSolverrTimeoutMs = parsed))
                         }
@@ -433,9 +428,13 @@ internal fun AdvancedSettingsPane(
                     },
                 ),
                 Preference.PreferenceItem.TextPreference(
-                    title = if (testingFs) stringRes("loading", "Testing…") else "Test FlareSolverr",
+                    title = if (testingFs) {
+                        stringRes("loading", "Testing…")
+                    } else {
+                        stringRes("pref_test_flare_solverr_and_update_user_agent", "Test FlareSolverr")
+                    },
                     subtitle = fsTestResult.ifBlank { settings.flareSolverrUrl },
-                    enabled = !testingFs && settings.flareSolverrUrl.isNotBlank(),
+                    enabled = !testingFs && settings.enableFlareSolverr && settings.flareSolverrUrl.isNotBlank(),
                     onClick = {
                         scope.launch {
                             testingFs = true
@@ -451,6 +450,108 @@ internal fun AdvancedSettingsPane(
                 ),
             ),
         ),
+        // Group 3: Library
+        Preference.PreferenceGroup(
+            title = stringRes("label_library", "Library"),
+            preferenceItems = listOf(
+                Preference.PreferenceItem.TextPreference(
+                    title = stringRes("pref_refresh_library_covers", "Refresh library covers"),
+                    icon = Icons.Default.Refresh,
+                    onClick = {
+                        scope.launch {
+                            val count = appState.refreshAllLibraryCovers()
+                            appState.showMessage(
+                                strings.getOrDefault("desktop_covers_refreshed", "Covers refreshed: %d", count),
+                            )
+                        }
+                    },
+                ),
+                Preference.PreferenceItem.TextPreference(
+                    title = stringRes("pref_reset_viewer_flags", "Reset per-series reader settings"),
+                    subtitle = stringRes(
+                        "pref_reset_viewer_flags_summary",
+                        "Resets reading mode and orientation of all series",
+                    ),
+                    icon = Icons.Default.Refresh,
+                    onClick = {
+                        appState.resetViewerFlags()
+                        appState.showMessage(resetMsg)
+                    },
+                ),
+                rememberSwitchPref(
+                    key = "pref_update_library_manga_titles",
+                    checked = settings.updateLibraryMangaTitles,
+                    title = stringRes("pref_update_library_manga_titles", "Update titles to match source"),
+                    subtitle = stringRes(
+                        "pref_update_library_manga_titles_summary",
+                        "Overwrites custom or outdated titles on library refresh",
+                    ),
+                    onSet = { v ->
+                        appState.settingsStore.update {
+                            it.copy(appExtra = it.appExtra.copy(updateLibraryMangaTitles = v))
+                        }
+                    },
+                ),
+                rememberSwitchPref(
+                    key = "pref_disallow_non_ascii_filenames",
+                    checked = settings.disallowNonAsciiFilenames,
+                    title = stringRes("pref_disallow_non_ascii_filenames", "Disallow non-ASCII filenames"),
+                    subtitle = stringRes(
+                        "pref_disallow_non_ascii_filenames_details",
+                        "Ensures compatibility with strict filesystems",
+                    ),
+                    onSet = { v ->
+                        appState.settingsStore.update {
+                            it.copy(appExtra = it.appExtra.copy(disallowNonAsciiFilenames = v))
+                        }
+                    },
+                ),
+                rememberSwitchPref(
+                    key = "pref_enable_chapter_name_hash",
+                    checked = settings.enableChapterNameHash,
+                    title = stringRes("pref_enable_chapter_name_hash", "Enable chapter name hash suffix"),
+                    subtitle = stringRes(
+                        "pref_enable_chapter_name_hash_details",
+                        "Avoids collisions between similarly named chapters",
+                    ),
+                    onSet = { v ->
+                        appState.settingsStore.update {
+                            it.copy(appExtra = it.appExtra.copy(enableChapterNameHash = v))
+                        }
+                    },
+                ),
+            ),
+        ),
+        // Group 4: Reader
+        Preference.PreferenceGroup(
+            title = stringRes("pref_category_reader", "Reader"),
+            preferenceItems = listOf(
+                rememberSwitchPref(
+                    key = "pref_high_quality_renderer",
+                    checked = settings.highQualityRenderer,
+                    title = stringRes("pref_high_quality_renderer", "High quality renderer"),
+                    onSet = { v ->
+                        appState.settingsStore.update {
+                            it.copy(appExtra = it.appExtra.copy(highQualityRenderer = v))
+                        }
+                    },
+                ),
+            ),
+        ),
+        // Group 5: Extensions
+        Preference.PreferenceGroup(
+            title = stringRes("label_extensions", "Extensions"),
+            preferenceItems = listOf(
+                Preference.PreferenceItem.TextPreference(
+                    title = stringRes("ext_revoke_trust", "Revoke trusted unknown extensions"),
+                    onClick = {
+                        val revoked = appState.extensionManager.revokeAllExtensionTrust()
+                        appState.showMessage("$clearedMsg: $revoked")
+                    },
+                ),
+            ),
+        ),
+        // Group 6: Data saver
         Preference.PreferenceGroup(
             title = stringRes("data_saver", "Data saver"),
             preferenceItems = dataSaverItems,
