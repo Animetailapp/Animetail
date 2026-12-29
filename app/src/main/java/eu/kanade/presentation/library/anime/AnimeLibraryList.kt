@@ -62,10 +62,10 @@ internal fun AnimeLibraryList(
                     lastModified = anime.coverLastModified,
                 ),
                 badge = {
-                    DownloadsBadge(count = libraryItem.downloadCount)
-                    UnviewedBadge(count = libraryItem.unseenCount)
+                    DownloadsBadge(count = libraryItem.badges.downloadCount)
+                    UnviewedBadge(count = libraryItem.badges.unseenCount)
                     LanguageBadge(
-                        isLocal = libraryItem.isLocal,
+                        isLocal = libraryItem.badges.isLocal,
                         sourceLanguage = libraryItem.badges.sourceLanguage,
                     )
                 },
