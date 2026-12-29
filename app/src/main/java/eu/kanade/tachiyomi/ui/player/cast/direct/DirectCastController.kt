@@ -6,6 +6,7 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import eu.kanade.tachiyomi.ui.player.cast.CastPlaybackSpeed
+import eu.kanade.tachiyomi.ui.player.cast.CastProgressSync
 import eu.kanade.tachiyomi.ui.player.cast.CastProxyService
 import eu.kanade.tachiyomi.ui.player.cast.CastTriedServers
 import eu.kanade.tachiyomi.ui.player.cast.CastVideoUrl
@@ -215,7 +216,8 @@ class DirectCastController(
 
     /** Loads the current video again, after it finished or failed. */
     suspend fun replayCurrent() {
-        _queue.value.current?.let { load(it) }
+        val item = _queue.value.current ?: return
+        if (state.value?.isFinished == true) load(item, startSeconds = 0.0) else loadWhereLeft(item)
     }
 
     fun startDiscovery() = discovery.start(scope)
@@ -354,17 +356,17 @@ class DirectCastController(
     }
 
     suspend fun skipToNext() {
-        _queue.value.next?.let { load(it) }
+        _queue.value.next?.let { loadWhereLeft(it) }
     }
 
     /** Goes back to the video played before, or to the start of this one when it is the first. */
     suspend fun skipToPrevious() {
         val previous = _queue.value.previous
-        if (previous != null) load(previous) else _session.value?.seek(0.0)
+        if (previous != null) loadWhereLeft(previous) else _session.value?.seek(0.0)
     }
 
     suspend fun jumpTo(itemId: Int) {
-        _queue.value.items.firstOrNull { it.id == itemId }?.let { load(it) }
+        _queue.value.items.firstOrNull { it.id == itemId }?.let { loadWhereLeft(it) }
     }
 
     fun removeFromQueue(itemId: Int) = _queue.update { it.remove(itemId) }
@@ -383,7 +385,7 @@ class DirectCastController(
         val (queue, item) = _queue.value.takeRemoved(itemId)
         item ?: return
         _queue.value = queue
-        load(item)
+        loadWhereLeft(item)
     }
 
     /** Sets the speed of what plays now; see [CastPlaybackSpeed] for when it starts over. */
@@ -391,6 +393,15 @@ class DirectCastController(
         playerPreferences.castPlaybackSpeed().set(speed)
         if (state.value?.media != null) _session.value?.setPlaybackRate(speed.toDouble())
     }
+
+    // The request keeps where the episode was when it was queued, and it may have played since.
+    private suspend fun loadWhereLeft(item: DirectCastItem) {
+        CastProgressSync.saveBeforeLeaving(appContext)
+        load(item, savedStartSeconds(item))
+    }
+
+    private suspend fun savedStartSeconds(item: DirectCastItem): Double? =
+        item.episodeId?.let { episodeSender.savedPositionMs(it) }?.let { it / 1000.0 }
 
     // A queued video loads at the speed chosen now, not the one it was queued with. Picking one while
     // the device is lost connects to it again first.
@@ -465,7 +476,7 @@ class DirectCastController(
 
     private fun playQueued(item: DirectCastItem, startSeconds: Double? = null) = scope.launch {
         try {
-            load(item, startSeconds)
+            load(item, startSeconds ?: savedStartSeconds(item))
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             logcat(LogPriority.ERROR, e) { "Direct cast: couldn't play the next queued video" }

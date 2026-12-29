@@ -23,6 +23,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.double
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.jupiter.api.AfterEach
@@ -33,9 +34,9 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import tachiyomi.core.common.preference.InMemoryPreferenceStore
 
-/** What happens to an episode the receiver refuses to play. */
+/** How queued episodes are sent: where they were left, with a working link and again when the receiver refuses them. */
 @OptIn(ExperimentalCoroutinesApi::class)
-class DirectCastRefusalTest {
+class DirectCastSendingTest {
 
     private val main = newSingleThreadContext("main")
     private val tv = FakeCastReceiver()
@@ -53,6 +54,7 @@ class DirectCastRefusalTest {
         every { any<Context>().toast(any<StringResource>(), any(), any()) } returns
             mockk<Toast>()
         coEvery { anyConstructed<EpisodeCastSender>().linkWorks(any()) } returns true
+        coEvery { anyConstructed<EpisodeCastSender>().savedPositionMs(any()) } returns null
         controller = DirectCastController(context, PlayerPreferences(InMemoryPreferenceStore()))
     }
 
@@ -91,6 +93,18 @@ class DirectCastRefusalTest {
         val queue = controller.queue.value
         assertEquals(listOf("two"), queue.items.filter { it.id in queue.failedIds }.map { it.contentId })
         assertEquals(3, queue.items.size)
+    }
+
+    @Test
+    fun `going back to an episode continues where it was left`() = runBlocking {
+        queueEpisodes("one", "two")
+        controller.skipToNext()
+        coEvery { anyConstructed<EpisodeCastSender>().savedPositionMs(1) } returns 390_000
+
+        controller.skipToPrevious()
+
+        assertEquals(listOf("one", "two", "one"), sentVideos())
+        assertEquals(390.0, tv.loads.last().getValue("currentTime").jsonPrimitive.double)
     }
 
     @Test
