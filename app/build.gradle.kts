@@ -201,8 +201,10 @@ kotlin {
 }
 
 dependencies {
-    implementation(projects.i18n)
+    // Both modules have some strings with the same name and Android keeps those of the first one:
+    // the texts in i18nAniyomi also cover anime
     implementation(projects.i18nAniyomi)
+    implementation(projects.i18n)
     // TAIL
     implementation(projects.i18nTail)
     // TAIL
@@ -342,6 +344,7 @@ dependencies {
     implementation(libs.leakCanary.plumber)
 
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.okhttp.mockwebserver)
     testRuntimeOnly(libs.junit.platform.launcher)
 
     // mpv-android

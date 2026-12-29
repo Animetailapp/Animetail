@@ -15,6 +15,7 @@ import eu.kanade.tachiyomi.data.download.anime.model.AnimeDownload
 import eu.kanade.tachiyomi.data.download.anime.videoLabel
 import eu.kanade.tachiyomi.ui.download.DownloadQueueEntry
 import eu.kanade.tachiyomi.ui.download.DownloadQueueSection
+import eu.kanade.tachiyomi.ui.download.QueueActivity
 import eu.kanade.tachiyomi.ui.download.moveToEdge
 import eu.kanade.tachiyomi.ui.download.reconcileQueueOrder
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.HosterState
@@ -61,6 +62,8 @@ class AnimeDownloadQueueViewModel(
 
     val isDownloaderRunning = downloadManager.isDownloaderRunning
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5.seconds), false)
+
+    fun queueActivity() = QueueActivity.of(downloadManager.queueState.value, downloadManager.isRunning)
 
     /** Smoothed rates of the downloads transferring, by episode id; only touched by [queueProgress]. */
     private val estimates = HashMap<Long, TransferEstimate>()

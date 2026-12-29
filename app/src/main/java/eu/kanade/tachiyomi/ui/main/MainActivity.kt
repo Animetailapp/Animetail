@@ -91,6 +91,7 @@ import eu.kanade.presentation.components.libraryprogress.LibraryProgressBannerBa
 import eu.kanade.presentation.more.AppMigratingScreen
 import eu.kanade.presentation.more.settings.screen.browse.ExtensionStoreDeepLinkEvent
 import eu.kanade.presentation.more.settings.screen.openSettings
+import eu.kanade.presentation.more.settings.screen.player.PlayerSettingsSubtitleScreen
 import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.animesource.model.Hoster
 import eu.kanade.tachiyomi.animesource.model.Video
@@ -870,6 +871,11 @@ class MainActivity : BaseActivity() {
                 null
             }
 
+            Constants.SHORTCUT_SUBTITLE_SETTINGS -> {
+                navigator.push(PlayerSettingsSubtitleScreen)
+                null
+            }
+
             Intent.ACTION_APPLICATION_PREFERENCES -> {
                 navigator.popToRoot()
                 navigator.openSettings(twoPane = resources.configuration.isTabletUi())
@@ -1000,6 +1006,11 @@ class MainActivity : BaseActivity() {
         const val SAVED_STATE_EPISODE_KEY = "saved_state_episode_key"
 
         private var externalPlayerResult: ActivityResultLauncher<Intent>? = null
+
+        fun subtitleSettingsIntent(context: Context): Intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+            action = Constants.SHORTCUT_SUBTITLE_SETTINGS
+        }
 
         suspend fun startPlayerActivity(
             context: Context,

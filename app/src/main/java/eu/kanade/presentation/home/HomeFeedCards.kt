@@ -176,7 +176,7 @@ fun MediaPosterCard(
         )
 
         Text(
-            text = item.subtitle,
+            text = item.subtitleText(),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,

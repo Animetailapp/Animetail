@@ -85,7 +85,11 @@ fun DownloadsTab() {
         derivedStateOf { mangaDownloadList.sumOf { it.downloads.size } }
     }
 
-    val state = rememberPagerState { 2 }
+    val state = rememberPagerState(
+        initialPage = remember {
+            initialQueuePage(anime = animeViewModel.queueActivity(), manga = mangaScreenModel.queueActivity())
+        },
+    ) { 2 }
     val snackbarHostState = remember { SnackbarHostState() }
 
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
@@ -123,10 +127,11 @@ fun DownloadsTab() {
                             modifier = Modifier.weight(1f, false),
                             overflow = TextOverflow.Ellipsis,
                         )
-                        if (animeDownloadCount > 0) {
+                        val downloadCount = animeDownloadCount + mangaDownloadCount
+                        if (downloadCount > 0) {
                             val pillAlpha = if (isSystemInDarkTheme()) 0.12f else 0.08f
                             Pill(
-                                text = "$animeDownloadCount",
+                                text = "$downloadCount",
                                 modifier = Modifier.padding(start = 4.dp),
                                 color = MaterialTheme.colorScheme.onBackground
                                     .copy(alpha = pillAlpha),
@@ -242,7 +247,7 @@ fun DownloadsTab() {
                         onClick = { scope.launch { state.animateScrollToPage(1) } },
                         text = {
                             TabText(
-                                text = stringResource(AYMR.strings.manga),
+                                text = stringResource(AYMR.strings.label_manga),
                                 badgeCount = mangaDownloadCount,
                             )
                         },

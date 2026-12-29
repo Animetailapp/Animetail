@@ -154,6 +154,7 @@ class ExternalIntents(context: Context) {
                 setDataAndTypeAndNormalize(videoUrl, getMime(videoUrl))
                 addExtrasAndFlags(context, this)
                 addVideoHeaders(false, video, this)
+                addSubtitles(context, video)
             }
         } else {
             getIntentForPackage(pkgName, context, videoUrl, video)
@@ -291,25 +292,26 @@ class ExternalIntents(context: Context) {
             setDataAndType(uri, "video/*")
             addExtrasAndFlags(context, this)
             addVideoHeaders(true, video, this)
-
-            // Add support for Subtitles to external players
-
-            val localLangName = LocaleHelper.getSimpleLocaleDisplayName()
-            val subtitles = readableSubtitles(context, video)
-            val subtitleUris = subtitles.map { (_, uri) -> uri }
-            val requestedSubtitle = subtitles.firstOrNull { (track, _) -> track.lang.contains(localLangName, true) }
-                ?: subtitles.firstOrNull()
-            val requestedUri = requestedSubtitle?.second
-            grantReadAccess(context, subtitleUris)
-
-            // Just, Next, MX Player, mpv
-            putExtra("subs", subtitleUris.toTypedArray())
-            putExtra("subs.name", subtitles.map { (track, _) -> track.lang }.toTypedArray())
-            putExtra("subs.enable", requestedUri?.let { arrayOf(it) } ?: emptyArray())
-
-            // VLC - seems to only work for local sub files
-            requestedUri?.let { putExtra("subtitles_location", it.toString()) }
+            addSubtitles(context, video)
         }
+    }
+
+    private fun Intent.addSubtitles(context: Context, video: Video) {
+        val localLangName = LocaleHelper.getSimpleLocaleDisplayName()
+        val subtitles = readableSubtitles(context, video)
+        val subtitleUris = subtitles.map { (_, uri) -> uri }
+        val requestedSubtitle = subtitles.firstOrNull { (track, _) -> track.lang.contains(localLangName, true) }
+            ?: subtitles.firstOrNull()
+        val requestedUri = requestedSubtitle?.second
+        grantReadAccess(context, subtitleUris)
+
+        // Just, Next, MX Player, mpv
+        putExtra("subs", subtitleUris.toTypedArray())
+        putExtra("subs.name", subtitles.map { (track, _) -> track.lang }.toTypedArray())
+        putExtra("subs.enable", requestedUri?.let { arrayOf(it) } ?: emptyArray())
+
+        // VLC - seems to only work for local sub files
+        requestedUri?.let { putExtra("subtitles_location", it.toString()) }
     }
 
     // Leaves out the subtitles that can't be shared: the player couldn't open them, and Android can refuse

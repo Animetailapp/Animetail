@@ -84,9 +84,17 @@ import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadCache
 import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadManager
 import eu.kanade.tachiyomi.data.download.anime.model.AnimeDownload
 import eu.kanade.tachiyomi.data.download.anime.model.episodeProgress
+import eu.kanade.tachiyomi.data.download.anime.videoLabel
 import eu.kanade.tachiyomi.data.saver.Image
 import eu.kanade.tachiyomi.data.saver.ImageSaver
 import eu.kanade.tachiyomi.data.saver.Location
+import eu.kanade.tachiyomi.data.subtitle.EpisodeSubtitles
+import eu.kanade.tachiyomi.data.subtitle.OnlineSubtitles
+import eu.kanade.tachiyomi.data.subtitle.StoredSubtitle
+import eu.kanade.tachiyomi.data.subtitle.SubtitleException
+import eu.kanade.tachiyomi.data.subtitle.SubtitleQuery
+import eu.kanade.tachiyomi.data.subtitle.SubtitleResult
+import eu.kanade.tachiyomi.data.subtitle.SubtitleSearch
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.data.track.anilist.Anilist
 import eu.kanade.tachiyomi.data.track.myanimelist.MyAnimeList
@@ -94,8 +102,10 @@ import eu.kanade.tachiyomi.ui.player.cache.VideoCacheProxy
 import eu.kanade.tachiyomi.ui.player.cast.CastProgressSync
 import eu.kanade.tachiyomi.ui.player.cast.EpisodeProgressWrites
 import eu.kanade.tachiyomi.ui.player.controls.LIVE_SEEK_INTERVAL_MS
+import eu.kanade.tachiyomi.ui.player.controls.VideoZoom
 import eu.kanade.tachiyomi.ui.player.controls.components.IndexedSegment
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.HosterState
+import eu.kanade.tachiyomi.ui.player.controls.components.sheets.OnlineSubtitlesState
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.PriorityChoice
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.VideoDownloadState
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.getChangedAt
@@ -149,7 +159,9 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
@@ -264,6 +276,8 @@ class PlayerViewModel(
     private val trackerManager: TrackerManager,
     private val json: Json,
     private val discordActivityLog: DiscordActivityLog,
+    private val onlineSubtitles: OnlineSubtitles,
+    private val episodeSubtitles: EpisodeSubtitles,
 ) : ViewModel() {
 
     @AssistedFactory
@@ -291,6 +305,8 @@ class PlayerViewModel(
         it.setOptionString("icc-cache-dir", cachePath)
         it.setOptionString("keep-open", "yes")
     }
+
+    internal val videoZoom = VideoZoom(mpv)
 
     // Playback opened through the video cache proxy; if it fails, it's retried once without it. Kept
     // here so a recreated activity still knows which playback to retry.
@@ -626,7 +642,9 @@ class PlayerViewModel(
             mpv.setPropertyBoolean("secondary-sid", false)
             updateSubtitle(-1, -1)
         } else {
-            initialSubtitle(subtitleTracks.value)?.let {
+            val preferredSubtitle = onlineSubtitleTrack().takeIf { onlineSubtitle?.isPicked == true }
+                ?: initialSubtitle(subtitleTracks.value)
+            preferredSubtitle?.let {
                 if (mpv.getPropertyInt("sid") != it.id) {
                     mpv.setPropertyInt("sid", it.id)
                 } else {
@@ -817,7 +835,115 @@ class PlayerViewModel(
             mpv.setPropertyInt("sid", primary)
         }
         val subtitle = subtitleTracks.value.firstOrNull { it.id == primary }
+        val isOnlineSubtitle = subtitle != null && subtitle == onlineSubtitleTrack()
+        rememberOnlineSubtitleSelected(isOnlineSubtitle)
+        // It is only for this episode, so the choice for the others stays
+        if (isOnlineSubtitle) return rememberSubtitlesOn()
         rememberTracks { it.copy(subtitle = subtitle?.let(RememberedTrack::of) ?: RememberedTrack.OFF) }
+    }
+
+    private val _onlineSubtitlesState = MutableStateFlow(OnlineSubtitlesState())
+    val onlineSubtitlesState = _onlineSubtitlesState.asStateFlow()
+    private var onlineSubtitlesJob: Job? = null
+    private var onlineSubtitlesEpisode: String? = null
+
+    /** The online subtitle added to the playing video, if any. */
+    @Volatile
+    private var onlineSubtitle: StoredSubtitle? = null
+    private val onlineSubtitleTitle by lazy { context.stringResource(TLMR.strings.online_subtitles) }
+
+    /** Opens the online subtitle search, and searches the current episode unless that was done. */
+    fun openOnlineSubtitles() {
+        showSheet(Sheets.OnlineSubtitles)
+        val anime = currentAnime.value ?: return
+        val episode = currentEpisode.value?.toDomainEpisode() ?: return
+        val state = onlineSubtitlesState.value
+        val isSameEpisode = onlineSubtitlesEpisode == episode.url
+        val hasProviders = onlineSubtitles.hasProviders
+        // Failed searches are tried again: the key may have been corrected
+        val isDone = state.isSearching || state.search?.failures?.isEmpty() == true || state.downloading != null
+        if (isSameEpisode && state.hasProviders && isDone) return
+
+        onlineSubtitlesEpisode = episode.url
+        val query = state.query.takeIf { isSameEpisode }
+        onlineSubtitlesJob?.cancel()
+        _onlineSubtitlesState.update { OnlineSubtitlesState(hasProviders = hasProviders, query = query) }
+        if (!hasProviders) return
+        onlineSubtitlesJob = viewModelScope.launchIO {
+            search(query ?: onlineSubtitles.queryFor(anime, episode))
+        }
+    }
+
+    fun searchOnlineSubtitles(query: SubtitleQuery) {
+        onlineSubtitlesJob?.cancel()
+        onlineSubtitlesJob = viewModelScope.launchIO { search(query) }
+    }
+
+    private suspend fun search(query: SubtitleQuery) {
+        _onlineSubtitlesState.update { OnlineSubtitlesState(query = query, isSearching = true) }
+        val search = onlineSubtitles.search(query)
+        currentCoroutineContext().ensureActive()
+        _onlineSubtitlesState.update { it.copy(isSearching = false, search = search) }
+    }
+
+    /** Downloads [result], keeps it for the current episode and switches to it. */
+    fun pickOnlineSubtitle(result: SubtitleResult) {
+        val anime = currentAnime.value ?: return
+        val episode = currentEpisode.value?.toDomainEpisode() ?: return
+        _onlineSubtitlesState.update { it.copy(downloading = result, downloadFailure = null) }
+        onlineSubtitlesJob?.cancel()
+        onlineSubtitlesJob = viewModelScope.launchIO {
+            try {
+                val subtitle = onlineSubtitles.pick(result, anime, episode, currentSource.value)
+                _onlineSubtitlesState.update { it.copy(downloading = null) }
+                withUIContext {
+                    if (currentEpisode.value?.id != episode.id) return@withUIContext
+                    subtitleTracks.value.filter { it.name == onlineSubtitleTitle }
+                        .forEach { mpv.command("sub-remove", it.id.toString()) }
+                    if (addOnlineSubtitle(subtitle, "select")) rememberSubtitlesOn()
+                    if (sheetShown.value == Sheets.OnlineSubtitles) dismissSheet()
+                }
+            } catch (e: SubtitleException) {
+                val failure = SubtitleSearch.Failure(result.provider, e.reason)
+                _onlineSubtitlesState.update { it.copy(downloading = null, downloadFailure = failure) }
+            }
+        }
+    }
+
+    /** The subtitle kept for the current episode, for [addStoredOnlineSubtitle] to add to the video just opened. */
+    suspend fun findStoredOnlineSubtitle(): StoredSubtitle? {
+        onlineSubtitle = null
+        val anime = currentAnime.value ?: return null
+        val episode = currentEpisode.value?.toDomainEpisode() ?: return null
+        return episodeSubtitles.find(anime, episode, currentSource.value)
+    }
+
+    /** Adds [subtitle] to the video just opened, without selecting it. */
+    fun addStoredOnlineSubtitle(subtitle: StoredSubtitle) {
+        addOnlineSubtitle(subtitle, "auto")
+    }
+
+    private fun addOnlineSubtitle(subtitle: StoredSubtitle, flag: String): Boolean {
+        val path = subtitle.uri.resolveUri(context) ?: return false
+        mpv.command("sub-add", path, flag, onlineSubtitleTitle, subtitle.language)
+        onlineSubtitle = subtitle
+        return true
+    }
+
+    private fun onlineSubtitleTrack(): VideoTrack? {
+        if (onlineSubtitle == null) return null
+        return subtitleTracks.value.lastOrNull { it.name == onlineSubtitleTitle }
+    }
+
+    private fun rememberOnlineSubtitleSelected(isSelected: Boolean) {
+        if (onlineSubtitle == null) return
+        val anime = currentAnime.value ?: return
+        val episode = currentEpisode.value?.toDomainEpisode() ?: return
+        trackChoiceWrites.trySend { episodeSubtitles.setSelected(anime, episode, isSelected) }
+    }
+
+    private fun rememberSubtitlesOn() {
+        rememberTracks { tracks -> tracks.copy(subtitle = tracks.subtitle?.takeUnless { it.off }) }
     }
 
     /** The tracks last picked in the current source, unless remembering them is turned off. */
@@ -1151,8 +1277,14 @@ class PlayerViewModel(
         playerPreferences.autoplayEnabled().set(value)
     }
 
+    fun resetVideoZoom() {
+        videoZoom.reset()
+        playerUpdate.update { PlayerUpdates.ShowText("100%") }
+    }
+
     @Suppress("DEPRECATION")
     fun changeVideoAspect(aspect: VideoAspect) {
+        videoZoom.reset()
         mpv.applyVideoAspect(aspect, videoSurfaceAspect())
         playerPreferences.aspectState().set(aspect)
         playerUpdate.update { PlayerUpdates.AspectRatio }
@@ -2227,6 +2359,7 @@ class PlayerViewModel(
 
     /** Called once mpv opened the current video, which is then remembered for the episode. */
     fun onFileLoaded() {
+        videoZoom.reset()
         videoBeforeManualPick = null
         if (incognitoMode || !playerPreferences.rememberLastVideo().get()) return
         val source = currentSource.value as? AnimeHttpSource ?: return
@@ -2681,9 +2814,8 @@ class PlayerViewModel(
     fun onVideoDownloadClicked(hosterIndex: Int, videoIndex: Int) {
         val anime = currentAnime.value ?: return
         val episode = currentEpisode.value?.toDomainEpisode() ?: return
-        val video = (_hosterState.value.getOrNull(hosterIndex) as? HosterState.Ready)
-            ?.videoList?.getOrNull(videoIndex)
-            ?: return
+        val hoster = _hosterState.value.getOrNull(hosterIndex) as? HosterState.Ready ?: return
+        val video = hoster.videoList.getOrNull(videoIndex) ?: return
 
         // The downloader keeps a single download per episode and ignores the episode while it's
         // queued, so a failed download has to leave the queue before another video can be tried.
@@ -2716,7 +2848,12 @@ class PlayerViewModel(
                 eventChannel.trySend(Event.ShowToast(context.stringResource(AYMR.strings.no_available_videos)))
                 return@launchIO
             }
-            downloadManager.downloadEpisodes(anime, listOf(episode), video = resolvedVideo)
+            downloadManager.downloadEpisodes(
+                anime,
+                listOf(episode),
+                video = resolvedVideo,
+                videoLabel = videoLabel(hoster.name, video.videoTitle),
+            )
         }
     }
 

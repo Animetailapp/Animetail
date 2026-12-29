@@ -228,6 +228,11 @@ data object PlayerSettingsGesturesScreen : SearchableSettings {
                         .toPersistentMap(),
                     title = stringResource(TLMR.strings.pref_long_press_gesture),
                 ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = gesturePreferences.pinchToZoom(),
+                    title = stringResource(TLMR.strings.pref_pinch_to_zoom),
+                    subtitle = stringResource(TLMR.strings.pref_pinch_to_zoom_summary),
+                ),
             ),
         )
     }

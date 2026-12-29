@@ -28,6 +28,8 @@ import com.github.skydoves.colorpicker.compose.ColorEnvelope
 import com.github.skydoves.colorpicker.compose.ColorPickerController
 import com.github.skydoves.colorpicker.compose.HsvColorPicker
 import eu.kanade.domain.ui.model.AppTheme
+import tachiyomi.i18n.tail.TLMR
+import tachiyomi.presentation.core.i18n.stringResource
 import kotlin.math.roundToInt
 
 @Composable
@@ -104,7 +106,7 @@ internal fun ThemeColorPickerWidget(
                             .padding(vertical = 8.dp)
                             .height(48.dp),
                         content = {
-                            Text("Confirm Color")
+                            Text(stringResource(TLMR.strings.action_confirm_color))
                         },
                     )
                 }
