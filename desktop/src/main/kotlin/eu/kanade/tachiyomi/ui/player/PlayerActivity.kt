@@ -1028,6 +1028,7 @@ fun EmbeddedPlayerScreen(
             singleClickJob?.cancel()
             osdClearJob?.cancel()
             runCatching { lanRelay.stop() }
+            runCatching { appState.stopSourceHttpServer() }
             appState.setFullscreen(false)
             appState.setAlwaysOnTop(false)
             if (settings.clearVideoCacheWhenDone) {

@@ -502,11 +502,17 @@ class ExtensionManager(
                 ),
             )
         }
+        val src = animeSourcesMap[entry.sourceId] ?: return@withContext emptyList()
+        runCatching { src.createHttpServer() }.getOrNull()?.let { server ->
+            runCatching { eu.kanade.tachiyomi.data.player.service.HttpServerService.start(server) }
+        }
         if (ttlHours > 0) {
             val cached = hosterCache.get(entry.sourceId, episode.url, ttlHours)
-            if (!cached.isNullOrEmpty()) return@withContext cached
+            val hasEphemeralLocalUrl = cached?.any {
+                it.videoUrl.startsWith("http://127.0.0.1") || it.videoUrl.startsWith("http://localhost")
+            } == true
+            if (!cached.isNullOrEmpty() && !hasEphemeralLocalUrl) return@withContext cached
         }
-        val src = animeSourcesMap[entry.sourceId] ?: return@withContext emptyList()
         val sEp = SEpisode.create().apply {
             url = episode.url
             name = episode.name
