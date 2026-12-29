@@ -134,6 +134,24 @@ import com.animetail.desktop.ui.components.LogoHeader
 import com.animetail.desktop.ui.components.SwitchPreferenceWidget
 import com.animetail.desktop.ui.components.TextPreferenceWidget
 import com.animetail.desktop.ui.components.formatRelativeDateTime
+import eu.kanade.tachiyomi.core.common.Constants
+import mihon.feature.support.SupportUsScreen
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.automirroredrounded.Help
+import mihon.icons.materialsymbols.automirroredrounded.Label
+import mihon.icons.materialsymbols.rounded.CloudOff
+import mihon.icons.materialsymbols.rounded.Download
+import mihon.icons.materialsymbols.rounded.Folder
+import mihon.icons.materialsymbols.rounded.Info
+import mihon.icons.materialsymbols.rounded.QueryStats
+import mihon.icons.materialsymbols.rounded.Settings
+import mihon.icons.materialsymbols.rounded.Storage
+import mihon.icons.materialsymbols.rounded.VolunteerActivism
+import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.SyncProblem
+import androidx.compose.material.icons.outlined.VideoSettings
+import java.awt.Desktop
+import java.net.URI
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -151,8 +169,13 @@ fun MoreScreen(appState: DesktopAppState) {
     val settings by appState.settingsStore.settings.collectAsState()
     val downloadQueue by appState.downloadManager.queue.collectAsState()
     val dbVersion by appState.db.changes.collectAsState()
-    var showStreamDialog by remember { mutableStateOf(false) }
+    var showSupportUs by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
+
+    if (showSupportUs) {
+        SupportUsScreen(onBack = { showSupportUs = false })
+        return
+    }
 
     val pendingQueueCount = remember(downloadQueue) {
         downloadQueue.count { it.status != DownloadStatus.COMPLETED }
@@ -178,7 +201,7 @@ fun MoreScreen(appState: DesktopAppState) {
                 SwitchPreferenceWidget(
                     title = stringRes("label_downloaded_only", "Downloaded only"),
                     subtitle = stringRes("downloaded_only_summary", "Filters all entries in your library"),
-                    icon = Icons.Default.CloudOff,
+                    icon = MaterialSymbols.Rounded.CloudOff,
                     checked = settings.downloadedOnly,
                     onCheckedChanged = { enabled ->
                         appState.settingsStore.update { it.copy(appExtra = it.appExtra.copy(downloadedOnly = enabled)) }
@@ -198,9 +221,9 @@ fun MoreScreen(appState: DesktopAppState) {
 
             item {
                 TextPreferenceWidget(
-                    title = stringRes("label_downloaded", "Downloaded"),
-                    subtitle = stringRes("pref_category_downloads", "Downloads"),
-                    icon = Icons.Default.DownloadForOffline,
+                    title = stringRes("downloads_library_title", "Downloads"),
+                    subtitle = stringRes("downloads_more_summary", "Anime and manga saved on this device"),
+                    icon = MaterialSymbols.Rounded.Folder,
                     onClick = { appState.push(DesktopRoute.DownloadsLibrary) },
                 )
                 val queueSubtitle = when {
@@ -210,90 +233,80 @@ fun MoreScreen(appState: DesktopAppState) {
 
                     pendingQueueCount > 0 -> "$pendingQueueCount"
 
-                    else -> stringRes("desktop_download_queue_empty", "No active downloads")
+                    else -> null
                 }
                 TextPreferenceWidget(
                     title = stringRes("label_download_queue", "Download queue"),
                     subtitle = queueSubtitle,
-                    icon = Icons.Default.Download,
+                    icon = MaterialSymbols.Rounded.Download,
                     onClick = { appState.push(DesktopRoute.DownloadQueue) },
                 )
                 TextPreferenceWidget(
-                    title = stringRes("label_storage", "Storage"),
-                    subtitle = formatBytes(totalStorageBytes),
-                    icon = Icons.Default.Storage,
-                    onClick = { appState.push(DesktopRoute.Storage) },
-                )
-                TextPreferenceWidget(
-                    title = stringRes("categories", "Categories"),
-                    subtitle = stringRes("action_edit_categories", "Edit categories"),
-                    icon = Icons.AutoMirrored.Filled.Label,
+                    title = stringRes("general_categories", "Categories"),
+                    icon = MaterialSymbols.AutoMirroredRounded.Label,
                     onClick = { appState.push(DesktopRoute.CategoriesManager) },
                 )
                 TextPreferenceWidget(
                     title = stringRes("label_stats", "Statistics"),
-                    subtitle = stringRes("label_overview_section", "Overview"),
-                    icon = Icons.Default.BarChart,
+                    icon = MaterialSymbols.Rounded.QueryStats,
                     onClick = { appState.push(DesktopRoute.Stats) },
                 )
                 TextPreferenceWidget(
                     title = stringRes("label_library_update_errors", "Library update errors"),
-                    subtitle = stringRes("action_show_errors", "Tap to see details"),
-                    icon = Icons.Default.ErrorOutline,
+                    icon = Icons.Outlined.SyncProblem,
                     onClick = { appState.push(DesktopRoute.LibraryUpdateErrors) },
                 )
                 TextPreferenceWidget(
                     title = stringRes("network_stream", "Network stream"),
-                    subtitle = "HTTP / HLS / MKV / magnet",
-                    icon = Icons.Default.Stream,
-                    onClick = { showStreamDialog = true },
+                    subtitle = stringRes("network_stream_summary", "Play a direct link in the integrated player"),
+                    icon = Icons.Outlined.Link,
+                    onClick = { appState.push(DesktopRoute.NetworkStream) },
                 )
                 TextPreferenceWidget(
-                    title = stringRes("label_migration", "Migrate"),
-                    subtitle = stringRes("desktop_mass_migration", "Mass migration"),
-                    icon = Icons.Default.SwapHoriz,
-                    onClick = { appState.push(DesktopRoute.Migration()) },
+                    title = stringRes("label_data_storage", "Data and storage"),
+                    subtitle = formatBytes(totalStorageBytes),
+                    icon = MaterialSymbols.Rounded.Storage,
+                    onClick = { appState.push(DesktopRoute.Settings("DATA")) },
                 )
                 HorizontalDivider()
             }
 
             item {
-                if (settings.appLockEnabled && settings.appLockPinHash.isNotBlank()) {
-                    TextPreferenceWidget(
-                        title = stringRes("lock_with_biometrics", "Lock app"),
-                        subtitle = stringRes("pref_category_security", "Security and privacy"),
-                        icon = Icons.Default.Lock,
-                        onClick = { appState.lockApp() },
-                    )
-                }
                 TextPreferenceWidget(
                     title = stringRes("label_settings", "Settings"),
-                    subtitle = stringRes("pref_category_appearance", "Appearance") + " • " +
-                        stringRes("pref_category_reader", "Reader") + " • " +
-                        stringRes("label_data_storage", "Data and storage"),
-                    icon = Icons.Default.Settings,
+                    icon = MaterialSymbols.Rounded.Settings,
                     onClick = { appState.push(DesktopRoute.Settings()) },
+                )
+                TextPreferenceWidget(
+                    title = stringRes("label_player_settings", "Player settings"),
+                    icon = Icons.Outlined.VideoSettings,
+                    onClick = { appState.push(DesktopRoute.Settings("PLAYER")) },
+                )
+                TextPreferenceWidget(
+                    title = stringRes("label_support_us", "Support us"),
+                    icon = MaterialSymbols.Rounded.VolunteerActivism,
+                    onClick = { showSupportUs = true },
                 )
                 TextPreferenceWidget(
                     title = stringRes("pref_category_about", "About"),
                     subtitle = "${stringRes("desktop_app_title", "Animetail Desktop")} v${DesktopAppState.APP_VERSION}",
-                    icon = Icons.Default.Info,
+                    icon = MaterialSymbols.Rounded.Info,
                     onClick = { appState.push(DesktopRoute.Settings("ABOUT")) },
+                )
+                TextPreferenceWidget(
+                    title = stringRes("label_help", "Help"),
+                    icon = MaterialSymbols.AutoMirroredRounded.Help,
+                    onClick = {
+                        runCatching {
+                            if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
+                                Desktop.getDesktop().browse(URI(Constants.URL_HELP))
+                            }
+                        }
+                    },
                 )
             }
         }
         DesktopVerticalScrollbar(listState)
-    }
-
-    if (showStreamDialog) {
-        NetworkStreamDialog(
-            appState = appState,
-            onPlay = { title, url, headers ->
-                showStreamDialog = false
-                appState.openDirectStream(title, url, headers)
-            },
-            onDismiss = { showStreamDialog = false },
-        )
     }
 }
 
