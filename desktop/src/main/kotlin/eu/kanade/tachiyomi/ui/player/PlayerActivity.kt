@@ -1057,6 +1057,25 @@ fun EmbeddedPlayerScreen(
         focusRequester.requestFocus()
     }
 
+    val blankCursor = remember {
+        runCatching {
+            val img = java.awt.image.BufferedImage(1, 1, java.awt.image.BufferedImage.TYPE_INT_ARGB)
+            java.awt.Toolkit.getDefaultToolkit().createCustomCursor(img, java.awt.Point(0, 0), "blank")
+        }.getOrNull()
+    }
+    LaunchedEffect(barsHidden, state.isPlaying) {
+        val hideCursor = barsHidden && state.isPlaying
+        val targetCursor = if (hideCursor && blankCursor != null) {
+            blankCursor
+        } else {
+            java.awt.Cursor.getDefaultCursor()
+        }
+        javax.swing.SwingUtilities.invokeLater {
+            videoCanvas.cursor = targetCursor
+            javax.swing.SwingUtilities.getWindowAncestor(videoCanvas)?.cursor = targetCursor
+        }
+    }
+
     // Auto-hide controls on mouse idle while playing (respecting `playerHideControls` & `playerTimeToDisappearSec`)
     LaunchedEffect(
         lastActivityMs,
@@ -1416,16 +1435,25 @@ fun EmbeddedPlayerScreen(
                 null
             }
             val s = LocaleManager.currentStrings.value
+            val failedVideo = videos.getOrNull(selectedVideoIdx)
+            val errDetail = state.errorMessage?.takeIf { it.isNotBlank() }
+                ?: s.getOrDefault("player_hoster_failed", "Failed to load videos")
+            runCatching {
+                com.animetail.desktop.core.CrashLogger.log(
+                    appState.paths,
+                    "libmpv",
+                    IllegalStateException("Video error [${failedVideo?.videoTitle.orEmpty()}]: $errDetail | url=${failedVideo?.videoUrl.orEmpty()}"),
+                )
+            }
             if (nextIdx != null) {
                 val nextTitle = videos[nextIdx].videoTitle.ifBlank { "#${nextIdx + 1}" }
-                val errDetail = state.errorMessage?.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
                 appState.showMessage(
-                    s.getOrDefault("player_hoster_switching", "Playback failed, trying %s", nextTitle) + errDetail,
+                    s.getOrDefault("player_hoster_switching", "Playback failed, trying %s", nextTitle) + " ($errDetail)",
                 )
                 selectedVideoIdx = nextIdx
             } else {
-                videoError = state.errorMessage
-                    ?: s.getOrDefault("player_hoster_failed", "Failed to load videos")
+                videoError = errDetail
+                appState.showMessage(errDetail)
                 if (settings.hostersShowFailure) {
                     activePanel = PlayerSidePanel.SERVERS
                 }
