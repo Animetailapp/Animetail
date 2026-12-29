@@ -4,18 +4,12 @@ import android.content.Context
 import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
 import io.mockk.mockk
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.newSingleThreadContext
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.double
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTimeoutPreemptively
@@ -25,23 +19,14 @@ import tachiyomi.core.common.preference.InMemoryPreferenceStore
 import java.time.Duration
 
 /** What stays on the phone when the receiver goes away on its own, and how it continues afterwards. */
-@OptIn(ExperimentalCoroutinesApi::class)
 class DirectCastReconnectTest {
 
-    private val main = newSingleThreadContext("main")
     private lateinit var controller: DirectCastController
 
     @BeforeEach
     fun setUp() {
-        Dispatchers.setMain(main)
+        CastTestMain.install()
         controller = DirectCastController(mockk<Context>(relaxed = true), PlayerPreferences(InMemoryPreferenceStore()))
-    }
-
-    @AfterEach
-    fun tearDown() {
-        controller.closeWith(main)
-        Dispatchers.resetMain()
-        main.close()
     }
 
     @Test
@@ -50,7 +35,7 @@ class DirectCastReconnectTest {
 
         tv.stopAppOnTv()
 
-        val interrupted = withTimeout(5_000) { controller.interrupted.first { it != null } }
+        val interrupted = awaitLostSession()
         assertEquals("TV", interrupted?.device?.name)
         assertNull(controller.session.value)
         assertEquals(listOf("one", "two"), controller.queue.value.items.map { it.contentId })
@@ -61,7 +46,7 @@ class DirectCastReconnectTest {
     fun `reconnecting loads the same video where it was and keeps what follows`() = withReceivers { tv, sameTvLater ->
         playTwoEpisodes(tv)
         tv.hangUp()
-        withTimeout(5_000) { controller.interrupted.first { it != null } }
+        awaitLostSession()
 
         controller.resumeOn(sameTvLater.device())
         withTimeout(5_000) { controller.interrupted.first { it == null } }
@@ -77,7 +62,7 @@ class DirectCastReconnectTest {
     fun `a device that can't be reached leaves everything as it was`() = withReceivers { tv, other ->
         playTwoEpisodes(tv)
         tv.hangUp()
-        val interrupted = withTimeout(5_000) { controller.interrupted.first { it != null } }
+        val interrupted = awaitLostSession()
         val unreachable = other.device()
         other.close()
 
@@ -92,7 +77,7 @@ class DirectCastReconnectTest {
     fun `connecting without continuing leaves the queue ready to play`() = withReceivers { tv, other ->
         playTwoEpisodes(tv)
         tv.hangUp()
-        withTimeout(5_000) { controller.interrupted.first { it != null } }
+        awaitLostSession()
         runCatching { controller.connect(other.device()) }
 
         controller.skipToNext()
@@ -106,7 +91,7 @@ class DirectCastReconnectTest {
     fun `disconnecting from the phone forgets a lost session`() = withReceivers { tv, _ ->
         playTwoEpisodes(tv)
         tv.hangUp()
-        withTimeout(5_000) { controller.interrupted.first { it != null } }
+        awaitLostSession()
 
         controller.endSession()
 
@@ -125,6 +110,11 @@ class DirectCastReconnectTest {
 
         withTimeout(5_000) { controller.queue.first { it.items.isEmpty() } }
         assertNull(controller.interrupted.value)
+    }
+
+    // The device is the last thing the controller lets go of.
+    private suspend fun awaitLostSession(): InterruptedCast? = withTimeout(5_000) {
+        controller.interrupted.first { it != null }.also { controller.device.first { it == null } }
     }
 
     private suspend fun playTwoEpisodes(tv: FakeCastReceiver) {
