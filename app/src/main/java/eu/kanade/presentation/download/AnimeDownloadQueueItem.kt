@@ -173,7 +173,7 @@ private fun AnimeDownloadProgressRing(
             }
         }
 
-        state == AnimeDownloadItemState.Paused -> {
+        state == AnimeDownloadItemState.Paused || state == AnimeDownloadItemState.PausedAlone -> {
             Box(
                 modifier = Modifier.size(32.dp),
                 contentAlignment = Alignment.Center,
@@ -260,7 +260,9 @@ private fun StatusText(state: AnimeDownloadItemState) {
     val (text, color) = when (state) {
         AnimeDownloadItemState.Queued -> stringResource(TLMR.strings.download_state_queued) to null
 
-        AnimeDownloadItemState.Paused -> stringResource(AYMR.strings.download_paused) to null
+        AnimeDownloadItemState.Paused,
+        AnimeDownloadItemState.PausedAlone,
+        -> stringResource(AYMR.strings.download_paused) to null
 
         AnimeDownloadItemState.Starting -> stringResource(TLMR.strings.download_state_starting) to null
 

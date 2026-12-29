@@ -15,6 +15,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
+import tachiyomi.domain.download.service.DownloadContainer
 import tachiyomi.domain.download.service.DownloadPreferences
 import java.io.File
 import kotlin.coroutines.resume
@@ -35,15 +36,18 @@ internal class DownloadConverter(
 ) {
 
     /**
-     * Converts [filename].mkv in [tmpDir] to [filename].mkv or [filename].mp4. The original is
-     * deleted, or kept as described in [KeptOriginalVideo]. Does nothing when conversion is off or
-     * the video already matches. [onProgress] gets how far FFmpeg is, from 0 to 1.
+     * Converts the video [filename] in [tmpDir], an MKV or an MP4 saved as its host served it, to
+     * [filename].mkv or [filename].mp4. The original is deleted, or kept as described in
+     * [KeptOriginalVideo]. Does nothing when conversion is off or the video already matches.
+     * [onProgress] gets how far FFmpeg is, from 0 to 1.
      *
      * @return false when the conversion failed and the downloaded video was kept instead.
      */
     suspend fun convert(tmpDir: UniFile, filename: String, episodeId: Long, onProgress: (Float) -> Unit): Boolean {
         if (!preferences.convertDownloads.get()) return true
-        val video = tmpDir.findFile("$filename.mkv") ?: return true
+        val downloaded = DownloadContainer.entries
+            .firstNotNullOfOrNull { type -> tmpDir.findFile("$filename.${type.extension}")?.let { it to type } }
+        val (video, downloadedContainer) = downloaded ?: return true
         // Already converted by an attempt that stopped before the episode was finalized
         if (KeptOriginalVideo.find(tmpDir) != null) return true
         val target = conversionTarget()
@@ -53,7 +57,8 @@ internal class DownloadConverter(
         // A saf: path only opens once, so FFprobe and FFmpeg each need their own
         val input = { video.toFFmpegString(context, "r") }
         val original = probe(input()) ?: return true
-        val outputArguments = plan.outputArguments(original) ?: return true
+        val outputArguments = plan.outputArguments(original, downloadedContainer) ?: return true
+        val encodedVideoArguments = plan.encodedVideoArguments(original)
 
         val extension = container.extension
         // Named .tmp so that an interrupted conversion doesn't count as a second finished video
@@ -62,26 +67,38 @@ internal class DownloadConverter(
         // (a tree's filePath is set too, but only readable)
         val output = tmpDir.filePath?.takeUnless { tmpDir.uri.scheme == "content" }?.let { File(it, workName) }
             ?: outputCache.conversionFile(episodeId)
+        val encodedVideo = outputCache.encodedVideoFile(episodeId)
+        val encode: suspend (List<String>, List<String>) -> Boolean = { inputArguments, encoderArguments ->
+            if (encodedVideoArguments == null) {
+                val inputs = inputArguments + listOf("-i", input())
+                encode(inputs, outputArguments + encoderArguments, original, output, onProgress)
+            } else {
+                // Without -copyts each input would start at 0, moving the audio away from the video
+                val inputs = listOf("-copyts") + inputArguments + listOf("-i", input())
+                run(inputs, encodedVideoArguments + encoderArguments, original, encodedVideo, onProgress) &&
+                    encode(
+                        listOf("-copyts", "-i", input(), "-i", encodedVideo.absolutePath),
+                        outputArguments,
+                        original,
+                        output,
+                        onProgress = {},
+                    )
+            }
+        }
         try {
             val hardwareDecoding = plan.hardwareDecodingArguments(original)
             val converted = hardwareDecoding.isNotEmpty() &&
-                encode(
-                    hardwareDecoding,
-                    input(),
-                    outputArguments + DownloadConversionPlan.FAST_ENCODING,
-                    original,
-                    output,
-                    onProgress,
-                )
-            if (!converted && !encode(emptyList(), input(), outputArguments, original, output, onProgress)) return false
+                encode(hardwareDecoding, DownloadConversionPlan.FAST_ENCODING)
+            if (!converted && !encode(emptyList(), emptyList())) return false
             replaceVideo(tmpDir, video, output, workName, "$filename.$extension")
             return true
         } catch (e: Exception) {
             if (e is CancellationException) throw e
-            logcat(LogPriority.WARN, e) { "Kept $filename.mkv, converting it to $extension failed" }
+            logcat(LogPriority.WARN, e) { "Kept ${video.name}, converting it to $extension failed" }
             return false
         } finally {
             output.delete()
+            encodedVideo.delete()
             tmpDir.findFile(workName)?.delete()
         }
     }
@@ -102,10 +119,18 @@ internal class DownloadConverter(
         return DownloadConversionPlan.parse(runFFprobe(context.cacheDir, FFmpegKitConfig.parseArguments(command)))
     }
 
-    /** Whether FFmpeg wrote a playable [output] from [input], read with [inputArguments]. */
+    /** Whether FFmpeg wrote a playable [output] from [inputs], the arguments up to the last input. */
     private suspend fun encode(
-        inputArguments: List<String>,
-        input: String,
+        inputs: List<String>,
+        outputArguments: List<String>,
+        original: ProbedMedia,
+        output: File,
+        onProgress: (Float) -> Unit,
+    ): Boolean = run(inputs, outputArguments, original, output, onProgress) &&
+        isPlayable(original, output.absolutePath)
+
+    private suspend fun run(
+        inputs: List<String>,
         outputArguments: List<String>,
         original: ProbedMedia,
         output: File,
@@ -113,14 +138,14 @@ internal class DownloadConverter(
     ): Boolean {
         onProgress(0f)
         val durationMs = original.durationSeconds?.takeIf { it > 0 }?.times(1000)
-        val arguments = inputArguments + listOf("-i", input) + outputArguments + listOf(output.absolutePath, "-y")
+        val arguments = inputs + outputArguments + listOf(output.absolutePath, "-y")
         return try {
             runFFmpeg(arguments.toTypedArray()) { timeMs ->
                 if (durationMs != null) onProgress((timeMs / durationMs).toFloat().coerceIn(0f, 1f))
             }
-            isPlayable(original, output.absolutePath)
+            true
         } catch (e: FFmpegFailedException) {
-            logcat(LogPriority.WARN, e) { "Conversion failed with input arguments $inputArguments" }
+            logcat(LogPriority.WARN, e) { "Conversion failed with output arguments $outputArguments" }
             false
         }
     }

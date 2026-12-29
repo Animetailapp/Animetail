@@ -28,6 +28,7 @@ import eu.kanade.core.util.addOrRemove
 import eu.kanade.core.util.insertSeparators
 import eu.kanade.domain.base.BasePreferences
 import eu.kanade.domain.entries.manga.interactor.GetExcludedScanlators
+import eu.kanade.domain.entries.manga.interactor.SaveCustomMangaInfo
 import eu.kanade.domain.entries.manga.interactor.SetExcludedScanlators
 import eu.kanade.domain.entries.manga.interactor.UpdateManga
 import eu.kanade.domain.entries.manga.model.chaptersFiltered
@@ -95,7 +96,6 @@ import tachiyomi.domain.entries.manga.interactor.GetDuplicateLibraryManga
 import tachiyomi.domain.entries.manga.interactor.GetManga
 import tachiyomi.domain.entries.manga.interactor.GetMangaWithChapters
 import tachiyomi.domain.entries.manga.interactor.NetworkToLocalManga
-import tachiyomi.domain.entries.manga.interactor.SetCustomMangaInfo
 import tachiyomi.domain.entries.manga.interactor.SetMangaChapterFlags
 import tachiyomi.domain.entries.manga.model.CustomMangaInfo
 import tachiyomi.domain.entries.manga.model.Manga
@@ -136,7 +136,7 @@ class MangaViewModel(
     private val getMangaAndChapters: GetMangaWithChapters,
     // SY -->
     private val sourceManager: MangaSourceManager,
-    private val setCustomMangaInfo: SetCustomMangaInfo,
+    private val saveCustomMangaInfo: SaveCustomMangaInfo,
     // SY <--
     private val getDuplicateLibraryManga: GetDuplicateLibraryManga,
     private val getAvailableScanlators: GetAvailableScanlators,
@@ -535,18 +535,17 @@ class MangaViewModel(
             } else {
                 null
             }
-            setCustomMangaInfo.set(
-                CustomMangaInfo(
-                    state.manga.id,
-                    title?.trimOrNull(),
-                    author?.trimOrNull(),
-                    artist?.trimOrNull(),
-                    description?.trimOrNull(),
-                    genre,
-                    status.takeUnless { it == state.manga.ogStatus },
-                ),
+            val info = CustomMangaInfo(
+                state.manga.id,
+                title?.trimOrNull(),
+                author?.trimOrNull(),
+                artist?.trimOrNull(),
+                description?.trimOrNull(),
+                genre,
+                status.takeUnless { it == state.manga.ogStatus },
             )
-            manga = manga.copy(lastUpdate = manga.lastUpdate + 1)
+            viewModelScope.launchNonCancellable { saveCustomMangaInfo.await(state.manga, info) }
+            return
         }
 
         updateSuccessState { successState ->

@@ -22,18 +22,44 @@ internal class DownloadConversionPlan(
 ) {
     private val container = target.container
 
-    /** The output arguments for the media ffprobe described, or null when it already matches. */
-    fun outputArguments(media: ProbedMedia): List<String>? {
+    /**
+     * The output arguments that write only the re-encoded video of [media] to a temporary MP4, or null
+     * when [outputArguments] does everything at once. Matroska needs the codec's parameter sets before
+     * the first frame, and the encoder only sends them with it in the mode of [ASYNC_ENCODING].
+     */
+    fun encodedVideoArguments(media: ProbedMedia): List<String>? {
+        if (container != DownloadContainer.MKV) return null
+        val video = media.streams.firstOrNull { it.codecType == "video" } ?: return null
+        val encoder = encoderFor(video) ?: return null
+        return listOf("-map", "0:V") + videoArguments(video, encoder, media.bitRate) + listOf("-f", "mp4")
+    }
+
+    /**
+     * The output arguments for the media ffprobe described, or null when it already matches. The video
+     * is copied from a second input when [encodedVideoArguments] wrote it.
+     *
+     * @param mediaContainer the container of [media]. Only changing it isn't worth it when the target is
+     *   just a video this device can play.
+     */
+    fun outputArguments(
+        media: ProbedMedia,
+        mediaContainer: DownloadContainer = DownloadContainer.MKV,
+    ): List<String>? {
         val video = media.streams.firstOrNull { it.codecType == "video" } ?: return null
         val encoder = encoderFor(video)
         val audio = media.streams.filter { it.codecType == "audio" }
-        if (container == DownloadContainer.MKV && encoder == null && audio.none(::encodesAudio)) return null
+        val keepsContainer = mediaContainer == container || target.onlyUndecodable
+        if (keepsContainer && encoder == null && audio.none(::encodesAudio)) return null
 
         return buildList {
             // V, unlike v, leaves out cover images, which the video encoder can't take
-            add("-map")
-            add("0:V")
-            addAll(videoArguments(video, encoder, media.bitRate))
+            if (encoder != null && container == DownloadContainer.MKV) {
+                addAll(listOf("-map", "1:V", "-c:v", "copy"))
+            } else {
+                add("-map")
+                add("0:V")
+                addAll(videoArguments(video, encoder, media.bitRate))
+            }
             add("-map")
             add("0:a?")
             addAll(audioArguments(audio))

@@ -104,7 +104,11 @@ fun DownloadsTab() {
         derivedStateOf { mangaDownloadList.sumOf { it.downloads.size } }
     }
 
-    val state = rememberPagerState { 2 }
+    val state = rememberPagerState(
+        initialPage = remember {
+            initialQueuePage(anime = animeViewModel.queueActivity(), manga = mangaScreenModel.queueActivity())
+        },
+    ) { 2 }
     val snackbarHostState = remember { SnackbarHostState() }
     var showCancelAllDialog by remember { mutableStateOf(false) }
 
@@ -278,7 +282,7 @@ fun DownloadsTab() {
                 AppleSegmentedControl(
                     items = listOf(
                         stringResource(AYMR.strings.label_anime),
-                        stringResource(AYMR.strings.manga),
+                        stringResource(AYMR.strings.label_manga),
                     ),
                     selectedIndex = state.currentPage,
                     onSelect = { index ->

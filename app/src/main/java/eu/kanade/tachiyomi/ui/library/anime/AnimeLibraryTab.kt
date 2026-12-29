@@ -163,6 +163,10 @@ fun AnimeLibraryTab() {
                         context.toast(TLMR.strings.sync_in_progress)
                     }
                 },
+                onClickReindexDownloads = {
+                    context.appGraph.animeDownloadCache.invalidateCache()
+                    context.toast(MR.strings.download_cache_invalidated)
+                },
                 searchQuery = state.searchQuery,
                 onSearchQueryChange = viewModel::search,
                 scrollBehavior = scrollBehavior.takeIf { !tabVisible }, // For scroll overlay when no tab

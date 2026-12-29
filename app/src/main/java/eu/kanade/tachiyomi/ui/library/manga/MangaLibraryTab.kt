@@ -45,6 +45,7 @@ import eu.kanade.tachiyomi.ui.main.MainActivity
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.launch
+import mihon.app.di.appGraph
 import mihon.core.navigation.CategoryRoute
 import mihon.core.navigation.GlobalMangaSearchRoute
 import mihon.core.navigation.LocalNavigator
@@ -160,6 +161,10 @@ fun MangaLibraryTab() {
                     } else {
                         context.toast(TLMR.strings.sync_in_progress)
                     }
+                },
+                onClickReindexDownloads = {
+                    context.appGraph.mangaDownloadCache.invalidateCache()
+                    context.toast(MR.strings.download_cache_invalidated)
                 },
                 searchQuery = state.searchQuery,
                 onSearchQueryChange = viewModel::search,

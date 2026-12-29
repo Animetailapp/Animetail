@@ -227,14 +227,14 @@ class MangaUpdatesViewModel(
 
     private fun List<MangaUpdatesWithRelations>.toUpdateItems(): List<MangaUpdatesItem> {
         return this
+            .map { it.withCustomTitle() }
             .map { update ->
                 val activeDownload = downloadManager.getQueuedDownloadOrNull(update.chapterId)
-                val mangaTitle = getCustomMangaInfo.get(update.mangaId)?.title ?: update.mangaTitle
                 val downloaded = downloadManager.isChapterDownloaded(
                     update.chapterName,
                     update.scanlator,
                     update.chapterUrl,
-                    mangaTitle,
+                    update.mangaTitle,
                     update.sourceId,
                 )
                 val downloadState = when {
@@ -248,6 +248,12 @@ class MangaUpdatesViewModel(
                     downloadProgressProvider = { downloadProgress[update.chapterId] ?: 0 },
                 )
             }
+    }
+
+    /** Download folders are named after the title shown, not the one the source gives. */
+    private fun MangaUpdatesWithRelations.withCustomTitle(): MangaUpdatesWithRelations {
+        val customTitle = getCustomMangaInfo.get(mangaId)?.title ?: return this
+        return copy(mangaTitle = customTitle)
     }
 
     fun updateLibrary(): Boolean {

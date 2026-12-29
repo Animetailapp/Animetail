@@ -12,6 +12,8 @@ import java.util.concurrent.Future
  * [parallelism] chunks of [chunkSize] bytes at the same time. Hosts such as MP4Upload limit the speed
  * of each connection, so a single sequential read downloads barely faster than real time.
  *
+ * Chunks start at multiples of [chunkSize], so that reading the file again asks for the same ones.
+ *
  * At most [parallelism] chunks are held in memory. Closing the stream cancels the chunks still in
  * flight, e.g. when FFmpeg seeks elsewhere in the file.
  *
@@ -21,7 +23,7 @@ internal class ParallelRangeStream(
     start: Long,
     private val end: Long,
     private val chunkSize: Long,
-    private val parallelism: Int,
+    private val parallelism: () -> Int,
     private val executor: ExecutorService,
     private val fetchChunk: (Long, Long) -> ByteArray,
 ) : InputStream() {
@@ -66,9 +68,9 @@ internal class ParallelRangeStream(
     }
 
     private fun fillQueue() {
-        while (pending.size < parallelism && nextChunkStart < end) {
+        while (pending.size < parallelism() && nextChunkStart < end) {
             val from = nextChunkStart
-            val to = minOf(from + chunkSize, end) - 1
+            val to = minOf((from / chunkSize + 1) * chunkSize, end) - 1
             pending.addLast(executor.submit<ByteArray> { fetchChunk(from, to) })
             nextChunkStart = to + 1
         }
