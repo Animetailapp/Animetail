@@ -45,6 +45,8 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -110,13 +112,18 @@ import eu.kanade.tachiyomi.util.system.toShareIntent
 import eu.kanade.tachiyomi.util.system.toast
 import `is`.xyz.mpv.MPV
 import `is`.xyz.mpv.MPVNode
+import `is`.xyz.mpv.Utils
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
@@ -145,6 +152,7 @@ import java.io.OutputStream
 import java.util.Calendar
 import kotlin.math.ceil
 import kotlin.math.floor
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 class PlayerActivity : BaseActivity() {
@@ -182,7 +190,8 @@ class PlayerActivity : BaseActivity() {
     @Inject private lateinit var subtitlePreferences: SubtitlePreferences
 
     @Inject private lateinit var preferenceStore: PreferenceStore
-    val castManager: CastManager by lazy { CastManager(this, preferenceStore) }
+    private val castManagerState by lazy { mutableStateOf(CastManager(this, preferenceStore)) }
+    val castManager: CastManager get() = castManagerState.value
 
     @Inject private lateinit var storageManager: StorageManager
 
@@ -344,6 +353,7 @@ class PlayerActivity : BaseActivity() {
     }
 
     @SuppressLint("ClickableViewAccessibility")
+    @OptIn(ExperimentalCoroutinesApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         graph.inject(this)
         enableEdgeToEdge()
@@ -475,7 +485,21 @@ class PlayerActivity : BaseActivity() {
             // <-- AM (DISCORD)
         }
         // Cast -->
-        castManager
+        // The settings can be opened while the player floats in picture-in-picture.
+        playerPreferences.castBackend().changes()
+            .distinctUntilChanged()
+            .drop(1)
+            .onEach {
+                castManager.release()
+                viewModel.isCasting.value = false
+                castManagerState.value = CastManager(this, preferenceStore)
+            }
+            .launchIn(lifecycleScope)
+
+        snapshotFlow { castManager }
+            .flatMapLatest { it.castState }
+            .onEach { viewModel.isCasting.value = it == CastManager.CastState.CONNECTED }
+            .launchIn(lifecycleScope)
         // <-- Cast
 
         binding.controls.setContent {
@@ -691,7 +715,6 @@ class PlayerActivity : BaseActivity() {
             if (castState.value == CastManager.CastState.CONNECTED) {
                 updateCastState(CastManager.CastState.CONNECTED)
             }
-            viewModel.isCasting.value = castState.value == CastManager.CastState.CONNECTED
         }
     }
 
@@ -1007,6 +1030,7 @@ class PlayerActivity : BaseActivity() {
                 viewModel.isLoading.update { false }
                 // Read from mpv: the observed position can still be the previous file's
                 viewModel.onPlaybackRestart(playbackId, mpv.getPropertyDouble("time-pos")?.toFloat() ?: 0f)
+                updateDiscordRPCAfterSeek()
             }
 
             MPV.mpvEvent.MPV_EVENT_END_FILE -> {
@@ -1883,10 +1907,40 @@ class PlayerActivity : BaseActivity() {
     }
 
     // AM (DISCORD) -->
+    private var hidePausedActivityJob: Job? = null
+
+    /** The video is also paused in the player while it plays on a cast device, that doesn't count. */
+    private fun isPausedHere() = viewModel.paused.value && !viewModel.isCasting.value
+
+    private fun hideActivityIfStillPaused(): Job? {
+        val minutes = connectionsPreferences.discordHidePausedAfter().get()
+        if (minutes == 0 || !isPausedHere()) return null
+        return viewModel.viewModelScope.launchIO {
+            delay(minutes.minutes)
+            DiscordRPCService.hideWhilePaused(applicationContext)
+        }
+    }
+
+    private var seekActivityJob: Job? = null
+
+    /** Discord counts the time by itself, so it needs the new position. Seeks in a row are sent as one. */
+    private fun updateDiscordRPCAfterSeek() {
+        seekActivityJob?.cancel()
+        seekActivityJob = viewModel.viewModelScope.launchIO {
+            delay(1.seconds)
+            updateDiscordRPC(exitingPlayer = false)
+        }
+    }
+
     private fun updateDiscordRPC(exitingPlayer: Boolean) {
         if (!connectionsPreferences.enableDiscordRPC().get()) return
+        seekActivityJob?.cancel()
+        hidePausedActivityJob?.cancel()
+        if (!exitingPlayer) hidePausedActivityJob = hideActivityIfStillPaused()
 
-        viewModel.viewModelScope.launchIO {
+        // The view model's scope is cancelled while the player closes, before the activity could be hidden
+        val scope = if (exitingPlayer) appGraph.coroutineScope else viewModel.viewModelScope
+        scope.launchIO {
             try {
                 if (!exitingPlayer) {
                     val timePos = mpv.getPropertyInt("time-pos") ?: return@launchIO
@@ -1927,11 +1981,12 @@ class PlayerActivity : BaseActivity() {
                             ),
                             startTimestamp = startTimestamp.timeInMillis,
                             endTimestamp = endTimestamp.timeInMillis,
+                            pausedAt = Utils.prettyTime(timePos).takeIf { isPausedHere() },
                         ),
                     )
                 } else {
                     val lastUsedScreen = DiscordRPCService.lastUsedScreen
-                    DiscordRPCService.setAnimeScreen(this@PlayerActivity, lastUsedScreen)
+                    DiscordRPCService.setAnimeScreen(applicationContext, lastUsedScreen)
                 }
             } catch (e: Exception) {
                 logcat(LogPriority.ERROR) { "Error updating Discord RPC: ${e.message}" }

@@ -75,6 +75,7 @@ import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.data.cache.AnimeBackgroundCache
 import eu.kanade.tachiyomi.data.cache.AnimeCoverCache
+import eu.kanade.tachiyomi.data.connections.discord.log.DiscordActivityLog
 import eu.kanade.tachiyomi.data.database.models.anime.Episode
 import eu.kanade.tachiyomi.data.database.models.anime.EpisodeImpl
 import eu.kanade.tachiyomi.data.database.models.anime.isRecognizedNumber
@@ -98,6 +99,8 @@ import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.data.track.anilist.Anilist
 import eu.kanade.tachiyomi.data.track.myanimelist.MyAnimeList
 import eu.kanade.tachiyomi.ui.player.cache.VideoCacheProxy
+import eu.kanade.tachiyomi.ui.player.cast.CastProgressSync
+import eu.kanade.tachiyomi.ui.player.cast.EpisodeProgressWrites
 import eu.kanade.tachiyomi.ui.player.controls.LIVE_SEEK_INTERVAL_MS
 import eu.kanade.tachiyomi.ui.player.controls.VideoZoom
 import eu.kanade.tachiyomi.ui.player.controls.components.IndexedSegment
@@ -274,6 +277,7 @@ class PlayerViewModel(
     private val json: Json,
     private val onlineSubtitles: OnlineSubtitles,
     private val episodeSubtitles: EpisodeSubtitles,
+    private val discordActivityLog: DiscordActivityLog,
 ) : ViewModel() {
 
     @AssistedFactory
@@ -964,6 +968,10 @@ class PlayerViewModel(
     fun updatePlayBackPos(pos: Float): Boolean {
         stallDetector.onPosition(pos)
         if (!earlyEndDetector.onPosition(pos)) return false
+        // The paused phone still reports its own, older position (a resize redraws by seeking); while
+        // casting, the device's position is the one shown and saved.
+        if (isCasting.value) return false
+        if (!paused.value) forgetCastPosition()
         // Moving past the end isn't watching it: the episode would be marked as seen
         if (!isPreviewingVideo) onSecondReached(pos.toInt(), duration.value.toInt())
         _pos.update { pos }
@@ -1032,7 +1040,8 @@ class PlayerViewModel(
 
     private fun setPausedState() {
         pausedState.value?.let {
-            if (it) {
+            // A video that finishes loading while casting would otherwise start playing on the phone too.
+            if (it || isCasting.value) {
                 pause()
             } else {
                 unpause()
@@ -1135,13 +1144,20 @@ class PlayerViewModel(
         }
     }
 
+    // A seek on the phone, even while paused, moves it away from where the cast device stopped.
+    private fun forgetCastPosition() {
+        currentEpisode.value?.id?.let(CastProgressSync::forgetLastSeen)
+    }
+
     fun seekBy(offset: Int, precise: Boolean = false) {
+        forgetCastPosition()
         earlyEndDetector.onSeekRequested()
         mpv.command("seek", offset.toString(), if (precise) "relative+exact" else "relative")
     }
 
     fun seekTo(position: Int, precise: Boolean = true) {
         if (position !in 0..(mpv.getPropertyInt("duration") ?: 0)) return
+        forgetCastPosition()
         earlyEndDetector.onSeekRequested()
         mpv.command("seek", position.toString(), if (precise) "absolute" else "absolute+keyframes")
     }
@@ -1593,11 +1609,12 @@ class PlayerViewModel(
      * Shows the cast device's position and, while it plays this same episode, saves its progress
      * like local playback does. A queue may have moved the device on to another episode.
      */
-    fun updateCastProgress(position: Float, castEpisodeId: Long? = null) {
+    fun updateCastProgress(position: Float, castDuration: Float, castEpisodeId: Long?) {
         _pos.update { position }
-        if (castEpisodeId != null && castEpisodeId == currentEpisode.value?.id) {
-            onSecondReached(position.toInt(), duration.value.toInt())
-        }
+        if (castEpisodeId == null || castEpisodeId != currentEpisode.value?.id) return
+        // The phone may not have loaded the video yet, so its duration can be 0 and would skip the
+        // save; the device's own duration is used first. Nothing is saved only when neither is known.
+        onSecondReached(position.toInt(), castDuration.toInt().takeIf { it > 0 } ?: duration.value.toInt())
     }
 
     fun resumeFromCast() {
@@ -2986,6 +3003,7 @@ class PlayerViewModel(
 
         val seconds = position * 1000L
         val totalSeconds = duration * 1000L
+        logEpisodeStarted(currentEp)
         // Save last second seen and mark as seen if needed
         currentEp.last_second_seen = seconds
         currentEp.total_seconds = totalSeconds
@@ -2995,6 +3013,9 @@ class PlayerViewModel(
         val progress = playerPreferences.progressPreference().get()
         val shouldTrack = !incognitoMode || hasTrackers
         if (seconds >= totalSeconds * progress && shouldTrack && episodeCompletion.complete(currentEp.id)) {
+            if (!isNetworkStreamSession && !currentEp.seen) {
+                currentEp.toDomainEpisode()?.let(discordActivityLog::onEpisodeSeen)
+            }
             // Mark it seen now: saveWatchingProgress() below persists the flag from its own
             // coroutine, which can run before updateEpisodeProgressOnComplete() sets it
             if (!isNetworkStreamSession) currentEp.seen = true
@@ -3011,6 +3032,17 @@ class PlayerViewModel(
         }
         if (seconds.toDouble() / totalSeconds > PRELOAD_NEXT_EPISODE_PROGRESS) {
             preloadNextEpisode()
+        }
+    }
+
+    private var startedEpisodeId = -1L
+
+    private fun logEpisodeStarted(episode: Episode) {
+        val id = episode.id ?: return
+        if (isNetworkStreamSession || id == startedEpisodeId) return
+        startedEpisodeId = id
+        if (!episode.seen && episode.last_second_seen == 0L) {
+            episode.toDomainEpisode()?.let(discordActivityLog::onEpisodeStarted)
         }
     }
 
@@ -3131,7 +3163,9 @@ class PlayerViewModel(
     }
 
     private val episodeCompletion = EpisodeCompletionTracker()
-    private val episodeProgressSaver = EpisodeProgressSaver { updateEpisode.await(it) }
+    private val episodeProgressSaver = EpisodeProgressSaver { update ->
+        EpisodeProgressWrites.shared.fromPhone { updateEpisode.await(update) }
+    }
 
     /**
      * Saves this [episode] last seen history if incognito mode isn't on.

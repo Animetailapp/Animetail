@@ -83,6 +83,8 @@ sealed class Preference {
                 { v, e -> subtitle?.format(e[v]) },
             override val icon: ImageVector? = null,
             override val enabled: Boolean = true,
+            /** Shown in the dialog, under its title. */
+            val dialogMessage: String? = null,
             override val onValueChanged: suspend (value: T) -> Boolean = { true },
         ) : PreferenceItem<T>() {
             internal fun internalSet(value: Any) = preference.set(value as T)
@@ -244,7 +246,6 @@ sealed class Preference {
         data class ConnectionsPreference(
             val service: ConnectionsService,
             override val title: String,
-            val login: () -> Unit,
             val openSettings: () -> Unit,
         ) : PreferenceItem<String>() {
             override val enabled: Boolean = true

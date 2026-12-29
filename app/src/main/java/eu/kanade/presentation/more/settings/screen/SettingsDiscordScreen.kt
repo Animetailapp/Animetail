@@ -24,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.util.fastMap
 import eu.kanade.domain.connections.service.ConnectionsPreferences
@@ -31,6 +32,9 @@ import eu.kanade.presentation.category.visualName
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.widget.TriStateListDialog
 import eu.kanade.tachiyomi.R
+import eu.kanade.tachiyomi.data.connections.discord.DiscordButton
+import eu.kanade.tachiyomi.data.connections.discord.DiscordRpcManager
+import eu.kanade.tachiyomi.util.system.openDiscordLoginActivity
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.coroutines.runBlocking
@@ -39,7 +43,9 @@ import mihon.app.di.appGraph
 import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.SettingsDiscordAccountsRoute
 import tachiyomi.i18n.tail.TLMR
+import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
+import tachiyomi.core.common.preference.Preference as PreferenceData
 
 @Serializable
 data object SettingsDiscordScreen : SearchableSettings {
@@ -72,13 +78,14 @@ data object SettingsDiscordScreen : SearchableSettings {
         val customMessagePref = connectionsPreferences.discordCustomMessage()
         val showProgressPref = connectionsPreferences.discordShowProgress()
         val showTimestampPref = connectionsPreferences.discordShowTimestamp()
-        val showButtonsPref = connectionsPreferences.discordShowButtons()
-        val showDownloadButtonPref = connectionsPreferences.discordShowDownloadButton()
-        val showDiscordButtonPref = connectionsPreferences.discordShowDiscordButton()
 
         val enableDRPC by enableDRPCPref.collectAsState()
         val useChapterTitles by useChapterTitlesPref.collectAsState()
-        val showButtons by showButtonsPref.collectAsState()
+        val firstButton by connectionsPreferences.discordFirstButton().collectAsState()
+        val secondButton by connectionsPreferences.discordSecondButton().collectAsState()
+
+        val username by connectionsPreferences.connectionsUsername(connectionsManager.discord).collectAsState()
+        val logWebhook by connectionsPreferences.discordLogWebhook().collectAsState()
 
         var dialog by remember { mutableStateOf<Any?>(null) }
         dialog?.run {
@@ -148,21 +155,80 @@ data object SettingsDiscordScreen : SearchableSettings {
             )
         }
 
-        return listOf(
-            Preference.PreferenceItem.TextPreference(
-                title = stringResource(R.string.discord_accounts),
-                onClick = { navigator.push(SettingsDiscordAccountsRoute) },
-            ),
+        val isLoggedIn = username.isNotEmpty()
+        val canShowActivity = isLoggedIn || remember { DiscordRpcManager.canUseDiscordApp(context) }
+        val showsActivity = enableDRPC && canShowActivity
+
+        // The log also skips these entries, so they matter without the activity
+        val hiddenEntriesGroup = getRPCIncognitoGroup(
+            connectionsPreferences = connectionsPreferences,
+            enabled = showsActivity || logWebhook.isNotBlank(),
+        )
+
+        return listOfNotNull(
+            if (isLoggedIn) {
+                Preference.PreferenceItem.TextPreference(
+                    title = stringResource(R.string.discord_accounts),
+                    onClick = { navigator.push(SettingsDiscordAccountsRoute) },
+                )
+            } else {
+                Preference.PreferenceItem.TextPreference(
+                    title = stringResource(R.string.login),
+                    subtitle = stringResource(
+                        if (canShowActivity) {
+                            R.string.discord_login_optional
+                        } else {
+                            R.string.discord_login_needed_for_activity
+                        },
+                    ),
+                    onClick = { context.openDiscordLoginActivity() },
+                )
+            },
             Preference.PreferenceGroup(
                 title = stringResource(R.string.connections_discord),
                 preferenceItems = persistentListOf(
                     Preference.PreferenceItem.SwitchPreference(
                         preference = enableDRPCPref,
+                        enabled = canShowActivity,
                         title = stringResource(R.string.pref_enable_discord_rpc),
                     ),
                     Preference.PreferenceItem.SwitchPreference(
+                        preference = connectionsPreferences.discordOnlyDuringPlayback(),
+                        enabled = showsActivity,
+                        title = stringResource(R.string.pref_discord_only_during_playback),
+                        subtitle = stringResource(R.string.pref_discord_only_during_playback_summary),
+                    ),
+                    Preference.PreferenceItem.SwitchPreference(
+                        preference = connectionsPreferences.discordShowAnime(),
+                        enabled = showsActivity,
+                        title = stringResource(R.string.pref_discord_show_anime),
+                    ),
+                    Preference.PreferenceItem.SwitchPreference(
+                        preference = connectionsPreferences.discordShowManga(),
+                        enabled = showsActivity,
+                        title = stringResource(R.string.pref_discord_show_manga),
+                    ),
+                    Preference.PreferenceItem.ListPreference(
+                        preference = connectionsPreferences.discordHidePausedAfter(),
+                        entries = listOf(0, 1, 5, 10, 15, 30).associateWith { minutes ->
+                            if (minutes == 0) {
+                                stringResource(R.string.disabled)
+                            } else {
+                                pluralStringResource(R.plurals.hoster_cache_minutes, minutes, minutes)
+                            }
+                        },
+                        title = stringResource(R.string.pref_discord_hide_paused_after),
+                        enabled = showsActivity,
+                    ),
+                    Preference.PreferenceItem.SwitchPreference(
+                        preference = connectionsPreferences.discordTitleInStatus(),
+                        enabled = showsActivity,
+                        title = stringResource(R.string.pref_discord_title_in_status),
+                        subtitle = stringResource(R.string.pref_discord_title_in_status_summary),
+                    ),
+                    Preference.PreferenceItem.SwitchPreference(
                         preference = useChapterTitlesPref,
-                        enabled = enableDRPC,
+                        enabled = showsActivity,
                         title = stringResource(id = R.string.show_chapters_titles_title),
                         subtitle = stringResource(id = R.string.show_chapters_titles_subtitle),
                     ),
@@ -174,17 +240,14 @@ data object SettingsDiscordScreen : SearchableSettings {
                             0 to stringResource(R.string.pref_discord_idle),
                             1 to stringResource(R.string.pref_discord_online),
                         ),
-                        enabled = enableDRPC,
+                        enabled = showsActivity && isLoggedIn,
                     ),
                 ),
             ),
-            getRPCIncognitoGroup(
-                connectionsPreferences = connectionsPreferences,
-                enabled = enableDRPC,
-            ),
+            hiddenEntriesGroup,
             Preference.PreferenceGroup(
                 title = stringResource(R.string.pref_category_discord_customization),
-                enabled = enableDRPC,
+                enabled = showsActivity,
                 preferenceItems = persistentListOf(
                     Preference.PreferenceItem.TextPreference(
                         title = stringResource(R.string.pref_discord_custom_message),
@@ -201,29 +264,39 @@ data object SettingsDiscordScreen : SearchableSettings {
                         title = stringResource(R.string.pref_discord_show_timestamp),
                         subtitle = stringResource(R.string.pref_discord_show_timestamp_summary),
                     ),
-                    Preference.PreferenceItem.SwitchPreference(
-                        preference = showButtonsPref,
-                        title = stringResource(R.string.pref_discord_show_buttons),
-                        subtitle = stringResource(R.string.pref_discord_show_buttons_summary),
+                    buttonPreference(
+                        preference = connectionsPreferences.discordFirstButton(),
+                        title = stringResource(TLMR.strings.pref_discord_first_button),
+                        other = secondButton,
                     ),
-                    Preference.PreferenceItem.SwitchPreference(
-                        preference = showDownloadButtonPref,
-                        title = stringResource(R.string.pref_discord_show_download_button),
-                        subtitle = stringResource(R.string.pref_discord_show_download_button_summary),
-                        enabled = showButtons,
-                    ),
-                    Preference.PreferenceItem.SwitchPreference(
-                        preference = showDiscordButtonPref,
-                        title = stringResource(R.string.pref_discord_show_discord_button),
-                        subtitle = stringResource(R.string.pref_discord_show_discord_button_summary),
-                        enabled = showButtons,
+                    buttonPreference(
+                        preference = connectionsPreferences.discordSecondButton(),
+                        title = stringResource(TLMR.strings.pref_discord_second_button),
+                        other = firstButton,
                     ),
                 ),
             ),
+            discordLogGroup(),
             Preference.PreferenceItem.TextPreference(
                 title = stringResource(R.string.logout),
                 onClick = { dialog = LogoutConnectionsDialog(connectionsManager.discord) },
-            ),
+            ).takeIf { isLoggedIn },
+        )
+    }
+
+    @Composable
+    private fun buttonPreference(
+        preference: PreferenceData<DiscordButton>,
+        title: String,
+        other: DiscordButton,
+    ): Preference.PreferenceItem.ListPreference<DiscordButton> {
+        return Preference.PreferenceItem.ListPreference(
+            preference = preference,
+            title = title,
+            entries = DiscordButton.entries
+                .filter { it == DiscordButton.NONE || it != other }
+                .associateWith { stringResource(it.stringRes) },
+            dialogMessage = stringResource(TLMR.strings.pref_discord_button_message),
         )
     }
 
@@ -270,6 +343,11 @@ data object SettingsDiscordScreen : SearchableSettings {
                     preference = discordRPCIncognitoPref,
                     title = stringResource(R.string.pref_discord_incognito),
                     subtitle = stringResource(R.string.pref_discord_incognito_summary),
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = connectionsPreferences.discordHideIncognitoActivity(),
+                    title = stringResource(R.string.pref_discord_hide_incognito_activity),
+                    subtitle = stringResource(R.string.pref_discord_hide_incognito_activity_summary),
                 ),
                 Preference.PreferenceItem.TextPreference(
                     title = stringResource(R.string.general_categories),

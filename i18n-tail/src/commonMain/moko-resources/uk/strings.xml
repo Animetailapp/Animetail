@@ -192,12 +192,6 @@
   <string name="pref_discord_show_progress_summary">Відображати поточний стан епізодів/розділу</string>
   <string name="pref_discord_show_timestamp">Відображати час</string>
   <string name="pref_discord_show_timestamp_summary">Відображення elapsed/Залишилося часу</string>
-  <string name="pref_discord_show_buttons">Показати кнопки</string>
-  <string name="pref_discord_show_buttons_summary">Показувати кнопки для завантаження програми або приєднання до сервера Discord</string>
-  <string name="pref_discord_show_download_button">Показувати кнопку завантаження</string>
-  <string name="pref_discord_show_download_button_summary">Відображає кнопку для завантаження програми</string>
-  <string name="pref_discord_show_discord_button">Показувати кнопку Discord</string>
-  <string name="pref_discord_show_discord_button_summary">Відображає кнопку для приєднання до серверу Discord</string>
   <string name="cast_queue_title">Черга відтворення</string>
   <string name="action_clear_queue">Очистити чергу</string>
   <string name="cast_remove_from_queue">Видалити з черги</string>

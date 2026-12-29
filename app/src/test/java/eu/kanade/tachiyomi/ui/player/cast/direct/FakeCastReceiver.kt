@@ -110,6 +110,16 @@ class FakeCastReceiver(private val mode: Mode = Mode.RECEIVER) : Closeable {
             } else {
                 send(TRANSPORT_ID, message.sourceId, message.namespace, mediaStatus(requestId))
             }
+
+            "LOAD" -> {
+                send(TRANSPORT_ID, message.sourceId, message.namespace, mediaStatus(requestId, playerState = "PLAYING"))
+            }
+
+            // Like some TVs, which answer with what they were doing and tell the change right after.
+            "PAUSE" -> {
+                send(TRANSPORT_ID, message.sourceId, message.namespace, mediaStatus(requestId, playerState = "PLAYING"))
+                send(TRANSPORT_ID, "*", message.namespace, mediaStatus(requestId = 0, playerState = "PAUSED"))
+            }
         }
     }
 
@@ -141,10 +151,23 @@ class FakeCastReceiver(private val mode: Mode = Mode.RECEIVER) : Closeable {
         }
     }
 
-    private fun mediaStatus(requestId: Int) = buildJsonObject {
+    private fun mediaStatus(requestId: Int, playerState: String? = null) = buildJsonObject {
         put("type", "MEDIA_STATUS")
         put("requestId", requestId)
-        put("status", buildJsonArray {})
+        put(
+            "status",
+            buildJsonArray {
+                if (playerState != null) {
+                    add(
+                        buildJsonObject {
+                            put("mediaSessionId", 1)
+                            put("playerState", playerState)
+                            put("currentTime", 0.0)
+                        },
+                    )
+                }
+            },
+        )
     }
 
     private fun send(source: String, destination: String, namespace: String, payload: JsonObject) {

@@ -190,12 +190,6 @@
   <string name="pref_discord_show_progress_summary">Zeige den aktuellen Episoden/Kapitel Fortschritt</string>
   <string name="pref_discord_show_timestamp">Zeit anzeigen</string>
   <string name="pref_discord_show_timestamp_summary">Verfallen/verbleibende Zeit anzeigen</string>
-  <string name="pref_discord_show_buttons">Tasten anzeigen</string>
-  <string name="pref_discord_show_buttons_summary">Zeige Schaltflächen, um die App herunterzuladen oder dem Discord Server beizutreten</string>
-  <string name="pref_discord_show_download_button">Download-Button anzeigen</string>
-  <string name="pref_discord_show_download_button_summary">Zeigt einen Button zum Herunterladen der App an</string>
-  <string name="pref_discord_show_discord_button">Discord Button anzeigen</string>
-  <string name="pref_discord_show_discord_button_summary">Zeigt einen Button um dem Discord Server beizutreten</string>
   <string name="cast_queue_title">Playback-Warteschlange</string>
   <string name="action_clear_queue">Warteschlange leeren</string>
   <string name="cast_remove_from_queue">Aus der Warteschlange entfernen</string>

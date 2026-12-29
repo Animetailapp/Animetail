@@ -16,6 +16,7 @@ import tachiyomi.domain.history.manga.model.MangaHistory
 import tachiyomi.domain.history.manga.model.MangaHistoryUpdate
 import tachiyomi.domain.history.manga.model.MangaHistoryWithRelations
 import tachiyomi.domain.history.manga.repository.MangaHistoryRepository
+import java.util.Date
 
 @Inject
 @SingleIn(AppScope::class)
@@ -55,6 +56,13 @@ class MangaHistoryRepositoryImpl(
             }
             .awaitAsList()
             .groupBy({ it.first }, { it.second })
+    }
+
+    override suspend fun getReadCountsSince(since: Date): Map<Long, Long> {
+        return database.historyQueries
+            .getReadCountsSince(since) { mangaId, readCount -> mangaId to readCount }
+            .awaitAsList()
+            .toMap()
     }
 
     override suspend fun resetMangaHistory(historyId: Long) {

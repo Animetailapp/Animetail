@@ -53,6 +53,7 @@ fun <T> ListPreferenceWidget(
     icon: ImageVector?,
     entries: Map<out T, String>,
     onValueChange: (T) -> Unit,
+    dialogMessage: String? = null,
 ) {
     var isDialogShown by remember { mutableStateOf(false) }
     val currentValueLabel = entries[value]
@@ -96,6 +97,7 @@ fun <T> ListPreferenceWidget(
             entries = entries,
             onValueChange = onValueChange,
             onDismissRequest = { isDialogShown = false },
+            message = dialogMessage,
         )
     }
 }

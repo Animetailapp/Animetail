@@ -7,9 +7,12 @@ import dev.zacsweers.metro.SingleIn
 import eu.kanade.tachiyomi.ui.player.cast.CastVideoUrl
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -21,6 +24,7 @@ import kotlinx.coroutines.launch
 import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Owns the direct (Play-services-free) cast session for the whole app, so casting survives leaving
@@ -45,6 +49,7 @@ class DirectCastController(
 
     /** Increments with every [connect]; only the latest attempt may change [device] or [session]. */
     private val connectAttempt = AtomicInteger()
+    private val connecting = AtomicReference<Deferred<DirectCastSession>?>(null)
 
     /** The device of the current or connecting session. */
     val device: StateFlow<DirectCastDevice?> = _device.asStateFlow()
@@ -67,7 +72,7 @@ class DirectCastController(
         _session.value = null
         _device.value = device
         return try {
-            DirectCastSession.connect(device.host, device.port).also { session ->
+            openSession(device).also { session ->
                 if (attempt != connectAttempt.get()) {
                     // A newer connect started while this one was finishing.
                     session.disconnect("Switched device")
@@ -79,10 +84,7 @@ class DirectCastController(
                     val ended = session.awaitEnd()
                     logcat(LogPriority.INFO) { "Direct cast session ended: ${ended.endReason}" }
                     if (_session.value === session) {
-                        _session.value = null
-                        _device.value = null
-                        // The LAN servers started for this receiver are not needed any more.
-                        CastVideoUrl.stop()
+                        forgetSession()
                     }
                 }
             }
@@ -91,6 +93,37 @@ class DirectCastController(
             if (attempt == connectAttempt.get()) _device.value = null
             throw e
         }
+    }
+
+    /** Opens the connection in a job of its own, so [endSession] can cut it without waiting for the receiver. */
+    private suspend fun openSession(device: DirectCastDevice): DirectCastSession = coroutineScope {
+        val connection = async { DirectCastSession.connect(device.host, device.port) }
+        connecting.getAndSet(connection)?.cancel()
+        try {
+            connection.await()
+        } finally {
+            connecting.compareAndSet(connection, null)
+        }
+    }
+
+    private fun forgetSession() {
+        _session.value = null
+        _device.value = null
+        // The LAN servers started for this receiver are not needed any more.
+        CastVideoUrl.stop()
+    }
+
+    /**
+     * Forgets the session at once, or the connection being made, and closes the receiver's app in the
+     * background: a slow receiver must not keep this backend in use.
+     */
+    fun endSession() {
+        val session = _session.value
+        if (session == null && _device.value == null) return
+        connectAttempt.incrementAndGet()
+        connecting.getAndSet(null)?.cancel()
+        forgetSession()
+        if (session != null) scope.launch { session.stop() }
     }
 
     /** Stops playback on the receiver and closes its media app. */

@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.ui.player.cast.direct
 
 import android.content.Context
+import eu.kanade.tachiyomi.ui.player.cast.direct.CastV2Protocol.PlayerState
 import io.mockk.mockk
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
@@ -9,6 +10,8 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.newSingleThreadContext
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
@@ -111,6 +114,52 @@ class DirectCastLifecycleTest {
                 controller.state.first { it == null }
             }
         }
+    }
+
+    @Test
+    fun `ending the session forgets it at once and closes the connection`() = withReceiver { receiver ->
+        val controller = DirectCastController(mockk<Context>(relaxed = true))
+        val device = DirectCastDevice(id = "tv", name = "TV", host = LOCALHOST, port = receiver.port)
+        controller.connect(device)
+
+        controller.endSession()
+
+        assertEquals(null, controller.session.value)
+        assertEquals(null, controller.device.value)
+        assertTrue(receiver.awaitSenderClosed(seconds = 15), "the connection stayed open")
+    }
+
+    @Test
+    fun `ending while connecting closes the connection without waiting for the receiver`() = withReceiver { _ ->
+        FakeCastReceiver(FakeCastReceiver.Mode.SILENT).use { silent ->
+            val controller = DirectCastController(mockk<Context>(relaxed = true))
+            val slow = DirectCastDevice(id = "slow", name = "Slow", host = LOCALHOST, port = silent.port)
+            val connecting = async(Dispatchers.IO, start = CoroutineStart.UNDISPATCHED) {
+                runCatching { controller.connect(slow) }
+            }
+            assertTrue(silent.awaitConnection())
+
+            controller.endSession()
+            assertEquals(null, controller.device.value)
+
+            assertTrue(silent.awaitSenderClosed(seconds = 3), "the connection stayed open")
+            assertTrue(withTimeout(3_000) { connecting.await() }.isFailure)
+            assertEquals(null, controller.session.value)
+        }
+    }
+
+    @Test
+    fun `the answer to a command doesn't undo a newer status`() = withReceiver { receiver ->
+        val session = DirectCastSession.connect(LOCALHOST, receiver.port)
+        session.load("{}")
+
+        val pausing = launch(main) { session.pause() }
+        // Whoever paused is kept from reading the answer until the status after it is applied.
+        val busy = launch(main) { runBlocking { session.state.first { it.media?.playerState == PlayerState.PAUSED } } }
+        joinAll(pausing, busy)
+
+        assertEquals(PlayerState.PAUSED, session.state.value.media?.playerState)
+        session.disconnect()
     }
 
     private fun withReceiver(block: suspend kotlinx.coroutines.CoroutineScope.(FakeCastReceiver) -> Unit) {
