@@ -115,6 +115,10 @@ class EmbeddedMpvEngine {
 
     @Volatile
     private var lastPlaybackError: String? = null
+    @Volatile
+    private var replacingFile: Boolean = false
+    @Volatile
+    private var lastRequestedUrl: String = ""
 
     @Volatile
     private var currentAspectMode: PlayerAspectMode = PlayerAspectMode.FIT
@@ -319,6 +323,7 @@ class EmbeddedMpvEngine {
                     MpvEventIds.SHUTDOWN -> break
 
                     MpvEventIds.START_FILE -> {
+                        replacingFile = false
                         lastPlaybackError = null
                         eventEofReached = false
                         loadingFile = true
@@ -337,13 +342,20 @@ class EmbeddedMpvEngine {
                             val endFile = runCatching { MpvEventEndFile(dataPtr) }.getOrNull()
                             if (endFile != null) {
                                 when (endFile.reason) {
-                                    MpvEventIds.END_FILE_REASON_EOF -> eventEofReached = true
+                                    MpvEventIds.END_FILE_REASON_EOF -> if (!replacingFile) {
+                                        eventEofReached = true
+                                    }
 
                                     MpvEventIds.END_FILE_REASON_ERROR -> {
                                         val errText = runCatching { mpv.mpv_error_string(endFile.error) }
                                             .getOrDefault("Error (${endFile.error})")
-                                        lastPlaybackError = errText
-                                        playbackErrorSeq.incrementAndGet()
+                                        if (replacingFile) {
+                                            System.err.println("[libmpv] Ignored stale END_FILE error during replace: $errText")
+                                        } else {
+                                            System.err.println("[libmpv] END_FILE error for $lastRequestedUrl: $errText (${endFile.error})")
+                                            lastPlaybackError = errText
+                                            playbackErrorSeq.incrementAndGet()
+                                        }
                                     }
                                 }
                             }
@@ -365,6 +377,8 @@ class EmbeddedMpvEngine {
         extraSubtitleUrl: String? = null,
     ) {
         withHandle { mpv, ctx ->
+            replacingFile = true
+            lastRequestedUrl = video.videoUrl
             loadingFile = true
             fileLoaded = false
             eventEofReached = false

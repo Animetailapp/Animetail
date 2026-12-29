@@ -342,6 +342,8 @@ fun EmbeddedPlayerScreen(
     var barsHidden by remember { mutableStateOf(false) }
     var manualBarsHidden by remember { mutableStateOf(false) }
     var lastActivityMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var lastPointerX by remember { mutableStateOf(Float.NaN) }
+    var lastPointerY by remember { mutableStateOf(Float.NaN) }
     var activePanel by remember { mutableStateOf<PlayerSidePanel?>(null) }
 
     // Rich OSD feedback state (rendered cleanly inside bar area + native mpv OSD when bars hidden)
@@ -1408,7 +1410,10 @@ fun EmbeddedPlayerScreen(
             val s = LocaleManager.currentStrings.value
             if (nextIdx != null) {
                 val nextTitle = videos[nextIdx].videoTitle.ifBlank { "#${nextIdx + 1}" }
-                appState.showMessage(s.getOrDefault("player_hoster_switching", "Playback failed, trying %s", nextTitle))
+                val errDetail = state.errorMessage?.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
+                appState.showMessage(
+                    s.getOrDefault("player_hoster_switching", "Playback failed, trying %s", nextTitle) + errDetail,
+                )
                 selectedVideoIdx = nextIdx
             } else {
                 videoError = state.errorMessage
@@ -1431,11 +1436,13 @@ fun EmbeddedPlayerScreen(
             tick++
             val pos = snap.positionSeconds.toLong()
             val dur = snap.durationSeconds.toLong()
-            if (snap.fileLoaded && stallDetector.isActive) {
+            if (snap.fileLoaded && !snap.isBuffering && stallDetector.isActive) {
                 stallDetector.onPlaybackRestart(snap.positionSeconds.toFloat())
             }
-            stallDetector.onPosition(snap.positionSeconds.toFloat())
-            if (tick % 2 == 0 && stallDetector.tick(pausedByUser = !snap.isPlaying && snap.fileLoaded)) {
+            if (snap.fileLoaded) {
+                stallDetector.onPosition(snap.positionSeconds.toFloat())
+            }
+            if (tick % 2 == 0 && stallDetector.tick(pausedByUser = !snap.isPlaying || !snap.fileLoaded || snap.loadingFile)) {
                 if (settings.hostersSwitchOnError && videos.isNotEmpty()) {
                     failedVideoIndices[selectedVideoIdx] = true
                     val nextIdx = videos.indices.firstOrNull {
@@ -1567,7 +1574,17 @@ fun EmbeddedPlayerScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black)
-            .onPointerEvent(PointerEventType.Move) { registerActivity() }
+            .onPointerEvent(PointerEventType.Move) { ev ->
+                val pos = ev.changes.firstOrNull()?.position
+                if (pos != null) {
+                    val moved = lastPointerX.isNaN() ||
+                        kotlin.math.abs(pos.x - lastPointerX) > 2f ||
+                        kotlin.math.abs(pos.y - lastPointerY) > 2f
+                    lastPointerX = pos.x
+                    lastPointerY = pos.y
+                    if (moved) registerActivity()
+                }
+            }
             .focusRequester(focusRequester)
             .focusable()
             .onPreviewKeyEvent { ev ->
