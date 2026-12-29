@@ -1,6 +1,7 @@
 package mihon.core.navigation
 
 import androidx.navigation3.runtime.NavKey
+import com.animetail.desktop.data.MediaType
 import com.animetail.desktop.ui.DesktopAppState
 import com.animetail.desktop.ui.DesktopRoute
 
@@ -30,18 +31,22 @@ object AppNavGraph {
 
         SupportUsRoute -> DesktopRoute.More
 
-        is MangaRoute -> appState.db.getEntryById(key.mangaId)?.let(DesktopRoute::Detail)
+        is MangaRoute -> appState.sqlDelight.getEntryById(key.mangaId, MediaType.MANGA, appState.extrasStore)
+            ?.let(DesktopRoute::Detail)
 
-        is AnimeRoute -> appState.db.getEntryById(key.animeId)?.let(DesktopRoute::Detail)
+        is AnimeRoute -> appState.sqlDelight.getEntryById(key.animeId, MediaType.ANIME, appState.extrasStore)
+            ?.let(DesktopRoute::Detail)
 
         is DeepLinkMangaRoute -> {
             val id = key.query.toLongOrNull()
-            id?.let { appState.db.getEntryById(it) }?.let(DesktopRoute::Detail)
+            id?.let { appState.sqlDelight.getEntryById(it, MediaType.MANGA, appState.extrasStore) }
+                ?.let(DesktopRoute::Detail)
         }
 
         is DeepLinkAnimeRoute -> {
             val id = key.query.toLongOrNull()
-            id?.let { appState.db.getEntryById(it) }?.let(DesktopRoute::Detail)
+            id?.let { appState.sqlDelight.getEntryById(it, MediaType.ANIME, appState.extrasStore) }
+                ?.let(DesktopRoute::Detail)
         }
 
         else -> null

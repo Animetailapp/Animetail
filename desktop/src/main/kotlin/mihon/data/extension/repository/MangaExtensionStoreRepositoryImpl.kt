@@ -1,7 +1,6 @@
 package mihon.data.extension.repository
 
 import com.animetail.desktop.data.AndroidSqlDelightStore
-import com.animetail.desktop.data.DesktopDatabase
 import com.animetail.desktop.data.ExtensionRepo
 import com.animetail.desktop.data.MediaType
 import com.animetail.desktop.extensions.RemoteExtensionWithRepo
@@ -15,8 +14,6 @@ class MangaExtensionStoreRepositoryImpl(
     private val sqlDelight: AndroidSqlDelightStore,
     private val service: MangaExtensionStoreService,
 ) : MangaExtensionStoreRepository {
-
-    constructor(db: DesktopDatabase, service: MangaExtensionStoreService) : this(db.sqlDelight, service)
 
     fun getAllRepos(): List<ExtensionRepo> = sqlDelight.getExtensionRepos(MediaType.MANGA)
 

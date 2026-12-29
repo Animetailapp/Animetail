@@ -2,7 +2,8 @@ package com.animetail.desktop.extensions
 
 import com.animetail.desktop.core.AppPaths
 import com.animetail.desktop.data.ChapterItem
-import com.animetail.desktop.data.DesktopDatabase
+import com.animetail.desktop.data.AndroidSqlDelightStore
+import com.animetail.desktop.data.DesktopExtrasStore
 import com.animetail.desktop.data.EpisodeItem
 import com.animetail.desktop.data.InstalledExtensionRecord
 import com.animetail.desktop.data.MediaEntry
@@ -73,7 +74,8 @@ sealed interface ReaderPageData {
 
 class ExtensionManager(
     private val paths: AppPaths,
-    private val db: DesktopDatabase,
+    private val sqlDelight: AndroidSqlDelightStore,
+    private val extrasStore: DesktopExtrasStore,
     private val localAnimeDirProvider: () -> File,
     private val localMangaDirProvider: () -> File,
 ) {
@@ -220,7 +222,7 @@ class ExtensionManager(
         val dest = File(finalDir, "${probed.pkgName}.apk")
         apkFile.copyTo(dest, overwrite = true)
 
-        db.upsertInstalledExtension(
+        extrasStore.upsertInstalledExtension(
             InstalledExtensionRecord(
                 pkgName = probed.pkgName,
                 mediaType = probed.mediaType,
@@ -248,7 +250,7 @@ class ExtensionManager(
         }
         val dest = File(targetDir, "${remote.entry.pkg}.apk")
         repoService.downloadApk(remote.apkUrl, dest)
-        db.upsertInstalledExtension(
+        extrasStore.upsertInstalledExtension(
             InstalledExtensionRecord(
                 pkgName = remote.entry.pkg,
                 mediaType = remote.repo.mediaType,
@@ -268,7 +270,8 @@ class ExtensionManager(
 
     fun uninstallExtension(ext: LoadedApkExtension) {
         ext.apkFile.delete()
-        db.deleteInstalledExtension(ext.pkgName, ext.mediaType)
+        extrasStore.deleteInstalledExtension(ext.pkgName, ext.mediaType)
+        sqlDelight.triggerRefresh()
         reloadAll()
     }
 

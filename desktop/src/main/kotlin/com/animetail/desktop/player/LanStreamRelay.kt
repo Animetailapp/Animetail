@@ -1,6 +1,7 @@
 package com.animetail.desktop.player
 
 import eu.kanade.tachiyomi.animesource.model.Video
+import eu.kanade.tachiyomi.ui.player.cast.dlna.DlnaContentFeatures
 import fi.iki.elonen.NanoHTTPD
 import okhttp3.OkHttpClient
 import okhttp3.Request

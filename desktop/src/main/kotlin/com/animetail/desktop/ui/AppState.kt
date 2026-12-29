@@ -7,10 +7,11 @@ import com.animetail.desktop.core.AppPaths
 import com.animetail.desktop.core.CrashLogger
 import com.animetail.desktop.core.DohProviderOption
 import com.animetail.desktop.core.SettingsStore
+import com.animetail.desktop.data.AndroidSqlDelightStore
 import com.animetail.desktop.data.BackupManager
 import com.animetail.desktop.data.BackupPreview
 import com.animetail.desktop.data.ChapterItem
-import com.animetail.desktop.data.DesktopDatabase
+import com.animetail.desktop.data.DesktopExtrasStore
 import com.animetail.desktop.data.EpisodeItem
 import com.animetail.desktop.data.MediaEntry
 import com.animetail.desktop.data.MediaType
@@ -152,8 +153,14 @@ fun classifyDroppedFiles(files: List<File>): DropFileClassification {
 class DesktopAppState(
     val paths: AppPaths,
     val settingsStore: SettingsStore,
-    val db: DesktopDatabase,
+    val sqlDelight: AndroidSqlDelightStore,
+    val extrasStore: DesktopExtrasStore,
 ) {
+    val dbChanges: StateFlow<Long> get() = sqlDelight.changes
+
+    init {
+        runCatching { sqlDelight.migrateFromLegacySqliteFile(paths.databaseFile, extrasStore) }
+    }
     private val exceptionHandler = CoroutineExceptionHandler { _, throwable ->
         CrashLogger.log(paths, "DesktopAppState.scope", throwable)
         runCatching {
@@ -188,7 +195,8 @@ class DesktopAppState(
     val mpvController = MpvPlayerController(scope)
     val extensionManager = ExtensionManager(
         paths = paths,
-        db = db,
+        sqlDelight = sqlDelight,
+        extrasStore = extrasStore,
         localAnimeDirProvider = {
             val custom = settingsStore.current.localAnimeDir
             if (custom.isNotBlank()) File(custom) else paths.localAnimeDir
@@ -203,14 +211,16 @@ class DesktopAppState(
         scope = scope,
         paths = paths,
         settingsStore = settingsStore,
-        db = db,
+        sqlDelight = sqlDelight,
+        extrasStore = extrasStore,
         extensionManager = extensionManager,
         client = networkHelper.client,
     )
 
     val libraryUpdater: LibraryUpdater = LibraryUpdater(
         scope = scope,
-        db = db,
+        sqlDelight = sqlDelight,
+        extrasStore = extrasStore,
         extensionManager = extensionManager,
         settingsProvider = { settingsStore.current },
         onUpdateFinished = { _ ->
@@ -255,12 +265,13 @@ class DesktopAppState(
         }
     }
 
-    val migrationService: MigrationService = MigrationService(db, extensionManager)
+    val migrationService: MigrationService = MigrationService(sqlDelight, extrasStore, extensionManager)
 
     val appGraph: mihon.app.di.AppGraph = mihon.app.di.AppGraph.also { graph ->
         graph.initialize(
             paths = paths,
-            db = db,
+            sqlDelight = sqlDelight,
+            extrasStore = extrasStore,
             settingsStore = settingsStore,
             extensionManager = extensionManager,
             networkHelper = networkHelper,
@@ -458,7 +469,8 @@ class DesktopAppState(
     val autoBackupScheduler: AutoBackupScheduler = AutoBackupScheduler(
         scope = scope,
         backupsDir = File(paths.rootDir, "backups"),
-        db = db,
+        sqlDelight = sqlDelight,
+        extrasStore = extrasStore,
     )
 
     val updateProgress: StateFlow<LibraryUpdateProgress> get() = libraryUpdater.progress
@@ -752,7 +764,10 @@ class DesktopAppState(
     }
 
     fun resetViewerFlags(): Int {
-        val dbRows = db.resetAllViewerFlags()
+        val dbRows = sqlDelight.getAllAnimeRows().count { it.viewer != 0L } +
+            sqlDelight.getAllMangaRows().count { it.user_reader_flags != 0L }
+        sqlDelight.resetAllViewerFlags()
+        sqlDelight.triggerRefresh()
         settingsStore.update {
             it.copy(
                 perMangaReaderMode = emptyMap(),
@@ -765,11 +780,12 @@ class DesktopAppState(
 
     suspend fun refreshAllLibraryCovers(): Int = withContext(Dispatchers.IO) {
         var refreshed = 0
-        val entries = db.getLibraryEntries()
+        val entries = sqlDelight.getLibraryEntries(null, extrasStore)
         entries.forEach { entry ->
             val updated = runCatching { extensionManager.refreshEntryDetails(entry) }.getOrNull()
             if (updated != null && updated.thumbnailUrl != entry.thumbnailUrl) {
-                db.upsertEntry(updated)
+                sqlDelight.upsertEntry(updated)
+                sqlDelight.triggerRefresh()
                 refreshed++
             }
         }
@@ -786,7 +802,8 @@ class DesktopAppState(
                 val hours = settingsStore.current.libraryUpdateIntervalHours
                 if (hours > 0 && !updateProgress.value.isRunning) {
                     val intervalMs = hours.toLong() * 60L * 60L * 1000L
-                    val lastCheck = db.getLibraryEntries().maxOfOrNull { it.lastUpdatedAt } ?: 0L
+                    val lastCheck = sqlDelight.getLibraryEntries(null, extrasStore)
+                        .maxOfOrNull { it.lastUpdatedAt } ?: 0L
                     if (System.currentTimeMillis() - lastCheck >= intervalMs) {
                         libraryUpdater.startGlobalUpdate()
                     }
@@ -801,12 +818,12 @@ class DesktopAppState(
             return@withContext
         }
         runCatching {
-            val installed = db.getInstalledExtensions()
+            val installed = extrasStore.getInstalledExtensions()
             if (installed.isEmpty()) {
                 _extensionUpdatesCount.value = 0
                 return@runCatching
             }
-            val repos = db.getExtensionRepos().filter { it.enabled }
+            val repos = sqlDelight.getExtensionRepos(null, extrasStore).filter { it.enabled }
             var updates = 0
             val installedByKey = installed.associateBy { it.mediaType to it.pkgName }
             repos.forEach { repo ->
@@ -1096,7 +1113,8 @@ class DesktopAppState(
                 withContext(Dispatchers.IO) {
                     BackupManager.importBackup(
                         pending.file,
-                        db,
+                        sqlDelight,
+                        extrasStore,
                         options,
                         settingsStore,
                         paths.extensionPrefsDir,
@@ -1130,8 +1148,10 @@ class DesktopAppState(
     }
 
     fun openOrCreateEntry(entry: MediaEntry) {
-        val persistedId = db.upsertEntry(entry)
-        val persisted = db.getEntryById(persistedId) ?: entry.copy(id = persistedId)
+        val persistedId = sqlDelight.upsertEntry(entry)
+        sqlDelight.triggerRefresh()
+        val persisted = sqlDelight.getEntryById(persistedId, entry.mediaType, extrasStore)
+            ?: entry.copy(id = persistedId)
         push(DesktopRoute.Detail(persisted))
     }
 
@@ -1233,7 +1253,7 @@ class DesktopAppState(
         val enabled = if (isManualMark) s.autoUpdateMangaOnMarkRead else s.autoSyncTrackers
         if (!enabled || completedNumber <= 0) return
         scope.launch(Dispatchers.IO) {
-            val tracks = db.getTracks(entry.id)
+            val tracks = sqlDelight.getTracksByEntryId(entry.mediaType, entry.id)
             tracks.forEach { tr ->
                 if (!s.trackingSyncEnhanced && (tr.trackerId == TrackerIds.KOMGA || tr.trackerId == TrackerIds.KAVITA || tr.trackerId == TrackerIds.SUWAYOMI || tr.trackerId == TrackerIds.JELLYFIN)) {
                     return@forEach
@@ -1254,7 +1274,12 @@ class DesktopAppState(
                             score = tr.score,
                         )
                         if (ok) {
-                            db.upsertTrack(tr.copy(progress = completedNumber.toDouble()))
+                            val updatedTrack = tr.copy(progress = completedNumber.toDouble())
+                            if (entry.mediaType == MediaType.ANIME) {
+                                sqlDelight.upsertAnimeTrackByEntryId(updatedTrack)
+                            } else {
+                                sqlDelight.upsertMangaTrackByEntryId(updatedTrack)
+                            }
                         }
                     }
                 }
@@ -1389,7 +1414,8 @@ class DesktopAppState(
         runCatching { autoBackupScheduler.stop() }
         runCatching { discordRpc.disconnect() }
         runCatching { eu.kanade.tachiyomi.data.connections.discord.DiscordRpcManager.attach(null) }
-        runCatching { db.close() }
+        runCatching { sqlDelight.close() }
+        runCatching { extrasStore.close() }
         runCatching { scope.cancel() }
     }
 }

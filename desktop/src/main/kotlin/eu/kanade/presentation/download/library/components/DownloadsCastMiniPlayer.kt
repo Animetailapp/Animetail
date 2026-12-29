@@ -11,10 +11,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CastConnected
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -32,6 +29,10 @@ import androidx.compose.ui.unit.dp
 import com.animetail.desktop.i18n.stringRes
 import com.animetail.desktop.player.CastPlaybackStatus
 import com.animetail.desktop.player.CastSessionManager
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.roundedfilled.Pause
+import mihon.icons.materialsymbols.rounded.SkipNext
+import mihon.icons.materialsymbols.rounded.SkipPrevious
 
 /**
  * 1:1 desktop port of Android's `DownloadsCastMiniPlayer`, wired directly to [CastSessionManager].
@@ -101,11 +102,11 @@ fun DownloadsCastMiniPlayer(
                     onClick = { CastSessionManager.previous() },
                     enabled = castState.currentIndex > 0,
                 ) {
-                    Icon(Icons.Default.SkipPrevious, contentDescription = null)
+                    Icon(MaterialSymbols.Rounded.SkipPrevious, contentDescription = null)
                 }
                 IconButton(onClick = { CastSessionManager.togglePlayPause() }) {
                     Icon(
-                        imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                        imageVector = if (isPlaying) MaterialSymbols.RoundedFilled.Pause else Icons.Default.PlayArrow,
                         contentDescription = null,
                     )
                 }
@@ -113,7 +114,7 @@ fun DownloadsCastMiniPlayer(
                     onClick = { CastSessionManager.next() },
                     enabled = castState.currentIndex in 0 until castState.queue.lastIndex,
                 ) {
-                    Icon(Icons.Default.SkipNext, contentDescription = null)
+                    Icon(MaterialSymbols.Rounded.SkipNext, contentDescription = null)
                 }
                 IconButton(onClick = { CastSessionManager.disconnect() }) {
                     Icon(

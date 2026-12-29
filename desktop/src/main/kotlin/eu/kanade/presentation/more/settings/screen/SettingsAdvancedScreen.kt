@@ -2,8 +2,9 @@ package eu.kanade.presentation.more.settings.screen
 
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Cookie
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.BugReport
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Info
@@ -208,7 +209,7 @@ internal fun AdvancedSettingsPane(
         Preference.PreferenceItem.TextPreference(
             title = stringRes("pref_dump_crash_logs", "Dump crash logs"),
             subtitle = stringRes("pref_dump_crash_logs_summary", "Saves error logs to a file"),
-            icon = Icons.Default.BugReport,
+            icon = MaterialSymbols.Rounded.BugReport,
             onClick = {
                 scope.launch {
                     runCatching {
@@ -226,7 +227,7 @@ internal fun AdvancedSettingsPane(
         Preference.PreferenceItem.TextPreference(
             title = stringRes("pref_log_viewer", "Log viewer"),
             subtitle = stringRes("pref_log_viewer_summary", crashLogFile.name),
-            icon = Icons.Default.BugReport,
+            icon = MaterialSymbols.Rounded.BugReport,
             onClick = { showCrashLog = true },
         ),
         rememberSwitchPref(

@@ -48,8 +48,6 @@ import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
-import androidx.compose.material.icons.filled.Brush
-import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckBox
@@ -64,7 +62,6 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FastForward
-import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Home
@@ -76,16 +73,13 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RemoveDone
-import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SelectAll
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
@@ -148,6 +142,12 @@ import com.animetail.desktop.data.EpisodeItem
 import com.animetail.desktop.data.MediaEntry
 import com.animetail.desktop.data.MediaStatus
 import com.animetail.desktop.data.MediaType
+import com.animetail.desktop.data.findLibraryDuplicateEntries
+import com.animetail.desktop.data.getChapterItems
+import com.animetail.desktop.data.getEntryAiringTime
+import com.animetail.desktop.data.getEpisodeItems
+import com.animetail.desktop.data.setFavoriteByEntry
+import com.animetail.desktop.data.updateEntryAiringTime
 import com.animetail.desktop.data.TrackItem
 import com.animetail.desktop.data.TrackerIds
 import com.animetail.desktop.download.DownloadStatus
@@ -216,6 +216,18 @@ import eu.kanade.presentation.entries.manga.components.ScanlatorFilterDialog
 import eu.kanade.tachiyomi.ui.entries.anime.*
 import eu.kanade.tachiyomi.ui.entries.anime.track.*
 import eu.kanade.tachiyomi.ui.browse.anime.extension.details.*
+import eu.kanade.tachiyomi.util.chapter.filterDownloadedChapters
+import eu.kanade.tachiyomi.util.chapter.getNextUnread
+import eu.kanade.tachiyomi.util.episode.filterDownloadedEpisodes
+import eu.kanade.tachiyomi.util.episode.getNextUnseen
+import eu.kanade.tachiyomi.util.episode.getUnseenInWatchOrder
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Brush
+import mihon.icons.materialsymbols.rounded.CalendarMonth
+import mihon.icons.materialsymbols.roundedfilled.Favorite
+import mihon.icons.materialsymbols.rounded.Schedule
+import mihon.icons.materialsymbols.rounded.Share
+import mihon.icons.materialsymbols.rounded.Warning
 
 
 enum class DetailSortMode {
@@ -343,24 +355,28 @@ fun copyToClipboard(text: String) {
 @Composable
 fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
     val strings = LocalStrings.current
-    val dbVersion by appState.db.changes.collectAsState()
+    val dbVersion by appState.sqlDelight.changes.collectAsState()
     val settings by appState.settingsStore.settings.collectAsState()
     val downloadQueue by appState.downloadManager.queue.collectAsState()
     val scope = rememberCoroutineScope()
     val systemIsDark = isSystemInDarkTheme()
     val isDark = settings.themeMode.isDark(systemIsDark)
 
-    val entry = remember(dbVersion, initialEntry.id) {
-        appState.db.getEntryById(initialEntry.id) ?: initialEntry
+    val entry = remember(dbVersion, initialEntry.id, initialEntry.mediaType) {
+        appState.sqlDelight.getEntryById(initialEntry.id, initialEntry.mediaType, appState.extrasStore) ?: initialEntry
     }
     val episodes = remember(dbVersion, entry.id) {
-        if (entry.mediaType == MediaType.ANIME) appState.db.getEpisodes(entry.id) else emptyList()
+        if (entry.mediaType == MediaType.ANIME) appState.sqlDelight.getEpisodeItems(entry.id) else emptyList()
     }
     val chapters = remember(dbVersion, entry.id) {
-        if (entry.mediaType == MediaType.MANGA) appState.db.getChapters(entry.id) else emptyList()
+        if (entry.mediaType == MediaType.MANGA) appState.sqlDelight.getChapterItems(entry.id) else emptyList()
     }
-    val seasons = remember(dbVersion, entry.id) { appState.db.getSeasons(entry.id) }
-    val tracks = remember(dbVersion, entry.id) { appState.db.getTracks(entry.id) }
+    val seasons = remember(dbVersion, entry.id) {
+        if (entry.mediaType == MediaType.ANIME) appState.sqlDelight.getSeasons(entry.id, appState.extrasStore) else emptyList()
+    }
+    val tracks = remember(dbVersion, entry.id) {
+        appState.sqlDelight.getTracksByEntryId(entry.mediaType, entry.id)
+    }
 
     val downloadsByItemId = remember(downloadQueue, entry.id, entry.mediaType) {
         downloadQueue.filter { it.entryId == entry.id && it.mediaType == entry.mediaType }
@@ -436,7 +452,11 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
     var relatedList by remember(entry.id) { mutableStateOf<List<RelatedMediaItem>>(emptyList()) }
     var recommendationsList by remember(entry.id) { mutableStateOf<List<RelatedMediaItem>>(emptyList()) }
     val airingInfo = remember(dbVersion, entry.id) {
-        if (entry.mediaType == MediaType.ANIME) appState.db.getEntryAiringTime(entry.id) else null
+        if (entry.mediaType == MediaType.ANIME) {
+            appState.sqlDelight.getEntryAiringTime(entry, appState.extrasStore)
+        } else {
+            null
+        }
     }
 
     val availableScanlators = remember(chapters) {
@@ -448,13 +468,14 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
             isRefreshing = true
             runCatching {
                 val updated = appState.extensionManager.refreshEntryDetails(entry)
-                appState.db.upsertEntry(updated)
+                val persistedId = appState.sqlDelight.upsertEntry(updated)
+                val resolvedId = if (persistedId > 0L) persistedId else updated.id
                 if (entry.mediaType == MediaType.ANIME) {
                     val eps = appState.extensionManager.fetchEpisodes(updated)
-                    if (eps.isNotEmpty()) appState.db.upsertEpisodes(updated.id, eps)
+                    if (eps.isNotEmpty()) appState.sqlDelight.upsertEpisodesByAnimeId(resolvedId, eps)
                 } else {
                     val chs = appState.extensionManager.fetchChapters(updated)
-                    if (chs.isNotEmpty()) appState.db.upsertChapters(updated.id, chs)
+                    if (chs.isNotEmpty()) appState.sqlDelight.upsertChaptersByMangaId(resolvedId, chs)
                 }
             }.onFailure { err ->
                 appState.showMessage(
@@ -574,7 +595,7 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
 
     LaunchedEffect(entry.id, entry.mediaType, entry.effectiveTitle, entry.status) {
         if (entry.mediaType != MediaType.ANIME) return@LaunchedEffect
-        val existing = appState.db.getEntryAiringTime(entry.id)
+        val existing = appState.sqlDelight.getEntryAiringTime(entry, appState.extrasStore)
         val now = System.currentTimeMillis()
         if (existing != null && existing.nextAiringTime > now) return@LaunchedEffect
         if (entry.status == MediaStatus.COMPLETED) return@LaunchedEffect
@@ -606,7 +627,7 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
                         val epNum = next.optInt("episode", 0)
                         val airingAtMs = next.optLong("airingAt", 0L) * 1000L
                         if (epNum > 0 && airingAtMs > now) {
-                            appState.db.updateEntryAiringTime(entry.id, epNum, airingAtMs)
+                            appState.sqlDelight.updateEntryAiringTime(entry, epNum, airingAtMs, appState.extrasStore)
                         }
                     }
                 }
@@ -626,17 +647,27 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
         downloadQueue.size,
     ) {
         val q = filterQuery.trim().lowercase(Locale.ROOT)
-        val list = episodes.filter { ep ->
-            val qOk = q.isEmpty() || ep.name.lowercase(Locale.ROOT).contains(q)
-            val seenOk = matchesDetailTriState(filterUnseen, !ep.seen)
-            val bmOk = matchesDetailTriState(filterBookmarked, ep.bookmark)
-            val dlOk = matchesDetailTriState(
-                effectiveDownloadFilter,
-                appState.downloadManager.isEpisodeDownloaded(entry, ep),
-            )
-            val fillerOk = matchesDetailTriState(filterFiller, ep.fillermark)
-            qOk && seenOk && bmOk && dlOk && fillerOk
+        val downloadedEpisodeIds = if (effectiveDownloadFilter == DetailTriState.INCLUDE) {
+            episodes.filter { appState.downloadManager.isEpisodeDownloaded(entry, it) }.mapTo(HashSet()) { it.id }
+        } else {
+            emptySet()
         }
+        val list = episodes
+            .filterDownloadedEpisodes(
+                downloadedIds = downloadedEpisodeIds,
+                includeDownloadedOnly = effectiveDownloadFilter == DetailTriState.INCLUDE,
+            )
+            .filter { ep ->
+                val qOk = q.isEmpty() || ep.name.lowercase(Locale.ROOT).contains(q)
+                val seenOk = matchesDetailTriState(filterUnseen, !ep.seen)
+                val bmOk = matchesDetailTriState(filterBookmarked, ep.bookmark)
+                val dlOk = effectiveDownloadFilter == DetailTriState.INCLUDE || matchesDetailTriState(
+                    effectiveDownloadFilter,
+                    appState.downloadManager.isEpisodeDownloaded(entry, ep),
+                )
+                val fillerOk = matchesDetailTriState(filterFiller, ep.fillermark)
+                qOk && seenOk && bmOk && dlOk && fillerOk
+            }
         val comparator: Comparator<EpisodeItem> = when (sortMode) {
             DetailSortMode.SOURCE -> compareBy<EpisodeItem> { it.sourceOrder }.thenBy { it.episodeNumber }
 
@@ -688,17 +719,27 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
         downloadQueue.size,
     ) {
         val q = filterQuery.trim().lowercase(Locale.ROOT)
-        val list = chapters.filter { ch ->
-            val qOk = q.isEmpty() || ch.name.lowercase(Locale.ROOT).contains(q)
-            val readOk = matchesDetailTriState(filterUnseen, !ch.read)
-            val bmOk = matchesDetailTriState(filterBookmarked, ch.bookmark)
-            val dlOk = matchesDetailTriState(
-                effectiveDownloadFilter,
-                appState.downloadManager.isChapterDownloaded(entry, ch),
-            )
-            val scOk = filterScanlator == null || ch.scanlator == filterScanlator
-            qOk && readOk && bmOk && dlOk && scOk
+        val downloadedChapterIds = if (effectiveDownloadFilter == DetailTriState.INCLUDE) {
+            chapters.filter { appState.downloadManager.isChapterDownloaded(entry, it) }.mapTo(HashSet()) { it.id }
+        } else {
+            emptySet()
         }
+        val list = chapters
+            .filterDownloadedChapters(
+                downloadedIds = downloadedChapterIds,
+                includeDownloadedOnly = effectiveDownloadFilter == DetailTriState.INCLUDE,
+            )
+            .filter { ch ->
+                val qOk = q.isEmpty() || ch.name.lowercase(Locale.ROOT).contains(q)
+                val readOk = matchesDetailTriState(filterUnseen, !ch.read)
+                val bmOk = matchesDetailTriState(filterBookmarked, ch.bookmark)
+                val dlOk = effectiveDownloadFilter == DetailTriState.INCLUDE || matchesDetailTriState(
+                    effectiveDownloadFilter,
+                    appState.downloadManager.isChapterDownloaded(entry, ch),
+                )
+                val scOk = filterScanlator == null || ch.scanlator == filterScanlator
+                qOk && readOk && bmOk && dlOk && scOk
+            }
         val comparator: Comparator<ChapterItem> = when (sortMode) {
             DetailSortMode.SOURCE -> compareBy<ChapterItem> { it.sourceOrder }.thenBy { it.chapterNumber }
 
@@ -1069,7 +1110,7 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
                                             DropdownMenuItem(
                                                 text = { Text(stringRes("action_share", "Share")) },
                                                 leadingIcon = {
-                                                    Icon(Icons.Default.Share, contentDescription = null)
+                                                    Icon(MaterialSymbols.Rounded.Share, contentDescription = null)
                                                 },
                                                 onClick = {
                                                     showOverflowMenu = false
@@ -1142,7 +1183,7 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
                                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                                         ) {
                                             Icon(
-                                                Icons.Default.Brush,
+                                                MaterialSymbols.Rounded.Brush,
                                                 contentDescription = null,
                                                 tint = MaterialTheme.colorScheme.onSurface
                                                     .copy(alpha = SECONDARY_ALPHA),
@@ -1162,7 +1203,7 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
                                             imageVector = if (entry.status == MediaStatus.COMPLETED) {
                                                 Icons.Default.DoneAll
                                             } else {
-                                                Icons.Default.Schedule
+                                                MaterialSymbols.Rounded.Schedule
                                             },
                                             contentDescription = null,
                                             tint = MaterialTheme.colorScheme.onSurface.copy(alpha = SECONDARY_ALPHA),
@@ -1211,7 +1252,7 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
                                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                                             ) {
                                                 Icon(
-                                                    Icons.Default.Schedule,
+                                                    MaterialSymbols.Rounded.Schedule,
                                                     contentDescription = null,
                                                     modifier = Modifier.size(13.dp),
                                                     tint = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -1318,7 +1359,7 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
                             ) {
                                 DetailActionButton(
                                     icon = if (entry.favorite) {
-                                        Icons.Default.Favorite
+                                        MaterialSymbols.RoundedFilled.Favorite
                                     } else {
                                         Icons.Default.FavoriteBorder
                                     },
@@ -1332,10 +1373,11 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
                                         if (entry.favorite) {
                                             showDeleteConfirmDialog = true
                                         } else {
-                                            val dups = appState.db.findLibraryDuplicates(
+                                            val dups = appState.sqlDelight.findLibraryDuplicateEntries(
                                                 mediaType = entry.mediaType,
                                                 title = entry.effectiveTitle,
-                                                excludeEntryId = entry.id,
+                                                excludeId = entry.id,
+                                                extrasStore = appState.extrasStore,
                                             )
                                             if (dups.isNotEmpty()) {
                                                 duplicateMatches = dups
@@ -1347,8 +1389,9 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
                                                 }
                                                 when {
                                                     defaultCatId > 0L -> {
-                                                        appState.db.setFavorite(entry.id, true)
-                                                        appState.db.setEntryCategories(
+                                                        appState.sqlDelight.setFavoriteByEntry(entry, true)
+                                                        appState.sqlDelight.setEntryCategoriesById(
+                                                            entry.mediaType,
                                                             entry.id,
                                                             listOf(defaultCatId),
                                                         )
@@ -1358,12 +1401,12 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
                                                     }
 
                                                     defaultCatId == -1L &&
-                                                        appState.db.getCategories(entry.mediaType).isNotEmpty() -> {
+                                                        appState.sqlDelight.getCategories(entry.mediaType).isNotEmpty() -> {
                                                         showCategoriesDialog = true
                                                     }
 
                                                     else -> {
-                                                        appState.db.setFavorite(entry.id, true)
+                                                        appState.sqlDelight.setFavoriteByEntry(entry, true)
                                                         if (settings.trackOnAddLibrary && tracks.isEmpty()) {
                                                             showTrackerDialog = true
                                                         }
@@ -1760,10 +1803,10 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
                                     },
                                     onToggleSeen = {
                                         val nextSeen = !ep.seen
-                                        appState.db.setEpisodeSeen(ep.id, nextSeen)
+                                        appState.sqlDelight.updateEpisodeById(ep.id, seen = nextSeen)
                                         if (nextSeen && settings.markDuplicateSeenEpisodeSeen && ep.episodeNumber >= 0.0) {
                                             episodes.filter { it.id != ep.id && it.episodeNumber == ep.episodeNumber }
-                                                .forEach { appState.db.setEpisodeSeen(it.id, true) }
+                                                .forEach { appState.sqlDelight.updateEpisodeById(it.id, seen = true) }
                                         }
                                         if (nextSeen) appState.onEpisodeCompleted(entry, ep, episodes)
                                     },
@@ -1777,15 +1820,15 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
                                                 other.sourceOrder < ep.sourceOrder
                                             }
                                         }
-                                        targets.forEach { appState.db.setEpisodeSeen(it.id, true) }
+                                        targets.forEach { appState.sqlDelight.updateEpisodeById(it.id, seen = true) }
                                         val label = strings.getOrDefault(
                                             "desktop_mark_previous_seen",
                                             "Marked previous",
                                         )
                                         appState.showMessage("$label (${targets.size})")
                                     },
-                                    onToggleBookmark = { appState.db.setEpisodeBookmark(ep.id, !ep.bookmark) },
-                                    onToggleFiller = { appState.db.setEpisodeFillermark(ep.id, !ep.fillermark) },
+                                    onToggleBookmark = { appState.sqlDelight.updateEpisodeById(ep.id, bookmark = !ep.bookmark) },
+                                    onToggleFiller = { appState.sqlDelight.updateEpisodeById(ep.id, fillermark = !ep.fillermark) },
                                     onDownloadAction = {
                                         if (isDownloaded) {
                                             appState.downloadManager.deleteEpisodeDownload(entry, ep)
@@ -1849,10 +1892,10 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
                                     },
                                     onToggleRead = {
                                         val nextRead = !ch.read
-                                        appState.db.setChapterRead(ch.id, nextRead)
+                                        appState.sqlDelight.updateChapterById(ch.id, read = nextRead)
                                         if (nextRead && settings.markDuplicateReadChapterRead && ch.chapterNumber >= 0.0) {
                                             chapters.filter { it.id != ch.id && it.chapterNumber == ch.chapterNumber }
-                                                .forEach { appState.db.setChapterRead(it.id, true) }
+                                                .forEach { appState.sqlDelight.updateChapterById(it.id, read = true) }
                                         }
                                         if (nextRead) appState.onChapterCompleted(entry, ch, chapters)
                                     },
@@ -1864,14 +1907,14 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
                                                 other.sourceOrder < ch.sourceOrder
                                             }
                                         }
-                                        targets.forEach { appState.db.setChapterRead(it.id, true) }
+                                        targets.forEach { appState.sqlDelight.updateChapterById(it.id, read = true) }
                                         val label = strings.getOrDefault(
                                             "desktop_mark_previous_read",
                                             "Marked previous",
                                         )
                                         appState.showMessage("$label (${targets.size})")
                                     },
-                                    onToggleBookmark = { appState.db.setChapterBookmark(ch.id, !ch.bookmark) },
+                                    onToggleBookmark = { appState.sqlDelight.updateChapterById(ch.id, bookmark = !ch.bookmark) },
                                     onDownloadAction = {
                                         if (isDownloaded) {
                                             appState.downloadManager.deleteChapterDownload(entry, ch)
@@ -1948,11 +1991,12 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
                 ExtendedFloatingActionButton(
                     onClick = {
                         if (entry.mediaType == MediaType.ANIME) {
-                            val next = episodes.sortedBy { it.episodeNumber }.firstOrNull { !it.seen }
+                            val next = episodes.sortedBy { it.episodeNumber }.getNextUnseen(sortDescending = false)
+                                ?: episodes.getUnseenInWatchOrder().firstOrNull()
                                 ?: episodes.firstOrNull()
                             if (next != null) appState.openPlayer(entry, next, episodes)
                         } else {
-                            val next = chapters.sortedBy { it.chapterNumber }.firstOrNull { !it.read }
+                            val next = chapters.sortedBy { it.chapterNumber }.getNextUnread(sortDescending = false)
                                 ?: chapters.firstOrNull()
                             if (next != null) appState.push(DesktopRoute.Reader(entry, next, chapters))
                         }
@@ -1995,11 +2039,11 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
                                 if (entry.mediaType == MediaType.ANIME) {
                                     val targets = episodes.filter { it.id in selectedIds }
                                     val mark = targets.any { !it.bookmark }
-                                    targets.forEach { appState.db.setEpisodeBookmark(it.id, mark) }
+                                    targets.forEach { appState.sqlDelight.updateEpisodeById(it.id, bookmark = mark) }
                                 } else {
                                     val targets = chapters.filter { it.id in selectedIds }
                                     val mark = targets.any { !it.bookmark }
-                                    targets.forEach { appState.db.setChapterBookmark(it.id, mark) }
+                                    targets.forEach { appState.sqlDelight.updateChapterById(it.id, bookmark = mark) }
                                 }
                             },
                             enabled = selectedIds.isNotEmpty(),
@@ -2014,11 +2058,11 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
                                 onClick = {
                                     val targets = episodes.filter { it.id in selectedIds }
                                     val mark = targets.any { !it.fillermark }
-                                    targets.forEach { appState.db.setEpisodeFillermark(it.id, mark) }
+                                    targets.forEach { appState.sqlDelight.updateEpisodeById(it.id, fillermark = mark) }
                                 },
                                 enabled = selectedIds.isNotEmpty(),
                             ) {
-                                Icon(Icons.Default.Warning, contentDescription = stringRes("filler", "Filler"))
+                                Icon(MaterialSymbols.Rounded.Warning, contentDescription = stringRes("filler", "Filler"))
                             }
                         }
                         IconButton(
@@ -2026,11 +2070,11 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
                                 if (entry.mediaType == MediaType.ANIME) {
                                     val targets = episodes.filter { it.id in selectedIds }
                                     val mark = targets.any { !it.seen }
-                                    targets.forEach { appState.db.setEpisodeSeen(it.id, mark) }
+                                    targets.forEach { appState.sqlDelight.updateEpisodeById(it.id, seen = mark) }
                                 } else {
                                     val targets = chapters.filter { it.id in selectedIds }
                                     val mark = targets.any { !it.read }
-                                    targets.forEach { appState.db.setChapterRead(it.id, mark) }
+                                    targets.forEach { appState.sqlDelight.updateChapterById(it.id, read = mark) }
                                 }
                             },
                             enabled = selectedIds.isNotEmpty(),
@@ -2050,12 +2094,12 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
                                     val maxNum = episodes.filter { it.id in selectedIds }
                                         .maxOfOrNull { it.episodeNumber } ?: return@IconButton
                                     episodes.filter { it.episodeNumber <= maxNum }
-                                        .forEach { appState.db.setEpisodeSeen(it.id, true) }
+                                        .forEach { appState.sqlDelight.updateEpisodeById(it.id, seen = true) }
                                 } else {
                                     val maxNum = chapters.filter { it.id in selectedIds }
                                         .maxOfOrNull { it.chapterNumber } ?: return@IconButton
                                     chapters.filter { it.chapterNumber <= maxNum }
-                                        .forEach { appState.db.setChapterRead(it.id, true) }
+                                        .forEach { appState.sqlDelight.updateChapterById(it.id, read = true) }
                                 }
                                 appState.showMessage(strings.getOrDefault("action_ok", "Done"))
                             },
@@ -2160,7 +2204,7 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
                             enabled = selectedIds.isNotEmpty(),
                         ) {
                             Icon(
-                                Icons.Default.CalendarMonth,
+                                MaterialSymbols.Rounded.CalendarMonth,
                                 contentDescription = tr("desktop_change_date"),
                             )
                         }
@@ -2376,7 +2420,7 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
                 },
                 onAddAnyway = {
                     duplicateMatches = emptyList()
-                    appState.db.setFavorite(entry.id, true)
+                    appState.sqlDelight.setFavoriteByEntry(entry, true)
                 },
             )
         } else {
@@ -2394,7 +2438,7 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
                 },
                 onAddAnyway = {
                     duplicateMatches = emptyList()
-                    appState.db.setFavorite(entry.id, true)
+                    appState.sqlDelight.setFavoriteByEntry(entry, true)
                 },
             )
         }
@@ -2435,7 +2479,7 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
                     enabled = removeFromLibrary || deleteDownloads,
                     onClick = {
                         if (deleteDownloads) appState.downloadManager.deleteAllDownloadsForEntry(entry)
-                        if (removeFromLibrary) appState.db.setFavorite(entry.id, false)
+                        if (removeFromLibrary) appState.sqlDelight.setFavoriteByEntry(entry, false)
                         showDeleteConfirmDialog = false
                     },
                 ) { Text(stringRes("action_ok", "OK")) }
@@ -2460,7 +2504,7 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
             onToggleSeen = {
                 episodeOptionsTarget = null
                 val nextSeen = !ep.seen
-                appState.db.setEpisodeSeen(ep.id, nextSeen)
+                appState.sqlDelight.updateEpisodeById(ep.id, seen = nextSeen)
                 if (nextSeen) appState.onEpisodeCompleted(entry, ep, episodes)
             },
             onDownloadOrDelete = {
@@ -2484,9 +2528,9 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
             onApply = { dateMillis ->
                 val targets = singleDateOverrideItemId?.let { setOf(it) } ?: selectedIds
                 if (entry.mediaType == MediaType.ANIME) {
-                    targets.forEach { appState.db.setEpisodeDateOverride(it, dateMillis) }
+                    targets.forEach { appState.sqlDelight.setEpisodeDateOverride(it, dateMillis) }
                 } else {
-                    targets.forEach { appState.db.setChapterDateOverride(it, dateMillis) }
+                    targets.forEach { appState.sqlDelight.setChapterDateOverride(it, dateMillis) }
                 }
                 appState.showMessage(strings.getOrDefault("action_save", "Saved"))
                 singleDateOverrideItemId = null

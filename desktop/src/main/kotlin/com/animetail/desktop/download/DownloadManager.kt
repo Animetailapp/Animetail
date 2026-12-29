@@ -3,12 +3,15 @@ package com.animetail.desktop.download
 import com.animetail.desktop.core.AppPaths
 import com.animetail.desktop.core.DataSaverMode
 import com.animetail.desktop.core.SettingsStore
+import com.animetail.desktop.data.AndroidSqlDelightStore
 import com.animetail.desktop.data.ChapterItem
-import com.animetail.desktop.data.DesktopDatabase
+import com.animetail.desktop.data.DesktopExtrasStore
 import com.animetail.desktop.data.DownloadQueueEntity
 import com.animetail.desktop.data.EpisodeItem
 import com.animetail.desktop.data.MediaEntry
 import com.animetail.desktop.data.MediaType
+import com.animetail.desktop.data.getChapterItems
+import com.animetail.desktop.data.getEpisodeItems
 import com.animetail.desktop.extensions.ExtensionManager
 import com.animetail.desktop.extensions.ReaderPageData
 import com.animetail.desktop.i18n.LocaleManager
@@ -118,7 +121,8 @@ class DownloadManager(
     private val scope: CoroutineScope,
     private val paths: AppPaths,
     private val settingsStore: SettingsStore,
-    private val db: DesktopDatabase,
+    private val sqlDelight: AndroidSqlDelightStore,
+    private val extrasStore: DesktopExtrasStore,
     private val extensionManager: ExtensionManager,
     private val client: OkHttpClient,
 ) {
@@ -191,7 +195,7 @@ class DownloadManager(
             }
             publishStateLocked()
         }
-        newEntities.forEach { db.upsertDownloadQueueItem(it) }
+        newEntities.forEach { extrasStore.upsertDownloadQueueItem(it) }
         if (!_isPaused.value) dispatchPending()
     }
 
@@ -224,7 +228,7 @@ class DownloadManager(
             }
             publishStateLocked()
         }
-        newEntities.forEach { db.upsertDownloadQueueItem(it) }
+        newEntities.forEach { extrasStore.upsertDownloadQueueItem(it) }
         if (!_isPaused.value) dispatchPending()
     }
 
@@ -246,7 +250,7 @@ class DownloadManager(
             publishStateLocked()
         }
         jobsToCancel.forEach { it.cancel() }
-        pausedEntities.forEach { db.upsertDownloadQueueItem(it) }
+        pausedEntities.forEach { extrasStore.upsertDownloadQueueItem(it) }
     }
 
     fun resume() {
@@ -263,7 +267,7 @@ class DownloadManager(
             }
             publishStateLocked()
         }
-        resumedEntities.forEach { db.upsertDownloadQueueItem(it) }
+        resumedEntities.forEach { extrasStore.upsertDownloadQueueItem(it) }
         dispatchPending()
     }
 
@@ -278,7 +282,7 @@ class DownloadManager(
             publishStateLocked()
         }
         jobToCancel?.cancel()
-        db.deleteDownloadQueueItem(taskId)
+        extrasStore.deleteDownloadQueueItem(taskId)
         if (removedTask != null && removedTask.status != DownloadStatus.COMPLETED) {
             cleanupTaskTempFiles(removedTask)
         }
@@ -321,7 +325,7 @@ class DownloadManager(
             updatedEntity = updated.toEntity(itemUrls[task.id].orEmpty())
             publishStateLocked()
         }
-        updatedEntity?.let { db.upsertDownloadQueueItem(it) }
+        updatedEntity?.let { extrasStore.upsertDownloadQueueItem(it) }
         if (!_isPaused.value) dispatchPending()
     }
 
@@ -339,7 +343,7 @@ class DownloadManager(
         }
         jobsToCancel.forEach { it.cancel() }
         toClean.forEach { cleanupTaskTempFiles(it) }
-        db.clearDownloadQueue()
+        extrasStore.clearDownloadQueue()
     }
 
     fun getDownloadedEpisodeFile(entry: MediaEntry, episode: EpisodeItem): File? {
@@ -412,7 +416,7 @@ class DownloadManager(
     }
 
     fun getDownloadedTitles(): List<DownloadedTitleSummary> {
-        val entries = db.getAllEntries()
+        val entries = sqlDelight.getAllEntries(extrasStore = extrasStore)
         val summaries = mutableListOf<DownloadedTitleSummary>()
         entries.forEach { entry ->
             val dir = entryDownloadDir(entry)
@@ -459,7 +463,7 @@ class DownloadManager(
     fun totalDownloadStorageBytes(): Long = computeDirSize(downloadRootDir())
 
     fun invalidateDownloadCache() {
-        db.triggerRefresh()
+        sqlDelight.triggerRefresh()
     }
 
     fun shouldAutoDeleteAfterConsume(entry: MediaEntry, isBookmarked: Boolean): Boolean {
@@ -502,11 +506,11 @@ class DownloadManager(
             publishStateLocked()
         }
         jobsToCancel.forEach { it.cancel() }
-        toReset.forEach { db.upsertDownloadQueueItem(it) }
+        toReset.forEach { extrasStore.upsertDownloadQueueItem(it) }
     }
 
     private fun restoreQueueFromDb() {
-        val stored = db.getDownloadQueue()
+        val stored = extrasStore.getDownloadQueue()
         synchronized(stateLock) {
             tasks.clear()
             itemUrls.clear()
@@ -543,7 +547,7 @@ class DownloadManager(
                 tasks.add(task)
                 itemUrls[entity.id] = entity.itemUrl
                 if (rawStatus == DownloadStatus.DOWNLOADING) {
-                    db.upsertDownloadQueueItem(entity.copy(status = DownloadStatus.QUEUED.name))
+                    extrasStore.upsertDownloadQueueItem(entity.copy(status = DownloadStatus.QUEUED.name))
                 }
             }
             publishStateLocked()
@@ -608,7 +612,7 @@ class DownloadManager(
     private suspend fun runTaskWithSemaphore(task: DownloadTask, semaphore: Semaphore) {
         try {
             semaphore.withPermit {
-                db.upsertDownloadQueueItem(task.toEntity(getItemUrl(task.id)))
+                extrasStore.upsertDownloadQueueItem(task.toEntity(getItemUrl(task.id)))
                 val resultPath = try {
                     when (task.mediaType) {
                         MediaType.MANGA -> downloadMangaChapter(task)
@@ -646,11 +650,11 @@ class DownloadManager(
     }
 
     private suspend fun downloadMangaChapter(task: DownloadTask): File = withContext(Dispatchers.IO) {
-        val entry = db.getEntryById(task.entryId)
+        val entry = sqlDelight.getEntryById(task.entryId, MediaType.MANGA, extrasStore)
             ?: throw IOException(
                 LocaleManager.trOrDefault("desktop_err_entry_not_found", "Entry not found (id=%d)", task.entryId),
             )
-        val chapter = db.getChapters(entry.id).firstOrNull { it.id == task.itemId }
+        val chapter = sqlDelight.getChapterItems(entry.id).firstOrNull { it.id == task.itemId }
             ?: throw IOException(
                 LocaleManager.trOrDefault("desktop_err_item_not_found", "Chapter not found (id=%d)", task.itemId),
             )
@@ -885,11 +889,11 @@ class DownloadManager(
     }
 
     private suspend fun downloadAnimeEpisode(task: DownloadTask): File = withContext(Dispatchers.IO) {
-        val entry = db.getEntryById(task.entryId)
+        val entry = sqlDelight.getEntryById(task.entryId, MediaType.ANIME, extrasStore)
             ?: throw IOException(
                 LocaleManager.trOrDefault("desktop_err_entry_not_found", "Anime entry not found (id=%d)", task.entryId),
             )
-        val episode = db.getEpisodes(entry.id).firstOrNull { it.id == task.itemId }
+        val episode = sqlDelight.getEpisodeItems(entry.id).firstOrNull { it.id == task.itemId }
             ?: throw IOException(
                 LocaleManager.trOrDefault("desktop_err_item_not_found", "Episode not found (id=%d)", task.itemId),
             )
@@ -1453,7 +1457,7 @@ class DownloadManager(
             entityToPersist = if (persist) updated.toEntity(itemUrls[taskId].orEmpty()) else null
             publishStateLocked()
         }
-        entityToPersist?.let { db.upsertDownloadQueueItem(it) }
+        entityToPersist?.let { extrasStore.upsertDownloadQueueItem(it) }
     }
 
     private fun markTaskCompleted(taskId: String, outputFile: File) {
@@ -1473,7 +1477,7 @@ class DownloadManager(
             entity = updated.toEntity(itemUrls[taskId].orEmpty(), filePath = outputFile.absolutePath)
             publishStateLocked()
         }
-        entity?.let { db.upsertDownloadQueueItem(it) }
+        entity?.let { extrasStore.upsertDownloadQueueItem(it) }
     }
 
     private fun markTaskError(taskId: String, message: String) {
@@ -1491,7 +1495,7 @@ class DownloadManager(
             entity = updated.toEntity(itemUrls[taskId].orEmpty())
             publishStateLocked()
         }
-        entity?.let { db.upsertDownloadQueueItem(it) }
+        entity?.let { extrasStore.upsertDownloadQueueItem(it) }
     }
 
     private fun handleTaskCancellation(taskId: String) {
@@ -1507,7 +1511,7 @@ class DownloadManager(
             entity = updated.toEntity(itemUrls[taskId].orEmpty())
             publishStateLocked()
         }
-        entity?.let { db.upsertDownloadQueueItem(it) }
+        entity?.let { extrasStore.upsertDownloadQueueItem(it) }
     }
 
     private fun publishStateLocked() {
@@ -1521,7 +1525,7 @@ class DownloadManager(
         val tmpDir = File(tmpRootDir(), task.id)
         if (tmpDir.exists()) tmpDir.deleteRecursively()
         if (task.mediaType == MediaType.ANIME) {
-            val entry = db.getEntryById(task.entryId) ?: return
+            val entry = sqlDelight.getEntryById(task.entryId, MediaType.ANIME, extrasStore) ?: return
             val dir = entryDownloadDir(entry)
             val safeName = sanitizeFileName(task.itemName)
             VIDEO_EXTENSIONS.forEach { ext ->

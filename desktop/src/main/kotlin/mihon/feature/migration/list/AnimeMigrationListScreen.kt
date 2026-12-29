@@ -41,7 +41,6 @@ import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.Deselect
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.DownloadForOffline
 import androidx.compose.material.icons.filled.Edit
@@ -49,7 +48,6 @@ import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
-import androidx.compose.material.icons.filled.Numbers
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
@@ -153,6 +151,9 @@ import mihon.feature.migration.list.components.MigrationEntryDialog
 import mihon.feature.migration.list.components.MigrationExitDialog
 import mihon.feature.migration.list.components.MigrationProgressDialog
 import mihon.feature.migration.list.models.MigratingAnime
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Deselect
+import mihon.icons.materialsymbols.rounded.Numbers
 
 @Composable
 fun AnimeMigrationListScreen(
@@ -253,7 +254,7 @@ private data class MigrationQueueEntryState(
 @Composable
 fun MigrationScreen(appState: DesktopAppState, initialEntry: MediaEntry? = null) {
     val scope = rememberCoroutineScope()
-    val dbVersion by appState.db.changes.collectAsState()
+    val dbVersion by appState.sqlDelight.changes.collectAsState()
     val allSources by appState.extensionManager.sources.collectAsState()
     val strings = LocalStrings.current
 
@@ -293,7 +294,7 @@ fun MigrationScreen(appState: DesktopAppState, initialEntry: MediaEntry? = null)
     var customSearchTarget by remember { mutableStateOf<MediaEntry?>(null) }
 
     val allLibraryOfType = remember(dbVersion, activeMediaType) {
-        appState.db.getLibraryEntries(activeMediaType)
+        appState.sqlDelight.getLibraryEntries(activeMediaType, appState.extrasStore)
     }
 
     val sourceGroups = remember(allLibraryOfType, sortByCount, sortAsc) {
@@ -436,7 +437,7 @@ fun MigrationScreen(appState: DesktopAppState, initialEntry: MediaEntry? = null)
                         if (selectedEntryIds.isNotEmpty()) {
                             IconButton(onClick = { selectedEntryIds = emptySet() }) {
                                 Icon(
-                                    Icons.Default.Deselect,
+                                    MaterialSymbols.Rounded.Deselect,
                                     contentDescription = stringRes("desktop_clear", "Clear"),
                                 )
                             }
@@ -521,7 +522,7 @@ fun MigrationScreen(appState: DesktopAppState, initialEntry: MediaEntry? = null)
                                     IconButton(onClick = { sortByCount = !sortByCount }) {
                                         Icon(
                                             imageVector = if (sortByCount) {
-                                                Icons.Default.Numbers
+                                                MaterialSymbols.Rounded.Numbers
                                             } else {
                                                 Icons.Default.SortByAlpha
                                             },

@@ -135,6 +135,10 @@ import com.animetail.desktop.data.LibrarySearchEngine
 import com.animetail.desktop.data.MediaEntry
 import com.animetail.desktop.data.MediaStatus
 import com.animetail.desktop.data.MediaType
+import com.animetail.desktop.data.getAllAiringTimesByEntryId
+import com.animetail.desktop.data.getChapterItems
+import com.animetail.desktop.data.getEpisodeItems
+import com.animetail.desktop.data.setFavoriteByEntry
 import com.animetail.desktop.data.TrackItem
 import com.animetail.desktop.extensions.SmartUpdateSchedule
 import com.animetail.desktop.i18n.DesktopStrings
@@ -252,7 +256,7 @@ fun resolveCategoryDisplay(
 @Composable
 fun LibraryScreen(appState: DesktopAppState, mediaType: MediaType = MediaType.ANIME) {
     val strings = LocalStrings.current
-    val dbVersion by appState.db.changes.collectAsState()
+    val dbVersion by appState.sqlDelight.changes.collectAsState()
     val settings by appState.settingsStore.settings.collectAsState()
     val updateProgress by appState.libraryUpdater.progress.collectAsState()
     val sources by appState.extensionManager.sources.collectAsState()
@@ -299,9 +303,9 @@ fun LibraryScreen(appState: DesktopAppState, mediaType: MediaType = MediaType.AN
         selectedIds = emptySet()
     }
 
-    val allCategories = remember(dbVersion, activeType) { appState.db.getCategories(activeType) }
+    val allCategories = remember(dbVersion, activeType) { appState.sqlDelight.getCategories(activeType) }
     val secretCategoryIds = remember(dbVersion, activeType) {
-        runCatching { appState.db.getSecretCategoryIds(activeType) }.getOrDefault(emptySet())
+        runCatching { appState.sqlDelight.getSecretCategoryIds(activeType) }.getOrDefault(emptySet())
     }
     val hiddenCategoryIds = remember(allCategories) {
         allCategories.filter { it.hidden }.mapTo(hashSetOf()) { it.id }
@@ -324,7 +328,9 @@ fun LibraryScreen(appState: DesktopAppState, mediaType: MediaType = MediaType.AN
         }
     }
 
-    val allEntries = remember(dbVersion, activeType) { appState.db.getLibraryEntries(activeType) }
+    val allEntries = remember(dbVersion, activeType) {
+        appState.sqlDelight.getLibraryEntries(activeType, appState.extrasStore)
+    }
     val visibleEntries = remember(allEntries, showHiddenCategories, secretUnlocked, hiddenCategoryIds, secretCategoryIds) {
         SecretCategoryFilter.withoutSecretEntries(allEntries, secretCategoryIds, secretUnlocked).filter { entry ->
             if (!showHiddenCategories && hiddenCategoryIds.isNotEmpty() &&
@@ -343,7 +349,7 @@ fun LibraryScreen(appState: DesktopAppState, mediaType: MediaType = MediaType.AN
     }
 
     val tracksByEntry = remember(dbVersion, allEntries) {
-        allEntries.associate { it.id to appState.db.getTracks(it.id) }
+        allEntries.associate { it.id to appState.sqlDelight.getTracksByEntryId(it.mediaType, it.id) }
     }
 
     val availableTrackers = remember(tracksByEntry) {
@@ -355,11 +361,13 @@ fun LibraryScreen(appState: DesktopAppState, mediaType: MediaType = MediaType.AN
     }
 
     val airingTimes = remember(dbVersion, activeType) {
-        runCatching { appState.db.getAllAiringTimes() }.getOrDefault(emptyMap())
+        runCatching {
+            appState.sqlDelight.getAllAiringTimesByEntryId(activeType, appState.extrasStore)
+        }.getOrDefault(emptyMap())
     }
 
     val latestFetchDates = remember(dbVersion, activeType) {
-        runCatching { appState.db.getLatestFetchDates(activeType) }.getOrDefault(emptyMap())
+        runCatching { appState.sqlDelight.getLatestFetchDates(activeType) }.getOrDefault(emptyMap())
     }
 
     val sourceLangMap = remember(sources, activeType) {
@@ -469,7 +477,7 @@ fun LibraryScreen(appState: DesktopAppState, mediaType: MediaType = MediaType.AN
 
     val onContinueEntry: (MediaEntry) -> Unit = { entry ->
         if (entry.mediaType == MediaType.ANIME) {
-            val eps = appState.db.getEpisodes(entry.id)
+            val eps = appState.sqlDelight.getEpisodeItems(entry.id)
             val target = eps.sortedWith(compareBy({ it.episodeNumber }, { it.sourceOrder }))
                 .firstOrNull { !it.seen }
                 ?: eps.firstOrNull()
@@ -479,7 +487,7 @@ fun LibraryScreen(appState: DesktopAppState, mediaType: MediaType = MediaType.AN
                 appState.push(DesktopRoute.Detail(entry))
             }
         } else {
-            val chs = appState.db.getChapters(entry.id)
+            val chs = appState.sqlDelight.getChapterItems(entry.id)
             val target = chs.sortedWith(compareBy({ it.chapterNumber }, { it.sourceOrder }))
                 .firstOrNull { !it.read }
                 ?: chs.firstOrNull()
@@ -717,12 +725,12 @@ fun LibraryScreen(appState: DesktopAppState, mediaType: MediaType = MediaType.AN
 
         val markEntryAllSeen: (MediaEntry, Boolean) -> Unit = { entry, completed ->
             if (entry.mediaType == MediaType.ANIME) {
-                appState.db.getEpisodes(entry.id).forEach { ep ->
-                    if (ep.seen != completed) appState.db.setEpisodeSeen(ep.id, completed)
+                appState.sqlDelight.getEpisodeItems(entry.id).forEach { ep ->
+                    if (ep.seen != completed) appState.sqlDelight.updateEpisodeById(ep.id, seen = completed)
                 }
             } else {
-                appState.db.getChapters(entry.id).forEach { ch ->
-                    if (ch.read != completed) appState.db.setChapterRead(ch.id, completed)
+                appState.sqlDelight.getChapterItems(entry.id).forEach { ch ->
+                    if (ch.read != completed) appState.sqlDelight.updateChapterById(ch.id, read = completed)
                 }
             }
             val statusKey = when {
@@ -736,7 +744,7 @@ fun LibraryScreen(appState: DesktopAppState, mediaType: MediaType = MediaType.AN
 
         val downloadNextForEntry: (MediaEntry, Int) -> Unit = { entry, limit ->
             if (entry.mediaType == MediaType.ANIME) {
-                val next = appState.db.getEpisodes(entry.id)
+                val next = appState.sqlDelight.getEpisodeItems(entry.id)
                     .sortedBy { it.episodeNumber }
                     .filter { !it.seen }
                     .take(limit)
@@ -747,7 +755,7 @@ fun LibraryScreen(appState: DesktopAppState, mediaType: MediaType = MediaType.AN
                     appState.showMessage(strings.getOrDefault("no_results_found", "No results found"))
                 }
             } else {
-                val next = appState.db.getChapters(entry.id)
+                val next = appState.sqlDelight.getChapterItems(entry.id)
                     .sortedBy { it.chapterNumber }
                     .filter { !it.read }
                     .take(limit)
@@ -981,12 +989,12 @@ fun LibraryScreen(appState: DesktopAppState, mediaType: MediaType = MediaType.AN
                         onClick = {
                             selectedEntries.forEach { entry ->
                                 if (entry.mediaType == MediaType.ANIME) {
-                                    appState.db.getEpisodes(entry.id).forEach { ep ->
-                                        if (!ep.seen) appState.db.setEpisodeSeen(ep.id, true)
+                                    appState.sqlDelight.getEpisodeItems(entry.id).forEach { ep ->
+                                        if (!ep.seen) appState.sqlDelight.updateEpisodeById(ep.id, seen = true)
                                     }
                                 } else {
-                                    appState.db.getChapters(entry.id).forEach { ch ->
-                                        if (!ch.read) appState.db.setChapterRead(ch.id, true)
+                                    appState.sqlDelight.getChapterItems(entry.id).forEach { ch ->
+                                        if (!ch.read) appState.sqlDelight.updateChapterById(ch.id, read = true)
                                     }
                                 }
                             }
@@ -1005,12 +1013,12 @@ fun LibraryScreen(appState: DesktopAppState, mediaType: MediaType = MediaType.AN
                         onClick = {
                             selectedEntries.forEach { entry ->
                                 if (entry.mediaType == MediaType.ANIME) {
-                                    appState.db.getEpisodes(entry.id).forEach { ep ->
-                                        if (ep.seen) appState.db.setEpisodeSeen(ep.id, false)
+                                    appState.sqlDelight.getEpisodeItems(entry.id).forEach { ep ->
+                                        if (ep.seen) appState.sqlDelight.updateEpisodeById(ep.id, seen = false)
                                     }
                                 } else {
-                                    appState.db.getChapters(entry.id).forEach { ch ->
-                                        if (ch.read) appState.db.setChapterRead(ch.id, false)
+                                    appState.sqlDelight.getChapterItems(entry.id).forEach { ch ->
+                                        if (ch.read) appState.sqlDelight.updateChapterById(ch.id, read = false)
                                     }
                                 }
                             }
@@ -1051,7 +1059,7 @@ fun LibraryScreen(appState: DesktopAppState, mediaType: MediaType = MediaType.AN
                                         var queued = 0
                                         selectedEntries.forEach { entry ->
                                             if (entry.mediaType == MediaType.ANIME) {
-                                                val next = appState.db.getEpisodes(entry.id)
+                                                val next = appState.sqlDelight.getEpisodeItems(entry.id)
                                                     .sortedBy { it.episodeNumber }
                                                     .filter { !it.seen }
                                                     .take(limit)
@@ -1060,7 +1068,7 @@ fun LibraryScreen(appState: DesktopAppState, mediaType: MediaType = MediaType.AN
                                                     queued += next.size
                                                 }
                                             } else {
-                                                val next = appState.db.getChapters(entry.id)
+                                                val next = appState.sqlDelight.getChapterItems(entry.id)
                                                     .sortedBy { it.chapterNumber }
                                                     .filter { !it.read }
                                                     .take(limit)
@@ -1209,7 +1217,7 @@ fun LibraryScreen(appState: DesktopAppState, mediaType: MediaType = MediaType.AN
                 Button(
                     onClick = {
                         if (newCategoryName.isNotBlank()) {
-                            appState.db.upsertCategory(
+                            appState.sqlDelight.upsertCategory(
                                 activeType,
                                 newCategoryName.trim(),
                                 allCategories.size.toLong(),
@@ -1239,7 +1247,7 @@ fun LibraryScreen(appState: DesktopAppState, mediaType: MediaType = MediaType.AN
             },
             onConfirm = { chosen ->
                 selectedEntries.forEach { entry ->
-                    appState.db.setEntryCategories(entry.id, chosen.toList())
+                    appState.sqlDelight.setEntryCategoriesById(entry.mediaType, entry.id, chosen.toList())
                 }
                 showBulkCategoriesDialog = false
                 appState.showMessage("${selectedEntries.size} · ${strings.getOrDefault("categories", "Categories")}")
@@ -1302,7 +1310,9 @@ fun LibraryScreen(appState: DesktopAppState, mediaType: MediaType = MediaType.AN
                             if (deleteDownloads && target != null) {
                                 appState.downloadManager.deleteAllDownloadsForEntry(target)
                             }
-                            if (removeFromLibrary) appState.db.setFavorite(id, false)
+                            if (removeFromLibrary && target != null) {
+                                appState.sqlDelight.setFavoriteByEntry(target, false)
+                            }
                         }
                         showBulkDeleteConfirm = false
                         appState.showMessage("$count · ${strings.getOrDefault("action_delete", "Removed")}")

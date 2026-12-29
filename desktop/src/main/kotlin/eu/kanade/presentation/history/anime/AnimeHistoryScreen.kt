@@ -65,6 +65,9 @@ import androidx.compose.ui.unit.dp
 import com.animetail.desktop.core.AppSettings
 import com.animetail.desktop.data.HistoryItem
 import com.animetail.desktop.data.MediaType
+import com.animetail.desktop.data.getChapterItems
+import com.animetail.desktop.data.getEpisodeItems
+import com.animetail.desktop.data.setFavoriteByEntry
 import com.animetail.desktop.i18n.DesktopStrings
 import com.animetail.desktop.i18n.LocalStrings
 import com.animetail.desktop.i18n.stringRes
@@ -92,24 +95,24 @@ import java.util.Locale
 @Composable
 fun HistoryScreen(appState: DesktopAppState) {
     val strings = LocalStrings.current
-    val dbVersion by appState.db.changes.collectAsState()
+    val dbVersion by appState.sqlDelight.changes.collectAsState()
     val settings by appState.settingsStore.settings.collectAsState()
     var activeType by remember { mutableStateOf(MediaType.ANIME) }
     var searchQuery by remember { mutableStateOf("") }
     var deleteTarget by remember { mutableStateOf<HistoryItem?>(null) }
     var showClearAllDialog by remember { mutableStateOf(false) }
 
-    val allHistory = remember(dbVersion) { appState.db.getHistory(500) }
+    val allHistory = remember(dbVersion) { appState.sqlDelight.getHistory(limit = 500, extrasStore = appState.extrasStore) }
     val secretUnlocked by SecretCategoryLock.unlocked.collectAsState()
-    val secretCategoryIds = remember(dbVersion) {
-        runCatching { appState.db.getSecretCategoryIds() }.getOrDefault(emptySet())
+    val secretCategoryIds = remember(dbVersion, activeType) {
+        runCatching { appState.sqlDelight.getSecretCategoryIds(activeType) }.getOrDefault(emptySet())
     }
     LaunchedEffect(Unit) {
         SecretCategoryLock.onHomeTabShown("HISTORY")
     }
     val entriesMap = remember(dbVersion, allHistory) {
-        allHistory.map { it.entryId }.distinct().mapNotNull { id ->
-            appState.db.getEntryById(id)?.let { id to it }
+        allHistory.map { it.mediaType to it.entryId }.distinct().mapNotNull { (type, id) ->
+            appState.sqlDelight.getEntryById(id, type, appState.extrasStore)?.let { (type to id) to it }
         }.toMap()
     }
 
@@ -117,7 +120,7 @@ fun HistoryScreen(appState: DesktopAppState) {
         val q = searchQuery.trim().lowercase(Locale.ROOT)
         allHistory.filter { h ->
             if (h.mediaType != activeType) return@filter false
-            val entry = entriesMap[h.entryId]
+            val entry = entriesMap[h.mediaType to h.entryId]
             if (!secretUnlocked && entry != null && SecretCategoryLock.isEntryLocked(entry, secretCategoryIds)) {
                 return@filter false
             }
@@ -235,18 +238,18 @@ fun HistoryScreen(appState: DesktopAppState) {
                             }
                         }
                         items(group.items, key = { "${it.mediaType}_${it.id}" }) { h ->
-                            val entry = entriesMap[h.entryId]
+                            val entry = entriesMap[h.mediaType to h.entryId]
                             val displayTitle = entry?.effectiveTitle ?: h.entryTitle
                             val displayCover = entry?.effectiveCoverUrl ?: h.thumbnailUrl
                             val openDetail: () -> Unit = {
-                                val target = entry ?: appState.db.getEntryById(h.entryId)
+                                val target = entry ?: appState.sqlDelight.getEntryById(h.entryId, h.mediaType, appState.extrasStore)
                                 if (target != null) appState.push(DesktopRoute.Detail(target))
                             }
                             val resume: () -> Unit = {
-                                val target = entry ?: appState.db.getEntryById(h.entryId)
+                                val target = entry ?: appState.sqlDelight.getEntryById(h.entryId, h.mediaType, appState.extrasStore)
                                 if (target != null) {
                                     if (h.mediaType == MediaType.ANIME) {
-                                        val eps = appState.db.getEpisodes(target.id)
+                                        val eps = appState.sqlDelight.getEpisodeItems(target.id)
                                         val ep = eps.firstOrNull { it.id == h.itemId }
                                         if (ep != null) {
                                             appState.openPlayer(target, ep, eps)
@@ -254,7 +257,7 @@ fun HistoryScreen(appState: DesktopAppState) {
                                             appState.push(DesktopRoute.Detail(target))
                                         }
                                     } else {
-                                        val chs = appState.db.getChapters(target.id)
+                                        val chs = appState.sqlDelight.getChapterItems(target.id)
                                         val ch = chs.firstOrNull { it.id == h.itemId }
                                         if (ch != null) {
                                             appState.push(DesktopRoute.Reader(target, ch, chs))
@@ -266,19 +269,19 @@ fun HistoryScreen(appState: DesktopAppState) {
                             }
                             val addToLibrary: () -> Unit = {
                                 if (entry != null) {
-                                    appState.db.setFavorite(entry.id, true)
+                                    appState.sqlDelight.setFavoriteByEntry(entry, true)
                                     val inLib = strings.getOrDefault("in_library", "In library")
                                     appState.showMessage("${entry.effectiveTitle} · $inLib")
                                 }
                             }
                             val deleteSingle: () -> Unit = {
-                                appState.db.deleteHistoryItem(h.id)
+                                appState.sqlDelight.resetHistoryById(h.mediaType, h.id)
                                 appState.showMessage(strings.getOrDefault("action_delete", "Delete"))
                             }
                             val deleteSeries: () -> Unit = {
                                 allHistory
-                                    .filter { it.entryId == h.entryId }
-                                    .forEach { appState.db.deleteHistoryItem(it.id) }
+                                    .filter { it.mediaType == h.mediaType && it.entryId == h.entryId }
+                                    .forEach { appState.sqlDelight.resetHistoryById(it.mediaType, it.id) }
                                 appState.showMessage("$displayTitle · ${strings.getOrDefault("action_delete", "Delete")}")
                             }
 
@@ -321,7 +324,8 @@ fun HistoryScreen(appState: DesktopAppState) {
 
     val pendingDelete = deleteTarget
     if (pendingDelete != null) {
-        val displayTitle = entriesMap[pendingDelete.entryId]?.effectiveTitle ?: pendingDelete.entryTitle
+        val displayTitle = entriesMap[pendingDelete.mediaType to pendingDelete.entryId]?.effectiveTitle
+            ?: pendingDelete.entryTitle
         HistoryDeleteDialog(
             displayTitle = displayTitle,
             itemName = pendingDelete.itemName,
@@ -330,11 +334,11 @@ fun HistoryScreen(appState: DesktopAppState) {
             onDelete = { removeAllForEntry ->
                 if (removeAllForEntry) {
                     allHistory
-                        .filter { it.entryId == pendingDelete.entryId }
-                        .forEach { appState.db.deleteHistoryItem(it.id) }
+                        .filter { it.mediaType == pendingDelete.mediaType && it.entryId == pendingDelete.entryId }
+                        .forEach { appState.sqlDelight.resetHistoryById(it.mediaType, it.id) }
                     appState.showMessage("$displayTitle · ${strings.getOrDefault("action_delete", "Delete")}")
                 } else {
-                    appState.db.deleteHistoryItem(pendingDelete.id)
+                    appState.sqlDelight.resetHistoryById(pendingDelete.mediaType, pendingDelete.id)
                     appState.showMessage(strings.getOrDefault("action_delete", "Delete"))
                 }
             },
@@ -345,7 +349,7 @@ fun HistoryScreen(appState: DesktopAppState) {
         HistoryDeleteAllDialog(
             onDismissRequest = { showClearAllDialog = false },
             onDeleteAll = {
-                appState.db.clearHistory()
+                appState.sqlDelight.clearHistory()
                 appState.showMessage(strings.getOrDefault("desktop_clear", "Clear"))
             },
         )

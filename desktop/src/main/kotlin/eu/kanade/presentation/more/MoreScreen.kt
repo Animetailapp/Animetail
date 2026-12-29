@@ -168,7 +168,7 @@ import java.util.Locale
 fun MoreScreen(appState: DesktopAppState) {
     val settings by appState.settingsStore.settings.collectAsState()
     val downloadQueue by appState.downloadManager.queue.collectAsState()
-    val dbVersion by appState.db.changes.collectAsState()
+    val dbVersion by appState.sqlDelight.changes.collectAsState()
     var showSupportUs by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
 

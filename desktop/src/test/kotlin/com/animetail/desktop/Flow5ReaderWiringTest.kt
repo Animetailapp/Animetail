@@ -6,8 +6,9 @@ import com.animetail.desktop.core.ReaderMode
 import com.animetail.desktop.core.ReaderScaleType
 import com.animetail.desktop.core.SettingsStore
 import com.animetail.desktop.core.TappingInvertMode
+import com.animetail.desktop.data.AndroidSqlDelightStore
 import com.animetail.desktop.data.ChapterItem
-import com.animetail.desktop.data.DesktopDatabase
+import com.animetail.desktop.data.DesktopExtrasStore
 import com.animetail.desktop.data.MediaEntry
 import com.animetail.desktop.data.MediaType
 import com.animetail.desktop.extensions.ExtensionManager
@@ -69,20 +70,23 @@ class Flow5ReaderWiringTest {
     @Test
     fun readerServicesViewModelsLoadersNavigationAndViewersWorkEndToEnd() {
         val tempRoot = Files.createTempDirectory("animetail-flow5-test").toFile()
-        val db = DesktopDatabase(File(tempRoot, "test.db"))
+        val sqlDelight = AndroidSqlDelightStore(tempRoot)
+        val extrasStore = DesktopExtrasStore(File(tempRoot, "desktop_extras.db"))
         try {
             val paths = AppPaths(tempRoot)
             InjektBootstrap.init(paths)
             val settingsStore = SettingsStore(paths.settingsFile)
             val extManager = ExtensionManager(
                 paths = paths,
-                db = db,
+                sqlDelight = sqlDelight,
+                extrasStore = extrasStore,
                 localAnimeDirProvider = { paths.localAnimeDir },
                 localMangaDirProvider = { paths.localMangaDir },
             )
             AppGraph.reinitializeForTest(
                 paths = paths,
-                db = db,
+                sqlDelight = sqlDelight,
+                extrasStore = extrasStore,
                 settingsStore = settingsStore,
                 extensionManager = extManager,
                 networkHelper = Injekt.get<NetworkHelper>(),
@@ -173,13 +177,32 @@ class Flow5ReaderWiringTest {
             assertEquals(3, webtoonViewer.adapter.items.size)
 
             // ReaderViewModel via DesktopAppState
-            val mangaId = db.upsertEntry(
+            val mangaId = sqlDelight.upsertEntry(
                 MediaEntry(mediaType = MediaType.MANGA, sourceId = 1L, url = "/m/1", title = "Test Manga"),
             )
-            db.upsertChapters(mangaId, listOf(ch1.copy(id = 0L, mangaId = mangaId), ch2.copy(id = 0L, mangaId = mangaId)))
-            val entry = db.getEntryById(mangaId)!!
-            val chapters = db.getChapters(mangaId)
-            val appState = DesktopAppState(paths, settingsStore, db)
+            sqlDelight.upsertChaptersByMangaId(
+                mangaId,
+                listOf(ch1.copy(id = 0L, mangaId = mangaId), ch2.copy(id = 0L, mangaId = mangaId)),
+            )
+            val entry = sqlDelight.getEntryById(mangaId, MediaType.MANGA, extrasStore)!!
+            val chapters = sqlDelight.getChaptersByMangaId(mangaId).map { row ->
+                ChapterItem(
+                    id = row.id,
+                    mangaId = row.manga_id,
+                    url = row.remote_url,
+                    name = row.remote_name,
+                    chapterNumber = row.remote_chapter_number,
+                    scanlator = row.remote_scanlator,
+                    read = row.user_read,
+                    bookmark = row.user_bookmark,
+                    lastPageRead = row.user_last_page_read,
+                    dateFetch = row.state_date_fetch,
+                    dateUpload = row.remote_date_upload,
+                    dateUploadOverride = row.user_date_upload_override,
+                    sourceOrder = row.remote_order,
+                )
+            }
+            val appState = DesktopAppState(paths, settingsStore, sqlDelight, extrasStore)
             try {
                 assertNotNull(appState.saveImageNotifier)
                 assertNotNull(appState.chapterLoader)
@@ -195,7 +218,8 @@ class Flow5ReaderWiringTest {
                 appState.shutdown()
             }
         } finally {
-            db.close()
+            sqlDelight.close()
+            extrasStore.close()
             tempRoot.deleteRecursively()
         }
     }

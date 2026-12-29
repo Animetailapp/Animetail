@@ -21,9 +21,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -79,6 +77,9 @@ import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.Filter
 import eu.kanade.tachiyomi.source.model.FilterList
 import java.util.Locale
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.ExpandLess
+import mihon.icons.materialsymbols.rounded.Save
 
 @Composable
 fun SourceFilterDialog(
@@ -191,7 +192,7 @@ fun SourceFilterDialog(
                         }
                         if (onSaveToFeed != null) {
                             TextButton(onClick = { showSaveFeedDialog = true }) {
-                                Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Icon(MaterialSymbols.Rounded.Save, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
                                 Text(stringRes("desktop_save_search", "Save search"))
                             }
@@ -433,7 +434,7 @@ private fun RenderAnimeFilter(
                             fontWeight = FontWeight.SemiBold,
                         )
                         Icon(
-                            imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                            imageVector = if (isExpanded) MaterialSymbols.Rounded.ExpandLess else Icons.Default.ExpandMore,
                             contentDescription = null,
                         )
                     }
@@ -596,7 +597,7 @@ private fun RenderMangaFilter(
                             fontWeight = FontWeight.SemiBold,
                         )
                         Icon(
-                            imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                            imageVector = if (isExpanded) MaterialSymbols.Rounded.ExpandLess else Icons.Default.ExpandMore,
                             contentDescription = null,
                         )
                     }

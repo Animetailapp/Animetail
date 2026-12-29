@@ -35,7 +35,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.Add
@@ -65,7 +64,6 @@ import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.ViewModule
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material.icons.outlined.DoneAll
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.PushPin
@@ -130,6 +128,7 @@ import com.animetail.desktop.core.LibraryDisplayMode
 import com.animetail.desktop.data.FeedSavedSearchItem
 import com.animetail.desktop.data.MediaEntry
 import com.animetail.desktop.data.MediaType
+import com.animetail.desktop.data.setFavoriteByEntry
 import com.animetail.desktop.extensions.DesktopSourceDescriptor
 import com.animetail.desktop.extensions.ExtensionRepoService
 import com.animetail.desktop.extensions.LoadedApkExtension
@@ -189,6 +188,9 @@ import eu.kanade.presentation.browse.anime.components.GlobalAnimeSearchToolbar
 import eu.kanade.presentation.browse.manga.components.GlobalMangaSearchCardRowItem
 import eu.kanade.presentation.browse.manga.components.GlobalMangaSearchToolbar
 import eu.kanade.presentation.browse.SOURCE_BADGE_COLORS
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.automirroredrounded.ArrowForward
+import mihon.icons.materialsymbols.rounded.DoneAll
 
 
 sealed interface GlobalSourceResult {
@@ -213,7 +215,7 @@ fun GlobalSearchScreen(
     searchTrigger: Int,
     onBack: () -> Unit,
 ) {
-    val dbVersion by appState.db.changes.collectAsState()
+    val dbVersion by appState.sqlDelight.changes.collectAsState()
     val sources by appState.extensionManager.sources.collectAsState()
     val settings by appState.settingsStore.settings.collectAsState()
     val scope = rememberCoroutineScope()
@@ -235,7 +237,8 @@ fun GlobalSearchScreen(
     var targetOrder by remember { mutableStateOf<List<DesktopSourceDescriptor>>(emptyList()) }
 
     val favoriteKeys = remember(dbVersion) {
-        appState.db.getLibraryEntries().mapTo(hashSetOf()) { Triple(it.mediaType, it.sourceId, it.url) }
+        appState.sqlDelight.getLibraryEntries(extrasStore = appState.extrasStore)
+            .mapTo(hashSetOf()) { Triple(it.mediaType, it.sourceId, it.url) }
     }
 
     fun sourceKey(src: DesktopSourceDescriptor): String = "${src.mediaType.name}_${src.id}"
@@ -353,7 +356,7 @@ fun GlobalSearchScreen(
                 onClick = { sourceScope = GlobalSourceScope.ALL },
                 leadingIcon = {
                     Icon(
-                        imageVector = Icons.Outlined.DoneAll,
+                        imageVector = MaterialSymbols.Rounded.DoneAll,
                         contentDescription = null,
                         modifier = Modifier.size(FilterChipDefaults.IconSize),
                     )
@@ -451,7 +454,7 @@ fun GlobalSearchScreen(
                                     },
                                 ) {
                                     Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                        imageVector = MaterialSymbols.AutoMirroredRounded.ArrowForward,
                                         contentDescription = src.name,
                                     )
                                 }
@@ -514,9 +517,9 @@ fun GlobalSearchScreen(
                                         onItemLongClick = { entry ->
                                             val key = Triple(entry.mediaType, entry.sourceId, entry.url)
                                             val isFav = key in favoriteKeys
-                                            val persistedId = appState.db.upsertEntry(entry)
+                                            appState.sqlDelight.upsertEntry(entry)
                                             val nextFav = !isFav
-                                            appState.db.setFavorite(persistedId, nextFav)
+                                            appState.sqlDelight.setFavoriteByEntry(entry, nextFav)
                                             appState.showMessage(
                                                 if (nextFav) {
                                                     "${entry.title} — " +

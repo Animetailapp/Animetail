@@ -194,7 +194,7 @@ fun SourceFeedScreen(
     appState: DesktopAppState,
     source: DesktopSourceDescriptor,
 ) {
-    val dbVersion by appState.db.changes.collectAsState()
+    val dbVersion by appState.extrasStore.changes.collectAsState()
     val listState = rememberLazyListState()
     val feedModel = remember(appState, source) { SourceFeedScreenModel(appState, source) }
     val savedSearches = remember(dbVersion, source.id, source.mediaType) {

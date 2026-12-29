@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.ui.updates.manga
 
-import com.animetail.desktop.data.DesktopDatabase
+import com.animetail.desktop.data.AndroidSqlDelightStore
+import com.animetail.desktop.data.DesktopExtrasStore
 import com.animetail.desktop.data.MediaType
 import com.animetail.desktop.data.UpdateEntryItem
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -14,7 +15,8 @@ data class MangaUpdatesState(
 )
 
 class MangaUpdatesViewModel(
-    private val db: DesktopDatabase,
+    private val sqlDelight: AndroidSqlDelightStore,
+    private val extrasStore: DesktopExtrasStore? = null,
 ) {
     private val _state = MutableStateFlow(MangaUpdatesState())
     val state: StateFlow<MangaUpdatesState> = _state.asStateFlow()
@@ -25,7 +27,7 @@ class MangaUpdatesViewModel(
 
     fun refresh(limit: Int = 200) {
         _state.value = _state.value.copy(
-            items = db.getRecentUpdates(MediaType.MANGA, limit = limit),
+            items = sqlDelight.getRecentUpdates(MediaType.MANGA, limit = limit, extrasStore = extrasStore),
             isRefreshing = false,
         )
     }

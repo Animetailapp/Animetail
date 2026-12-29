@@ -27,7 +27,7 @@ fun LibraryUpdateErrorsScreen(
     appState: DesktopAppState,
     modifier: Modifier = Modifier,
 ) {
-    val viewModel = remember(appState) { LibraryUpdateErrorsViewModel(appState.db) }
+    val viewModel = remember(appState) { LibraryUpdateErrorsViewModel(appState.extrasStore) }
     val state by viewModel.state.collectAsState()
     val settings by appState.settingsStore.settings.collectAsState()
     val strings = LocalStrings.current
@@ -74,7 +74,11 @@ fun LibraryUpdateErrorsScreen(
                         timeLabel = timeLabel,
                         onToggleSelect = { viewModel.toggleSelected(err.id) },
                         onClick = {
-                            val target = appState.db.getEntryById(err.entryId)
+                            val target = appState.sqlDelight.getEntryById(
+                                err.entryId,
+                                err.mediaType,
+                                appState.extrasStore,
+                            )
                             if (target != null) {
                                 appState.push(DesktopRoute.Detail(target))
                             } else {

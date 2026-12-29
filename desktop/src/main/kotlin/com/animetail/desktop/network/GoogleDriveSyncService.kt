@@ -1,8 +1,9 @@
 package com.animetail.desktop.network
 
 import com.animetail.desktop.core.SettingsStore
+import com.animetail.desktop.data.AndroidSqlDelightStore
 import com.animetail.desktop.data.BackupManager
-import com.animetail.desktop.data.DesktopDatabase
+import com.animetail.desktop.data.DesktopExtrasStore
 import com.animetail.desktop.i18n.LocaleManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -22,7 +23,8 @@ class GoogleDriveSyncService(
 ) {
     suspend fun syncNow(
         token: String,
-        db: DesktopDatabase,
+        sqlDelight: AndroidSqlDelightStore,
+        extrasStore: DesktopExtrasStore? = null,
         tempDir: File,
         settingsStore: SettingsStore? = null,
     ): Result<String> = withContext(Dispatchers.IO) {
@@ -44,12 +46,12 @@ class GoogleDriveSyncService(
                     val remoteBytes = downloadFile(accessToken, existingFileId)
                     if (remoteBytes.isNotEmpty()) {
                         pullFile.writeBytes(remoteBytes)
-                        BackupManager.importBackup(pullFile, db, settingsStore = settingsStore)
+                        BackupManager.importBackup(pullFile, sqlDelight, extrasStore, settingsStore = settingsStore)
                         pulled = true
                     }
                 }
 
-                BackupManager.exportBackup(pushFile, db, settingsStore = settingsStore)
+                BackupManager.exportBackup(pushFile, sqlDelight, extrasStore, settingsStore = settingsStore)
                 val pushBytes = pushFile.readBytes()
 
                 if (existingFileId != null) {

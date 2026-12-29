@@ -147,6 +147,7 @@ import com.animetail.desktop.data.EpisodeItem
 import com.animetail.desktop.data.MediaEntry
 import com.animetail.desktop.data.MediaStatus
 import com.animetail.desktop.data.MediaType
+import com.animetail.desktop.data.setFavoriteByEntry
 import com.animetail.desktop.data.TrackItem
 import com.animetail.desktop.data.TrackerIds
 import com.animetail.desktop.download.DownloadStatus
@@ -204,7 +205,7 @@ import eu.kanade.tachiyomi.ui.browse.anime.extension.details.*
 
 @Composable
 fun CategoriesDialog(appState: DesktopAppState, entry: MediaEntry, onDismiss: () -> Unit) {
-    val categories = remember(entry.mediaType) { appState.db.getCategories(entry.mediaType) }
+    val categories = remember(entry.mediaType) { appState.sqlDelight.getCategories(entry.mediaType) }
     var selected by remember { mutableStateOf(entry.categoryIds.toSet()) }
 
     AlertDialog(
@@ -240,9 +241,9 @@ fun CategoriesDialog(appState: DesktopAppState, entry: MediaEntry, onDismiss: ()
         confirmButton = {
             Button(
                 onClick = {
-                    appState.db.setEntryCategories(entry.id, selected.toList())
+                    appState.sqlDelight.setEntryCategoriesById(entry.mediaType, entry.id, selected.toList())
                     if (!entry.favorite && selected.isNotEmpty()) {
-                        appState.db.setFavorite(entry.id, true)
+                        appState.sqlDelight.setFavoriteByEntry(entry, true)
                     }
                     onDismiss()
                 },

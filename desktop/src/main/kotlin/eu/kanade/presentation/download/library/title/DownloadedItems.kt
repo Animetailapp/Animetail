@@ -15,7 +15,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
@@ -33,6 +32,8 @@ import eu.kanade.presentation.download.library.components.DeleteDownloadSelectio
 import eu.kanade.presentation.download.library.components.DownloadsFilterControl
 import eu.kanade.presentation.download.library.components.DownloadsFilterMenuHeading
 import eu.kanade.presentation.download.library.components.DownloadsFilterOption
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.automirroredrounded.Sort
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -125,7 +126,7 @@ fun DownloadedItems(
                         DownloadsFilterControl(
                             label = itemOrder.localizedLabel(),
                             active = itemOrder != DownloadedItemOrder.Source,
-                            icon = Icons.AutoMirrored.Outlined.Sort,
+                            icon = MaterialSymbols.AutoMirroredRounded.Sort,
                         ) { close ->
                             DownloadsFilterMenuHeading(stringRes("action_sort", "Sort"))
                             DownloadedItemOrder.entries.forEach { option ->

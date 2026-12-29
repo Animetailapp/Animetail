@@ -156,29 +156,6 @@ object Av1Detection {
 }
 
 /**
- * 1:1 desktop port of Android's `DlnaAutoAdvance`.
- */
-object DlnaAutoAdvance {
-    const val PREPARE_SECONDS = 30.0
-    const val ENDED_TOLERANCE_SECONDS = 10.0
-
-    private val ENDED_STATES = setOf("STOPPED", "NO_MEDIA_PRESENT")
-
-    fun isNearEnd(positionSeconds: Double, durationSeconds: Double): Boolean =
-        durationSeconds > 0.0 && durationSeconds - positionSeconds <= PREPARE_SECONDS
-
-    fun isAtTheEnd(positionSeconds: Double, durationSeconds: Double): Boolean =
-        durationSeconds > 0.0 && durationSeconds - positionSeconds <= ENDED_TOLERANCE_SECONDS
-
-    fun endedAtTheEnd(transportState: String, lastPositionSeconds: Double, durationSeconds: Double): Boolean =
-        transportState.uppercase(Locale.ROOT) in ENDED_STATES && isAtTheEnd(lastPositionSeconds, durationSeconds)
-
-    fun movedToPrepared(reportedUri: String?, preparedUrl: String?): Boolean =
-        reportedUri != null && preparedUrl != null &&
-            DlnaCastService.xmlUnescape(reportedUri) == DlnaCastService.xmlUnescape(preparedUrl)
-}
-
-/**
  * Subtitle whitelist/blacklist filtering matching Android's `playerSubWhitelist` / `playerSubBlacklist`.
  */
 object SubtitleTrackFilter {

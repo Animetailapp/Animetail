@@ -7,7 +7,10 @@ import com.animetail.desktop.core.AppPaths
 import com.animetail.desktop.core.InjektBootstrap
 import com.animetail.desktop.core.SettingsStore
 import com.animetail.desktop.data.ChapterItem
-import com.animetail.desktop.data.DesktopDatabase
+import com.animetail.desktop.data.AndroidSqlDelightStore
+import com.animetail.desktop.data.DesktopExtrasStore
+import com.animetail.desktop.data.getChapterItems
+import com.animetail.desktop.data.getEpisodeItems
 import com.animetail.desktop.data.EpisodeItem
 import com.animetail.desktop.data.MediaEntry
 import com.animetail.desktop.data.MediaType
@@ -93,16 +96,18 @@ class Flow9TrackersConnectionsWiringTest {
     @Test
     fun appGraphResolvesAll16TrackersWithPersistentSettingsStoreCredentials() {
         val tempRoot = Files.createTempDirectory("animetail-flow9-trackers").toFile()
-        val db = DesktopDatabase(File(tempRoot, "library.db"))
+        val dbDir = File(tempRoot, "sql").apply { mkdirs() }
+        val db = AndroidSqlDelightStore(dbDir)
+        val extras = DesktopExtrasStore(File(dbDir, "desktop_extras.db"))
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         try {
             val paths = AppPaths(tempRoot)
             InjektBootstrap.init(paths)
             val settingsStore = SettingsStore(paths.settingsFile)
-            val extensionManager = ExtensionManager(paths, db, { paths.localAnimeDir }, { paths.localMangaDir })
+            val extensionManager = ExtensionManager(paths, db, extras, { paths.localAnimeDir }, { paths.localMangaDir })
             val networkHelper = Injekt.get<NetworkHelper>()
             val json = Injekt.get<Json>()
-            AppGraph.reinitializeForTest(paths, db, settingsStore, extensionManager, networkHelper, json, scope)
+            AppGraph.reinitializeForTest(paths, db, extras, settingsStore, extensionManager, networkHelper, json, scope)
 
             val deps = AppGraph.resolve<TrackerDependencies>()
             val trackerManager = AppGraph.resolve<TrackerManager>()
@@ -150,6 +155,7 @@ class Flow9TrackersConnectionsWiringTest {
         } finally {
             scope.cancel()
             db.close()
+            extras.close()
             tempRoot.deleteRecursively()
         }
     }
@@ -157,16 +163,19 @@ class Flow9TrackersConnectionsWiringTest {
     @Test
     fun connectionsManagerAndDiscordRpcManagerRouteAccountsAndLifecycle() {
         val tempRoot = Files.createTempDirectory("animetail-flow9-connections").toFile()
-        val db = DesktopDatabase(File(tempRoot, "library.db"))
+        val dbDir = File(tempRoot, "sql").apply { mkdirs() }
+        val db = AndroidSqlDelightStore(dbDir)
+        val extras = DesktopExtrasStore(File(dbDir, "desktop_extras.db"))
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         try {
             val paths = AppPaths(tempRoot)
             InjektBootstrap.init(paths)
             val settingsStore = SettingsStore(paths.settingsFile)
-            val extensionManager = ExtensionManager(paths, db, { paths.localAnimeDir }, { paths.localMangaDir })
+            val extensionManager = ExtensionManager(paths, db, extras, { paths.localAnimeDir }, { paths.localMangaDir })
             AppGraph.reinitializeForTest(
                 paths = paths,
-                db = db,
+                sqlDelight = db,
+                extrasStore = extras,
                 settingsStore = settingsStore,
                 extensionManager = extensionManager,
                 networkHelper = Injekt.get(),
@@ -246,16 +255,19 @@ class Flow9TrackersConnectionsWiringTest {
     @Test
     fun trackEpisodeTrackChapterAndDelayedJobsEnqueueAndFlushWhenTrackIdDiffersFromEntryId() = runBlocking {
         val tempRoot = Files.createTempDirectory("animetail-flow9-delayed").toFile()
-        val db = DesktopDatabase(File(tempRoot, "library.db"))
+        val dbDir = File(tempRoot, "sql").apply { mkdirs() }
+        val db = AndroidSqlDelightStore(dbDir)
+        val extras = DesktopExtrasStore(File(dbDir, "desktop_extras.db"))
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         try {
             val paths = AppPaths(tempRoot)
             InjektBootstrap.init(paths)
             val settingsStore = SettingsStore(paths.settingsFile)
-            val extensionManager = ExtensionManager(paths, db, { paths.localAnimeDir }, { paths.localMangaDir })
+            val extensionManager = ExtensionManager(paths, db, extras, { paths.localAnimeDir }, { paths.localMangaDir })
             AppGraph.reinitializeForTest(
                 paths = paths,
-                db = db,
+                sqlDelight = db,
+                extrasStore = extras,
                 settingsStore = settingsStore,
                 extensionManager = extensionManager,
                 networkHelper = Injekt.get(),
@@ -370,6 +382,7 @@ class Flow9TrackersConnectionsWiringTest {
         } finally {
             scope.cancel()
             db.close()
+            extras.close()
             tempRoot.deleteRecursively()
         }
     }
@@ -377,11 +390,13 @@ class Flow9TrackersConnectionsWiringTest {
     @Test
     fun diTrackInteractorsAndAppStateFlow9WiringRoundTripCleanly() = runBlocking {
         val tempRoot = Files.createTempDirectory("animetail-flow9-appstate").toFile()
-        val db = DesktopDatabase(File(tempRoot, "library.db"))
+        val dbDir = File(tempRoot, "sql").apply { mkdirs() }
+        val db = AndroidSqlDelightStore(dbDir)
+        val extras = DesktopExtrasStore(File(dbDir, "desktop_extras.db"))
         val paths = AppPaths(tempRoot)
         InjektBootstrap.init(paths)
         val settingsStore = SettingsStore(paths.settingsFile)
-        val appState = DesktopAppState(paths, settingsStore, db)
+        val appState = DesktopAppState(paths, settingsStore, db, extras)
         try {
             assertEquals(16, appState.androidTrackerManager.trackers.size)
             assertSame(appState.trackerManager, appState.appGraph.resolve<UnifiedTrackerManager>())
@@ -407,7 +422,7 @@ class Flow9TrackersConnectionsWiringTest {
                     favorite = true,
                 ),
             )
-            db.upsertEpisodes(
+            db.upsertEpisodesByAnimeId(
                 animeId,
                 listOf(
                     EpisodeItem(animeId = animeId, url = "/ep/1", name = "Ep 1", episodeNumber = 1.0, seen = false),
@@ -424,7 +439,7 @@ class Flow9TrackersConnectionsWiringTest {
                     favorite = true,
                 ),
             )
-            db.upsertChapters(
+            db.upsertChaptersByMangaId(
                 mangaId,
                 listOf(
                     ChapterItem(mangaId = mangaId, url = "/ch/1", name = "Ch 1", chapterNumber = 1.0, read = false),
@@ -481,9 +496,9 @@ class Flow9TrackersConnectionsWiringTest {
             syncEp.await(animeId, animeTrack)
             syncCh.await(mangaId, mangaTrack)
 
-            val eps = db.getEpisodes(animeId).sortedBy { it.episodeNumber }
+            val eps = db.getEpisodeItems(animeId).sortedBy { it.episodeNumber }
             assertEquals(listOf(true, true, false), eps.map { it.seen })
-            val chs = db.getChapters(mangaId).sortedBy { it.chapterNumber }
+            val chs = db.getChapterItems(mangaId).sortedBy { it.chapterNumber }
             assertEquals(listOf(true, false), chs.map { it.read })
 
             // Verify eu.kanade.presentation.track.* models map cleanly from TrackItem

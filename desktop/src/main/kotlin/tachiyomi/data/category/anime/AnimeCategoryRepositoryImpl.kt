@@ -2,7 +2,6 @@ package tachiyomi.data.category.anime
 
 import com.animetail.desktop.data.AndroidSqlDelightStore
 import com.animetail.desktop.data.CategoryItem
-import com.animetail.desktop.data.DesktopDatabase
 import com.animetail.desktop.data.DesktopExtrasStore
 import com.animetail.desktop.data.MediaType
 import kotlinx.coroutines.flow.Flow
@@ -14,13 +13,7 @@ import tachiyomi.domain.category.model.NewCategory
 class AnimeCategoryRepositoryImpl(
     private val sqlDelight: AndroidSqlDelightStore,
     @Suppress("UNUSED_PARAMETER") private val extrasStore: DesktopExtrasStore? = null,
-    private val legacyDb: DesktopDatabase? = null,
 ) : AnimeCategoryRepository {
-
-    constructor(db: DesktopDatabase) : this(db.sqlDelight, db.extrasStore, db)
-
-    private fun resolveAnimeId(id: Long): Long =
-        legacyDb?.resolveSqlDelightEntryId(id, MediaType.ANIME) ?: id
 
     override suspend fun getAnimeCategory(id: Long): Category? =
         getAllAnimeCategories().firstOrNull { it.id == id }
@@ -38,16 +31,15 @@ class AnimeCategoryRepositoryImpl(
         sqlDelight.changes.map { getAllVisibleAnimeCategories() }
 
     override suspend fun getCategoriesByAnimeId(animeId: Long): List<Category> {
-        val ids = sqlDelight.getCategoryIdsForEntry(MediaType.ANIME, resolveAnimeId(animeId)).toSet()
+        val ids = sqlDelight.getCategoryIdsForEntry(MediaType.ANIME, animeId).toSet()
         return getAllAnimeCategories().filter { it.id in ids }
     }
 
     override suspend fun getCategoriesByAnimeIds(animeIds: List<Long>): Map<Long, List<Category>> {
         val all = getAllAnimeCategories().associateBy { it.id }
-        val resolvedByOrig = animeIds.associateWith { resolveAnimeId(it) }
-        val catIdsByAnime = sqlDelight.getCategoryIdsByEntryIds(MediaType.ANIME, resolvedByOrig.values.distinct())
+        val catIdsByAnime = sqlDelight.getCategoryIdsByEntryIds(MediaType.ANIME, animeIds.distinct())
         return animeIds.associateWith { id ->
-            catIdsByAnime[resolvedByOrig[id]].orEmpty().mapNotNull { all[it] }
+            catIdsByAnime[id].orEmpty().mapNotNull { all[it] }
         }
     }
 

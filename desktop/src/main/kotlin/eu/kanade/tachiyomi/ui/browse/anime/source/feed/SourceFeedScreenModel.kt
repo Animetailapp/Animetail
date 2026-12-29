@@ -9,9 +9,9 @@ class SourceFeedScreenModel(
     private val source: DesktopSourceDescriptor,
 ) {
     fun getSavedFeeds(): List<FeedSavedSearchItem> =
-        appState.db.getFeedItems().filter { it.sourceId == source.id && it.mediaType == source.mediaType }
+        appState.extrasStore.getFeedItems().filter { it.sourceId == source.id && it.mediaType == source.mediaType }
 
     fun deleteFeed(id: Long) {
-        appState.db.deleteFeedItem(id)
+        appState.extrasStore.deleteFeedItem(id)
     }
 }

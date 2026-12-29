@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.data.export
 
-import com.animetail.desktop.data.DesktopDatabase
+import com.animetail.desktop.data.AndroidSqlDelightStore
+import com.animetail.desktop.data.DesktopExtrasStore
 import com.animetail.desktop.data.MediaType
 import java.io.File
 
@@ -12,10 +13,11 @@ data class ExportOptions(
 )
 
 class LibraryExporter(
-    private val db: DesktopDatabase,
+    private val sqlDelight: AndroidSqlDelightStore,
+    private val extrasStore: DesktopExtrasStore? = null,
 ) {
     fun exportCsv(target: File, options: ExportOptions = ExportOptions()): Int {
-        val entries = db.getLibraryEntries(options.mediaType)
+        val entries = sqlDelight.getLibraryEntries(options.mediaType, extrasStore)
             .sortedBy { it.effectiveTitle.lowercase() }
         val headers = buildList {
             add("media_type")

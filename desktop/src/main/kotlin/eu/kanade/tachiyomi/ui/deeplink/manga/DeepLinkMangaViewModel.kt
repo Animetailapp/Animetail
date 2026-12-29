@@ -26,13 +26,13 @@ class DeepLinkMangaViewModel(
             _state.value = DeepLinkMangaState.NotFound
             return
         }
-        val byId = trimmed.toLongOrNull()?.let { appState.db.getEntryById(it) }
+        val byId = trimmed.toLongOrNull()?.let { appState.sqlDelight.getEntryById(it, MediaType.MANGA, appState.extrasStore) }
         if (byId != null && byId.mediaType == MediaType.MANGA) {
             _state.value = DeepLinkMangaState.Resolved(byId.id)
             appState.push(DesktopRoute.Detail(byId))
             return
         }
-        val match = appState.db.getLibraryEntries(MediaType.MANGA)
+        val match = appState.sqlDelight.getLibraryEntries(MediaType.MANGA, appState.extrasStore)
             .firstOrNull { it.effectiveTitle.equals(trimmed, ignoreCase = true) }
         if (match != null) {
             _state.value = DeepLinkMangaState.Resolved(match.id)

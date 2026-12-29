@@ -144,6 +144,8 @@ import com.animetail.desktop.core.SkipMode
 import com.animetail.desktop.data.CustomButtonItem
 import com.animetail.desktop.data.EpisodeItem
 import com.animetail.desktop.data.MediaEntry
+import com.animetail.desktop.data.updateCustomBackground
+import com.animetail.desktop.data.updateCustomCover
 import com.animetail.desktop.i18n.DesktopStrings
 import com.animetail.desktop.i18n.LocalStrings
 import com.animetail.desktop.i18n.LocaleManager
@@ -298,8 +300,8 @@ fun EmbeddedPlayerScreen(
     val settings by appState.settingsStore.settings.collectAsState()
     val isFullscreen by appState.isFullscreen.collectAsState()
     val alwaysOnTop by appState.alwaysOnTop.collectAsState()
-    val dbVersion by appState.db.changes.collectAsState()
-    val customButtons = remember(dbVersion) { appState.db.getCustomButtons() }
+    val dbVersion by appState.sqlDelight.changes.collectAsState()
+    val customButtons = remember(dbVersion) { appState.sqlDelight.getCustomButtons() }
     val scope = rememberCoroutineScope()
 
     val episodeItems = remember(allEpisodes) {
@@ -421,11 +423,11 @@ fun EmbeddedPlayerScreen(
     val earlyEndDetector = remember { PlaybackEarlyEndDetector() }
     val stallDetector = remember { PlaybackStallDetector(timeoutSeconds = 20) }
     val completionTracker = remember { EpisodeCompletionTracker() }
-    val progressSaver = remember(appState.db) {
+    val progressSaver = remember(appState.sqlDelight) {
         EpisodeProgressSaver { update ->
             withContext(Dispatchers.IO) {
                 runCatching {
-                    appState.db.updateEpisodeProgress(
+                    appState.sqlDelight.updateEpisodeProgressById(
                         episodeId = update.episodeId,
                         lastSecondSeen = update.lastSecondSeen,
                         totalSeconds = update.totalSeconds,
@@ -689,9 +691,9 @@ fun EmbeddedPlayerScreen(
             val s = LocaleManager.currentStrings.value
             if (ok) {
                 if (asBackground) {
-                    appState.db.updateCustomBackground(entry.id, targetFile.toURI().toString())
+                    appState.sqlDelight.updateCustomBackground(entry, targetFile.toURI().toString(), appState.extrasStore)
                 } else {
-                    appState.db.updateCustomCover(entry.id, targetFile.toURI().toString())
+                    appState.sqlDelight.updateCustomCover(entry, targetFile.toURI().toString(), appState.extrasStore)
                 }
                 val msg = s.getOrDefault("cover_updated", "Cover updated")
                 appState.showMessage(msg)
@@ -1153,7 +1155,7 @@ fun EmbeddedPlayerScreen(
                     subBlackBars = settings.playerSubBlackBars,
                     smoothSeek = settings.playerSmoothSeek,
                     userFilesDir = settings.playerMpvUserFilesDir,
-                    customButtons = appState.db.getCustomButtons(),
+                    customButtons = appState.sqlDelight.getCustomButtons(),
                 )
             }
             res.onSuccess {
@@ -2173,7 +2175,7 @@ fun EmbeddedPlayerScreen(
                                                         IconButton(
                                                             onClick = {
                                                                 val next = !ep.bookmark
-                                                                appState.db.setEpisodeBookmark(ep.id, next)
+                                                                appState.sqlDelight.updateEpisodeById(ep.id, bookmark = next)
                                                                 episodeItems[ep.id] = ep.copy(bookmark = next)
                                                             },
                                                         ) {
@@ -2197,7 +2199,7 @@ fun EmbeddedPlayerScreen(
                                                         IconButton(
                                                             onClick = {
                                                                 val next = !ep.fillermark
-                                                                appState.db.setEpisodeFillermark(ep.id, next)
+                                                                appState.sqlDelight.updateEpisodeById(ep.id, fillermark = next)
                                                                 episodeItems[ep.id] = ep.copy(fillermark = next)
                                                             },
                                                         ) {

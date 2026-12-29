@@ -148,6 +148,13 @@ class DesktopExtrasStore(
                 )
                 """.trimIndent(),
             )
+            stmt.execute(
+                """
+                CREATE TABLE IF NOT EXISTS disabled_extension_repos (
+                    base_url TEXT PRIMARY KEY
+                )
+                """.trimIndent(),
+            )
         }
     }
 
@@ -546,16 +553,61 @@ class DesktopExtrasStore(
         notifyChanged()
     }
 
+    // -------------------------------------------------------------------------
+    // disabled_extension_repos (desktop-only enable/disable flag for Android extension_repos)
+    // -------------------------------------------------------------------------
+
+    fun setExtensionRepoEnabled(baseUrl: String, enabled: Boolean) = synchronized(lock) {
+        val trimmed = baseUrl.trim()
+        if (trimmed.isEmpty()) return@synchronized
+        if (enabled) {
+            conn.prepareStatement("DELETE FROM disabled_extension_repos WHERE base_url = ?").use { ps ->
+                ps.setString(1, trimmed)
+                ps.executeUpdate()
+            }
+        } else {
+            conn.prepareStatement("INSERT OR IGNORE INTO disabled_extension_repos (base_url) VALUES (?)").use { ps ->
+                ps.setString(1, trimmed)
+                ps.executeUpdate()
+            }
+        }
+        notifyChanged()
+    }
+
+    fun isExtensionRepoEnabled(baseUrl: String): Boolean = synchronized(lock) {
+        conn.prepareStatement("SELECT 1 FROM disabled_extension_repos WHERE base_url = ?").use { ps ->
+            ps.setString(1, baseUrl.trim())
+            ps.executeQuery().use { rs -> !rs.next() }
+        }
+    }
+
+    fun getDisabledExtensionRepoUrls(): Set<String> = synchronized(lock) {
+        conn.createStatement().use { stmt ->
+            stmt.executeQuery("SELECT base_url FROM disabled_extension_repos").use { rs ->
+                buildSet {
+                    while (rs.next()) add(rs.getString(1))
+                }
+            }
+        }
+    }
+
     /**
-     * Losslessly copies the 4 desktop-only tables and `media_entries` override columns from a
-     * legacy `DesktopDatabase` SQLite file if the sidecar is currently empty.
+     * Backwards-compatible alias delegating to [migrateFromLegacySqliteFile].
      */
-    fun migrateFromLegacyIfNeeded(legacyDbFile: File): Int = synchronized(lock) {
+    fun migrateFromLegacyIfNeeded(legacyDbFile: File): Int = migrateFromLegacySqliteFile(legacyDbFile)
+
+    /**
+     * Losslessly copies the 4 desktop-only tables, disabled extension repo flags, and
+     * `media_entries` override columns from a legacy SQLite `animetail.db` file via raw JDBC
+     * (zero dependency on `DesktopDatabase.kt`) if the sidecar is currently empty.
+     */
+    fun migrateFromLegacySqliteFile(legacyDbFile: File): Int = synchronized(lock) {
         if (!legacyDbFile.exists() || legacyDbFile.length() == 0L) return 0
         val alreadyPopulated = getInstalledExtensions().isNotEmpty() ||
             getLibraryUpdateErrors().isNotEmpty() ||
             getFeedItems().isNotEmpty() ||
-            getDownloadQueue().isNotEmpty()
+            getDownloadQueue().isNotEmpty() ||
+            getDisabledExtensionRepoUrls().isNotEmpty()
         if (alreadyPopulated) return 0
 
         var migrated = 0
@@ -675,6 +727,15 @@ class DesktopExtrasStore(
                                     lastReadAt = optLong("last_read_at"),
                                 ),
                             )
+                            migrated++
+                        }
+                    }
+                }
+                runCatching {
+                    stmt.executeQuery("SELECT base_url, enabled FROM extension_repos WHERE enabled = 0").use { rs ->
+                        while (rs.next()) {
+                            val baseUrl = rs.getString("base_url") ?: continue
+                            setExtensionRepoEnabled(baseUrl, enabled = false)
                             migrated++
                         }
                     }

@@ -7,8 +7,9 @@ import coil3.request.Options
 import com.animetail.desktop.core.AppPaths
 import com.animetail.desktop.core.InjektBootstrap
 import com.animetail.desktop.core.SettingsStore
+import com.animetail.desktop.data.AndroidSqlDelightStore
 import com.animetail.desktop.data.ChapterItem
-import com.animetail.desktop.data.DesktopDatabase
+import com.animetail.desktop.data.DesktopExtrasStore
 import com.animetail.desktop.data.EpisodeItem
 import com.animetail.desktop.data.MediaEntry
 import com.animetail.desktop.data.MediaStatus
@@ -66,52 +67,60 @@ class Flow10MoreSettingsStatsWiringTest {
     @TempDir
     lateinit var tempDir: File
 
-    private fun bootstrap(): Triple<AppPaths, DesktopDatabase, MihonViewModelFactory> {
+    private fun bootstrap(): Quad<AppPaths, AndroidSqlDelightStore, DesktopExtrasStore, MihonViewModelFactory> {
         InjektBootstrap.initForTest(tempDir)
         val paths = AppPaths(tempDir).also { it.ensureDirectories() }
-        val db = DesktopDatabase(File(tempDir, "flow10.db"))
+        val dbDir = File(tempDir, "sql").apply { mkdirs() }
+        val sqlDelight = AndroidSqlDelightStore(dbDir)
+        val extrasStore = DesktopExtrasStore(File(dbDir, "desktop_extras.db"))
         val settingsStore = SettingsStore(paths.settingsFile)
         val extManager = ExtensionManager(
             paths = paths,
-            db = db,
+            sqlDelight = sqlDelight,
+            extrasStore = extrasStore,
             localAnimeDirProvider = { paths.localAnimeDir },
             localMangaDirProvider = { paths.localMangaDir },
         )
         val network = Injekt.get<NetworkHelper>()
-        AppGraph.reinitializeForTest(paths, db, settingsStore, extManager, network)
+        AppGraph.reinitializeForTest(paths, sqlDelight, extrasStore, settingsStore, extManager, network)
         val vmf = AppGraph.resolve<MihonViewModelFactory>()
-        return Triple(paths, db, vmf)
+        return Quad(paths, sqlDelight, extrasStore, vmf)
     }
+
+    private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
 
     @Test
     fun `AppGraph resolves Flow 10 caches, storage, release, and custom button interactors`() {
-        val (paths, db, vmf) = bootstrap()
+        val (paths, db, extras, vmf) = bootstrap()
         db.use {
-            AppGraph.resolve<AnimeCoverCache>().shouldNotBeNull()
-            AppGraph.resolve<MangaCoverCache>().shouldNotBeNull()
-            AppGraph.resolve<AnimeBackgroundCache>().shouldNotBeNull()
-            AppGraph.resolve<StorageManager>().shouldNotBeNull()
-            AppGraph.resolve<GetApplicationRelease>().shouldNotBeNull()
-            AppGraph.resolve<GetCustomButtons>().shouldNotBeNull()
-            AppGraph.resolve<CreateCustomButton>().shouldNotBeNull()
-            AppGraph.resolve<DeleteCustomButton>().shouldNotBeNull()
+            extras.use {
+                AppGraph.resolve<AnimeCoverCache>().shouldNotBeNull()
+                AppGraph.resolve<MangaCoverCache>().shouldNotBeNull()
+                AppGraph.resolve<AnimeBackgroundCache>().shouldNotBeNull()
+                AppGraph.resolve<StorageManager>().shouldNotBeNull()
+                AppGraph.resolve<GetApplicationRelease>().shouldNotBeNull()
+                AppGraph.resolve<GetCustomButtons>().shouldNotBeNull()
+                AppGraph.resolve<CreateCustomButton>().shouldNotBeNull()
+                AppGraph.resolve<DeleteCustomButton>().shouldNotBeNull()
 
-            vmf.create<AnimeStatsViewModel>().shouldNotBeNull()
-            vmf.create<MangaStatsViewModel>().shouldNotBeNull()
-            vmf.create<ExtensionStoresViewModel>().shouldNotBeNull()
-            vmf.create<PlayerSettingsCustomButtonScreenModel>().shouldNotBeNull()
-            vmf.create<PlayerSettingsEditorScreenModel>().shouldNotBeNull()
+                vmf.create<AnimeStatsViewModel>().shouldNotBeNull()
+                vmf.create<MangaStatsViewModel>().shouldNotBeNull()
+                vmf.create<ExtensionStoresViewModel>().shouldNotBeNull()
+                vmf.create<PlayerSettingsCustomButtonScreenModel>().shouldNotBeNull()
+                vmf.create<PlayerSettingsEditorScreenModel>().shouldNotBeNull()
 
-            val animeCache = AppGraph.resolve<AnimeCoverCache>()
-            val custom = animeCache.getCustomCoverFile(42L)
-            custom.absolutePath.startsWith(paths.rootDir.absolutePath) shouldBe true
+                val animeCache = AppGraph.resolve<AnimeCoverCache>()
+                val custom = animeCache.getCustomCoverFile(42L)
+                custom.absolutePath.startsWith(paths.rootDir.absolutePath) shouldBe true
+            }
         }
     }
 
     @Test
     fun `AnimeStatsViewModel and MangaStatsViewModel compute accurate stats without unit bug`() {
-        val (_, db, vmf) = bootstrap()
+        val (_, db, extras, vmf) = bootstrap()
         db.use {
+            extras.use {
             val animeId = db.upsertEntry(
                 MediaEntry(
                     mediaType = MediaType.ANIME,
@@ -122,7 +131,7 @@ class Flow10MoreSettingsStatsWiringTest {
                     favorite = true,
                 ),
             )
-            db.upsertEpisodes(
+            db.upsertEpisodesByAnimeId(
                 animeId,
                 listOf(
                     EpisodeItem(
@@ -152,7 +161,7 @@ class Flow10MoreSettingsStatsWiringTest {
                     favorite = true,
                 ),
             )
-            db.upsertChapters(
+            db.upsertChaptersByMangaId(
                 mangaId,
                 listOf(
                     ChapterItem(
@@ -191,13 +200,15 @@ class Flow10MoreSettingsStatsWiringTest {
             // Unit bug guard: page count must NOT be stuffed into totalReadDuration ms
             mangaState.overview.totalReadDuration shouldBe 0L
             mangaVm.totalPagesRead.value shouldBe 57L
+            }
         }
     }
 
     @Test
     fun `Coil keyers and fetchers dispatch strictly by mediaType and inject temp CoverCache`() {
-        val (_, db, _) = bootstrap()
+        val (_, db, extras, _) = bootstrap()
         db.use {
+            extras.use {
             val animeCache = AppGraph.resolve<AnimeCoverCache>()
             val mangaCache = AppGraph.resolve<MangaCoverCache>()
             val options = Options(PlatformContext.INSTANCE)
@@ -251,6 +262,7 @@ class Flow10MoreSettingsStatsWiringTest {
                 animeFetcher.fetch().shouldBeInstanceOf<SourceFetchResult>()
                 mangaFetcher.fetch().shouldBeInstanceOf<SourceFetchResult>()
                 extFetcher.fetch().shouldBeInstanceOf<SourceFetchResult>()
+            }
             }
         }
     }

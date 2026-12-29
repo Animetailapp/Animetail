@@ -1,8 +1,9 @@
 package eu.kanade.tachiyomi.data.sync.service
 
 import com.animetail.desktop.core.SettingsStore
+import com.animetail.desktop.data.AndroidSqlDelightStore
 import com.animetail.desktop.data.BackupManager
-import com.animetail.desktop.data.DesktopDatabase
+import com.animetail.desktop.data.DesktopExtrasStore
 import com.animetail.desktop.i18n.LocaleManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -16,7 +17,8 @@ class SyncYomiSyncService(
     private val client: OkHttpClient,
     private val hostProvider: () -> String,
     private val apiKeyProvider: () -> String,
-    private val db: DesktopDatabase,
+    private val sqlDelight: AndroidSqlDelightStore,
+    private val extrasStore: DesktopExtrasStore? = null,
     private val tempDir: File,
     private val settingsStore: SettingsStore? = null,
 ) : SyncService {
@@ -48,12 +50,12 @@ class SyncYomiSyncService(
                         val bytes = resp.body.bytes()
                         if (bytes.isNotEmpty()) {
                             pullFile.writeBytes(bytes)
-                            BackupManager.importBackup(pullFile, db, settingsStore = settingsStore)
+                            BackupManager.importBackup(pullFile, sqlDelight, extrasStore, settingsStore = settingsStore)
                             pulled = true
                         }
                     }
                 }
-                BackupManager.exportBackup(pushFile, db, settingsStore = settingsStore)
+                BackupManager.exportBackup(pushFile, sqlDelight, extrasStore, settingsStore = settingsStore)
                 val body = pushFile.readBytes().toRequestBody("application/octet-stream".toMediaType())
                 val putReq = Request.Builder()
                     .url(endpoint)

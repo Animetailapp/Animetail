@@ -2,6 +2,7 @@ package com.animetail.desktop.data
 
 import com.animetail.desktop.core.AppSettings
 import com.animetail.desktop.core.SettingsStore
+import eu.kanade.tachiyomi.animesource.model.AnimeUpdateStrategy
 import kotlinx.serialization.decodeFromByteArray
 import kotlinx.serialization.encodeToByteArray
 import kotlinx.serialization.encodeToString
@@ -124,7 +125,8 @@ object BackupManager {
 
     fun importBackup(
         file: File,
-        db: DesktopDatabase,
+        sqlDelight: AndroidSqlDelightStore,
+        extrasStore: DesktopExtrasStore? = null,
         options: RestoreOptions = RestoreOptions(),
         settingsStore: SettingsStore? = null,
         extensionPrefsDir: File? = null,
@@ -137,14 +139,16 @@ object BackupManager {
 
         if (options.categories) {
             payload.backupAnimeCategories.forEach { cat ->
-                val newId = db.upsertCategory(MediaType.ANIME, cat.name, cat.order, cat.flags, notify = false)
+                if (cat.name.isBlank()) return@forEach
+                val newId = sqlDelight.upsertCategory(MediaType.ANIME, cat.name, cat.order, cat.flags)
                 animeCategoryMap[cat.order] = newId
                 if (cat.id != 0L) animeCategoryMap[cat.id] = newId
                 categoriesCount++
             }
 
             payload.backupCategories.forEach { cat ->
-                val newId = db.upsertCategory(MediaType.MANGA, cat.name, cat.order, cat.flags, notify = false)
+                if (cat.name.isBlank()) return@forEach
+                val newId = sqlDelight.upsertCategory(MediaType.MANGA, cat.name, cat.order, cat.flags)
                 mangaCategoryMap[cat.order] = newId
                 if (cat.id != 0L) mangaCategoryMap[cat.id] = newId
                 categoriesCount++
@@ -164,7 +168,7 @@ object BackupManager {
             payload.backupAnime.forEach { backupAnime ->
                 animeCount++
                 val mappedFetchType = if (backupAnime.fetchType == 0) "SEASONS" else "EPISODES"
-                val entryId = db.upsertEntry(
+                val entryId = sqlDelight.upsertEntry(
                     MediaEntry(
                         mediaType = MediaType.ANIME,
                         sourceId = backupAnime.source,
@@ -186,21 +190,23 @@ object BackupManager {
                         seasonNumber = backupAnime.seasonNumber,
                         audioLanguage = backupAnime.audioLanguage,
                     ),
-                    notify = false,
                 )
                 backupAnime.id?.takeIf { it != 0L }?.let { backupAnimeIdMap[it] = entryId }
                 backupAnime.parentId?.takeIf { it != 0L }?.let { pendingParentLinks += entryId to it }
-                if (backupAnime.viewer_flags != 0) {
-                    db.updateEntryViewerFlags(entryId, backupAnime.viewer_flags, notify = false)
-                }
-                if (backupAnime.updateStrategy != 0) {
-                    db.updateEntryUpdateStrategy(entryId, backupAnime.updateStrategy, notify = false)
+                if (backupAnime.viewer_flags != 0 || backupAnime.updateStrategy != 0) {
+                    sqlDelight.updateAnimeRowById(
+                        animeId = entryId,
+                        viewerFlags = backupAnime.viewer_flags.takeIf { it != 0 }?.toLong(),
+                        updateStrategy = backupAnime.updateStrategy.takeIf { it != 0 }?.let { ord ->
+                            AnimeUpdateStrategy.entries.getOrElse(ord) { AnimeUpdateStrategy.ALWAYS_UPDATE }
+                        },
+                    )
                 }
 
                 if (options.categories) {
                     val mappedCats = backupAnime.categories.mapNotNull { animeCategoryMap[it] }
                     if (mappedCats.isNotEmpty()) {
-                        db.setEntryCategories(entryId, mappedCats, notify = false)
+                        sqlDelight.setEntryCategoriesById(MediaType.ANIME, entryId, mappedCats)
                     }
                 }
 
@@ -225,14 +231,14 @@ object BackupManager {
                             sourceOrder = ep.sourceOrder,
                         )
                     }
-                    db.upsertEpisodes(entryId, epItems, notify = false)
+                    sqlDelight.upsertEpisodesByAnimeId(entryId, epItems)
                     episodesCount += epItems.size
                 }
 
                 if (options.tracking) {
                     backupAnime.tracking.forEach { tr ->
                         val remoteId = if (tr.mediaId != 0L) tr.mediaId else tr.mediaIdInt.toLong()
-                        db.upsertTrack(
+                        sqlDelight.upsertAnimeTrackByEntryId(
                             TrackItem(
                                 mediaType = MediaType.ANIME,
                                 entryId = entryId,
@@ -249,7 +255,6 @@ object BackupManager {
                                 finishDate = tr.finishedReadingDate,
                                 isPrivate = tr.private,
                             ),
-                            notify = false,
                         )
                         tracksCount++
                     }
@@ -257,9 +262,9 @@ object BackupManager {
 
                 if (options.history) {
                     backupAnime.history.forEach { hist ->
-                        val ep = db.getEpisodeByUrl(entryId, hist.url)
+                        val ep = sqlDelight.getEpisodeByUrlAndAnimeId(hist.url, entryId)
                         if (ep != null) {
-                            db.upsertHistory(MediaType.ANIME, entryId, ep.id, hist.lastRead, notify = false)
+                            sqlDelight.upsertAnimeHistoryByEpisodeId(ep._id, hist.lastRead)
                             historyCount++
                         }
                     }
@@ -269,13 +274,13 @@ object BackupManager {
             pendingParentLinks.forEach { (childEntryId, backupParentId) ->
                 val mappedParentId = backupAnimeIdMap[backupParentId]
                 if (mappedParentId != null && mappedParentId != childEntryId) {
-                    db.updateEntryParentId(childEntryId, mappedParentId, notify = false)
+                    sqlDelight.updateAnimeParentId(childEntryId, mappedParentId)
                 }
             }
 
             payload.backupManga.forEach { backupManga ->
                 mangaCount++
-                val entryId = db.upsertEntry(
+                val entryId = sqlDelight.upsertEntry(
                     MediaEntry(
                         mediaType = MediaType.MANGA,
                         sourceId = backupManga.source,
@@ -293,20 +298,27 @@ object BackupManager {
                         initialized = backupManga.initialized || backupManga.chapters.isNotEmpty(),
                         notes = backupManga.notes,
                     ),
-                    notify = false,
                 )
                 val resolvedMangaViewerFlags = backupManga.viewer_flags ?: backupManga.viewer
                 if (resolvedMangaViewerFlags != 0) {
-                    db.updateEntryViewerFlags(entryId, resolvedMangaViewerFlags, notify = false)
+                    sqlDelight.updateMangaRowById(
+                        mangaId = entryId,
+                        userReaderFlags = resolvedMangaViewerFlags.toLong(),
+                    )
                 }
                 if (backupManga.updateStrategy != 0) {
-                    db.updateEntryUpdateStrategy(entryId, backupManga.updateStrategy, notify = false)
+                    sqlDelight.updateEntryUpdateStrategy(
+                        MediaType.MANGA,
+                        backupManga.source,
+                        backupManga.url,
+                        backupManga.updateStrategy,
+                    )
                 }
 
                 if (options.categories) {
                     val mappedCats = backupManga.categories.mapNotNull { mangaCategoryMap[it] }
                     if (mappedCats.isNotEmpty()) {
-                        db.setEntryCategories(entryId, mappedCats, notify = false)
+                        sqlDelight.setEntryCategoriesById(MediaType.MANGA, entryId, mappedCats)
                     }
                 }
 
@@ -327,14 +339,14 @@ object BackupManager {
                             sourceOrder = ch.sourceOrder,
                         )
                     }
-                    db.upsertChapters(entryId, chItems, notify = false)
+                    sqlDelight.upsertChaptersByMangaId(entryId, chItems)
                     chaptersCount += chItems.size
                 }
 
                 if (options.tracking) {
                     backupManga.tracking.forEach { tr ->
                         val remoteId = if (tr.mediaId != 0L) tr.mediaId else tr.mediaIdInt.toLong()
-                        db.upsertTrack(
+                        sqlDelight.upsertMangaTrackByEntryId(
                             TrackItem(
                                 mediaType = MediaType.MANGA,
                                 entryId = entryId,
@@ -351,7 +363,6 @@ object BackupManager {
                                 finishDate = tr.finishedReadingDate,
                                 isPrivate = tr.private,
                             ),
-                            notify = false,
                         )
                         tracksCount++
                     }
@@ -359,9 +370,9 @@ object BackupManager {
 
                 if (options.history) {
                     backupManga.history.forEach { hist ->
-                        val ch = db.getChapterByUrl(entryId, hist.url)
+                        val ch = sqlDelight.getChapterByUrlAndMangaId(hist.url, entryId)
                         if (ch != null) {
-                            db.upsertHistory(MediaType.MANGA, entryId, ch.id, hist.lastRead, notify = false)
+                            sqlDelight.upsertMangaHistoryByChapterId(ch.id, hist.lastRead)
                             historyCount++
                         }
                     }
@@ -374,7 +385,7 @@ object BackupManager {
             payload.backupAnimeExtensionStore.forEach { store ->
                 if (store.indexUrl.isNotBlank()) {
                     val base = store.indexUrl.substringBeforeLast('/', store.indexUrl)
-                    db.upsertExtensionRepo(
+                    sqlDelight.upsertExtensionRepo(
                         ExtensionRepo(
                             mediaType = MediaType.ANIME,
                             name = store.name.ifBlank { store.badgeLabel ?: "Repo" },
@@ -388,7 +399,7 @@ object BackupManager {
             payload.backupMangaExtensionStore.forEach { store ->
                 if (store.indexUrl.isNotBlank()) {
                     val base = store.indexUrl.substringBeforeLast('/', store.indexUrl)
-                    db.upsertExtensionRepo(
+                    sqlDelight.upsertExtensionRepo(
                         ExtensionRepo(
                             mediaType = MediaType.MANGA,
                             name = store.name.ifBlank { store.badgeLabel ?: "Repo" },
@@ -403,10 +414,10 @@ object BackupManager {
 
         var buttonsCount = 0
         if (options.customButtons) {
-            val existingNames = db.getCustomButtons().mapTo(hashSetOf()) { it.name.lowercase() }
+            val existingNames = sqlDelight.getCustomButtons().mapTo(hashSetOf()) { it.name.lowercase() }
             payload.backupCustomButton.forEach { btn ->
                 if (btn.name.isNotBlank() && btn.name.lowercase() !in existingNames) {
-                    db.upsertCustomButton(
+                    sqlDelight.upsertCustomButton(
                         CustomButtonItem(
                             name = btn.name,
                             isFavorite = btn.isFavorite,
@@ -415,7 +426,6 @@ object BackupManager {
                             longPressContent = btn.longPressContent,
                             onStartup = btn.onStartup,
                         ),
-                        notify = false,
                     )
                     existingNames.add(btn.name.lowercase())
                     buttonsCount++
@@ -442,7 +452,7 @@ object BackupManager {
             sourcePrefsImported = restoreSourcePreferences(payload.backupSourcePreferences, extensionPrefsDir)
         }
 
-        db.triggerRefresh()
+        sqlDelight.triggerRefresh()
         return BackupImportSummary(
             animeImported = animeCount,
             mangaImported = mangaCount,
@@ -460,26 +470,53 @@ object BackupManager {
 
     fun exportBackup(
         targetFile: File,
-        db: DesktopDatabase,
+        sqlDelight: AndroidSqlDelightStore,
+        extrasStore: DesktopExtrasStore? = null,
         options: BackupOptions = BackupOptions(),
         settingsStore: SettingsStore? = null,
         extensionPrefsDir: File? = null,
     ): BackupExportSummary {
-        val animeCategories = if (options.categories) db.getCategories(MediaType.ANIME) else emptyList()
-        val mangaCategories = if (options.categories) db.getCategories(MediaType.MANGA) else emptyList()
-        val animeList = if (options.libraryEntries) db.getLibraryEntries(MediaType.ANIME) else emptyList()
-        val mangaList = if (options.libraryEntries) db.getLibraryEntries(MediaType.MANGA) else emptyList()
-        val animeRepos = if (options.extensionRepos) db.getExtensionRepos(MediaType.ANIME) else emptyList()
-        val mangaRepos = if (options.extensionRepos) db.getExtensionRepos(MediaType.MANGA) else emptyList()
-        val customButtons = if (options.customButtons) db.getCustomButtons() else emptyList()
+        val animeCategories = if (options.categories) {
+            sqlDelight.getCategories(MediaType.ANIME).filter { it.id > 0L }
+        } else {
+            emptyList()
+        }
+        val mangaCategories = if (options.categories) {
+            sqlDelight.getCategories(MediaType.MANGA).filter { it.id > 0L }
+        } else {
+            emptyList()
+        }
+        val animeList = if (options.libraryEntries) {
+            sqlDelight.getLibraryEntries(MediaType.ANIME, extrasStore)
+        } else {
+            emptyList()
+        }
+        val mangaList = if (options.libraryEntries) {
+            sqlDelight.getLibraryEntries(MediaType.MANGA, extrasStore)
+        } else {
+            emptyList()
+        }
+        val animeRepos = if (options.extensionRepos) {
+            sqlDelight.getExtensionRepos(MediaType.ANIME, extrasStore)
+        } else {
+            emptyList()
+        }
+        val mangaRepos = if (options.extensionRepos) {
+            sqlDelight.getExtensionRepos(MediaType.MANGA, extrasStore)
+        } else {
+            emptyList()
+        }
+        val customButtons = if (options.customButtons) sqlDelight.getCustomButtons() else emptyList()
 
         val animeCatOrderById = animeCategories.associate { it.id to it.order }
         val mangaCatOrderById = mangaCategories.associate { it.id to it.order }
-        val viewerFlagsByEntry = db.getEntryViewerFlags()
-        val updateStrategiesByEntry = db.getEntryUpdateStrategies()
+        val animeViewerFlags = sqlDelight.getFavoriteAnimeRows().associate { it._id to it.viewer.toInt() }
+        val mangaViewerFlags = sqlDelight.getFavoriteMangaRows().associate { it.id to it.user_reader_flags.toInt() }
+        val animeUpdateStrategies = sqlDelight.getEntryUpdateStrategies(MediaType.ANIME)
+        val mangaUpdateStrategies = sqlDelight.getEntryUpdateStrategies(MediaType.MANGA)
 
         val historyByEntry = if (options.history) {
-            db.getHistory(limit = 5000).groupBy { it.mediaType to it.entryId }
+            sqlDelight.getHistory(null, limit = 5000, extrasStore = extrasStore).groupBy { it.mediaType to it.entryId }
         } else {
             emptyMap()
         }
@@ -536,10 +573,18 @@ object BackupManager {
                 )
             },
             backupAnime = animeList.map { anime ->
-                val eps = if (options.episodesAndChapters || options.history) db.getEpisodes(anime.id) else emptyList()
-                val tracks = if (options.tracking) db.getTracks(anime.id) else emptyList()
+                val eps = if (options.episodesAndChapters || options.history) {
+                    sqlDelight.getEpisodesByAnimeId(anime.id)
+                } else {
+                    emptyList()
+                }
+                val tracks = if (options.tracking) {
+                    sqlDelight.getTracksByEntryId(MediaType.ANIME, anime.id)
+                } else {
+                    emptyList()
+                }
                 val hist = historyByEntry[MediaType.ANIME to anime.id].orEmpty()
-                val epUrlById = eps.associate { it.id to it.url }
+                val epUrlById = eps.associate { it._id to it.url }
                 BackupAnimeItem(
                     source = anime.sourceId,
                     url = anime.url,
@@ -554,8 +599,8 @@ object BackupManager {
                     dateAdded = anime.dateAdded,
                     lastModifiedAt = anime.lastModifiedAt,
                     favorite = anime.favorite,
-                    viewer_flags = viewerFlagsByEntry[anime.id] ?: 0,
-                    updateStrategy = updateStrategiesByEntry[anime.id] ?: 0,
+                    viewer_flags = animeViewerFlags[anime.id] ?: 0,
+                    updateStrategy = animeUpdateStrategies[anime.id] ?: 0,
                     notes = anime.notes,
                     parentId = anime.parentId,
                     id = anime.id,
@@ -578,15 +623,15 @@ object BackupManager {
                                 seen = ep.seen,
                                 bookmark = ep.bookmark,
                                 fillermark = ep.fillermark,
-                                lastSecondSeen = ep.lastSecondSeen,
-                                totalSeconds = ep.totalSeconds,
-                                episodeNumber = ep.episodeNumber.toFloat(),
-                                dateFetch = ep.dateFetch,
-                                dateUpload = ep.dateUpload,
-                                dateUploadOverride = ep.dateUploadOverride,
-                                sourceOrder = ep.sourceOrder,
+                                lastSecondSeen = ep.last_second_seen,
+                                totalSeconds = ep.total_seconds,
+                                episodeNumber = ep.episode_number.toFloat(),
+                                dateFetch = ep.date_fetch,
+                                dateUpload = ep.date_upload,
+                                dateUploadOverride = ep.date_upload_override,
+                                sourceOrder = ep.source_order,
                                 summary = ep.summary,
-                                previewUrl = ep.previewUrl,
+                                previewUrl = ep.preview_url,
                             )
                         }
                     } else {
@@ -615,10 +660,18 @@ object BackupManager {
                 )
             },
             backupManga = mangaList.map { manga ->
-                val chs = if (options.episodesAndChapters || options.history) db.getChapters(manga.id) else emptyList()
-                val tracks = if (options.tracking) db.getTracks(manga.id) else emptyList()
+                val chs = if (options.episodesAndChapters || options.history) {
+                    sqlDelight.getChaptersByMangaId(manga.id)
+                } else {
+                    emptyList()
+                }
+                val tracks = if (options.tracking) {
+                    sqlDelight.getTracksByEntryId(MediaType.MANGA, manga.id)
+                } else {
+                    emptyList()
+                }
                 val hist = historyByEntry[MediaType.MANGA to manga.id].orEmpty()
-                val chUrlById = chs.associate { it.id to it.url }
+                val chUrlById = chs.associate { it.id to it.remote_url }
                 BackupMangaItem(
                     source = manga.sourceId,
                     url = manga.url,
@@ -632,8 +685,8 @@ object BackupManager {
                     dateAdded = manga.dateAdded,
                     lastModifiedAt = manga.lastModifiedAt,
                     favorite = manga.favorite,
-                    viewer_flags = viewerFlagsByEntry[manga.id],
-                    updateStrategy = updateStrategiesByEntry[manga.id] ?: 0,
+                    viewer_flags = mangaViewerFlags[manga.id]?.takeIf { it != 0 },
+                    updateStrategy = mangaUpdateStrategies[manga.id] ?: 0,
                     initialized = manga.initialized,
                     notes = manga.notes,
                     categories = if (options.categories) {
@@ -646,17 +699,17 @@ object BackupManager {
                     chapters = if (options.episodesAndChapters) {
                         chs.map { ch ->
                             BackupChapterItem(
-                                url = ch.url,
-                                name = ch.name,
-                                scanlator = ch.scanlator,
-                                read = ch.read,
-                                bookmark = ch.bookmark,
-                                lastPageRead = ch.lastPageRead,
-                                chapterNumber = ch.chapterNumber.toFloat(),
-                                dateFetch = ch.dateFetch,
-                                dateUpload = ch.dateUpload,
-                                dateUploadOverride = ch.dateUploadOverride,
-                                sourceOrder = ch.sourceOrder,
+                                url = ch.remote_url,
+                                name = ch.remote_name,
+                                scanlator = ch.remote_scanlator,
+                                read = ch.user_read,
+                                bookmark = ch.user_bookmark,
+                                lastPageRead = ch.user_last_page_read,
+                                chapterNumber = ch.remote_chapter_number.toFloat(),
+                                dateFetch = ch.state_date_fetch,
+                                dateUpload = ch.remote_date_upload,
+                                dateUploadOverride = ch.user_date_upload_override,
+                                sourceOrder = ch.remote_order,
                             )
                         }
                     } else {

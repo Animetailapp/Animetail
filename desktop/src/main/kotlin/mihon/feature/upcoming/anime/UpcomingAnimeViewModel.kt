@@ -1,6 +1,8 @@
 package mihon.feature.upcoming.anime
 
 import com.animetail.desktop.data.MediaType
+import com.animetail.desktop.data.getEpisodeItems
+import com.animetail.desktop.i18n.LocaleManager
 import com.animetail.desktop.ui.DesktopAppState
 import eu.kanade.presentation.updates.anime.computeUpcomingReleases
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -9,6 +11,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import java.time.LocalDate
 import java.time.YearMonth
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
@@ -31,23 +34,40 @@ class UpcomingAnimeViewModel(
 
     fun refresh() {
         val month = _state.value.selectedYearMonth
-        val today = LocalDate.now()
+        val zone = ZoneId.systemDefault()
+        val today = LocalDate.now(zone)
         val start = minOf(today, month.atDay(1))
         val until = maxOf(today.plusDays(30), month.atEndOfMonth())
-        val entries = appState.db.getLibraryEntries(MediaType.ANIME)
+        val nowMillis = System.currentTimeMillis()
+        val airingTimes = runCatching {
+            appState.extrasStore.getAllAiringTimes()
+                .filter { it.mediaType == MediaType.ANIME }
+                .associateBy { it.sourceId to it.url }
+        }.getOrDefault(emptyMap())
+        val entries = appState.sqlDelight.getLibraryEntries(MediaType.ANIME, appState.extrasStore)
             .flatMap { entry ->
-                val episodes = appState.db.getEpisodes(entry.id)
-                val releases = episodes.map { it.episodeNumber to it.dateUpload }
-                val total = appState.db.getTracks(entry.id).maxOfOrNull { it.totalCount }?.toInt()?.takeIf { it > 0 }
+                val episodes = appState.sqlDelight.getEpisodeItems(entry.id)
+                val releases = episodes.map { ep ->
+                    ep.episodeNumber to (
+                        ep.dateUploadOverride.takeIf { it > 0L } ?: ep.dateUpload.takeIf { it > 0L } ?: ep.dateFetch
+                        )
+                }
+                val total = appState.sqlDelight.getTracksByEntryId(MediaType.ANIME, entry.id)
+                    .maxOfOrNull { it.totalCount }?.toInt()?.takeIf { it > 0 }
+                val airing = airingTimes[entry.sourceId to entry.url]
                 computeUpcomingReleases(
                     entry = entry,
                     releases = releases,
                     total = total,
                     today = start,
                     until = until,
+                    zoneId = zone,
+                    nowMillis = nowMillis,
+                    trackerAiringTimeRaw = airing?.nextAiringTime ?: 0L,
+                    trackerNextEpisode = airing?.nextAiringEpisode ?: 0,
                 )
             }
-            .sortedWith(compareBy({ it.releaseDate }, { it.entry.title.lowercase() }))
+            .sortedWith(compareBy({ it.releaseDate }, { it.entry.effectiveTitle.lowercase() }))
 
         val counts = entries.groupingBy { it.releaseDate }.eachCount()
         val selectedDate = _state.value.selectedDate
@@ -56,7 +76,8 @@ class UpcomingAnimeViewModel(
         } else {
             entries
         }
-        val formatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
+        val locale = LocaleManager.currentStrings.value.locale
+        val formatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale)
         val uiModels = buildList {
             filtered.groupBy { it.releaseDate }.forEach { (date, list) ->
                 add(UpcomingAnimeUIModel.Header(date.format(formatter)))

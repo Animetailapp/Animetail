@@ -1,6 +1,5 @@
 package tachiyomi.data.entries.anime
 
-import com.animetail.desktop.data.DesktopDatabase
 import com.animetail.desktop.data.DesktopExtrasStore
 import com.animetail.desktop.data.MediaEntry
 import com.animetail.desktop.data.MediaType
@@ -132,6 +131,3 @@ internal fun Anime.toDesktopEntry(existing: MediaEntry? = null): MediaEntry = (e
     audioLanguage = audioLanguage,
     lastUpdatedAt = lastUpdate,
 )
-
-internal fun DesktopDatabase.getAnimeStrategies(): Map<Long, Int> = getEntryUpdateStrategies()
-internal fun DesktopDatabase.getAnimeViewerFlags(): Map<Long, Int> = getEntryViewerFlags()

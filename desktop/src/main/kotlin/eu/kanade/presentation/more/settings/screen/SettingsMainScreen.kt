@@ -325,7 +325,6 @@ fun SettingsScreen(appState: DesktopAppState, initialCategory: String? = null) {
     var activePlayerSection by remember(initialCategory) { mutableStateOf<PlayerSettingsSection?>(null) }
 
     val sidebarScroll = rememberScrollState()
-    val contentListState = rememberLazyListState()
 
     val searchIndex = remember(strings.languageTag) { buildSettingsSearchIndex(strings) }
     val matchingItems = remember(settingsQuery, searchIndex) {
@@ -610,16 +609,7 @@ fun SettingsScreen(appState: DesktopAppState, initialCategory: String? = null) {
                     }
                     SettingsCategory.ABOUT -> {
                         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                            LazyColumn(
-                                state = contentListState,
-                                modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(bottom = 32.dp),
-                            ) {
-                                item {
-                                    AboutSettingsPane(appState, highlightedKey)
-                                }
-                            }
-                            DesktopVerticalScrollbar(contentListState)
+                            AboutSettingsPane(appState, highlightedKey)
                         }
                     }
                 }

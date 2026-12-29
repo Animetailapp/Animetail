@@ -156,7 +156,7 @@ import eu.kanade.presentation.more.copyTextToClipboard
 
 @Composable
 fun StorageScreen(appState: DesktopAppState) {
-    val dbVersion by appState.db.changes.collectAsState()
+    val dbVersion by appState.sqlDelight.changes.collectAsState()
     val queue by appState.downloadManager.queue.collectAsState()
     var activeType by remember { mutableStateOf(MediaType.ANIME) }
     var refreshTick by remember { mutableIntStateOf(0) }

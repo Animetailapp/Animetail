@@ -14,7 +14,6 @@ import androidx.compose.material.icons.filled.BorderColor
 import androidx.compose.material.icons.filled.FormatColorFill
 import androidx.compose.material.icons.filled.FormatColorReset
 import androidx.compose.material.icons.filled.FormatColorText
-import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material3.CardColors
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -34,6 +33,8 @@ import androidx.compose.ui.unit.dp
 import com.animetail.desktop.i18n.stringRes
 import eu.kanade.presentation.player.components.ExpandableCard
 import eu.kanade.presentation.player.components.TintedSliderItem
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Palette
 
 /**
  * 1:1 desktop port of Android's `SubtitleSettingsColorsCard`.
@@ -67,7 +68,7 @@ fun SubtitleSettingsColorsCard(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Default.Palette, contentDescription = null)
+                Icon(MaterialSymbols.Rounded.Palette, contentDescription = null)
                 Text(stringRes("player_sheets_sub_colors_title", "Colors"))
             }
         },

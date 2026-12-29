@@ -38,13 +38,10 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.ViewList
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CollectionsBookmark
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DynamicFeed
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.ExpandLess
@@ -56,15 +53,12 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.NewReleases
-import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.ViewModule
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.outlined.DoneAll
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.FilterList
@@ -184,6 +178,13 @@ import kotlin.math.abs
 import eu.kanade.presentation.browse.*
 import eu.kanade.presentation.browse.anime.*
 import eu.kanade.presentation.browse.SOURCE_BADGE_COLORS
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Add
+import mihon.icons.materialsymbols.rounded.ContentCopy
+import mihon.icons.materialsymbols.rounded.Delete
+import mihon.icons.materialsymbols.rounded.Public
+import mihon.icons.materialsymbols.rounded.Visibility
+import mihon.icons.materialsymbols.rounded.VisibilityOff
 
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -194,12 +195,12 @@ fun ExtensionStoresScreen(
     onRefresh: () -> Unit,
     onBack: () -> Unit,
 ) {
-    val dbVersion by appState.db.changes.collectAsState()
+    val dbVersion by appState.sqlDelight.changes.collectAsState()
     val strings = LocalStrings.current
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val repos = remember(dbVersion, mediaType) {
-        appState.db.getExtensionRepos().filter { it.mediaType == mediaType }
+        appState.sqlDelight.getExtensionRepos(mediaType, appState.extrasStore)
     }
     var refreshing by remember { mutableStateOf(false) }
     var showCreateDialog by remember { mutableStateOf(false) }
@@ -356,7 +357,7 @@ fun ExtensionStoresScreen(
                                         ) {
                                             IconButton(onClick = { openUrlInBrowser(websiteUrl) }) {
                                                 Icon(
-                                                    Icons.Default.Public,
+                                                    MaterialSymbols.Rounded.Public,
                                                     contentDescription = stringRes(
                                                         "action_open_in_browser",
                                                         "Open in browser",
@@ -378,21 +379,25 @@ fun ExtensionStoresScreen(
                                                 },
                                             ) {
                                                 Icon(
-                                                    Icons.Default.ContentCopy,
+                                                    MaterialSymbols.Rounded.ContentCopy,
                                                     contentDescription = stringRes("action_copy_link", "Copy link"),
                                                 )
                                             }
                                             IconButton(
                                                 onClick = {
-                                                    appState.db.setRepoEnabled(repo.id, isDisabled)
+                                                    appState.sqlDelight.setRepoEnabled(
+                                                        repo.baseUrl,
+                                                        isDisabled,
+                                                        appState.extrasStore,
+                                                    )
                                                     onRefresh()
                                                 },
                                             ) {
                                                 Icon(
                                                     imageVector = if (isDisabled) {
-                                                        Icons.Default.VisibilityOff
+                                                        MaterialSymbols.Rounded.VisibilityOff
                                                     } else {
-                                                        Icons.Default.Visibility
+                                                        MaterialSymbols.Rounded.Visibility
                                                     },
                                                     contentDescription = if (isDisabled) {
                                                         stringRes("action_enable_all", "Enable")
@@ -403,7 +408,7 @@ fun ExtensionStoresScreen(
                                             }
                                             IconButton(onClick = { deleteTarget = repo }) {
                                                 Icon(
-                                                    Icons.Default.Delete,
+                                                    MaterialSymbols.Rounded.Delete,
                                                     contentDescription = stringRes("action_delete", "Delete"),
                                                 )
                                             }
@@ -420,7 +425,7 @@ fun ExtensionStoresScreen(
 
         ExtendedFloatingActionButton(
             onClick = { showCreateDialog = true },
-            icon = { Icon(Icons.Default.Add, contentDescription = null) },
+            icon = { Icon(MaterialSymbols.Rounded.Add, contentDescription = null) },
             text = { Text(stringRes("action_add", "Add")) },
             modifier = Modifier.align(Alignment.BottomEnd).padding(24.dp),
         )
@@ -445,7 +450,7 @@ fun ExtensionStoresScreen(
                     onClick = {
                         if (repoUrlInput.isNotBlank()) {
                             val normalized = ExtensionRepoService.normalizeRepo(repoUrlInput, mediaType)
-                            appState.db.upsertExtensionRepo(normalized)
+                            appState.sqlDelight.upsertExtensionRepo(normalized)
                             repoUrlInput = ""
                             showCreateDialog = false
                             onRefresh()
@@ -476,7 +481,7 @@ fun ExtensionStoresScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        appState.db.deleteExtensionRepo(repo.id)
+                        appState.sqlDelight.deleteExtensionRepoByBaseUrl(repo.baseUrl)
                         deleteTarget = null
                         onRefresh()
                     },

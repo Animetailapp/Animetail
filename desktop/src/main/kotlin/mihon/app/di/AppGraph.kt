@@ -2,7 +2,8 @@ package mihon.app.di
 
 import com.animetail.desktop.core.AppPaths
 import com.animetail.desktop.core.SettingsStore
-import com.animetail.desktop.data.DesktopDatabase
+import com.animetail.desktop.data.AndroidSqlDelightStore
+import com.animetail.desktop.data.DesktopExtrasStore
 import com.animetail.desktop.download.DownloadManager
 import com.animetail.desktop.extensions.ExtensionManager
 import eu.kanade.tachiyomi.network.NetworkHelper
@@ -23,7 +24,7 @@ object AppGraph {
         private set
 
     @Volatile
-    private var initializedDb: DesktopDatabase? = null
+    private var initializedStore: AndroidSqlDelightStore? = null
 
     val registeredPreferencesCount: Int get() = MetroInjektRegistrar.count("pref")
     val registeredStorageCount: Int get() = MetroInjektRegistrar.count("storage")
@@ -33,7 +34,8 @@ object AppGraph {
 
     fun initialize(
         paths: AppPaths,
-        db: DesktopDatabase,
+        sqlDelight: AndroidSqlDelightStore,
+        extrasStore: DesktopExtrasStore,
         settingsStore: SettingsStore,
         extensionManager: ExtensionManager,
         networkHelper: NetworkHelper,
@@ -41,12 +43,13 @@ object AppGraph {
         scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
         downloadManager: DownloadManager? = null,
     ) {
-        if (isInitialized && initializedDb === db) return
+        if (isInitialized && initializedStore === sqlDelight) return
         synchronized(this) {
-            if (isInitialized && initializedDb === db) return
+            if (isInitialized && initializedStore === sqlDelight) return
             AppBindings.registerAll(
                 paths = paths,
-                db = db,
+                sqlDelight = sqlDelight,
+                extrasStore = extrasStore,
                 settingsStore = settingsStore,
                 extensionManager = extensionManager,
                 networkHelper = networkHelper,
@@ -54,14 +57,15 @@ object AppGraph {
                 scope = scope,
                 downloadManager = downloadManager,
             )
-            initializedDb = db
+            initializedStore = sqlDelight
             isInitialized = true
         }
     }
 
     fun reinitializeForTest(
         paths: AppPaths,
-        db: DesktopDatabase,
+        sqlDelight: AndroidSqlDelightStore,
+        extrasStore: DesktopExtrasStore,
         settingsStore: SettingsStore,
         extensionManager: ExtensionManager,
         networkHelper: NetworkHelper,
@@ -72,7 +76,8 @@ object AppGraph {
         synchronized(this) {
             AppBindings.registerAll(
                 paths = paths,
-                db = db,
+                sqlDelight = sqlDelight,
+                extrasStore = extrasStore,
                 settingsStore = settingsStore,
                 extensionManager = extensionManager,
                 networkHelper = networkHelper,
@@ -80,7 +85,7 @@ object AppGraph {
                 scope = scope,
                 downloadManager = downloadManager,
             )
-            initializedDb = db
+            initializedStore = sqlDelight
             isInitialized = true
         }
     }

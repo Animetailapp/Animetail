@@ -1,9 +1,10 @@
 package com.animetail.desktop
 
 import com.animetail.desktop.core.SettingsStore
+import com.animetail.desktop.data.AndroidSqlDelightStore
 import com.animetail.desktop.data.BackupManager
 import com.animetail.desktop.data.BackupOptions
-import com.animetail.desktop.data.DesktopDatabase
+import com.animetail.desktop.data.DesktopExtrasStore
 import com.animetail.desktop.data.RestoreOptions
 import com.animetail.desktop.data.TrackerIds
 import com.animetail.desktop.extensions.HosterCache
@@ -147,8 +148,12 @@ class FullParitySuiteTest {
 
     @Test
     fun `backup manager source preferences round trip`(@TempDir tmpDir: File) {
-        val db1 = DesktopDatabase(File(tmpDir, "db1.db"))
-        val db2 = DesktopDatabase(File(tmpDir, "db2.db"))
+        val db1Dir = File(tmpDir, "db1").apply { mkdirs() }
+        val db2Dir = File(tmpDir, "db2").apply { mkdirs() }
+        val db1 = AndroidSqlDelightStore(db1Dir)
+        val extras1 = DesktopExtrasStore(File(db1Dir, "desktop_extras.db"))
+        val db2 = AndroidSqlDelightStore(db2Dir)
+        val extras2 = DesktopExtrasStore(File(db2Dir, "desktop_extras.db"))
         val prefsSrc = File(tmpDir, "prefs_src").apply { mkdirs() }
         val prefsDst = File(tmpDir, "prefs_dst").apply { mkdirs() }
         val backupFile = File(tmpDir, "source_prefs.tachibk")
@@ -161,7 +166,8 @@ class FullParitySuiteTest {
         try {
             val exportSummary = BackupManager.exportBackup(
                 targetFile = backupFile,
-                db = db1,
+                sqlDelight = db1,
+                extrasStore = extras1,
                 options = BackupOptions(sourcePreferences = true),
                 extensionPrefsDir = prefsSrc,
             )
@@ -172,7 +178,8 @@ class FullParitySuiteTest {
 
             val importSummary = BackupManager.importBackup(
                 file = backupFile,
-                db = db2,
+                sqlDelight = db2,
+                extrasStore = extras2,
                 options = RestoreOptions(sourcePreferences = true),
                 extensionPrefsDir = prefsDst,
             )
@@ -185,7 +192,9 @@ class FullParitySuiteTest {
             assertTrue(content.contains("use_sub"))
         } finally {
             db1.close()
+            extras1.close()
             db2.close()
+            extras2.close()
         }
     }
 }

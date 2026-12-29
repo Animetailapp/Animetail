@@ -147,6 +147,8 @@ import com.animetail.desktop.data.EpisodeItem
 import com.animetail.desktop.data.MediaEntry
 import com.animetail.desktop.data.MediaStatus
 import com.animetail.desktop.data.MediaType
+import com.animetail.desktop.data.updateCustomBackground
+import com.animetail.desktop.data.updateCustomCover
 import com.animetail.desktop.data.TrackItem
 import com.animetail.desktop.data.TrackerIds
 import com.animetail.desktop.download.DownloadStatus
@@ -200,6 +202,9 @@ import eu.kanade.presentation.entries.components.*
 import eu.kanade.tachiyomi.ui.entries.anime.*
 import eu.kanade.tachiyomi.ui.entries.anime.track.*
 import eu.kanade.tachiyomi.ui.browse.anime.extension.details.*
+import eu.kanade.tachiyomi.util.hasCustomAnimeBackground
+import eu.kanade.tachiyomi.util.hasCustomAnimeCover
+import eu.kanade.tachiyomi.util.hasCustomMangaCover
 
 
 @Composable
@@ -257,7 +262,7 @@ fun CoverBackgroundDialog(appState: DesktopAppState, entry: MediaEntry, onDismis
                                 listOf("png", "jpg", "jpeg", "webp"),
                             ) { f ->
                                 if (f != null) {
-                                    appState.db.updateCustomCover(entry.id, f.toURI().toString())
+                                    appState.sqlDelight.updateCustomCover(entry, f.toURI().toString(), appState.extrasStore)
                                     appState.showMessage(
                                         strings.getOrDefault("desktop_custom_cover_applied", "Custom cover applied"),
                                     )
@@ -273,7 +278,7 @@ fun CoverBackgroundDialog(appState: DesktopAppState, entry: MediaEntry, onDismis
                                 listOf("png", "jpg", "jpeg", "webp"),
                             ) { f ->
                                 if (f != null) {
-                                    appState.db.updateCustomBackground(entry.id, f.toURI().toString())
+                                    appState.sqlDelight.updateCustomBackground(entry, f.toURI().toString(), appState.extrasStore)
                                 }
                             }
                         },
@@ -338,11 +343,16 @@ fun CoverBackgroundDialog(appState: DesktopAppState, entry: MediaEntry, onDismis
                             },
                         ) { Text(tr("desktop_copy_image")) }
                     }
-                    if (!entry.customCoverPath.isNullOrBlank() || !entry.customBackgroundPath.isNullOrBlank()) {
+                    val hasCustomMedia = if (entry.mediaType == MediaType.ANIME) {
+                        entry.hasCustomAnimeCover() || entry.hasCustomAnimeBackground()
+                    } else {
+                        entry.hasCustomMangaCover() || entry.hasCustomAnimeBackground()
+                    }
+                    if (hasCustomMedia) {
                         TextButton(
                             onClick = {
-                                appState.db.updateCustomCover(entry.id, null)
-                                appState.db.updateCustomBackground(entry.id, null)
+                                appState.sqlDelight.updateCustomCover(entry, null, appState.extrasStore)
+                                appState.sqlDelight.updateCustomBackground(entry, null, appState.extrasStore)
                             },
                         ) { Text(stringRes("action_reset", "Reset")) }
                     }

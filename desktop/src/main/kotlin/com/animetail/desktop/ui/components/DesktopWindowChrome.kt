@@ -42,19 +42,15 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.NewReleases
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.QueryStats
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.outlined.BrightnessAuto
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.LightMode
-import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -137,6 +133,10 @@ import java.util.concurrent.atomic.AtomicReference
 import javax.swing.SwingUtilities
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.roundedfilled.PlayArrow
+import mihon.icons.materialsymbols.roundedfilled.PushPin
+import mihon.icons.materialsymbols.rounded.Sync
 
 // Win32 hit-test constants
 internal const val HTTRANSPARENT = -1
@@ -1014,11 +1014,11 @@ private fun routeBreadcrumbIcon(route: DesktopRoute): ImageVector = when (route)
     is DesktopRoute.Stats -> Icons.Default.QueryStats
     is DesktopRoute.Storage -> Icons.Default.Storage
     is DesktopRoute.DownloadQueue, is DesktopRoute.DownloadsLibrary -> Icons.Default.Download
-    is DesktopRoute.LibraryUpdateErrors -> Icons.Default.Sync
+    is DesktopRoute.LibraryUpdateErrors -> MaterialSymbols.Rounded.Sync
     is DesktopRoute.Migration -> Icons.Default.SwapHoriz
     is DesktopRoute.CategoriesManager -> Icons.Default.Category
     is DesktopRoute.NewUpdate -> Icons.Default.NewReleases
-    is DesktopRoute.NetworkStream -> Icons.Default.PlayArrow
+    is DesktopRoute.NetworkStream -> MaterialSymbols.RoundedFilled.PlayArrow
     is DesktopRoute.CustomButtons -> Icons.Default.Settings
     is DesktopRoute.ExtensionStores -> Icons.Default.Explore
     is DesktopRoute.MpvEditor -> Icons.Default.Settings
@@ -1029,7 +1029,7 @@ private fun routeBreadcrumbIcon(route: DesktopRoute): ImageVector = when (route)
     } else {
         Icons.Default.CollectionsBookmark
     }
-    is DesktopRoute.Player -> Icons.Default.PlayArrow
+    is DesktopRoute.Player -> MaterialSymbols.RoundedFilled.PlayArrow
     is DesktopRoute.Reader -> Icons.AutoMirrored.Filled.MenuBook
 }
 
@@ -1387,7 +1387,7 @@ private fun DesktopCustomTitleBar(
                     }
                     if (updateProgress.isRunning) {
                         StatusChip(
-                            icon = Icons.Default.Sync,
+                            icon = MaterialSymbols.Rounded.Sync,
                             label = "${updateProgress.current}/${updateProgress.total}",
                             tooltip = stringRes("updating_library", "Updating library"),
                             containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.85f),
@@ -1435,7 +1435,7 @@ private fun DesktopCustomTitleBar(
                         },
                     )
                     TitleBarActionButton(
-                        icon = if (alwaysOnTop) Icons.Filled.PushPin else Icons.Outlined.PushPin,
+                        icon = if (alwaysOnTop) MaterialSymbols.RoundedFilled.PushPin else MaterialSymbols.RoundedFilled.PushPin,
                         tooltip = pinLabel,
                         active = alwaysOnTop,
                         modifier = Modifier.titleBarInteractiveBounds("pin", hitTestState),

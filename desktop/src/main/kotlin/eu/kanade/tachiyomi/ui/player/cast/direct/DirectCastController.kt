@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.ui.player.cast.direct
 
+import eu.kanade.tachiyomi.ui.player.cast.CastPlaybackSpeed
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -11,12 +12,19 @@ import kotlinx.coroutines.launch
 
 /**
  * Desktop controller managing a live Google Direct Cast V2 session (`DirectCastSession`),
- * queue (`DirectCastQueue`), and end-of-item detection (`DirectCastEndTracker`).
+ * queue (`DirectCastQueue`), end-of-item detection (`DirectCastEndTracker`), and
+ * episode playback speed policy (`CastPlaybackSpeed`).
  */
 class DirectCastController(
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+    rememberSpeed: () -> Boolean = { false },
 ) {
     private val endTracker = DirectCastEndTracker()
+
+    val playbackSpeed = CastPlaybackSpeed(
+        rememberSpeed = rememberSpeed,
+        onSendSpeed = { rate -> setPlaybackRate(rate) },
+    )
 
     private val _queue = MutableStateFlow(DirectCastQueue())
     val queue: StateFlow<DirectCastQueue> = _queue.asStateFlow()
@@ -40,10 +48,21 @@ class DirectCastController(
                     session.state.collect { st ->
                         _sessionState.value = st
                         val media = st.media
+                        val currentItem = _queue.value.current
+                        val episodeKey = currentItem?.episodeId ?: currentItem?.id
+                        playbackSpeed.onStatusUpdated(
+                            episodeId = episodeKey,
+                            isIdle = media == null || media.playerState == CastV2Protocol.PlayerState.IDLE,
+                            isPlaying = st.isPlaying,
+                            receiverRate = media?.playbackRate ?: 1.0,
+                        )
                         if (media != null && endTracker.isEnd(media.contentId, st.isFinished || st.wasCancelled, st.failed)) {
                             val next = _queue.value.next
                             if (next != null) {
-                                loadItem(next)
+                                val prevKey = episodeKey
+                                _queue.update { it.jumpTo(next.id) }
+                                val nextRate = playbackSpeed.forLoad(prevKey, next.episodeId ?: next.id)
+                                loadItem(next, playbackRate = nextRate)
                             }
                         }
                     }
@@ -55,15 +74,24 @@ class DirectCastController(
     }
 
     fun playNow(item: DirectCastItem) {
+        val prevKey = _queue.value.current?.let { it.episodeId ?: it.id }
         _queue.update { it.playNow(item) }
-        scope.launch { loadItem(item) }
+        val rate = playbackSpeed.forLoad(prevKey, item.episodeId ?: item.id)
+        scope.launch { loadItem(item, playbackRate = rate) }
     }
 
     fun enqueue(item: DirectCastItem) {
         _queue.update { it.enqueue(item) }
     }
 
-    private suspend fun loadItem(item: DirectCastItem, playbackRate: Double = 1.0) {
+    fun choosePlaybackSpeed(speed: Float) {
+        playbackSpeed.choose(speed)
+    }
+
+    private suspend fun loadItem(
+        item: DirectCastItem,
+        playbackRate: Double = playbackSpeed.current.toDouble(),
+    ) {
         val session = activeSession ?: return
         endTracker.onLoad(item.contentId)
         runCatching {

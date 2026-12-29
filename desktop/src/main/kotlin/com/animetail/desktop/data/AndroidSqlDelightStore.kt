@@ -503,21 +503,49 @@ class AndroidSqlDelightStore(
                 }
             }
 
-            // 9. Extension repos (Android extension_repos.sq)
+            // 9. Extension repos (Android extension_repos.sq + extension_store.sq)
             conn.createStatement().use { stmt ->
                 stmt.executeQuery("SELECT * FROM extension_repos").use { rs ->
                     while (rs.next()) {
                         val baseUrl = rs.getString("base_url") ?: continue
                         val name = rs.getString("name") ?: baseUrl
+                        val indexUrl = runCatching { rs.getString("index_url") }.getOrNull()
+                            ?.takeIf { it.isNotBlank() }
+                            ?: "${baseUrl.trimEnd('/')}/index.min.json"
+                        val mediaTypeStr = runCatching { rs.getString("media_type") }.getOrNull()
+                            ?.uppercase()
+                            ?.takeIf { it == "ANIME" || it == "MANGA" }
+                            ?: "MANGA"
                         val fingerprint = "legacy-$baseUrl".hashCode().toUInt().toString(16)
                         runCatching {
                             mangaDatabase.extension_reposQueries.upsert(
                                 base_url = baseUrl,
                                 name = name,
-                                short_name = null,
+                                short_name = mediaTypeStr,
                                 website = baseUrl,
                                 fingerprint = fingerprint,
                             )
+                            if (mediaTypeStr == "ANIME") {
+                                animeDatabase.extension_storeQueries.upsert(
+                                    indexUrl = indexUrl,
+                                    name = name,
+                                    badgeLabel = "",
+                                    signingKey = fingerprint,
+                                    contactWebsite = baseUrl,
+                                    contactDiscord = null,
+                                    isLegacy = true,
+                                )
+                            } else {
+                                mangaDatabase.extension_storeQueries.upsert(
+                                    indexUrl = indexUrl,
+                                    name = name,
+                                    badgeLabel = "",
+                                    signingKey = fingerprint,
+                                    contactWebsite = baseUrl,
+                                    contactDiscord = null,
+                                    isLegacy = true,
+                                )
+                            }
                             repoCount++
                         }
                     }
@@ -587,7 +615,7 @@ class AndroidSqlDelightStore(
                     version = null,
                     isSyncing = null,
                     fetchType = fetchType,
-                    parentId = null,
+                    parentId = entry.parentId,
                     seasonFlags = null,
                     seasonNumber = entry.seasonNumber.takeIf { it >= 0.0 },
                     seasonSourceOrder = null,
@@ -625,7 +653,7 @@ class AndroidSqlDelightStore(
                     calculateInterval = 0L,
                     version = 0L,
                     fetchType = fetchType,
-                    parentId = null,
+                    parentId = entry.parentId,
                     seasonFlags = 0L,
                     seasonNumber = entry.seasonNumber,
                     seasonSourceOrder = 0L,
@@ -1044,7 +1072,7 @@ class AndroidSqlDelightStore(
         )
     }
 
-    fun upsertCategory(mediaType: MediaType, name: String, order: Long, flags: Long): Long {
+    fun upsertCategory(mediaType: MediaType, name: String, order: Long = 0L, flags: Long = 0L): Long {
         val trimmed = name.trim()
         return if (mediaType == MediaType.ANIME) {
             val existing = animeDatabase.categoriesQueries.getCategories().executeAsList()
@@ -1350,31 +1378,79 @@ class AndroidSqlDelightStore(
         val existing = mangaDatabase.extension_reposQueries.findOne(repo.baseUrl).executeAsOneOrNull()
         val fingerprint = existing?.signing_key_fingerprint
             ?: "desktop-${repo.baseUrl}".hashCode().toUInt().toString(16)
+        val indexUrl = repo.indexUrl.ifBlank { "${repo.baseUrl.trimEnd('/')}/index.min.json" }
         mangaDatabase.extension_reposQueries.upsert(
             base_url = repo.baseUrl,
             name = repo.name,
-            short_name = existing?.short_name,
+            short_name = repo.mediaType.name,
             website = existing?.website ?: repo.baseUrl,
             fingerprint = fingerprint,
         )
+        if (repo.mediaType == MediaType.ANIME) {
+            animeDatabase.extension_storeQueries.upsert(
+                indexUrl = indexUrl,
+                name = repo.name,
+                badgeLabel = "",
+                signingKey = fingerprint,
+                contactWebsite = repo.baseUrl,
+                contactDiscord = null,
+                isLegacy = true,
+            )
+        } else {
+            mangaDatabase.extension_storeQueries.upsert(
+                indexUrl = indexUrl,
+                name = repo.name,
+                badgeLabel = "",
+                signingKey = fingerprint,
+                contactWebsite = repo.baseUrl,
+                contactDiscord = null,
+                isLegacy = true,
+            )
+        }
     }
 
     fun deleteExtensionRepoByBaseUrl(baseUrl: String) {
+        val trimmed = baseUrl.trimEnd('/')
         mangaDatabase.extension_reposQueries.delete(baseUrl)
+        animeDatabase.extension_storeQueries.getAll().executeAsList()
+            .filter { it.contact_website.trimEnd('/') == trimmed || it.index_url.substringBeforeLast('/') == trimmed }
+            .forEach { animeDatabase.extension_storeQueries.delete(it.index_url) }
+        mangaDatabase.extension_storeQueries.getAll().executeAsList()
+            .filter { it.contact_website.trimEnd('/') == trimmed || it.index_url.substringBeforeLast('/') == trimmed }
+            .forEach { mangaDatabase.extension_storeQueries.delete(it.index_url) }
         triggerRefresh()
     }
 
-    fun getExtensionRepos(mediaType: MediaType? = null): List<ExtensionRepo> =
-        mangaDatabase.extension_reposQueries.findAll().executeAsList().mapIndexed { idx, row ->
+    fun getExtensionRepos(
+        mediaType: MediaType? = null,
+        extrasStore: DesktopExtrasStore? = null,
+    ): List<ExtensionRepo> {
+        val disabledUrls = extrasStore?.getDisabledExtensionRepoUrls().orEmpty()
+        val all = mangaDatabase.extension_reposQueries.findAll().executeAsList().mapIndexed { idx, row ->
+            val resolvedType = when (row.short_name?.uppercase()) {
+                "ANIME" -> MediaType.ANIME
+                else -> MediaType.MANGA
+            }
             ExtensionRepo(
                 id = idx.toLong() + 1L,
-                mediaType = mediaType ?: MediaType.MANGA,
+                mediaType = resolvedType,
                 name = row.name,
                 baseUrl = row.base_url,
                 indexUrl = "${row.base_url.trimEnd('/')}/index.min.json",
-                enabled = true,
+                enabled = row.base_url !in disabledUrls,
             )
         }
+        return if (mediaType != null) all.filter { it.mediaType == mediaType } else all
+    }
+
+    fun setRepoEnabled(
+        baseUrl: String,
+        enabled: Boolean,
+        extrasStore: DesktopExtrasStore? = null,
+    ) {
+        extrasStore?.setExtensionRepoEnabled(baseUrl, enabled)
+        triggerRefresh()
+    }
 
     fun getAnimeById(id: Long): Animes? =
         animeDatabase.animesQueries.getAnimeById(id).executeAsOneOrNull()
@@ -1906,10 +1982,10 @@ class AndroidSqlDelightStore(
     }
 
     fun getDuplicateLibraryAnime(id: Long, title: String): List<Animes> =
-        animeDatabase.animesQueries.getDuplicateLibraryAnime(title.lowercase(), id).executeAsList()
+        animeDatabase.animesQueries.getDuplicateLibraryAnime(title.trim().lowercase(), id).executeAsList()
 
     fun getDuplicateLibraryManga(id: Long, title: String): List<Manga> {
-        val dupes = mangaDatabase.mangaQueries.getDuplicateLibraryManga(id, title).executeAsList()
+        val dupes = mangaDatabase.mangaQueries.getDuplicateLibraryManga(id, title.trim()).executeAsList()
         return dupes.map { row ->
             Manga(
                 id = row.id,
@@ -2684,6 +2760,366 @@ class AndroidSqlDelightStore(
             statusCounts = statusCounts,
             sourceCounts = sourceCounts,
         )
+    }
+
+    // ---- Wave 3a: MediaEntry projections, progress, fetch dates, unseen count, cleanup & raw-JDBC migration ----
+
+    private fun projectAnimesToEntries(
+        rows: List<Animes>,
+        extrasStore: DesktopExtrasStore?,
+    ): List<MediaEntry> {
+        if (rows.isEmpty()) return emptyList()
+        val ids = rows.map { it._id }
+        val catsByAnime = getCategoryIdsByEntryIds(MediaType.ANIME, ids)
+        val epsByAnime = getEpisodesByAnimeIds(ids)
+        val historyByAnime = getAnimeHistoryByAnimeIds(ids).groupBy { it.anime_id }
+        return rows.map { row ->
+            val eps = epsByAnime[row._id].orEmpty()
+            val unseen = eps.count { !it.seen }
+            val started = eps.any { it.seen || it.last_second_seen > 0L }
+            val hasBookmarked = eps.any { it.bookmark }
+            val latestItemDate = eps.maxOfOrNull { ep ->
+                if (ep.date_upload_override > 0L) ep.date_upload_override else ep.date_upload
+            } ?: 0L
+            val lastReadAt = historyByAnime[row._id]?.maxOfOrNull { it.last_seen?.time ?: 0L } ?: 0L
+            val extras = extrasStore?.getEntryExtras(MediaType.ANIME, row.source, row.url)
+            MediaEntry(
+                id = row._id,
+                mediaType = MediaType.ANIME,
+                sourceId = row.source,
+                url = row.url,
+                title = row.title,
+                artist = row.artist,
+                author = row.author,
+                description = row.description,
+                genres = row.genre.orEmpty(),
+                status = row.status.toInt(),
+                thumbnailUrl = row.thumbnail_url,
+                backgroundUrl = row.background_url,
+                favorite = row.favorite,
+                dateAdded = row.date_added,
+                lastModifiedAt = maxOf(row.last_modified_at, row.cover_last_modified),
+                initialized = row.initialized,
+                notes = row.notes,
+                unreadOrUnseenCount = unseen,
+                totalCount = eps.size,
+                categoryIds = catsByAnime[row._id].orEmpty(),
+                customTitle = extras?.customTitle,
+                customAuthor = extras?.customAuthor,
+                customArtist = extras?.customArtist,
+                customDescription = extras?.customDescription,
+                customGenres = extras?.customGenres,
+                customCoverPath = extras?.customCoverPath,
+                customBackgroundPath = extras?.customBackgroundPath,
+                fetchType = if (row.fetch_type == FetchType.Seasons) "SEASONS" else "EPISODES",
+                parentId = row.parent_id,
+                seasonNumber = row.season_number,
+                skipIntroLength = extras?.skipIntroLength ?: 0,
+                audioLanguage = row.audio_language.ifBlank { extras?.audioLanguage.orEmpty() },
+                lastUpdatedAt = maxOf(row.last_update ?: 0L, extras?.lastUpdatedAt ?: 0L),
+                started = started,
+                hasBookmarked = hasBookmarked,
+                latestItemDate = latestItemDate,
+                lastReadAt = lastReadAt,
+            )
+        }
+    }
+
+    private fun projectMangasToEntries(
+        rows: List<Manga>,
+        extrasStore: DesktopExtrasStore?,
+    ): List<MediaEntry> {
+        if (rows.isEmpty()) return emptyList()
+        val ids = rows.map { it.id }
+        val catsByManga = getCategoryIdsByEntryIds(MediaType.MANGA, ids)
+        val chsByManga = getChaptersByMangaIds(ids)
+        val historyByManga = getMangaHistoryByMangaIds(ids).groupBy { it.manga_id }
+        return rows.map { row ->
+            val chs = chsByManga[row.id].orEmpty()
+            val unread = chs.count { !it.user_read }
+            val started = chs.any { it.user_read || it.user_last_page_read > 0L }
+            val hasBookmarked = chs.any { it.user_bookmark }
+            val latestItemDate = chs.maxOfOrNull { ch ->
+                if (ch.user_date_upload_override > 0L) ch.user_date_upload_override else ch.remote_date_upload
+            } ?: 0L
+            val lastReadAt = historyByManga[row.id]?.maxOfOrNull { it.read_at?.time ?: 0L } ?: 0L
+            val extras = extrasStore?.getEntryExtras(MediaType.MANGA, row.source_id, row.remote_url)
+            MediaEntry(
+                id = row.id,
+                mediaType = MediaType.MANGA,
+                sourceId = row.source_id,
+                url = row.remote_url,
+                title = row.remote_title,
+                artist = row.remote_artist,
+                author = row.remote_author,
+                description = row.remote_description,
+                genres = row.remote_genre.orEmpty(),
+                status = row.remote_status.toInt(),
+                thumbnailUrl = row.remote_cover,
+                backgroundUrl = null,
+                favorite = row.user_favorite_at != null,
+                dateAdded = row.user_favorite_at ?: 0L,
+                lastModifiedAt = row.state_cover_last_modified,
+                initialized = row.state_initialized,
+                notes = row.user_notes,
+                unreadOrUnseenCount = unread,
+                totalCount = chs.size,
+                categoryIds = catsByManga[row.id].orEmpty(),
+                customTitle = extras?.customTitle,
+                customAuthor = extras?.customAuthor,
+                customArtist = extras?.customArtist,
+                customDescription = extras?.customDescription,
+                customGenres = extras?.customGenres,
+                customCoverPath = extras?.customCoverPath,
+                customBackgroundPath = extras?.customBackgroundPath,
+                fetchType = "EPISODES",
+                parentId = null,
+                seasonNumber = -1.0,
+                skipIntroLength = extras?.skipIntroLength ?: 0,
+                audioLanguage = extras?.audioLanguage.orEmpty(),
+                lastUpdatedAt = maxOf(row.state_chapter_last_update ?: 0L, extras?.lastUpdatedAt ?: 0L),
+                started = started,
+                hasBookmarked = hasBookmarked,
+                latestItemDate = latestItemDate,
+                lastReadAt = lastReadAt,
+            )
+        }
+    }
+
+    fun getLibraryEntries(
+        mediaType: MediaType? = null,
+        extrasStore: DesktopExtrasStore? = null,
+    ): List<MediaEntry> {
+        val result = mutableListOf<MediaEntry>()
+        if (mediaType == null || mediaType == MediaType.ANIME) {
+            result += projectAnimesToEntries(getFavoriteAnimeRows(), extrasStore)
+        }
+        if (mediaType == null || mediaType == MediaType.MANGA) {
+            result += projectMangasToEntries(getFavoriteMangaRows(), extrasStore)
+        }
+        return result.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title })
+    }
+
+    fun getAllEntries(
+        mediaType: MediaType? = null,
+        extrasStore: DesktopExtrasStore? = null,
+    ): List<MediaEntry> {
+        val result = mutableListOf<MediaEntry>()
+        if (mediaType == null || mediaType == MediaType.ANIME) {
+            result += projectAnimesToEntries(getAllAnimeRows(), extrasStore)
+        }
+        if (mediaType == null || mediaType == MediaType.MANGA) {
+            result += projectMangasToEntries(getAllMangaRows(), extrasStore)
+        }
+        return result.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title })
+    }
+
+    fun getEntryById(
+        id: Long,
+        mediaType: MediaType,
+        extrasStore: DesktopExtrasStore? = null,
+    ): MediaEntry? = when (mediaType) {
+        MediaType.ANIME -> getAnimeById(id)?.let { projectAnimesToEntries(listOf(it), extrasStore).firstOrNull() }
+        MediaType.MANGA -> getMangaById(id)?.let { projectMangasToEntries(listOf(it), extrasStore).firstOrNull() }
+    }
+
+    fun getSeasons(
+        parentId: Long,
+        extrasStore: DesktopExtrasStore? = null,
+    ): List<MediaEntry> =
+        projectAnimesToEntries(getChildrenByParentId(parentId), extrasStore)
+            .sortedWith(compareBy<MediaEntry> { it.seasonNumber }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.title })
+
+    fun getEntryUpdateStrategies(mediaType: MediaType): Map<Long, Int> = when (mediaType) {
+        MediaType.ANIME -> getAllAnimeRows()
+            .filter { it.update_strategy.ordinal != 0 }
+            .associate { it._id to it.update_strategy.ordinal }
+        MediaType.MANGA -> getAllMangaRows()
+            .filter { it.remote_update_strategy.ordinal != 0 }
+            .associate { it.id to it.remote_update_strategy.ordinal }
+    }
+
+    fun getAllEntryUpdateStrategies(): Map<Pair<MediaType, Long>, Int> {
+        val map = mutableMapOf<Pair<MediaType, Long>, Int>()
+        getEntryUpdateStrategies(MediaType.ANIME).forEach { (id, ord) -> map[MediaType.ANIME to id] = ord }
+        getEntryUpdateStrategies(MediaType.MANGA).forEach { (id, ord) -> map[MediaType.MANGA to id] = ord }
+        return map
+    }
+
+    fun updateChapterProgress(
+        chapterId: Long,
+        lastPageRead: Long,
+        read: Boolean,
+        recordHistory: Boolean = true,
+    ) {
+        mangaDatabase.chapterQueries.update(
+            userRead = read,
+            userBookmark = null,
+            userLastPageRead = lastPageRead.coerceAtLeast(0L),
+            stateDateFetch = null,
+            userDateUploadOverride = null,
+            id = chapterId,
+        )
+        if (recordHistory) {
+            mangaDatabase.historyQueries.upsert(Date(System.currentTimeMillis()), 0L, chapterId)
+        }
+        triggerRefresh()
+    }
+
+    fun updateEpisodeProgressById(
+        episodeId: Long,
+        lastSecondSeen: Long,
+        totalSeconds: Long,
+        seen: Boolean,
+        recordHistory: Boolean = true,
+    ) {
+        animeDatabase.episodesQueries.update(
+            animeId = null,
+            url = null,
+            name = null,
+            scanlator = null,
+            seen = if (seen) true else null,
+            bookmark = null,
+            lastSecondSeen = lastSecondSeen.coerceAtLeast(0L),
+            totalSeconds = totalSeconds.takeIf { it > 0L },
+            episodeNumber = null,
+            sourceOrder = null,
+            dateFetch = null,
+            dateUpload = null,
+            version = null,
+            isSyncing = null,
+            summary = null,
+            previewUrl = null,
+            fillermark = null,
+            memo = null,
+            dateUploadOverride = null,
+            episodeId = episodeId,
+        )
+        if (recordHistory) {
+            animeDatabase.animehistoryQueries.upsert(episodeId, Date(System.currentTimeMillis()))
+        }
+        triggerRefresh()
+    }
+
+    fun setEpisodeDateOverride(episodeId: Long, dateMillis: Long) {
+        updateEpisodeById(episodeId = episodeId, dateUploadOverride = dateMillis.coerceAtLeast(0L))
+    }
+
+    fun setChapterDateOverride(chapterId: Long, dateMillis: Long) {
+        updateChapterById(chapterId = chapterId, dateUploadOverride = dateMillis.coerceAtLeast(0L))
+    }
+
+    fun getLatestFetchDates(mediaType: MediaType): Map<Long, Long> = when (mediaType) {
+        MediaType.ANIME -> {
+            val ids = getAllAnimeRows().map { it._id }
+            getEpisodesByAnimeIds(ids).mapNotNull { (animeId, eps) ->
+                eps.maxOfOrNull { it.date_fetch }?.let { animeId to it }
+            }.toMap()
+        }
+        MediaType.MANGA -> {
+            val ids = getAllMangaRows().map { it.id }
+            getChaptersByMangaIds(ids).mapNotNull { (mangaId, chs) ->
+                chs.maxOfOrNull { it.state_date_fetch }?.let { mangaId to it }
+            }.toMap()
+        }
+    }
+
+    fun getUnseenUpdatesCount(): Int {
+        val cutoff = System.currentTimeMillis() - 7L * 24L * 60L * 60L * 1000L
+        val favAnimeIds = getFavoriteAnimeRows().map { it._id }
+        val animeCount = getEpisodesByAnimeIds(favAnimeIds).values.sumOf { eps ->
+            eps.count { !it.seen && it.date_fetch >= cutoff }
+        }
+        val favMangaIds = getFavoriteMangaRows().map { it.id }
+        val mangaCount = getChaptersByMangaIds(favMangaIds).values.sumOf { chs ->
+            chs.count { !it.user_read && it.state_date_fetch >= cutoff }
+        }
+        return animeCount + mangaCount
+    }
+
+    fun clearEntriesBySource(
+        sourceId: Long,
+        mediaType: MediaType,
+        excludeWithReadOrHistory: Boolean = false,
+    ): Int = clearEntriesBySource(mediaType, listOf(sourceId), excludeWithReadOrHistory)
+
+    fun clearEntriesBySource(
+        mediaType: MediaType,
+        sourceIds: List<Long>,
+        excludeWithReadOrHistory: Boolean = false,
+    ): Int {
+        if (sourceIds.isEmpty()) return 0
+        val sourceSet = sourceIds.toSet()
+        return when (mediaType) {
+            MediaType.ANIME -> {
+                val candidates = getAllAnimeRows().filter { !it.favorite && it.source in sourceSet }
+                if (candidates.isEmpty()) return 0
+                val toDeleteIds = if (excludeWithReadOrHistory) {
+                    val candIds = candidates.map { it._id }
+                    val epsByAnime = getEpisodesByAnimeIds(candIds)
+                    val histAnimeIds = getAnimeHistoryByAnimeIds(candIds)
+                        .filter { (it.last_seen?.time ?: 0L) > 0L }
+                        .mapTo(hashSetOf()) { it.anime_id }
+                    candIds.filter { id ->
+                        id !in histAnimeIds &&
+                            epsByAnime[id].orEmpty().none { it.seen || it.last_second_seen > 0L }
+                    }
+                } else {
+                    candidates.map { it._id }
+                }
+                if (toDeleteIds.isEmpty()) return 0
+                animeDatabase.animesQueries.deleteNonLibraryAnime(
+                    animeIds = toDeleteIds,
+                    keepWatchedAnime = if (excludeWithReadOrHistory) 1L else 0L,
+                )
+                triggerRefresh()
+                toDeleteIds.size
+            }
+            MediaType.MANGA -> {
+                val candidates = getAllMangaRows().filter { it.user_favorite_at == null && it.source_id in sourceSet }
+                if (candidates.isEmpty()) return 0
+                val toDeleteCount = if (excludeWithReadOrHistory) {
+                    val candIds = candidates.map { it.id }
+                    val chsByManga = getChaptersByMangaIds(candIds)
+                    val histMangaIds = getMangaHistoryByMangaIds(candIds)
+                        .filter { (it.read_at?.time ?: 0L) > 0L }
+                        .mapTo(hashSetOf()) { it.manga_id }
+                    candIds.count { id ->
+                        id !in histMangaIds &&
+                            chsByManga[id].orEmpty().none { it.user_read || it.user_last_page_read > 0L }
+                    }
+                } else {
+                    candidates.size
+                }
+                if (toDeleteCount == 0) return 0
+                mangaDatabase.mangaQueries.deleteNonLibraryManga(
+                    sourceIds = sourceIds,
+                    keepReadManga = if (excludeWithReadOrHistory) 1L else 0L,
+                )
+                triggerRefresh()
+                toDeleteCount
+            }
+        }
+    }
+
+    /**
+     * Self-contained raw-JDBC migration from a legacy `animetail.db` file into both
+     * SQLDelight databases (`tachiyomi.animedb` + `tachiyomi.db`) and [extrasStore]
+     * (`desktop_extras.db`), with zero dependency on `DesktopDatabase.kt`.
+     *
+     * Idempotent and lossless: writes `<legacyDbFile>.legacy.bak` before reading and skips
+     * targets that are already populated.
+     */
+    fun migrateFromLegacySqliteFile(
+        legacyDbFile: File,
+        extrasStore: DesktopExtrasStore,
+    ): SqlDelightMigrationReport {
+        val report = migrateFromLegacyIfNeeded(legacyDbFile)
+        val extrasMigrated = extrasStore.migrateFromLegacySqliteFile(legacyDbFile)
+        if (report.migrated || extrasMigrated > 0) {
+            triggerRefresh()
+        }
+        return report
     }
 
     override fun close() {

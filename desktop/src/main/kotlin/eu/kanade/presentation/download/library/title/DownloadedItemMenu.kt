@@ -6,7 +6,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Book
 import androidx.compose.material.icons.outlined.Bookmark
 import androidx.compose.material.icons.outlined.Cast
-import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.MoreVert
@@ -25,6 +24,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.animetail.desktop.i18n.stringRes
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Check
 
 @Composable
 fun DownloadedItemMenu(
@@ -99,7 +100,7 @@ fun DownloadedItemMenu(
             }
             DownloadItemAction(
                 label = progressLabel,
-                icon = Icons.Outlined.Check,
+                icon = MaterialSymbols.Rounded.Check,
                 close = close,
                 onClick = onToggleFinished,
             )

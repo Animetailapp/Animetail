@@ -77,6 +77,8 @@ import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.ui.player.cast.direct.CastDeviceDiscovery
 import eu.kanade.tachiyomi.ui.player.cast.direct.DirectCastController
 import eu.kanade.tachiyomi.ui.player.cast.direct.DiscoveredCastDevice
+import eu.kanade.tachiyomi.ui.player.cast.dlna.DlnaAutoAdvance
+import eu.kanade.tachiyomi.ui.player.cast.dlna.DlnaContentFeatures
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -113,30 +115,6 @@ import javax.xml.XMLConstants
 import javax.xml.parsers.DocumentBuilderFactory
 import kotlin.math.abs
 import kotlin.math.roundToInt
-
-/**
- * DLNA / UPnP HTTP & DIDL-Lite helpers matching Android's `DlnaContentFeatures`.
- * Without `contentFeatures.dlna.org` and `transferMode.dlna.org`, many TVs disable seeking.
- */
-object DlnaContentFeatures {
-    private const val FLAGS = "DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000"
-    private const val FILE_SEEK_MODE = "01"
-    private const val PLAYLIST_SEEK_MODE = "10"
-
-    private val HLS_MIME_TYPES = setOf("application/vnd.apple.mpegurl", "application/x-mpegurl")
-
-    private fun seekField(mimeType: String): String {
-        val mode = if (mimeType.lowercase(Locale.ROOT) in HLS_MIME_TYPES) PLAYLIST_SEEK_MODE else FILE_SEEK_MODE
-        return "DLNA.ORG_OP=$mode;$FLAGS"
-    }
-
-    fun protocolInfo(mimeType: String): String = "http-get:*:$mimeType:${seekField(mimeType)}"
-
-    fun responseHeaders(mimeType: String): Map<String, String> = mapOf(
-        "contentFeatures.dlna.org" to seekField(mimeType),
-        "transferMode.dlna.org" to "Streaming",
-    )
-}
 
 data class DlnaServiceEndpoint(
     val endpoint: String,
@@ -652,7 +630,7 @@ object CastSessionManager {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val dlna = DlnaCastService()
     private val relay = LanStreamRelay()
-    val directCastController = DirectCastController(scope)
+    val directCastController = DirectCastController(scope, rememberSpeed = { _state.value.rememberSpeed })
     val joinGuard = CastStatusJoinGuard()
     val speedController = CastPlaybackSpeedController()
 
@@ -1122,7 +1100,7 @@ object CastSessionManager {
                                     preparedNextUrl = nextUrl
                                     preparedNextIndex = nextIdx
                                 }
-                            } else if (DlnaAutoAdvance.endedAtTheEnd(pos.state, posSec, durSec)) {
+                            } else if (DlnaAutoAdvance.endedAtTheEnd(pos.state.uppercase(Locale.ROOT), posSec, durSec)) {
                                 playQueueIndex(nextIdx)
                                 return@onSuccess
                             }

@@ -222,14 +222,22 @@ internal fun AboutSettingsPane(appState: DesktopAppState, highlightedKey: String
     var availableRelease by remember { mutableStateOf<AppUpdateRelease?>(null) }
     var showLicenses by remember { mutableStateOf(false) }
     var showSupportUs by remember { mutableStateOf(false) }
+    val listState = rememberLazyListState()
 
     if (showSupportUs) {
         SupportUsScreen(onBack = { showSupportUs = false })
         return
     }
 
-    Column {
-        LogoHeader()
+    Box(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 32.dp),
+        ) {
+            item {
+                Column {
+                    LogoHeader()
         HighlightableSection("about_updates", highlightedKey) {
             Column {
                 TextPreferenceWidget(
@@ -356,6 +364,10 @@ internal fun AboutSettingsPane(appState: DesktopAppState, highlightedKey: String
                 }
             }
         }
+                }
+            }
+        }
+        DesktopVerticalScrollbar(listState)
     }
 
     availableRelease?.let { rel ->

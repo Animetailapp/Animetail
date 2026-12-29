@@ -1,8 +1,16 @@
 package com.animetail.desktop.extensions
 
-import com.animetail.desktop.data.DesktopDatabase
+import com.animetail.desktop.data.AndroidSqlDelightStore
+import com.animetail.desktop.data.DesktopExtrasStore
 import com.animetail.desktop.data.MediaEntry
 import com.animetail.desktop.data.MediaType
+import com.animetail.desktop.data.getChapterItems
+import com.animetail.desktop.data.getEpisodeItems
+import com.animetail.desktop.data.setFavoriteByEntry
+import com.animetail.desktop.data.updateCustomBackground
+import com.animetail.desktop.data.updateCustomCover
+import com.animetail.desktop.data.updateNotesByEntry
+import com.animetail.desktop.data.upsertTrackForEntry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -26,7 +34,8 @@ data class MigrationCandidate(
 )
 
 class MigrationService(
-    private val db: DesktopDatabase,
+    private val sqlDelight: AndroidSqlDelightStore,
+    private val extrasStore: DesktopExtrasStore,
     private val extensionManager: ExtensionManager,
 ) {
     suspend fun searchCandidates(
@@ -84,21 +93,25 @@ class MigrationService(
                 details.customBackgroundPath
             },
         )
-        val newEntryId = db.upsertEntry(newEntryBase, notify = false)
-        val targetEntry = db.getEntryById(newEntryId) ?: newEntryBase.copy(id = newEntryId)
+        val newEntryId = sqlDelight.upsertEntry(newEntryBase)
+        val targetEntry = sqlDelight.getEntryById(newEntryId, sourceEntry.mediaType, extrasStore)
+            ?: newEntryBase.copy(id = newEntryId)
 
         if (flags.copyCategories && sourceEntry.categoryIds.isNotEmpty()) {
-            db.setEntryCategories(newEntryId, sourceEntry.categoryIds, notify = false)
+            sqlDelight.setEntryCategoriesById(sourceEntry.mediaType, newEntryId, sourceEntry.categoryIds)
         }
         if (flags.copyCustomCover && !sourceEntry.customCoverPath.isNullOrBlank()) {
-            db.updateCustomCover(newEntryId, sourceEntry.customCoverPath)
+            sqlDelight.updateCustomCover(targetEntry, sourceEntry.customCoverPath, extrasStore)
+        }
+        if (flags.copyCustomCover && !sourceEntry.customBackgroundPath.isNullOrBlank()) {
+            sqlDelight.updateCustomBackground(targetEntry, sourceEntry.customBackgroundPath, extrasStore)
         }
         if (flags.copyNotes && sourceEntry.notes.isNotBlank()) {
-            db.updateEntryNotes(newEntryId, sourceEntry.notes)
+            sqlDelight.updateNotesByEntry(targetEntry, sourceEntry.notes)
         }
 
         if (sourceEntry.mediaType == MediaType.ANIME) {
-            val oldByNumber = db.getEpisodes(sourceEntry.id)
+            val oldByNumber = sqlDelight.getEpisodeItems(sourceEntry.id)
                 .filter { it.episodeNumber >= 0.0 }
                 .associateBy { it.episodeNumber }
             val fetched = runCatching { extensionManager.fetchEpisodes(targetEntry) }.getOrDefault(emptyList())
@@ -118,10 +131,10 @@ class MigrationService(
                 }
             }
             if (merged.isNotEmpty()) {
-                db.upsertEpisodes(newEntryId, merged, notify = false)
+                sqlDelight.upsertEpisodesByAnimeId(newEntryId, merged)
             }
         } else {
-            val oldByNumber = db.getChapters(sourceEntry.id)
+            val oldByNumber = sqlDelight.getChapterItems(sourceEntry.id)
                 .filter { it.chapterNumber >= 0.0 }
                 .associateBy { it.chapterNumber }
             val fetched = runCatching { extensionManager.fetchChapters(targetEntry) }.getOrDefault(emptyList())
@@ -139,22 +152,22 @@ class MigrationService(
                 }
             }
             if (merged.isNotEmpty()) {
-                db.upsertChapters(newEntryId, merged, notify = false)
+                sqlDelight.upsertChaptersByMangaId(newEntryId, merged)
             }
         }
 
-        val oldTracks = db.getTracks(sourceEntry.id)
+        val oldTracks = sqlDelight.getTracksByEntryId(sourceEntry.mediaType, sourceEntry.id)
         oldTracks.forEach { track ->
-            db.upsertTrack(track.copy(id = 0L, entryId = newEntryId), notify = false)
-            db.deleteTrack(sourceEntry.id, track.trackerId)
+            sqlDelight.upsertTrackForEntry(targetEntry, track.copy(id = 0L, entryId = newEntryId))
+            sqlDelight.deleteTrackByEntryId(sourceEntry.mediaType, sourceEntry.id, track.trackerId)
         }
 
         if (flags.removeOriginal) {
-            db.setFavorite(sourceEntry.id, false)
+            sqlDelight.setFavoriteByEntry(sourceEntry, false)
         }
 
-        db.triggerRefresh()
-        db.getEntryById(newEntryId) ?: targetEntry
+        sqlDelight.triggerRefresh()
+        sqlDelight.getEntryById(newEntryId, sourceEntry.mediaType, extrasStore) ?: targetEntry
     }
 
     companion object {

@@ -242,7 +242,7 @@ fun TmdbMediaItem.toHeroItem(strings: DesktopStrings): HeroFeedItem {
 }
 
 fun MediaEntry.toHeroItem(): HeroFeedItem = HeroFeedItem(
-    key = "lib_$id",
+    key = "lib_${mediaType.name}_$id",
     title = effectiveTitle,
     format = if (mediaType == MediaType.ANIME) HomeFormatFilter.ANIME else HomeFormatFilter.MANGA,
     coverUrl = effectiveCoverUrl,
@@ -255,7 +255,7 @@ fun MediaEntry.toHeroItem(): HeroFeedItem = HeroFeedItem(
 )
 
 fun MediaEntry.toRecItem(strings: DesktopStrings): RecommendationCardItem = RecommendationCardItem(
-    key = "lib_$id",
+    key = "lib_${mediaType.name}_$id",
     title = effectiveTitle,
     coverUrl = effectiveCoverUrl,
     mediaType = mediaType,

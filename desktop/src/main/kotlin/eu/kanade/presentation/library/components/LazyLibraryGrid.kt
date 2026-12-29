@@ -6,15 +6,15 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyGridScope
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.animetail.desktop.ui.components.DesktopVerticalScrollbar
+import tachiyomi.presentation.core.components.FastScrollLazyVerticalGrid
 
 /**
- * Desktop counterpart of Android `LazyLibraryGrid.kt` wrapping `LazyVerticalGrid` with a desktop scrollbar.
+ * Desktop counterpart of Android `LazyLibraryGrid.kt` backed by `FastScrollLazyVerticalGrid`.
  */
 @Composable
 fun LazyLibraryGrid(
@@ -30,7 +30,7 @@ fun LazyLibraryGrid(
     }
     val gridState = rememberLazyGridState()
     Box(modifier = modifier.fillMaxSize()) {
-        LazyVerticalGrid(
+        FastScrollLazyVerticalGrid(
             state = gridState,
             columns = gridCells,
             contentPadding = contentPadding,

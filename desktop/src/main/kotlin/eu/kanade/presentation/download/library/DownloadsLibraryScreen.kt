@@ -34,13 +34,11 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.BarChart
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Deselect
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.DownloadForOffline
@@ -57,7 +55,6 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.SortByAlpha
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Stream
 import androidx.compose.material.icons.filled.SwapHoriz
@@ -116,6 +113,8 @@ import com.animetail.desktop.data.CategoryItem
 import com.animetail.desktop.data.MediaEntry
 import com.animetail.desktop.data.MediaStatus
 import com.animetail.desktop.data.MediaType
+import com.animetail.desktop.data.getChapterItems
+import com.animetail.desktop.data.getEpisodeItems
 import com.animetail.desktop.download.DownloadStatus
 import com.animetail.desktop.download.DownloadTask
 import com.animetail.desktop.download.DownloadedTitleSummary
@@ -171,6 +170,10 @@ import eu.kanade.presentation.more.formatBytes
 import eu.kanade.presentation.more.formatWatchDuration
 import eu.kanade.presentation.more.computeFolderBytes
 import eu.kanade.presentation.more.copyTextToClipboard
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.DeleteSweep
+import mihon.icons.materialsymbols.rounded.SortByAlpha
+import mihon.icons.materialsymbols.roundedfilled.CheckCircle
 
 @Composable
 fun DownloadQueueScreen(appState: DesktopAppState) {
@@ -220,7 +223,7 @@ fun DownloadQueueScreen(appState: DesktopAppState) {
                     }
                     IconButton(onClick = { appState.downloadManager.clearQueue() }) {
                         Icon(
-                            Icons.Default.DeleteSweep,
+                            MaterialSymbols.Rounded.DeleteSweep,
                             contentDescription = stringRes("action_cancel_all", "Cancel all"),
                         )
                     }
@@ -383,7 +386,7 @@ fun DownloadQueueScreen(appState: DesktopAppState) {
         } else {
             if (failedTasks.isEmpty()) {
                 EmptyState(
-                    icon = Icons.Default.CheckCircle,
+                    icon = MaterialSymbols.RoundedFilled.CheckCircle,
                     title = stringRes("desktop_no_download_issues", "No failed downloads"),
                     subtitle = stringRes("empty_screen", "Everything is clear."),
                 )
@@ -624,7 +627,7 @@ internal data class DownloadedSourceGroup(
  */
 @Composable
 fun DownloadsLibraryScreen(appState: DesktopAppState) {
-    val dbVersion by appState.db.changes.collectAsState()
+    val dbVersion by appState.sqlDelight.changes.collectAsState()
     var refreshTick by remember { mutableIntStateOf(0) }
     var activeType by remember { mutableStateOf(MediaType.ANIME) }
     // Null sourceId = All sources, >= 0 = filter by source
@@ -691,14 +694,14 @@ fun DownloadsLibraryScreen(appState: DesktopAppState) {
     val activeTitleEntry = selectedEntry
     val allEpisodesForTitle = remember(activeTitleEntry, dbVersion, refreshTick) {
         if (activeTitleEntry?.mediaType == MediaType.ANIME) {
-            appState.db.getEpisodes(activeTitleEntry.id)
+            appState.sqlDelight.getEpisodeItems(activeTitleEntry.id)
         } else {
             emptyList()
         }
     }
     val allChaptersForTitle = remember(activeTitleEntry, dbVersion, refreshTick) {
         if (activeTitleEntry?.mediaType == MediaType.MANGA) {
-            appState.db.getChapters(activeTitleEntry.id)
+            appState.sqlDelight.getChapterItems(activeTitleEntry.id)
         } else {
             emptyList()
         }
@@ -782,7 +785,7 @@ fun DownloadsLibraryScreen(appState: DesktopAppState) {
                 if (activeTitleEntry == null) {
                     Box {
                         IconButton(onClick = { showSortMenu = true }) {
-                            Icon(Icons.Default.SortByAlpha, contentDescription = stringRes("action_sort", "Sort"))
+                            Icon(MaterialSymbols.Rounded.SortByAlpha, contentDescription = stringRes("action_sort", "Sort"))
                         }
                         DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
                             DownloadSortMode.entries.forEach { mode ->
@@ -1007,17 +1010,17 @@ fun DownloadsLibraryScreen(appState: DesktopAppState) {
                     },
                     onToggleFinished = { item ->
                         if (isAnime) {
-                            appState.db.setEpisodeSeen(item.id, !item.finished)
+                            appState.sqlDelight.updateEpisodeById(item.id, seen = !item.finished)
                         } else {
-                            appState.db.setChapterRead(item.id, !item.finished)
+                            appState.sqlDelight.updateChapterById(item.id, read = !item.finished)
                         }
                         refreshTick++
                     },
                     onToggleBookmark = { item ->
                         if (isAnime) {
-                            appState.db.setEpisodeBookmark(item.id, !item.bookmarked)
+                            appState.sqlDelight.updateEpisodeById(item.id, bookmark = !item.bookmarked)
                         } else {
-                            appState.db.setChapterBookmark(item.id, !item.bookmarked)
+                            appState.sqlDelight.updateChapterById(item.id, bookmark = !item.bookmarked)
                         }
                         refreshTick++
                     },

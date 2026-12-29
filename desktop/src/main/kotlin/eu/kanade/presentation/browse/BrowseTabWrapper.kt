@@ -50,15 +50,12 @@ import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.NewReleases
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.PushPin
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SwapHoriz
@@ -67,7 +64,6 @@ import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.outlined.DoneAll
 import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -189,6 +185,10 @@ import eu.kanade.presentation.browse.manga.MangaExtensionsScreen
 import eu.kanade.presentation.browse.manga.MangaSourcesFilterScreen
 import eu.kanade.presentation.browse.manga.GlobalMangaSearchScreen
 import eu.kanade.presentation.browse.manga.MangaSourcesScreen
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.FilterList
+import mihon.icons.materialsymbols.rounded.MoreVert
+import mihon.icons.materialsymbols.rounded.Refresh
 
 
 
@@ -371,7 +371,7 @@ fun BrowseScreen(
                         if (settings.sourceFiltering) {
                             IconButton(onClick = { showSourcesFilter = true }) {
                                 Icon(
-                                    imageVector = Icons.Default.FilterList,
+                                    imageVector = MaterialSymbols.Rounded.FilterList,
                                     contentDescription = stringRes("action_filter", "Filter"),
                                     tint = if (hasDisabledSources) {
                                         MaterialTheme.colorScheme.active
@@ -385,7 +385,7 @@ fun BrowseScreen(
                     if (isExtTab) {
                         IconButton(onClick = { showExtFilterDialog = true }) {
                             Icon(
-                                imageVector = Icons.Default.FilterList,
+                                imageVector = MaterialSymbols.Rounded.FilterList,
                                 contentDescription = stringRes("action_filter", "Filter"),
                                 tint = if (settings.enabledExtensionLanguages.isNotEmpty()) {
                                     MaterialTheme.colorScheme.active
@@ -401,12 +401,12 @@ fun BrowseScreen(
                                     strokeWidth = 2.dp,
                                 )
                             } else {
-                                Icon(Icons.Default.Refresh, contentDescription = stringRes("action_retry", "Refresh"))
+                                Icon(MaterialSymbols.Rounded.Refresh, contentDescription = stringRes("action_retry", "Refresh"))
                             }
                         }
                         Box {
                             IconButton(onClick = { showExtMenu = true }) {
-                                Icon(Icons.Default.MoreVert, contentDescription = stringRes("label_more", "More"))
+                                Icon(MaterialSymbols.Rounded.MoreVert, contentDescription = stringRes("label_more", "More"))
                             }
                             DropdownMenu(
                                 expanded = showExtMenu,

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -38,7 +39,10 @@ fun CastControlsScreen(
     modifier: Modifier = Modifier,
 ) {
     val state by CastSessionManager.state.collectAsState()
-    val connected = state.status != CastPlaybackStatus.DISCONNECTED
+    val connectedDirect by CastSessionManager.directCastController.connectedDevice.collectAsState()
+    val isDlna = state.connectedDevice != null
+    val isDirectCast = !isDlna && connectedDirect != null
+    val connected = state.status != CastPlaybackStatus.DISCONNECTED || isDirectCast
     var showVolumeSheet by remember { mutableStateOf(false) }
 
     Column(
@@ -96,14 +100,36 @@ fun CastControlsScreen(
             )
         }
         if (connected) {
+            val activeSpeed = when {
+                isDlna -> 1f
+                isDirectCast -> CastSessionManager.directCastController.playbackSpeed.current
+                else -> state.speed
+            }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 CastPlaybackSpeed.SPEEDS.forEach { speed ->
                     FilterChip(
-                        selected = abs(state.speed - speed) < 0.01f,
-                        onClick = { CastSessionManager.chooseSpeed(speed) },
+                        selected = abs(activeSpeed - speed) < 0.01f,
+                        enabled = !isDlna,
+                        onClick = {
+                            if (isDirectCast) {
+                                CastSessionManager.directCastController.choosePlaybackSpeed(speed)
+                            } else {
+                                CastSessionManager.chooseSpeed(speed)
+                            }
+                        },
                         label = { Text("${speed}x") },
                     )
                 }
+            }
+            if (isDlna) {
+                Text(
+                    text = stringRes(
+                        "cast_dlna_speed_unsupported",
+                        "Over DLNA the TV only plays at normal speed",
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }

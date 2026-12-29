@@ -8,10 +8,10 @@ import com.animetail.desktop.player.CastQueueItem
 import com.animetail.desktop.player.CastSessionManager
 import com.animetail.desktop.player.CastStatusJoinGuard
 import com.animetail.desktop.player.ChapterSkipPlanner
-import com.animetail.desktop.player.DlnaAutoAdvance
 import com.animetail.desktop.player.DlnaCastService
-import com.animetail.desktop.player.DlnaContentFeatures
 import com.animetail.desktop.player.LanStreamRelay
+import eu.kanade.tachiyomi.ui.player.cast.dlna.DlnaAutoAdvance
+import eu.kanade.tachiyomi.ui.player.cast.dlna.DlnaContentFeatures
 import com.animetail.desktop.player.LastVideoMemory
 import com.animetail.desktop.player.MpvConfigManager
 import com.animetail.desktop.player.MpvPreset

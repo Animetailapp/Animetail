@@ -3,7 +3,8 @@ package com.animetail.desktop
 import com.animetail.desktop.core.AppPaths
 import com.animetail.desktop.core.InjektBootstrap
 import com.animetail.desktop.core.SettingsStore
-import com.animetail.desktop.data.DesktopDatabase
+import com.animetail.desktop.data.AndroidSqlDelightStore
+import com.animetail.desktop.data.DesktopExtrasStore
 import com.animetail.desktop.extensions.ExtensionManager
 import eu.kanade.presentation.download.library.catalog.DownloadSortMode
 import eu.kanade.presentation.download.library.components.DownloadedItemTexts
@@ -45,7 +46,9 @@ class Group1DownloadsWiringTest {
     @Test
     fun appGraphResolvesGroup1DownloadJobsAndConditions() {
         val tempRoot = Files.createTempDirectory("animetail-g1-di").toFile()
-        val db = DesktopDatabase(File(tempRoot, "library.db"))
+        val dbDir = File(tempRoot, "sql").apply { mkdirs() }
+        val sqlDelight = AndroidSqlDelightStore(dbDir)
+        val extrasStore = DesktopExtrasStore(File(dbDir, "desktop_extras.db"))
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         try {
             val paths = AppPaths(tempRoot)
@@ -53,13 +56,15 @@ class Group1DownloadsWiringTest {
             val settingsStore = SettingsStore(paths.settingsFile)
             val extManager = ExtensionManager(
                 paths = paths,
-                db = db,
+                sqlDelight = sqlDelight,
+                extrasStore = extrasStore,
                 localAnimeDirProvider = { paths.localAnimeDir },
                 localMangaDirProvider = { paths.localMangaDir },
             )
             AppGraph.reinitializeForTest(
                 paths = paths,
-                db = db,
+                sqlDelight = sqlDelight,
+                extrasStore = extrasStore,
                 settingsStore = settingsStore,
                 extensionManager = extManager,
                 networkHelper = Injekt.get<NetworkHelper>(),
@@ -70,7 +75,8 @@ class Group1DownloadsWiringTest {
             assertNotNull(AppGraph.resolve<MangaDownloadJob>())
         } finally {
             scope.cancel()
-            db.close()
+            sqlDelight.close()
+            extrasStore.close()
             tempRoot.deleteRecursively()
         }
     }

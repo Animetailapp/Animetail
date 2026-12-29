@@ -1,7 +1,6 @@
 package tachiyomi.data.track.manga
 
 import com.animetail.desktop.data.AndroidSqlDelightStore
-import com.animetail.desktop.data.DesktopDatabase
 import com.animetail.desktop.data.DesktopExtrasStore
 import com.animetail.desktop.data.MediaType
 import com.animetail.desktop.data.TrackItem
@@ -13,13 +12,7 @@ import tachiyomi.domain.track.manga.repository.MangaTrackRepository
 class MangaTrackRepositoryImpl(
     private val sqlDelight: AndroidSqlDelightStore,
     @Suppress("UNUSED_PARAMETER") private val extrasStore: DesktopExtrasStore? = null,
-    private val legacyDb: DesktopDatabase? = null,
 ) : MangaTrackRepository {
-
-    constructor(db: DesktopDatabase) : this(db.sqlDelight, db.extrasStore, db)
-
-    private fun resolveMangaId(id: Long): Long =
-        legacyDb?.resolveSqlDelightEntryId(id, MediaType.MANGA) ?: id
 
     override suspend fun getTrackByMangaId(id: Long): MangaTrack? =
         getTracksByMangaId(id).firstOrNull()
@@ -28,10 +21,10 @@ class MangaTrackRepositoryImpl(
         sqlDelight.getAllMangaTracks().map { it.toDomain() }
 
     override suspend fun getTracksByMangaIds(mangaIds: List<Long>): List<MangaTrack> =
-        sqlDelight.getTracksByMangaIds(mangaIds.map { resolveMangaId(it) }.distinct()).map { it.toDomain() }
+        sqlDelight.getTracksByMangaIds(mangaIds.distinct()).map { it.toDomain() }
 
     override suspend fun getTracksByMangaId(mangaId: Long): List<MangaTrack> =
-        sqlDelight.getTracksByEntryId(MediaType.MANGA, resolveMangaId(mangaId)).map { it.toDomain() }
+        sqlDelight.getTracksByEntryId(MediaType.MANGA, mangaId).map { it.toDomain() }
 
     override fun getMangaTracksAsFlow(): Flow<List<MangaTrack>> =
         sqlDelight.changes.map { getMangaTracks() }
@@ -40,7 +33,7 @@ class MangaTrackRepositoryImpl(
         sqlDelight.changes.map { getTracksByMangaId(mangaId) }
 
     override suspend fun delete(mangaId: Long, trackerId: Long) {
-        sqlDelight.deleteTrackByEntryId(MediaType.MANGA, resolveMangaId(mangaId), trackerId)
+        sqlDelight.deleteTrackByEntryId(MediaType.MANGA, mangaId, trackerId)
     }
 
     override suspend fun upsertManga(track: MangaTrack) {
@@ -48,7 +41,7 @@ class MangaTrackRepositoryImpl(
             TrackItem(
                 id = track.id,
                 mediaType = MediaType.MANGA,
-                entryId = resolveMangaId(track.mangaId),
+                entryId = track.mangaId,
                 trackerId = track.trackerId,
                 remoteId = track.remoteId,
                 libraryId = track.libraryId,
@@ -71,7 +64,7 @@ class MangaTrackRepositoryImpl(
 
     private fun TrackItem.toDomain() = MangaTrackMapper.mapTrack(
         id = id,
-        mangaId = legacyDb?.resolveLegacyEntryId(entryId, MediaType.MANGA) ?: entryId,
+        mangaId = entryId,
         trackerId = trackerId,
         remoteId = remoteId,
         remoteUrl = remoteUrl,

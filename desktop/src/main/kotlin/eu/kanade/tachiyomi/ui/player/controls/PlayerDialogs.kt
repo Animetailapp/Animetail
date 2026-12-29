@@ -364,7 +364,7 @@ fun PlayerOverlayDialog(appState: DesktopAppState, picker: ActiveVideoPicker) {
                                     subBlackBars = settings.playerSubBlackBars,
                                     userFilesDir = settings.playerMpvUserFilesDir,
                                     onProgress = { pos, dur, finished ->
-                                        appState.db.updateEpisodeProgress(
+                                        appState.sqlDelight.updateEpisodeProgressById(
                                             episodeId = picker.episode.id,
                                             lastSecondSeen = pos,
                                             totalSeconds = dur,

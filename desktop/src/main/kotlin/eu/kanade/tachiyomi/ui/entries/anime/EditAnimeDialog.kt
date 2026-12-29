@@ -147,6 +147,8 @@ import com.animetail.desktop.data.EpisodeItem
 import com.animetail.desktop.data.MediaEntry
 import com.animetail.desktop.data.MediaStatus
 import com.animetail.desktop.data.MediaType
+import com.animetail.desktop.data.clearCustomMetadata
+import com.animetail.desktop.data.updateCustomMetadata
 import com.animetail.desktop.data.TrackItem
 import com.animetail.desktop.data.TrackerIds
 import com.animetail.desktop.download.DownloadStatus
@@ -287,7 +289,7 @@ fun EditInfoDialog(appState: DesktopAppState, entry: MediaEntry, onDismiss: () -
                     ) { Text(if (loadingAutofill) "…" else "AniList") }
                     TextButton(
                         onClick = {
-                            appState.db.clearCustomMetadata(entry.id)
+                            appState.sqlDelight.clearCustomMetadata(entry, appState.extrasStore)
                             onDismiss()
                         },
                     ) { Text(stringRes("action_reset", "Reset")) }
@@ -298,13 +300,14 @@ fun EditInfoDialog(appState: DesktopAppState, entry: MediaEntry, onDismiss: () -
             Button(
                 onClick = {
                     val parsedGenres = genres.split(",").map { it.trim() }.filter { it.isNotEmpty() }
-                    appState.db.updateCustomMetadata(
-                        entryId = entry.id,
+                    appState.sqlDelight.updateCustomMetadata(
+                        entry = entry,
                         title = title,
                         author = author,
                         artist = artist,
                         description = description,
                         genres = parsedGenres.ifEmpty { null },
+                        extrasStore = appState.extrasStore,
                     )
                     onDismiss()
                 },

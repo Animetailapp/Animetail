@@ -1,6 +1,5 @@
 package tachiyomi.data.source.anime
 
-import com.animetail.desktop.data.DesktopDatabase
 import com.animetail.desktop.data.DesktopExtrasStore
 import com.animetail.desktop.data.FeedSavedSearchItem
 import com.animetail.desktop.data.MediaType
@@ -12,8 +11,6 @@ import tachiyomi.domain.source.anime.repository.SavedSearchRepository
 class SavedSearchRepositoryImpl(
     private val extras: DesktopExtrasStore,
 ) : SavedSearchRepository {
-
-    constructor(db: DesktopDatabase) : this(db.extrasStore)
 
     override suspend fun getById(savedSearchId: Long): SavedSearch? =
         extras.getFeedItems().firstOrNull { it.id == savedSearchId }?.toDomain()

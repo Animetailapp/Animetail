@@ -1,7 +1,6 @@
 package tachiyomi.data.entries.manga
 
 import com.animetail.desktop.data.AndroidSqlDelightStore
-import com.animetail.desktop.data.DesktopDatabase
 import com.animetail.desktop.data.DesktopExtrasStore
 import com.animetail.desktop.data.MediaType
 import kotlinx.coroutines.flow.Flow
@@ -15,16 +14,10 @@ import tachiyomi.domain.library.manga.LibraryManga
 class MangaRepositoryImpl(
     private val sqlDelight: AndroidSqlDelightStore,
     private val extrasStore: DesktopExtrasStore? = null,
-    private val legacyDb: DesktopDatabase? = null,
 ) : MangaRepository {
 
-    constructor(db: DesktopDatabase) : this(db.sqlDelight, db.extrasStore, db)
-
-    private fun resolveMangaId(id: Long): Long =
-        legacyDb?.resolveSqlDelightEntryId(id, MediaType.MANGA) ?: id
-
     override suspend fun getMangaById(id: Long): Manga {
-        val row = sqlDelight.getMangaById(resolveMangaId(id))
+        val row = sqlDelight.getMangaById(id)
             ?: throw NoSuchElementException("Manga $id not found")
         return row.toDomainManga(extrasStore)
     }
@@ -97,7 +90,7 @@ class MangaRepositoryImpl(
         }
 
     override suspend fun getDuplicateLibraryManga(id: Long, title: String): List<Manga> =
-        sqlDelight.getDuplicateLibraryManga(resolveMangaId(id), title).map { it.toDomainManga(extrasStore) }
+        sqlDelight.getDuplicateLibraryManga(id, title).map { it.toDomainManga(extrasStore) }
 
     override suspend fun getUpcomingManga(
         statuses: Set<Long>,
@@ -124,33 +117,31 @@ class MangaRepositoryImpl(
     }
 
     override suspend fun setMangaCategories(mangaId: Long, categoryIds: List<Long>) {
-        sqlDelight.setEntryCategoriesById(MediaType.MANGA, resolveMangaId(mangaId), categoryIds)
+        sqlDelight.setEntryCategoriesById(MediaType.MANGA, mangaId, categoryIds)
     }
 
     override suspend fun insertManga(manga: Manga): Long =
         sqlDelight.insertMangaRow(manga.toDesktopEntry())
 
     override suspend fun getExcludedScanlators(mangaId: Long): Set<String> =
-        sqlDelight.getExcludedScanlators(resolveMangaId(mangaId))
+        sqlDelight.getExcludedScanlators(mangaId)
 
     override suspend fun getExcludedScanlatorsByMangaIds(mangaIds: List<Long>): Map<Long, List<String>> {
-        val resolvedByOrig = mangaIds.associateWith { resolveMangaId(it) }
-        val byResolved = sqlDelight.getExcludedScanlatorsByMangaIds(resolvedByOrig.values.distinct())
-        return mangaIds.associateWith { id -> byResolved[resolvedByOrig[id]].orEmpty() }
+        val byId = sqlDelight.getExcludedScanlatorsByMangaIds(mangaIds.distinct())
+        return mangaIds.associateWith { id -> byId[id].orEmpty() }
     }
 
     override fun getExcludedScanlatorsAsFlow(mangaId: Long): Flow<Set<String>> =
         sqlDelight.changes.map { getExcludedScanlators(mangaId) }
 
     override suspend fun setExcludedScanlators(mangaId: Long, excludedScanlators: Set<String>) {
-        sqlDelight.setExcludedScanlators(resolveMangaId(mangaId), excludedScanlators)
+        sqlDelight.setExcludedScanlators(mangaId, excludedScanlators)
     }
 
     override suspend fun updateManga(update: MangaUpdate): Boolean {
-        val resolvedId = resolveMangaId(update.id)
-        sqlDelight.getMangaById(resolvedId) ?: return false
+        sqlDelight.getMangaById(update.id) ?: return false
         sqlDelight.updateMangaRowById(
-            mangaId = resolvedId,
+            mangaId = update.id,
             userFavoriteAtSet = update.favoriteAt != null,
             userFavoriteAt = update.favoriteAt,
             userNotes = update.notes,
@@ -165,10 +156,9 @@ class MangaRepositoryImpl(
     }
 
     override suspend fun updateMangaRemote(update: MangaRemoteUpdate): Boolean {
-        val resolvedId = resolveMangaId(update.id)
-        sqlDelight.getMangaById(resolvedId) ?: return false
+        sqlDelight.getMangaById(update.id) ?: return false
         sqlDelight.updateMangaRemoteRowById(
-            mangaId = resolvedId,
+            mangaId = update.id,
             remoteTitle = update.title,
             remoteAuthor = update.author,
             remoteArtist = update.artist,

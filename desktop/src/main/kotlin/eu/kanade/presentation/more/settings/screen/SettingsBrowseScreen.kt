@@ -22,12 +22,12 @@ internal fun BrowseSettingsPane(
     settings: AppSettings,
     highlightedKey: String?,
 ) {
-    val dbVersion by appState.db.changes.collectAsState()
+    val dbVersion by appState.sqlDelight.changes.collectAsState()
     val animeReposCount = remember(dbVersion) {
-        appState.db.getExtensionRepos(MediaType.ANIME).size
+        appState.sqlDelight.getExtensionRepos(MediaType.ANIME, appState.extrasStore).size
     }
     val mangaReposCount = remember(dbVersion) {
-        appState.db.getExtensionRepos(MediaType.MANGA).size
+        appState.sqlDelight.getExtensionRepos(MediaType.MANGA, appState.extrasStore).size
     }
 
     val contentWarningEntries = mapOf(

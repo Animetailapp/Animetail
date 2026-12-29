@@ -64,8 +64,9 @@ import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.VerticalAlignTop
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.outlined.CollectionsBookmark
-import androidx.compose.material.icons.outlined.LocalLibrary
 import androidx.compose.material.icons.outlined.Schedule
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.LocalLibrary
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -158,7 +159,7 @@ import eu.kanade.tachiyomi.ui.stats.manga.MangaStatsTab
 fun StatsScreen(appState: DesktopAppState) {
     var activeType by remember { mutableStateOf(MediaType.ANIME) }
     var viewTab by remember { mutableIntStateOf(0) }
-    val dbVersion by appState.db.changes.collectAsState()
+    val dbVersion by appState.sqlDelight.changes.collectAsState()
     val scrollState = rememberScrollState()
     val strings = LocalStrings.current
 
@@ -176,7 +177,7 @@ fun StatsScreen(appState: DesktopAppState) {
     val mangaPagesRead by mangaStatsVm.totalPagesRead.collectAsState()
 
     val stats = remember(dbVersion, activeType) {
-        appState.db.computeStats(activeType)
+        appState.sqlDelight.computeStats(activeType, appState.extrasStore)
     }
     val downloadedCount = when (activeType) {
         MediaType.ANIME -> (animeVmState as? StatsScreenState.SuccessAnime)?.episodes?.downloadCount ?: 0
@@ -291,7 +292,7 @@ fun StatsScreen(appState: DesktopAppState) {
                             },
                         ),
                         Triple(
-                            Icons.Outlined.LocalLibrary,
+                            MaterialSymbols.Rounded.LocalLibrary,
                             stats.completedEntries.toString(),
                             stringRes("label_completed_titles", "Completed"),
                         ),

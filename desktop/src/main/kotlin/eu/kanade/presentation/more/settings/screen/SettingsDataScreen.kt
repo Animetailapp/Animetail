@@ -13,8 +13,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Delete
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Code
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.AlertDialog
@@ -264,7 +265,7 @@ internal fun DataSettingsPane(
                         scope.launch {
                             runCatching {
                                 withContext(Dispatchers.IO) {
-                                    val entries = appState.db.getLibraryEntries()
+                                    val entries = appState.sqlDelight.getLibraryEntries(extrasStore = appState.extrasStore)
                                     LibraryCsvExporter.exportCsv(entries, file) {
                                         appState.resolveEntrySourceName(it)
                                     }
@@ -283,7 +284,7 @@ internal fun DataSettingsPane(
         Preference.PreferenceItem.TextPreference(
             title = stringRes("desktop_backup_schema", "Backup schema"),
             subtitle = stringRes("desktop_backup_schema_summary", "Inspect protobuf backup structure"),
-            icon = Icons.Default.Code,
+            icon = MaterialSymbols.Rounded.Code,
             onClick = { showBackupSchemaDialog = true },
         ),
     )
@@ -751,7 +752,8 @@ internal fun DataSettingsPane(
                                         withContext(Dispatchers.IO) {
                                             BackupManager.exportBackup(
                                                 file,
-                                                appState.db,
+                                                appState.sqlDelight,
+                                                appState.extrasStore,
                                                 chosen,
                                                 appState.settingsStore,
                                                 appState.paths.extensionPrefsDir,
@@ -813,7 +815,8 @@ internal fun DataSettingsPane(
                                 withContext(Dispatchers.IO) {
                                     BackupManager.importBackup(
                                         file,
-                                        appState.db,
+                                        appState.sqlDelight,
+                                        appState.extrasStore,
                                         chosen,
                                         appState.settingsStore,
                                         appState.paths.extensionPrefsDir,

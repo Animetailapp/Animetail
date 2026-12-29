@@ -7,5 +7,5 @@ import com.animetail.desktop.ui.DesktopAppState
 class MigrateMangaViewModel(private val appState: DesktopAppState) {
 
     fun getLibraryMangasForSource(sourceId: Long): List<MediaEntry> =
-        appState.db.getLibraryEntries(MediaType.MANGA).filter { it.sourceId == sourceId }
+        appState.sqlDelight.getLibraryEntries(MediaType.MANGA, appState.extrasStore).filter { it.sourceId == sourceId }
 }

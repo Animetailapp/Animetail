@@ -1,7 +1,6 @@
 package tachiyomi.data.history.manga
 
 import com.animetail.desktop.data.AndroidSqlDelightStore
-import com.animetail.desktop.data.DesktopDatabase
 import com.animetail.desktop.data.DesktopExtrasStore
 import com.animetail.desktop.data.MediaType
 import kotlinx.coroutines.flow.Flow
@@ -15,13 +14,7 @@ import java.util.Date
 class MangaHistoryRepositoryImpl(
     private val sqlDelight: AndroidSqlDelightStore,
     private val extrasStore: DesktopExtrasStore? = null,
-    private val legacyDb: DesktopDatabase? = null,
 ) : MangaHistoryRepository {
-
-    constructor(db: DesktopDatabase) : this(db.sqlDelight, db.extrasStore, db)
-
-    private fun resolveMangaId(id: Long): Long =
-        legacyDb?.resolveSqlDelightEntryId(id, MediaType.MANGA) ?: id
 
     override fun getMangaHistory(query: String): Flow<List<MangaHistoryWithRelations>> =
         sqlDelight.changes.map {
@@ -78,7 +71,7 @@ class MangaHistoryRepositoryImpl(
     override suspend fun getTotalReadDuration(): Long = sqlDelight.getTotalReadDuration()
 
     override suspend fun getHistoryByMangaId(mangaId: Long): List<MangaHistory> =
-        sqlDelight.getMangaHistoryByMangaId(resolveMangaId(mangaId))
+        sqlDelight.getMangaHistoryByMangaId(mangaId)
             .map {
                 MangaHistoryMapper.mapMangaHistory(
                     id = it.id,
@@ -89,8 +82,7 @@ class MangaHistoryRepositoryImpl(
             }
 
     override suspend fun getHistoryByMangaIds(mangaIds: List<Long>): Map<Long, List<MangaHistory>> {
-        val resolvedByOrig = mangaIds.associateWith { resolveMangaId(it) }
-        val grouped = sqlDelight.getMangaHistoryByMangaIds(resolvedByOrig.values.distinct())
+        val grouped = sqlDelight.getMangaHistoryByMangaIds(mangaIds.distinct())
             .groupBy({ it.manga_id }) {
                 MangaHistoryMapper.mapMangaHistory(
                     id = it.id,
@@ -99,7 +91,7 @@ class MangaHistoryRepositoryImpl(
                     readDuration = it.read_duration,
                 )
             }
-        return mangaIds.associateWith { id -> grouped[resolvedByOrig[id]].orEmpty() }
+        return mangaIds.associateWith { id -> grouped[id].orEmpty() }
     }
 
     override suspend fun resetMangaHistory(historyId: Long) {
@@ -107,7 +99,7 @@ class MangaHistoryRepositoryImpl(
     }
 
     override suspend fun resetHistoryByMangaId(mangaId: Long) {
-        sqlDelight.resetHistoryByEntryId(MediaType.MANGA, resolveMangaId(mangaId))
+        sqlDelight.resetHistoryByEntryId(MediaType.MANGA, mangaId)
     }
 
     override suspend fun deleteAllMangaHistory(): Boolean {

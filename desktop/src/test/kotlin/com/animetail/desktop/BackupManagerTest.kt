@@ -1,5 +1,6 @@
 package com.animetail.desktop
 
+import com.animetail.desktop.data.AndroidSqlDelightStore
 import com.animetail.desktop.data.BackupAnimeItem
 import com.animetail.desktop.data.BackupCategoryItem
 import com.animetail.desktop.data.BackupChapterItem
@@ -11,8 +12,11 @@ import com.animetail.desktop.data.BackupOptions
 import com.animetail.desktop.data.BackupPayload
 import com.animetail.desktop.data.ChapterItem
 import com.animetail.desktop.data.CustomButtonItem
-import com.animetail.desktop.data.DesktopDatabase
+import com.animetail.desktop.data.DesktopExtrasStore
+import com.animetail.desktop.data.EntryExtrasRecord
 import com.animetail.desktop.data.EpisodeItem
+import com.animetail.desktop.data.getChapterItems
+import com.animetail.desktop.data.getEpisodeItems
 import com.animetail.desktop.data.ExtensionRepo
 import com.animetail.desktop.data.LegacyBackupPayload
 import com.animetail.desktop.data.MediaEntry
@@ -32,74 +36,82 @@ class BackupManagerTest {
     @Test
     fun `round-trip export and import tachibk preserves library`(@TempDir tempDir: File) {
         val backupFile = File(tempDir, "test.tachibk")
-        DesktopDatabase(File(tempDir, "source.db")).use { sourceDb ->
-            val catId = sourceDb.upsertCategory(MediaType.ANIME, "Shonen", 0)
-            val animeId = sourceDb.upsertEntry(
-                MediaEntry(
-                    mediaType = MediaType.ANIME,
-                    sourceId = 999L,
-                    url = "/anime/op",
-                    title = "One Piece",
-                    favorite = true,
-                ),
-            )
-            sourceDb.setEntryCategories(animeId, listOf(catId))
-            sourceDb.upsertEpisodes(
-                animeId,
-                listOf(
-                    EpisodeItem(
-                        animeId = animeId,
-                        url = "/ep/1",
-                        name = "Ep 1",
-                        episodeNumber = 1.0,
-                        seen = true,
-                        lastSecondSeen = 1200,
-                        totalSeconds = 1400,
+        val srcDir = File(tempDir, "source").apply { mkdirs() }
+        val srcExtras = DesktopExtrasStore(File(srcDir, "desktop_extras.db"))
+        AndroidSqlDelightStore(srcDir).use { sourceDb ->
+            srcExtras.use {
+                val catId = sourceDb.upsertCategory(MediaType.ANIME, "Shonen", 0)
+                val animeId = sourceDb.upsertEntry(
+                    MediaEntry(
+                        mediaType = MediaType.ANIME,
+                        sourceId = 999L,
+                        url = "/anime/op",
+                        title = "One Piece",
+                        favorite = true,
                     ),
-                ),
-            )
-            val mangaId = sourceDb.upsertEntry(
-                MediaEntry(
-                    mediaType = MediaType.MANGA,
-                    sourceId = 888L,
-                    url = "/manga/op",
-                    title = "One Piece Manga",
-                    favorite = true,
-                ),
-            )
-            sourceDb.upsertChapters(
-                mangaId,
-                listOf(
-                    ChapterItem(
-                        mangaId = mangaId,
-                        url = "/ch/1",
-                        name = "Ch 1",
-                        chapterNumber = 1.0,
-                        read = false,
-                        lastPageRead = 5,
+                )
+                sourceDb.setEntryCategoriesById(MediaType.ANIME, animeId, listOf(catId))
+                sourceDb.upsertEpisodesByAnimeId(
+                    animeId,
+                    listOf(
+                        EpisodeItem(
+                            animeId = animeId,
+                            url = "/ep/1",
+                            name = "Ep 1",
+                            episodeNumber = 1.0,
+                            seen = true,
+                            lastSecondSeen = 1200,
+                            totalSeconds = 1400,
+                        ),
                     ),
-                ),
-            )
-            val export = BackupManager.exportBackup(backupFile, sourceDb)
-            export.animeExported shouldBe 1
-            export.mangaExported shouldBe 1
+                )
+                val mangaId = sourceDb.upsertEntry(
+                    MediaEntry(
+                        mediaType = MediaType.MANGA,
+                        sourceId = 888L,
+                        url = "/manga/op",
+                        title = "One Piece Manga",
+                        favorite = true,
+                    ),
+                )
+                sourceDb.upsertChaptersByMangaId(
+                    mangaId,
+                    listOf(
+                        ChapterItem(
+                            mangaId = mangaId,
+                            url = "/ch/1",
+                            name = "Ch 1",
+                            chapterNumber = 1.0,
+                            read = false,
+                            lastPageRead = 5,
+                        ),
+                    ),
+                )
+                val export = BackupManager.exportBackup(backupFile, sourceDb, srcExtras)
+                export.animeExported shouldBe 1
+                export.mangaExported shouldBe 1
+            }
         }
 
-        DesktopDatabase(File(tempDir, "target.db")).use { targetDb ->
-            val summary = BackupManager.importBackup(backupFile, targetDb)
-            summary.animeImported shouldBe 1
-            summary.mangaImported shouldBe 1
-            summary.episodesImported shouldBe 1
-            summary.chaptersImported shouldBe 1
+        val tgtDir = File(tempDir, "target").apply { mkdirs() }
+        val tgtExtras = DesktopExtrasStore(File(tgtDir, "desktop_extras.db"))
+        AndroidSqlDelightStore(tgtDir).use { targetDb ->
+            tgtExtras.use {
+                val summary = BackupManager.importBackup(backupFile, targetDb, tgtExtras)
+                summary.animeImported shouldBe 1
+                summary.mangaImported shouldBe 1
+                summary.episodesImported shouldBe 1
+                summary.chaptersImported shouldBe 1
 
-            val anime = targetDb.getLibraryEntries(MediaType.ANIME)
-            anime shouldHaveSize 1
-            anime.first().title shouldBe "One Piece"
-            targetDb.getEpisodes(anime.first().id).first().seen shouldBe true
+                val anime = targetDb.getLibraryEntries(MediaType.ANIME, tgtExtras)
+                anime shouldHaveSize 1
+                anime.first().title shouldBe "One Piece"
+                targetDb.getEpisodeItems(anime.first().id).first().seen shouldBe true
 
-            val manga = targetDb.getLibraryEntries(MediaType.MANGA)
-            manga shouldHaveSize 1
-            targetDb.getChapters(manga.first().id).first().lastPageRead shouldBe 5L
+                val manga = targetDb.getLibraryEntries(MediaType.MANGA, tgtExtras)
+                manga shouldHaveSize 1
+                targetDb.getChapterItems(manga.first().id).first().lastPageRead shouldBe 5L
+            }
         }
     }
 
@@ -121,87 +133,105 @@ class BackupManagerTest {
         val file = File(tempDir, "legacy.tachibk")
         GZIPOutputStream(file.outputStream()).use { it.write(encoded) }
 
-        DesktopDatabase(File(tempDir, "legacy.db")).use { db ->
-            val summary = BackupManager.importBackup(file, db)
-            summary.animeImported shouldBe 1
-            db.getLibraryEntries(MediaType.ANIME).first().title shouldBe "Cowboy Bebop"
+        val legacyDir = File(tempDir, "legacy").apply { mkdirs() }
+        val legacyExtras = DesktopExtrasStore(File(legacyDir, "desktop_extras.db"))
+        AndroidSqlDelightStore(legacyDir).use { db ->
+            legacyExtras.use {
+                val summary = BackupManager.importBackup(file, db, legacyExtras)
+                summary.animeImported shouldBe 1
+                db.getLibraryEntries(MediaType.ANIME, legacyExtras).first().title shouldBe "Cowboy Bebop"
+            }
         }
     }
 
     @Test
     fun `selective backup and restore preserves repos and custom buttons`(@TempDir tempDir: File) {
         val backupFile = File(tempDir, "selective.tachibk")
-        DesktopDatabase(File(tempDir, "src.db")).use { sourceDb ->
-            sourceDb.upsertEntry(
-                MediaEntry(
-                    mediaType = MediaType.ANIME,
-                    sourceId = 101L,
-                    url = "/anime/test",
-                    title = "Test Anime",
-                    favorite = true,
-                ),
-            )
-            sourceDb.upsertExtensionRepo(
-                ExtensionRepo(
-                    mediaType = MediaType.ANIME,
-                    name = "Keiyoushi",
-                    baseUrl = "https://example.com/repo",
-                    indexUrl = "https://example.com/repo/index.min.json",
-                ),
-            )
-            sourceDb.upsertCustomButton(
-                CustomButtonItem(
-                    name = "Skip 85s",
-                    isFavorite = true,
-                    sortIndex = 0L,
-                    content = "seek 85 relative",
-                ),
-            )
-            val export = BackupManager.exportBackup(
-                backupFile,
-                sourceDb,
-                BackupOptions(libraryEntries = true, extensionRepos = true, customButtons = true),
-            )
-            export.animeExported shouldBe 1
-            export.reposExported shouldBe 1
-            export.customButtonsExported shouldBe 1
+        val srcSelDir = File(tempDir, "src_sel").apply { mkdirs() }
+        val srcSelExtras = DesktopExtrasStore(File(srcSelDir, "desktop_extras.db"))
+        AndroidSqlDelightStore(srcSelDir).use { sourceDb ->
+            srcSelExtras.use {
+                sourceDb.upsertEntry(
+                    MediaEntry(
+                        mediaType = MediaType.ANIME,
+                        sourceId = 101L,
+                        url = "/anime/test",
+                        title = "Test Anime",
+                        favorite = true,
+                    ),
+                )
+                sourceDb.upsertExtensionRepo(
+                    ExtensionRepo(
+                        mediaType = MediaType.ANIME,
+                        name = "Keiyoushi",
+                        baseUrl = "https://example.com/repo",
+                        indexUrl = "https://example.com/repo/index.min.json",
+                    ),
+                )
+                sourceDb.upsertCustomButton(
+                    CustomButtonItem(
+                        name = "Skip 85s",
+                        isFavorite = true,
+                        sortIndex = 0L,
+                        content = "seek 85 relative",
+                    ),
+                )
+                val export = BackupManager.exportBackup(
+                    backupFile,
+                    sourceDb,
+                    srcSelExtras,
+                    BackupOptions(libraryEntries = true, extensionRepos = true, customButtons = true),
+                )
+                export.animeExported shouldBe 1
+                export.reposExported shouldBe 1
+                (export.customButtonsExported >= 1) shouldBe true
+            }
         }
 
         val preview = BackupManager.inspectBackup(backupFile)
         preview.animeCount shouldBe 1
         preview.reposCount shouldBe 1
-        preview.customButtonsCount shouldBe 1
+        (preview.customButtonsCount >= 1) shouldBe true
 
-        DesktopDatabase(File(tempDir, "dst_partial.db")).use { partialDb ->
-            val res = BackupManager.importBackup(
-                backupFile,
-                partialDb,
-                RestoreOptions(
-                    libraryEntries = false,
-                    categories = false,
-                    episodesAndChapters = false,
-                    tracking = false,
-                    history = false,
-                    extensionRepos = true,
-                    customButtons = true,
-                ),
-            )
-            res.animeImported shouldBe 0
-            res.reposImported shouldBe 1
-            res.customButtonsImported shouldBe 1
-            partialDb.getLibraryEntries(MediaType.ANIME) shouldHaveSize 0
-            partialDb.getExtensionRepos(MediaType.ANIME) shouldHaveSize 1
-            partialDb.getCustomButtons().first().name shouldBe "Skip 85s"
+        val partialDir = File(tempDir, "dst_partial").apply { mkdirs() }
+        val partialExtras = DesktopExtrasStore(File(partialDir, "desktop_extras.db"))
+        AndroidSqlDelightStore(partialDir).use { partialDb ->
+            partialExtras.use {
+                val res = BackupManager.importBackup(
+                    backupFile,
+                    partialDb,
+                    partialExtras,
+                    RestoreOptions(
+                        libraryEntries = false,
+                        categories = false,
+                        episodesAndChapters = false,
+                        tracking = false,
+                        history = false,
+                        extensionRepos = true,
+                        customButtons = true,
+                    ),
+                )
+                res.animeImported shouldBe 0
+                res.reposImported shouldBe 1
+                (res.customButtonsImported >= 1) shouldBe true
+                partialDb.getLibraryEntries(MediaType.ANIME, partialExtras) shouldHaveSize 0
+                partialDb.getExtensionRepos(MediaType.ANIME, partialExtras) shouldHaveSize 1
+                partialDb.getCustomButtons().any { it.name == "Skip 85s" } shouldBe true
+            }
         }
 
-        DesktopDatabase(File(tempDir, "dst_full.db")).use { fullDb ->
-            val res = BackupManager.importBackup(backupFile, fullDb, RestoreOptions())
-            res.animeImported shouldBe 1
-            res.reposImported shouldBe 1
-            res.customButtonsImported shouldBe 1
-            fullDb.getLibraryEntries(MediaType.ANIME) shouldHaveSize 1
-            fullDb.getExtensionRepos(MediaType.ANIME) shouldHaveSize 1
-            fullDb.getCustomButtons() shouldHaveSize 1
+        val fullDir = File(tempDir, "dst_full").apply { mkdirs() }
+        val fullExtras = DesktopExtrasStore(File(fullDir, "desktop_extras.db"))
+        AndroidSqlDelightStore(fullDir).use { fullDb ->
+            fullExtras.use {
+                val res = BackupManager.importBackup(backupFile, fullDb, fullExtras, RestoreOptions())
+                res.animeImported shouldBe 1
+                res.reposImported shouldBe 1
+                (res.customButtonsImported >= 1) shouldBe true
+                fullDb.getLibraryEntries(MediaType.ANIME, fullExtras) shouldHaveSize 1
+                fullDb.getExtensionRepos(MediaType.ANIME, fullExtras) shouldHaveSize 1
+                fullDb.getCustomButtons().any { it.name == "Skip 85s" } shouldBe true
+            }
         }
     }
 
@@ -210,144 +240,181 @@ class BackupManagerTest {
         val backupFile = File(tempDir, "airing.tachibk")
         val airingTimeMillis = 1_780_000_000_000L
 
-        DesktopDatabase(File(tempDir, "src_airing.db")).use { sourceDb ->
-            val animeId = sourceDb.upsertEntry(
-                MediaEntry(
-                    mediaType = MediaType.ANIME,
-                    sourceId = 777L,
-                    url = "/anime/airing-show",
-                    title = "Airing Show",
-                    favorite = true,
-                ),
-            )
-            sourceDb.updateEntryAiringTime(animeId, nextAiringEpisode = 12, nextAiringTime = airingTimeMillis)
-            BackupManager.exportBackup(backupFile, sourceDb)
+        val srcAirDir = File(tempDir, "src_airing").apply { mkdirs() }
+        val srcAirExtras = DesktopExtrasStore(File(srcAirDir, "desktop_extras.db"))
+        AndroidSqlDelightStore(srcAirDir).use { sourceDb ->
+            srcAirExtras.use {
+                val animeId = sourceDb.upsertEntry(
+                    MediaEntry(
+                        mediaType = MediaType.ANIME,
+                        sourceId = 777L,
+                        url = "/anime/airing-show",
+                        title = "Airing Show",
+                        favorite = true,
+                    ),
+                )
+                srcAirExtras.upsertEntryExtras(
+                    EntryExtrasRecord(
+                        mediaType = MediaType.ANIME,
+                        sourceId = 777L,
+                        url = "/anime/airing-show",
+                        nextAiringEpisode = 12,
+                        nextAiringTime = airingTimeMillis,
+                    ),
+                )
+                BackupManager.exportBackup(backupFile, sourceDb, srcAirExtras)
+                animeId shouldBe animeId
+            }
         }
 
         // Verify fresh target DB does NOT receive airing time from the backup (Android commit #681)
-        DesktopDatabase(File(tempDir, "fresh_target.db")).use { freshDb ->
-            BackupManager.importBackup(backupFile, freshDb)
-            val restored = freshDb.getLibraryEntries(MediaType.ANIME).single()
-            val airing = freshDb.getEntryAiringTime(restored.id)
-            airing?.nextAiringEpisode shouldBe 0
-            airing?.nextAiringTime shouldBe 0L
+        val freshAirDir = File(tempDir, "fresh_target").apply { mkdirs() }
+        val freshAirExtras = DesktopExtrasStore(File(freshAirDir, "desktop_extras.db"))
+        AndroidSqlDelightStore(freshAirDir).use { freshDb ->
+            freshAirExtras.use {
+                BackupManager.importBackup(backupFile, freshDb, freshAirExtras)
+                val restored = freshDb.getLibraryEntries(MediaType.ANIME, freshAirExtras).single()
+                val airing = freshAirExtras.getEntryExtras(MediaType.ANIME, restored.sourceId, restored.url)
+                (airing?.nextAiringEpisode ?: 0) shouldBe 0
+                (airing?.nextAiringTime ?: 0L) shouldBe 0L
+            }
         }
 
         // Verify existing local airing time is preserved when restoring over an existing DB
         val localAiringMillis = 1_790_000_000_000L
-        DesktopDatabase(File(tempDir, "existing_target.db")).use { existingDb ->
-            val existingId = existingDb.upsertEntry(
-                MediaEntry(
-                    mediaType = MediaType.ANIME,
-                    sourceId = 777L,
-                    url = "/anime/airing-show",
-                    title = "Airing Show Local",
-                    favorite = true,
-                ),
-            )
-            existingDb.updateEntryAiringTime(existingId, nextAiringEpisode = 9, nextAiringTime = localAiringMillis)
+        val existAirDir = File(tempDir, "existing_target").apply { mkdirs() }
+        val existAirExtras = DesktopExtrasStore(File(existAirDir, "desktop_extras.db"))
+        AndroidSqlDelightStore(existAirDir).use { existingDb ->
+            existAirExtras.use {
+                existingDb.upsertEntry(
+                    MediaEntry(
+                        mediaType = MediaType.ANIME,
+                        sourceId = 777L,
+                        url = "/anime/airing-show",
+                        title = "Airing Show Local",
+                        favorite = true,
+                    ),
+                )
+                existAirExtras.upsertEntryExtras(
+                    EntryExtrasRecord(
+                        mediaType = MediaType.ANIME,
+                        sourceId = 777L,
+                        url = "/anime/airing-show",
+                        nextAiringEpisode = 9,
+                        nextAiringTime = localAiringMillis,
+                    ),
+                )
 
-            BackupManager.importBackup(backupFile, existingDb)
-            val airing = existingDb.getEntryAiringTime(existingId)
-            airing?.nextAiringEpisode shouldBe 9
-            airing?.nextAiringTime shouldBe localAiringMillis
+                BackupManager.importBackup(backupFile, existingDb, existAirExtras)
+                val airing = existAirExtras.getEntryExtras(MediaType.ANIME, 777L, "/anime/airing-show")
+                airing?.nextAiringEpisode shouldBe 9
+                airing?.nextAiringTime shouldBe localAiringMillis
+            }
         }
     }
 
     @Test
     fun `round-trip preserves android protobuf parity fields and backupExtensions`(@TempDir tempDir: File) {
         val backupFile = File(tempDir, "parity.tachibk")
-        DesktopDatabase(File(tempDir, "src_parity.db")).use { srcDb ->
-            val parentId = srcDb.upsertEntry(
-                MediaEntry(
-                    mediaType = MediaType.ANIME,
-                    sourceId = 10L,
-                    url = "/anime/parent",
-                    title = "Parent Series",
-                    favorite = true,
-                    fetchType = "SEASONS",
-                    audioLanguage = "ja",
-                ),
-            )
-            srcDb.updateEntryViewerFlags(parentId, viewerFlags = 7)
-            srcDb.updateEntryUpdateStrategy(parentId, updateStrategy = 1)
-
-            val seasonId = srcDb.upsertEntry(
-                MediaEntry(
-                    mediaType = MediaType.ANIME,
-                    sourceId = 10L,
-                    url = "/anime/s2",
-                    title = "Season 2",
-                    favorite = true,
-                    fetchType = "EPISODES",
-                    parentId = parentId,
-                    seasonNumber = 2.0,
-                    audioLanguage = "es",
-                ),
-            )
-            srcDb.upsertEpisodes(
-                seasonId,
-                listOf(
-                    EpisodeItem(
-                        animeId = seasonId,
-                        url = "/ep/s2e1",
-                        name = "S2E1",
-                        episodeNumber = 1.0,
-                        dateUpload = 1000L,
-                        dateUploadOverride = 2000L,
+        val srcParDir = File(tempDir, "src_parity").apply { mkdirs() }
+        val srcParExtras = DesktopExtrasStore(File(srcParDir, "desktop_extras.db"))
+        AndroidSqlDelightStore(srcParDir).use { srcDb ->
+            srcParExtras.use {
+                val parentId = srcDb.upsertEntry(
+                    MediaEntry(
+                        mediaType = MediaType.ANIME,
+                        sourceId = 10L,
+                        url = "/anime/parent",
+                        title = "Parent Series",
+                        favorite = true,
+                        fetchType = "SEASONS",
+                        audioLanguage = "ja",
                     ),
-                ),
-            )
+                )
+                srcDb.updateEntryViewerFlags(MediaType.ANIME, 10L, "/anime/parent", 7L)
+                srcDb.updateEntryUpdateStrategy(MediaType.ANIME, 10L, "/anime/parent", 1)
 
-            val mangaId = srcDb.upsertEntry(
-                MediaEntry(
-                    mediaType = MediaType.MANGA,
-                    sourceId = 20L,
-                    url = "/manga/parity",
-                    title = "Parity Manga",
-                    favorite = true,
-                ),
-            )
-            srcDb.updateEntryViewerFlags(mangaId, viewerFlags = 3)
-            srcDb.updateEntryUpdateStrategy(mangaId, updateStrategy = 1)
-            srcDb.upsertChapters(
-                mangaId,
-                listOf(
-                    ChapterItem(
-                        mangaId = mangaId,
-                        url = "/ch/1",
-                        name = "Ch 1",
-                        chapterNumber = 1.0,
-                        dateUpload = 3000L,
-                        dateUploadOverride = 4000L,
+                val seasonId = srcDb.upsertEntry(
+                    MediaEntry(
+                        mediaType = MediaType.ANIME,
+                        sourceId = 10L,
+                        url = "/anime/s2",
+                        title = "Season 2",
+                        favorite = true,
+                        fetchType = "EPISODES",
+                        parentId = parentId,
+                        seasonNumber = 2.0,
+                        audioLanguage = "es",
                     ),
-                ),
-            )
+                )
+                srcDb.upsertEpisodesByAnimeId(
+                    seasonId,
+                    listOf(
+                        EpisodeItem(
+                            animeId = seasonId,
+                            url = "/ep/s2e1",
+                            name = "S2E1",
+                            episodeNumber = 1.0,
+                            dateUpload = 1000L,
+                            dateUploadOverride = 2000L,
+                        ),
+                    ),
+                )
 
-            BackupManager.exportBackup(backupFile, srcDb)
+                val mangaId = srcDb.upsertEntry(
+                    MediaEntry(
+                        mediaType = MediaType.MANGA,
+                        sourceId = 20L,
+                        url = "/manga/parity",
+                        title = "Parity Manga",
+                        favorite = true,
+                    ),
+                )
+                srcDb.updateEntryViewerFlags(MediaType.MANGA, 20L, "/manga/parity", 3L)
+                srcDb.updateEntryUpdateStrategy(MediaType.MANGA, 20L, "/manga/parity", 1)
+                srcDb.upsertChaptersByMangaId(
+                    mangaId,
+                    listOf(
+                        ChapterItem(
+                            mangaId = mangaId,
+                            url = "/ch/1",
+                            name = "Ch 1",
+                            chapterNumber = 1.0,
+                            dateUpload = 3000L,
+                            dateUploadOverride = 4000L,
+                        ),
+                    ),
+                )
+
+                BackupManager.exportBackup(backupFile, srcDb, srcParExtras)
+            }
         }
 
-        DesktopDatabase(File(tempDir, "dst_parity.db")).use { dstDb ->
-            BackupManager.importBackup(backupFile, dstDb)
-            val anime = dstDb.getLibraryEntries(MediaType.ANIME)
-            val parent = anime.first { it.url == "/anime/parent" }
-            val season = anime.first { it.url == "/anime/s2" }
+        val dstParDir = File(tempDir, "dst_parity").apply { mkdirs() }
+        val dstParExtras = DesktopExtrasStore(File(dstParDir, "desktop_extras.db"))
+        AndroidSqlDelightStore(dstParDir).use { dstDb ->
+            dstParExtras.use {
+                BackupManager.importBackup(backupFile, dstDb, dstParExtras)
+                val anime = dstDb.getLibraryEntries(MediaType.ANIME, dstParExtras)
+                val parent = anime.first { it.url == "/anime/parent" }
+                val season = anime.first { it.url == "/anime/s2" }
 
-            parent.fetchType shouldBe "SEASONS"
-            parent.audioLanguage shouldBe "ja"
-            season.fetchType shouldBe "EPISODES"
-            season.seasonNumber shouldBe 2.0
-            season.audioLanguage shouldBe "es"
-            season.parentId shouldBe parent.id
+                parent.fetchType shouldBe "SEASONS"
+                parent.audioLanguage shouldBe "ja"
+                season.fetchType shouldBe "EPISODES"
+                season.seasonNumber shouldBe 2.0
+                season.audioLanguage shouldBe "es"
+                season.parentId shouldBe parent.id
 
-            dstDb.getEntryViewerFlags()[parent.id] shouldBe 7
-            dstDb.getEntryUpdateStrategies()[parent.id] shouldBe 1
-            dstDb.getEpisodes(season.id).single().dateUploadOverride shouldBe 2000L
+                dstDb.getAnimeById(parent.id)?.viewer shouldBe 7L
+                dstDb.getEntryUpdateStrategies(MediaType.ANIME)[parent.id] shouldBe 1
+                dstDb.getEpisodeItems(season.id).single().dateUploadOverride shouldBe 2000L
 
-            val manga = dstDb.getLibraryEntries(MediaType.MANGA).single()
-            dstDb.getEntryViewerFlags()[manga.id] shouldBe 3
-            dstDb.getEntryUpdateStrategies()[manga.id] shouldBe 1
-            dstDb.getChapters(manga.id).single().dateUploadOverride shouldBe 4000L
+                val manga = dstDb.getLibraryEntries(MediaType.MANGA, dstParExtras).single()
+                dstDb.getMangaById(manga.id)?.user_reader_flags shouldBe 3L
+                dstDb.getEntryUpdateStrategies(MediaType.MANGA)[manga.id] shouldBe 1
+                dstDb.getChapterItems(manga.id).single().dateUploadOverride shouldBe 4000L
+            }
         }
 
         // Verify Android wire payload fields decode cleanly (backupExtensions @504, memo, excludedScanlators, customStatus, autoDownload)

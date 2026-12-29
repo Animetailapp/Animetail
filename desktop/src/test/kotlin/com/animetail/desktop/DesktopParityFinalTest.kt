@@ -3,9 +3,10 @@ package com.animetail.desktop
 import com.animetail.desktop.core.AppSettings
 import com.animetail.desktop.core.DesktopThemeMode
 import com.animetail.desktop.core.SettingsStore
+import com.animetail.desktop.data.AndroidSqlDelightStore
 import com.animetail.desktop.data.BackupManager
 import com.animetail.desktop.data.BackupOptions
-import com.animetail.desktop.data.DesktopDatabase
+import com.animetail.desktop.data.DesktopExtrasStore
 import com.animetail.desktop.data.MediaEntry
 import com.animetail.desktop.data.MediaType
 import com.animetail.desktop.data.RestoreOptions
@@ -59,64 +60,76 @@ class DesktopParityFinalTest {
         val startMs = 1704067200000L
         val finishMs = 1706745600000L
 
-        DesktopDatabase(File(tempDir, "source.db")).use { sourceDb ->
-            val animeId = sourceDb.upsertEntry(
-                MediaEntry(
-                    mediaType = MediaType.ANIME,
-                    sourceId = 101L,
-                    url = "/anime/frieren",
-                    title = "Frieren",
-                    favorite = true,
-                ),
-            )
-            sourceDb.upsertTrack(
-                TrackItem(
-                    mediaType = MediaType.ANIME,
-                    entryId = animeId,
-                    trackerId = TrackerIds.ANILIST,
-                    remoteId = 154587L,
-                    title = "Sousou no Frieren",
-                    status = 2L,
-                    progress = 28.0,
-                    totalCount = 28L,
-                    score = 9.5,
-                    startDate = startMs,
-                    finishDate = finishMs,
-                    isPrivate = true,
-                ),
-            )
+        val srcDbDir = File(tempDir, "source_db").apply { mkdirs() }
+        val sourceExtras = DesktopExtrasStore(File(srcDbDir, "desktop_extras.db"))
+        AndroidSqlDelightStore(srcDbDir).use { sourceDb ->
+            sourceExtras.use {
+                val animeId = sourceDb.upsertEntry(
+                    MediaEntry(
+                        mediaType = MediaType.ANIME,
+                        sourceId = 101L,
+                        url = "/anime/frieren",
+                        title = "Frieren",
+                        favorite = true,
+                    ),
+                )
+                sourceDb.upsertTrack(
+                    101L,
+                    "/anime/frieren",
+                    TrackItem(
+                        mediaType = MediaType.ANIME,
+                        entryId = animeId,
+                        trackerId = TrackerIds.ANILIST,
+                        remoteId = 154587L,
+                        title = "Sousou no Frieren",
+                        status = 2L,
+                        progress = 28.0,
+                        totalCount = 28L,
+                        score = 9.5,
+                        startDate = startMs,
+                        finishDate = finishMs,
+                        isPrivate = true,
+                    ),
+                )
 
-            val savedTracks = sourceDb.getTracks(animeId)
-            savedTracks shouldHaveSize 1
-            savedTracks.first().startDate shouldBe startMs
-            savedTracks.first().finishDate shouldBe finishMs
-            savedTracks.first().isPrivate shouldBe true
+                val savedTracks = sourceDb.getTracksByEntryId(MediaType.ANIME, animeId)
+                savedTracks shouldHaveSize 1
+                savedTracks.first().startDate shouldBe startMs
+                savedTracks.first().finishDate shouldBe finishMs
+                savedTracks.first().isPrivate shouldBe true
 
-            BackupManager.exportBackup(
-                targetFile = backupFile,
-                db = sourceDb,
-                options = BackupOptions(appSettings = true),
-                settingsStore = sourceSettingsStore,
-            )
+                BackupManager.exportBackup(
+                    targetFile = backupFile,
+                    sqlDelight = sourceDb,
+                    extrasStore = sourceExtras,
+                    options = BackupOptions(appSettings = true),
+                    settingsStore = sourceSettingsStore,
+                )
+            }
         }
 
         val targetSettingsFile = File(tempDir, "target-settings.json")
         val targetSettingsStore = SettingsStore(targetSettingsFile)
-        DesktopDatabase(File(tempDir, "target.db")).use { targetDb ->
-            BackupManager.importBackup(
-                file = backupFile,
-                db = targetDb,
-                options = RestoreOptions(appSettings = true),
-                settingsStore = targetSettingsStore,
-            )
+        val tgtDbDir = File(tempDir, "target_db").apply { mkdirs() }
+        val targetExtras = DesktopExtrasStore(File(tgtDbDir, "desktop_extras.db"))
+        AndroidSqlDelightStore(tgtDbDir).use { targetDb ->
+            targetExtras.use {
+                BackupManager.importBackup(
+                    file = backupFile,
+                    sqlDelight = targetDb,
+                    extrasStore = targetExtras,
+                    options = RestoreOptions(appSettings = true),
+                    settingsStore = targetSettingsStore,
+                )
 
-            val entries = targetDb.getLibraryEntries(MediaType.ANIME)
-            entries shouldHaveSize 1
-            val restoredTracks = targetDb.getTracks(entries.first().id)
-            restoredTracks shouldHaveSize 1
-            restoredTracks.first().startDate shouldBe startMs
-            restoredTracks.first().finishDate shouldBe finishMs
-            restoredTracks.first().isPrivate shouldBe true
+                val entries = targetDb.getLibraryEntries(MediaType.ANIME, targetExtras)
+                entries shouldHaveSize 1
+                val restoredTracks = targetDb.getTracksByEntryId(MediaType.ANIME, entries.first().id)
+                restoredTracks shouldHaveSize 1
+                restoredTracks.first().startDate shouldBe startMs
+                restoredTracks.first().finishDate shouldBe finishMs
+                restoredTracks.first().isPrivate shouldBe true
+            }
         }
 
         targetSettingsStore.current.minimizeToTray shouldBe true

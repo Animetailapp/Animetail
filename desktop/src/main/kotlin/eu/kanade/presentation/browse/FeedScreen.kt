@@ -193,12 +193,12 @@ import eu.kanade.presentation.browse.SOURCE_BADGE_COLORS
 
 @Composable
 fun FeedTab(appState: DesktopAppState) {
-    val dbVersion by appState.db.changes.collectAsState()
+    val dbVersion by appState.extrasStore.changes.collectAsState()
     val sources by appState.extensionManager.sources.collectAsState()
     val scope = rememberCoroutineScope()
     val strings = LocalStrings.current
     val listState = rememberLazyListState()
-    val feedItems = remember(dbVersion) { appState.db.getFeedItems() }
+    val feedItems = remember(dbVersion) { appState.extrasStore.getFeedItems() }
     val resultsByFeedId = remember { mutableStateMapOf<Long, List<MediaEntry>>() }
     var loadingFeed by remember { mutableStateOf(false) }
     var showAddDialog by remember { mutableStateOf(false) }
@@ -305,16 +305,16 @@ fun FeedTab(appState: DesktopAppState) {
                                     val ids = feedItems.map { it.id }.toMutableList()
                                     val moved = ids.removeAt(idx)
                                     ids.add(idx - 1, moved)
-                                    appState.db.updateFeedItemOrder(ids)
+                                    appState.extrasStore.updateFeedItemOrder(ids)
                                 },
                                 onMoveDown = {
                                     val ids = feedItems.map { it.id }.toMutableList()
                                     val moved = ids.removeAt(idx)
                                     ids.add(idx + 1, moved)
-                                    appState.db.updateFeedItemOrder(ids)
+                                    appState.extrasStore.updateFeedItemOrder(ids)
                                 },
                                 onDelete = {
-                                    appState.db.deleteFeedItem(item.id)
+                                    appState.extrasStore.deleteFeedItem(item.id)
                                     resultsByFeedId.remove(item.id)
                                 },
                             )
@@ -372,11 +372,11 @@ fun FeedTab(appState: DesktopAppState) {
                             val ids = feedItems.map { it.id }.toMutableList()
                             val moved = ids.removeAt(fromIdx)
                             ids.add(toIdx, moved)
-                            appState.db.updateFeedItemOrder(ids)
+                            appState.extrasStore.updateFeedItemOrder(ids)
                         }
                     },
                     onDelete = { item ->
-                        appState.db.deleteFeedItem(item.id)
+                        appState.extrasStore.deleteFeedItem(item.id)
                         resultsByFeedId.remove(item.id)
                     },
                     onBack = { showOrderDialog = false },
@@ -389,7 +389,7 @@ fun FeedTab(appState: DesktopAppState) {
         SourceFeedAddDialog(
             sources = sources,
             onAdd = { src, name, query ->
-                appState.db.upsertFeedItem(
+                appState.extrasStore.upsertFeedItem(
                     FeedSavedSearchItem(
                         mediaType = src.mediaType,
                         sourceId = src.id,

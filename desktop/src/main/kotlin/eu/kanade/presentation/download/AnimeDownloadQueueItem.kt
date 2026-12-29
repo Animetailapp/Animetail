@@ -21,6 +21,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.Column
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Pause
 
 /**
  * 1:1 desktop port of Android's `AnimeDownloadQueueItem`.
@@ -68,7 +70,7 @@ fun AnimeDownloadQueueItem(
             }
             IconButton(onClick = onTogglePause) {
                 Icon(
-                    if (isPaused) Icons.Default.PlayArrow else Icons.Default.Pause,
+                    if (isPaused) Icons.Default.PlayArrow else MaterialSymbols.Rounded.Pause,
                     contentDescription = null,
                 )
             }

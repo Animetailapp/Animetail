@@ -7,5 +7,5 @@ class MigrateSeasonSelectScreenModel(
     private val appState: DesktopAppState,
     val parentEntry: MediaEntry,
 ) {
-    fun getSeasons(): List<MediaEntry> = appState.db.getSeasons(parentEntry.id)
+    fun getSeasons(): List<MediaEntry> = appState.sqlDelight.getSeasons(parentEntry.id, appState.extrasStore)
 }

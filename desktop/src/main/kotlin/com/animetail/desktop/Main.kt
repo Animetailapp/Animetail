@@ -41,7 +41,8 @@ import com.animetail.desktop.core.AppSettings
 import com.animetail.desktop.core.CrashLogger
 import com.animetail.desktop.core.InjektBootstrap
 import com.animetail.desktop.core.SettingsStore
-import com.animetail.desktop.data.DesktopDatabase
+import com.animetail.desktop.data.AndroidSqlDelightStore
+import com.animetail.desktop.data.DesktopExtrasStore
 import com.animetail.desktop.data.MediaType
 import com.animetail.desktop.i18n.DesktopStrings
 import com.animetail.desktop.i18n.LocaleManager
@@ -546,8 +547,11 @@ fun main(args: Array<String>) {
 
         val network = Injekt.get<NetworkHelper>()
         val settingsStore = SettingsStore(paths.settingsFile)
-        val db = DesktopDatabase(paths.databaseFile)
-        val appState = DesktopAppState(paths, settingsStore, db)
+        val dbDir = paths.databaseFile.parentFile ?: paths.rootDir
+        val sqlDelight = AndroidSqlDelightStore(dbDir)
+        val extrasStore = DesktopExtrasStore(File(dbDir, "desktop_extras.db"))
+        sqlDelight.migrateFromLegacySqliteFile(paths.databaseFile, extrasStore)
+        val appState = DesktopAppState(paths, settingsStore, sqlDelight, extrasStore)
 
         SingletonImageLoader.setSafe { context ->
             ImageLoader.Builder(context)

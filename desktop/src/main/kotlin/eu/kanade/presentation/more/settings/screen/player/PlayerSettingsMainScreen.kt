@@ -8,9 +8,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Audiotrack
-import androidx.compose.material.icons.outlined.Code
-import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Gesture
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Code
+import mihon.icons.materialsymbols.rounded.EditNote
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.PlayCircleOutline
 import androidx.compose.material.icons.outlined.Subtitles
@@ -101,7 +102,7 @@ internal enum class PlayerSettingsSection(
         "MPV editor",
         "pref_player_editor_summary",
         "Edit mpv.conf, input.conf and scripts",
-        Icons.Outlined.EditNote,
+        MaterialSymbols.Rounded.EditNote,
     ),
     TORRENTS(
         "pref_player_torrents",
@@ -115,7 +116,7 @@ internal enum class PlayerSettingsSection(
         "Advanced",
         "pref_player_advanced_summary",
         "User files, mpv.conf, input.conf, OP/ED detection",
-        Icons.Outlined.Code,
+        MaterialSymbols.Rounded.Code,
     ),
 }
 
@@ -202,7 +203,7 @@ internal fun PlayerSettingsDetailPane(
             }
             PlayerSettingsSection.CUSTOM_BUTTON -> {
                 val vm = remember(appState) {
-                    val initial = appState.db.getCustomButtons().map { btn ->
+                    val initial = appState.sqlDelight.getCustomButtons().map { btn ->
                         CustomButtonEntry(
                             id = btn.id,
                             name = btn.name,
@@ -215,12 +216,13 @@ internal fun PlayerSettingsDetailPane(
                     PlayerSettingsCustomButtonScreenModel(
                         initialButtons = initial,
                         onPersist = { updated ->
-                            val existingIds = appState.db.getCustomButtons().map { it.id }.toSet()
+                            val existingById = appState.sqlDelight.getCustomButtons().associateBy { it.id }
+                            val existingIds = existingById.keys
                             val keptIds = updated.map { it.id }.toSet()
-                            (existingIds - keptIds).forEach { appState.db.deleteCustomButton(it) }
+                            (existingIds - keptIds).forEach { appState.sqlDelight.deleteCustomButtonById(it) }
                             updated.forEachIndexed { idx, entry ->
-                                appState.db.upsertCustomButton(
-                                    CustomButtonItem(
+                                appState.sqlDelight.upsertCustomButton(
+                                    btn = CustomButtonItem(
                                         id = if (entry.id in existingIds) entry.id else 0L,
                                         name = entry.name,
                                         isFavorite = entry.isFavorite,
@@ -229,8 +231,10 @@ internal fun PlayerSettingsDetailPane(
                                         longPressContent = entry.longPressContent,
                                         onStartup = entry.onStartup,
                                     ),
+                                    previousName = existingById[entry.id]?.name,
                                 )
                             }
+                            appState.sqlDelight.triggerRefresh()
                         },
                     )
                 }

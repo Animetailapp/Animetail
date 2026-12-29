@@ -26,9 +26,9 @@ internal fun DownloadsSettingsPane(
     settings: AppSettings,
     highlightedKey: String?,
 ) {
-    val dbVersion by appState.db.changes.collectAsState()
-    val animeCategories = remember(dbVersion) { appState.db.getCategories(MediaType.ANIME) }
-    val mangaCategories = remember(dbVersion) { appState.db.getCategories(MediaType.MANGA) }
+    val dbVersion by appState.sqlDelight.changes.collectAsState()
+    val animeCategories = remember(dbVersion) { appState.sqlDelight.getCategories(MediaType.ANIME) }
+    val mangaCategories = remember(dbVersion) { appState.sqlDelight.getCategories(MediaType.MANGA) }
     var showAutoDownloadAnimeCategoriesDialog by remember { mutableStateOf(false) }
     var showAutoDownloadMangaCategoriesDialog by remember { mutableStateOf(false) }
 

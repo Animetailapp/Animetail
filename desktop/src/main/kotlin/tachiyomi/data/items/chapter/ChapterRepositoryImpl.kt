@@ -2,9 +2,7 @@ package tachiyomi.data.items.chapter
 
 import com.animetail.desktop.data.AndroidSqlDelightStore
 import com.animetail.desktop.data.ChapterItem
-import com.animetail.desktop.data.DesktopDatabase
 import com.animetail.desktop.data.DesktopExtrasStore
-import com.animetail.desktop.data.MediaType
 import data.Chapter as DbChapter
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -18,13 +16,7 @@ import tachiyomi.domain.items.chapter.repository.ChapterRepository
 class ChapterRepositoryImpl(
     private val sqlDelight: AndroidSqlDelightStore,
     @Suppress("UNUSED_PARAMETER") private val extrasStore: DesktopExtrasStore? = null,
-    private val legacyDb: DesktopDatabase? = null,
 ) : ChapterRepository {
-
-    constructor(db: DesktopDatabase) : this(db.sqlDelight, db.extrasStore, db)
-
-    private fun resolveMangaId(id: Long): Long =
-        legacyDb?.resolveSqlDelightEntryId(id, MediaType.MANGA) ?: id
 
     override suspend fun updateChapter(chapterUpdate: ChapterUpdate) {
         sqlDelight.updateChapterById(
@@ -34,21 +26,6 @@ class ChapterRepositoryImpl(
             lastPageRead = chapterUpdate.lastPageRead,
             dateUploadOverride = chapterUpdate.dateUploadOverride,
         )
-        legacyDb?.let { db ->
-            val ch = sqlDelight.getChapterById(chapterUpdate.id) ?: return@let
-            val legacyMangaId = db.resolveLegacyEntryId(ch.manga_id, MediaType.MANGA)
-            val legacyCh = db.getChapters(legacyMangaId).firstOrNull { it.url == ch.remote_url } ?: return@let
-            chapterUpdate.read?.let { db.setChapterRead(legacyCh.id, it) }
-            chapterUpdate.bookmark?.let { db.setChapterBookmark(legacyCh.id, it) }
-            chapterUpdate.dateUploadOverride?.let { db.setChapterDateOverride(legacyCh.id, it) }
-            chapterUpdate.lastPageRead?.let { page ->
-                db.updateChapterProgress(
-                    chapterId = legacyCh.id,
-                    lastPageRead = page,
-                    read = chapterUpdate.read ?: legacyCh.read,
-                )
-            }
-        }
     }
 
     override suspend fun updateAllChapters(chapterUpdates: List<ChapterUpdate>) {
@@ -74,14 +51,14 @@ class ChapterRepositoryImpl(
                 memo = upd.memo,
             )
         }
-        val grouped = added.groupBy { resolveMangaId(it.mangaId) }
+        val grouped = added.groupBy { it.mangaId }
         grouped.forEach { (mangaId, chapters) ->
             val mangaTitle = sqlDelight.getMangaById(mangaId)?.remote_title.orEmpty()
             sqlDelight.upsertChaptersByMangaId(
                 mangaId = mangaId,
                 chapters = chapters.map { ch ->
                     val sanitizedName = if (mangaTitle.isNotBlank()) ch.name.sanitize(mangaTitle) else ch.name
-                    ch.copy(mangaId = mangaId, name = sanitizedName.ifBlank { ch.name }).toItem()
+                    ch.copy(name = sanitizedName.ifBlank { ch.name }).toItem()
                 },
             )
         }
@@ -89,22 +66,21 @@ class ChapterRepositoryImpl(
     }
 
     override suspend fun getChapterByMangaId(mangaId: Long, applyScanlatorFilter: Boolean): List<Chapter> =
-        sqlDelight.getChaptersByMangaId(resolveMangaId(mangaId), applyScanlatorFilter).map { it.toDomain() }
+        sqlDelight.getChaptersByMangaId(mangaId, applyScanlatorFilter).map { it.toDomain() }
 
     override suspend fun getChaptersByMangaIds(mangaIds: List<Long>): Map<Long, List<Chapter>> {
-        val resolvedByOrig = mangaIds.associateWith { resolveMangaId(it) }
-        val byResolved = sqlDelight.getChaptersByMangaIds(resolvedByOrig.values.distinct())
-        return mangaIds.associateWith { id -> byResolved[resolvedByOrig[id]].orEmpty().map { it.toDomain() } }
+        val byId = sqlDelight.getChaptersByMangaIds(mangaIds.distinct())
+        return mangaIds.associateWith { id -> byId[id].orEmpty().map { it.toDomain() } }
     }
 
     override suspend fun getScanlatorsByMangaId(mangaId: Long): List<String> =
-        sqlDelight.getScanlatorsByMangaId(resolveMangaId(mangaId))
+        sqlDelight.getScanlatorsByMangaId(mangaId)
 
     override fun getScanlatorsByMangaIdAsFlow(mangaId: Long): Flow<List<String>> =
         sqlDelight.changes.map { getScanlatorsByMangaId(mangaId) }
 
     override suspend fun getBookmarkedChaptersByMangaId(mangaId: Long): List<Chapter> =
-        sqlDelight.getBookmarkedChaptersByMangaId(resolveMangaId(mangaId)).map { it.toDomain() }
+        sqlDelight.getBookmarkedChaptersByMangaId(mangaId).map { it.toDomain() }
 
     override suspend fun getChapterById(id: Long): Chapter? =
         sqlDelight.getChapterById(id)?.toDomain()
@@ -119,7 +95,7 @@ class ChapterRepositoryImpl(
         sqlDelight.changes.map { getChapterByMangaId(mangaId, applyScanlatorFilter) }
 
     override suspend fun getChapterByUrlAndMangaId(url: String, mangaId: Long): Chapter? =
-        sqlDelight.getChapterByUrlAndMangaId(url, resolveMangaId(mangaId))?.toDomain()
+        sqlDelight.getChapterByUrlAndMangaId(url, mangaId)?.toDomain()
 
     private fun DbChapter.toDomain() = ChapterMapper.mapChapter(
         id = id,

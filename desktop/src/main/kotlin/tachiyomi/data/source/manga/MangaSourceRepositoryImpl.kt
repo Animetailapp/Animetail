@@ -1,7 +1,6 @@
 package tachiyomi.data.source.manga
 
 import com.animetail.desktop.data.AndroidSqlDelightStore
-import com.animetail.desktop.data.DesktopDatabase
 import com.animetail.desktop.data.DesktopExtrasStore
 import com.animetail.desktop.data.MediaType
 import eu.kanade.tachiyomi.source.CatalogueSource
@@ -21,8 +20,6 @@ class MangaSourceRepositoryImpl(
     private val sqlDelight: AndroidSqlDelightStore,
     @Suppress("UNUSED_PARAMETER") private val extrasStore: DesktopExtrasStore? = null,
 ) : MangaSourceRepository {
-
-    constructor(sourceManager: MangaSourceManager, db: DesktopDatabase) : this(sourceManager, db.sqlDelight, db.extrasStore)
 
     override fun getMangaSources(): Flow<List<Source>> =
         sourceManager.catalogueSources.map { sources ->

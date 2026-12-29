@@ -1,6 +1,6 @@
 package eu.kanade.tachiyomi.ui.libraryupdateerror
 
-import com.animetail.desktop.data.DesktopDatabase
+import com.animetail.desktop.data.DesktopExtrasStore
 import com.animetail.desktop.i18n.LocaleManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -16,7 +16,7 @@ data class LibraryUpdateErrorsUiState(
 }
 
 class LibraryUpdateErrorsViewModel(
-    private val db: DesktopDatabase,
+    private val extrasStore: DesktopExtrasStore,
 ) {
     private val _state = MutableStateFlow(LibraryUpdateErrorsUiState())
     val state: StateFlow<LibraryUpdateErrorsUiState> = _state.asStateFlow()
@@ -27,7 +27,7 @@ class LibraryUpdateErrorsViewModel(
 
     fun refresh() {
         val fallback = LocaleManager.trOrDefault("unknown_error", "Unknown error")
-        val grouped = db.getLibraryUpdateErrors()
+        val grouped = extrasStore.getLibraryUpdateErrors()
             .groupBy { it.message.ifBlank { fallback } }
             .map { (msg, items) -> LibraryUpdateErrorGroup(message = msg, items = items) }
         _state.update { current ->
@@ -62,7 +62,7 @@ class LibraryUpdateErrorsViewModel(
     }
 
     fun clearAll() {
-        db.clearLibraryUpdateErrors()
+        extrasStore.clearLibraryUpdateErrors()
         refresh()
     }
 }

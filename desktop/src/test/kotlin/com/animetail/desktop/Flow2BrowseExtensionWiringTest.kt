@@ -3,7 +3,8 @@ package com.animetail.desktop
 import com.animetail.desktop.core.AppPaths
 import com.animetail.desktop.core.InjektBootstrap
 import com.animetail.desktop.core.SettingsStore
-import com.animetail.desktop.data.DesktopDatabase
+import com.animetail.desktop.data.AndroidSqlDelightStore
+import com.animetail.desktop.data.DesktopExtrasStore
 import com.animetail.desktop.data.FeedSavedSearchItem
 import com.animetail.desktop.data.MediaType
 import com.animetail.desktop.extensions.DesktopSourceDescriptor
@@ -71,14 +72,16 @@ class Flow2BrowseExtensionWiringTest {
     @Test
     fun appGraphResolvesExtensionManagersInteractorsAndBrowseViewModels() {
         val tempRoot = Files.createTempDirectory("animetail-flow2-test").toFile()
-        val db = DesktopDatabase(File(tempRoot, "test.db"))
+        val sqlDelight = AndroidSqlDelightStore(tempRoot)
+        val extrasStore = DesktopExtrasStore(File(tempRoot, "desktop_extras.db"))
         try {
             val paths = AppPaths(tempRoot)
             InjektBootstrap.init(paths)
             val settingsStore = SettingsStore(paths.settingsFile)
             val extManager = ExtensionManager(
                 paths = paths,
-                db = db,
+                sqlDelight = sqlDelight,
+                extrasStore = extrasStore,
                 localAnimeDirProvider = { paths.localAnimeDir },
                 localMangaDirProvider = { paths.localMangaDir },
             )
@@ -87,7 +90,8 @@ class Flow2BrowseExtensionWiringTest {
 
             AppGraph.reinitializeForTest(
                 paths = paths,
-                db = db,
+                sqlDelight = sqlDelight,
+                extrasStore = extrasStore,
                 settingsStore = settingsStore,
                 extensionManager = extManager,
                 networkHelper = networkHelper,
@@ -185,7 +189,7 @@ class Flow2BrowseExtensionWiringTest {
             val animeSourceDesc = DesktopSourceDescriptor(1L, "Test Anime", "en", MediaType.ANIME)
 
             // FeedScreenModel + SourceFeedScreenModel + DesktopAppState wiring
-            val appState = DesktopAppState(paths, settingsStore, db)
+            val appState = DesktopAppState(paths, settingsStore, sqlDelight, extrasStore)
             try {
                 assertNotNull(appState.animeExtensionManager)
                 assertNotNull(appState.mangaExtensionManager)
@@ -201,7 +205,7 @@ class Flow2BrowseExtensionWiringTest {
                 assertNotNull(appState.getEnabledMangaSources)
 
                 val feedVm = FeedScreenModel(appState)
-                db.upsertFeedItem(FeedSavedSearchItem(mediaType = MediaType.ANIME, sourceId = 1L, name = "Top", query = ""))
+                extrasStore.upsertFeedItem(FeedSavedSearchItem(mediaType = MediaType.ANIME, sourceId = 1L, name = "Top", query = ""))
                 feedVm.load()
                 assertEquals(1, feedVm.state.value.items.size)
                 assertEquals(1, SourceFeedScreenModel(appState, animeSourceDesc).getSavedFeeds().size)
@@ -211,7 +215,8 @@ class Flow2BrowseExtensionWiringTest {
                 appState.shutdown()
             }
         } finally {
-            db.close()
+            sqlDelight.close()
+            extrasStore.close()
             tempRoot.deleteRecursively()
         }
     }

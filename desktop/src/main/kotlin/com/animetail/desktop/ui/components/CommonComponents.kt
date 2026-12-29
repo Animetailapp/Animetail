@@ -38,12 +38,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.v2.ScrollbarAdapter
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.BrokenImage
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Movie
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -105,6 +102,10 @@ import java.io.File
 import javax.swing.JFileChooser
 import javax.swing.SwingUtilities
 import kotlin.coroutines.resume
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.automirroredrounded.ArrowBack
+import mihon.icons.materialsymbols.rounded.Close
+import mihon.icons.materialsymbols.rounded.Search
 
 @Composable
 fun MediaPosterCard(
@@ -665,7 +666,7 @@ fun SearchTopAppBar(
         navigationIcon = {
             when {
                 inActionMode -> IconButton(onClick = { onCancelActionMode?.invoke() }) {
-                    Icon(Icons.Default.Close, contentDescription = cancelDesc)
+                    Icon(MaterialSymbols.Rounded.Close, contentDescription = cancelDesc)
                 }
 
                 searchExpanded && onSearchQueryChange != null -> IconButton(
@@ -678,7 +679,7 @@ fun SearchTopAppBar(
                         }
                     },
                 ) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = backDesc)
+                    Icon(MaterialSymbols.AutoMirroredRounded.ArrowBack, contentDescription = backDesc)
                 }
 
                 navigationIcon != null -> navigationIcon()
@@ -745,7 +746,7 @@ fun SearchTopAppBar(
                 searchExpanded && onSearchQueryChange != null -> {
                     if (!searchQuery.isNullOrEmpty()) {
                         IconButton(onClick = { onSearchQueryChange("") }) {
-                            Icon(Icons.Default.Close, contentDescription = clearDesc)
+                            Icon(MaterialSymbols.Rounded.Close, contentDescription = clearDesc)
                         }
                     }
                 }
@@ -753,7 +754,7 @@ fun SearchTopAppBar(
                 else -> {
                     if (onSearchQueryChange != null) {
                         IconButton(onClick = { searchExpanded = true }) {
-                            Icon(Icons.Default.Search, contentDescription = searchDesc)
+                            Icon(MaterialSymbols.Rounded.Search, contentDescription = searchDesc)
                         }
                     }
                     actions()

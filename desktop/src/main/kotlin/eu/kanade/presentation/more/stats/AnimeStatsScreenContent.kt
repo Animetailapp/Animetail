@@ -14,8 +14,9 @@ import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CollectionsBookmark
-import androidx.compose.material.icons.outlined.LocalLibrary
 import androidx.compose.material.icons.outlined.Schedule
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.LocalLibrary
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -110,7 +111,7 @@ private fun LazyItemScope.AnimeOverviewSection(
             StatsOverviewItem(
                 title = data.completedAnimeCount.toString(),
                 subtitle = stringRes("label_completed_titles", "Completed"),
-                icon = Icons.Outlined.LocalLibrary,
+                icon = MaterialSymbols.Rounded.LocalLibrary,
             )
         }
     }

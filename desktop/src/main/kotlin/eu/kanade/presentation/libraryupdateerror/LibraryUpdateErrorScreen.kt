@@ -153,13 +153,13 @@ import eu.kanade.presentation.more.copyTextToClipboard
 
 @Composable
 fun LibraryUpdateErrorsScreen(appState: DesktopAppState) {
-    val dbVersion by appState.db.changes.collectAsState()
+    val dbVersion by appState.extrasStore.changes.collectAsState()
     val settings by appState.settingsStore.settings.collectAsState()
     val listState = rememberLazyListState()
     val strings = LocalStrings.current
 
     val errors = remember(dbVersion) {
-        appState.db.getLibraryUpdateErrors()
+        appState.extrasStore.getLibraryUpdateErrors()
     }
     val grouped = remember(errors) {
         errors.groupBy { it.message.ifBlank { strings.getOrDefault("unknown_error", "Unknown error") } }
@@ -171,7 +171,7 @@ fun LibraryUpdateErrorsScreen(appState: DesktopAppState) {
             onBack = { appState.pop() },
             actions = {
                 if (errors.isNotEmpty()) {
-                    OutlinedButton(onClick = { appState.db.clearLibraryUpdateErrors() }) {
+                    OutlinedButton(onClick = { appState.extrasStore.clearLibraryUpdateErrors() }) {
                         Icon(Icons.Default.DeleteSweep, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(stringRes("desktop_clear", "Clear"))
@@ -230,7 +230,11 @@ fun LibraryUpdateErrorsScreen(appState: DesktopAppState) {
                                                 .fillMaxWidth()
                                                 .clip(RoundedCornerShape(8.dp))
                                                 .clickable {
-                                                    val entry = appState.db.getEntryById(err.entryId)
+                                                    val entry = appState.sqlDelight.getEntryById(
+                                                        err.entryId,
+                                                        err.mediaType,
+                                                        appState.extrasStore,
+                                                    )
                                                     if (entry != null) {
                                                         appState.push(DesktopRoute.Detail(entry))
                                                     } else {

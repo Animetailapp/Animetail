@@ -17,16 +17,16 @@ class FeedScreenModel(private val appState: DesktopAppState) {
     val state: StateFlow<FeedScreenState> = _state.asStateFlow()
 
     fun load() {
-        _state.value = _state.value.copy(items = appState.db.getFeedItems())
+        _state.value = _state.value.copy(items = appState.extrasStore.getFeedItems())
     }
 
     fun delete(id: Long) {
-        appState.db.deleteFeedItem(id)
+        appState.extrasStore.deleteFeedItem(id)
         load()
     }
 
     fun reorder(ids: List<Long>) {
-        appState.db.updateFeedItemOrder(ids)
+        appState.extrasStore.updateFeedItemOrder(ids)
         load()
     }
 }

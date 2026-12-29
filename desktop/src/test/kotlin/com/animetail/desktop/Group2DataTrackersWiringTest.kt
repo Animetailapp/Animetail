@@ -4,7 +4,7 @@ import com.animetail.desktop.core.AppPaths
 import com.animetail.desktop.core.InjektBootstrap
 import com.animetail.desktop.core.SettingsStore
 import com.animetail.desktop.data.ChapterItem
-import com.animetail.desktop.data.DesktopDatabase
+import com.animetail.desktop.data.AndroidSqlDelightStore
 import com.animetail.desktop.data.DesktopExtrasStore
 import com.animetail.desktop.data.DownloadQueueEntity
 import com.animetail.desktop.data.EntryExtrasRecord
@@ -78,15 +78,17 @@ class Group2DataTrackersWiringTest {
     fun group2aLibraryHelpersExporterSaverUpdaterAndServicesWork() {
         val tempRoot = Files.createTempDirectory("animetail-g2a-").toFile()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        val db = DesktopDatabase(File(tempRoot, "animetail.db"))
+        val dbDir = File(tempRoot, "sql").apply { mkdirs() }
+        val db = AndroidSqlDelightStore(dbDir)
+        val extras = DesktopExtrasStore(File(dbDir, "desktop_extras.db"))
         try {
             val paths = AppPaths(tempRoot)
             InjektBootstrap.init(paths)
             val settingsStore = SettingsStore(paths.settingsFile)
-            val extensionManager = ExtensionManager(paths, db, { paths.localAnimeDir }, { paths.localMangaDir })
+            val extensionManager = ExtensionManager(paths, db, extras, { paths.localAnimeDir }, { paths.localMangaDir })
             val networkHelper = Injekt.get<NetworkHelper>()
             val json = Injekt.get<Json>()
-            AppGraph.reinitializeForTest(paths, db, settingsStore, extensionManager, networkHelper, json, scope)
+            AppGraph.reinitializeForTest(paths, db, extras, settingsStore, extensionManager, networkHelper, json, scope)
 
             // DI singletons registered in Group 2A
             val exporter = AppGraph.resolve<LibraryExporter>()
@@ -178,20 +180,21 @@ class Group2DataTrackersWiringTest {
             updating.remove(animeId)
             assertFalse(animeId in updating)
 
-            LibraryUpdateErrorLog(db).record(
+            LibraryUpdateErrorLog(extras).record(
                 entryId = animeId,
                 entryTitle = "Group2 Anime",
                 mediaType = MediaType.ANIME,
                 sourceId = 10L,
                 error = IllegalStateException("boom"),
             )
-            assertTrue(db.getLibraryUpdateErrors().any { it.entryId == animeId && it.message == "boom" })
+            assertTrue(extras.getLibraryUpdateErrors().any { it.entryId == animeId && it.message == "boom" })
 
-            val updater = LibraryUpdater(scope, db, extensionManager)
+            val updater = LibraryUpdater(scope, db, extras, extensionManager)
             LibraryJobCanceller.cancel(updater)
             assertFalse(updater.jobProgress.state.value.isRunning)
         } finally {
             db.close()
+            extras.close()
             scope.cancel()
             tempRoot.deleteRecursively()
         }
@@ -201,15 +204,17 @@ class Group2DataTrackersWiringTest {
     fun group2bAll16TrackersExtendBaseTrackerAndDesktopTrackerAdapterIsDeleted() {
         val tempRoot = Files.createTempDirectory("animetail-g2b-").toFile()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        val db = DesktopDatabase(File(tempRoot, "animetail.db"))
+        val dbDir = File(tempRoot, "sql").apply { mkdirs() }
+        val db = AndroidSqlDelightStore(dbDir)
+        val extras = DesktopExtrasStore(File(dbDir, "desktop_extras.db"))
         try {
             val paths = AppPaths(tempRoot)
             InjektBootstrap.init(paths)
             val settingsStore = SettingsStore(paths.settingsFile)
-            val extensionManager = ExtensionManager(paths, db, { paths.localAnimeDir }, { paths.localMangaDir })
+            val extensionManager = ExtensionManager(paths, db, extras, { paths.localAnimeDir }, { paths.localMangaDir })
             val networkHelper = Injekt.get<NetworkHelper>()
             val json = Injekt.get<Json>()
-            AppGraph.reinitializeForTest(paths, db, settingsStore, extensionManager, networkHelper, json, scope)
+            AppGraph.reinitializeForTest(paths, db, extras, settingsStore, extensionManager, networkHelper, json, scope)
 
             val deps = AppGraph.resolve<TrackerDependencies>()
             val unified = AppGraph.resolve<UnifiedTrackerManager>()
@@ -241,6 +246,7 @@ class Group2DataTrackersWiringTest {
             assertFalse(malReloaded.isLoggedIn)
         } finally {
             db.close()
+            extras.close()
             scope.cancel()
             tempRoot.deleteRecursively()
         }
@@ -249,12 +255,11 @@ class Group2DataTrackersWiringTest {
     @Test
     fun group2cDesktopExtrasStoreAndSqlDelightRepositoriesWork() = runBlocking {
         val tempRoot = Files.createTempDirectory("animetail-g2c-").toFile()
-        val legacyFile = File(tempRoot, "animetail.db")
-        val db = DesktopDatabase(legacyFile)
+        val dbDir = File(tempRoot, "sql").apply { mkdirs() }
+        val db = AndroidSqlDelightStore(dbDir)
         val extrasFile = File(tempRoot, "desktop_extras.db")
         val extras = DesktopExtrasStore(extrasFile)
         try {
-            // Seed legacy DB for migration test
             val animeId = db.upsertEntry(
                 MediaEntry(
                     mediaType = MediaType.ANIME,
@@ -276,17 +281,29 @@ class Group2DataTrackersWiringTest {
                     favorite = true,
                 ),
             )
-            db.upsertEpisodes(
+            extras.upsertEntryExtras(
+                EntryExtrasRecord(
+                    mediaType = MediaType.ANIME,
+                    sourceId = 7L,
+                    url = "/anime/g2c",
+                    customTitle = "Custom G2C",
+                    skipIntroLength = 90,
+                    audioLanguage = "ja",
+                ),
+            )
+            db.upsertEpisodesByAnimeId(
                 animeId,
                 listOf(EpisodeItem(animeId = animeId, url = "/ep/1", name = "Episode 1", episodeNumber = 1.0)),
             )
-            db.upsertChapters(
+            db.upsertChaptersByMangaId(
                 mangaId,
                 listOf(ChapterItem(mangaId = mangaId, url = "/ch/1", name = "Chapter 1", chapterNumber = 1.0)),
             )
-            db.upsertHistory(MediaType.ANIME, animeId, db.getEpisodes(animeId).first().id, System.currentTimeMillis())
-            db.upsertHistory(MediaType.MANGA, mangaId, db.getChapters(mangaId).first().id, System.currentTimeMillis())
+            db.upsertHistory(MediaType.ANIME, 7L, "/anime/g2c", "/ep/1", System.currentTimeMillis())
+            db.upsertHistory(MediaType.MANGA, 8L, "/manga/g2c", "/ch/1", System.currentTimeMillis())
             db.upsertTrack(
+                7L,
+                "/anime/g2c",
                 TrackItem(
                     mediaType = MediaType.ANIME,
                     entryId = animeId,
@@ -299,6 +316,8 @@ class Group2DataTrackersWiringTest {
                 ),
             )
             db.upsertTrack(
+                8L,
+                "/manga/g2c",
                 TrackItem(
                     mediaType = MediaType.MANGA,
                     entryId = mangaId,
@@ -310,7 +329,7 @@ class Group2DataTrackersWiringTest {
                     status = 1L,
                 ),
             )
-            db.upsertInstalledExtension(
+            extras.upsertInstalledExtension(
                 InstalledExtensionRecord(
                     pkgName = "eu.kanade.tachiyomi.extension.en.sample",
                     mediaType = MediaType.MANGA,
@@ -322,12 +341,12 @@ class Group2DataTrackersWiringTest {
                     apkPath = File(tempRoot, "sample.apk").absolutePath,
                 ),
             )
-            db.insertLibraryUpdateError(animeId, "G2C Anime", MediaType.ANIME, 7L, "timeout")
-            val feedId = db.upsertFeedItem(
+            extras.insertLibraryUpdateError(animeId, "G2C Anime", MediaType.ANIME, 7L, "timeout")
+            val feedId = extras.upsertFeedItem(
                 FeedSavedSearchItem(mediaType = MediaType.ANIME, sourceId = 7L, name = "Top", global = true),
             )
             assertTrue(feedId > 0L)
-            db.upsertDownloadQueueItem(
+            extras.upsertDownloadQueueItem(
                 DownloadQueueEntity(
                     id = "dl-1",
                     mediaType = MediaType.ANIME,
@@ -340,18 +359,15 @@ class Group2DataTrackersWiringTest {
                 ),
             )
 
-            // Migrate legacy desktop-only tables & entry overrides into DesktopExtrasStore
-            val migrated = extras.migrateFromLegacyIfNeeded(legacyFile)
-            assertTrue(migrated >= 5, "Expected >=5 migrated rows, got $migrated")
             assertEquals(1, extras.getInstalledExtensions().size)
             assertEquals(1, extras.getLibraryUpdateErrors().size)
             assertEquals(1, extras.getFeedItems().size)
             assertEquals(1, extras.getDownloadQueue().size)
-            val migratedExtras = extras.getEntryExtras(MediaType.ANIME, 7L, "/anime/g2c")
-            assertNotNull(migratedExtras)
-            assertEquals("Custom G2C", migratedExtras?.customTitle)
-            assertEquals(90, migratedExtras?.skipIntroLength)
-            assertEquals("ja", migratedExtras?.audioLanguage)
+            val savedExtras = extras.getEntryExtras(MediaType.ANIME, 7L, "/anime/g2c")
+            assertNotNull(savedExtras)
+            assertEquals("Custom G2C", savedExtras?.customTitle)
+            assertEquals(90, savedExtras?.skipIntroLength)
+            assertEquals("ja", savedExtras?.audioLanguage)
 
             // Direct CRUD round-trip on EntryExtrasRecord
             extras.upsertEntryExtras(
@@ -365,16 +381,16 @@ class Group2DataTrackersWiringTest {
             assertEquals("Custom Manga", extras.getEntryExtras(MediaType.MANGA, 8L, "/manga/g2c")?.customTitle)
 
             // Verify tachiyomi/data repositories backed by SQLDelight & dataPureJvm mappers
-            assertEquals("Custom G2C", AnimeRepositoryImpl(db).getAnimeById(animeId).title)
-            assertEquals("Custom Manga", MangaRepositoryImpl(db).getMangaById(mangaId).title)
+            assertEquals("Custom G2C", AnimeRepositoryImpl(db, extras).getAnimeById(animeId).title)
+            assertEquals("Custom Manga", MangaRepositoryImpl(db, extras).getMangaById(mangaId).title)
             assertEquals(1, EpisodeRepositoryImpl(db).getEpisodeByAnimeId(animeId).size)
             assertEquals(1, ChapterRepositoryImpl(db).getChapterByMangaId(mangaId).size)
             assertEquals(1, AnimeHistoryRepositoryImpl(db).getAnimeHistory("").first().size)
             assertEquals(1, MangaHistoryRepositoryImpl(db).getMangaHistory("").first().size)
             assertEquals(1, AnimeTrackRepositoryImpl(db).getTracksByAnimeId(animeId).size)
             assertEquals(1, MangaTrackRepositoryImpl(db).getTracksByMangaId(mangaId).size)
-            assertEquals(1, SavedSearchRepositoryImpl(db).getBySourceId(7L).size)
-            assertEquals(1, FeedSavedSearchRepositoryImpl(db).getGlobal().size)
+            assertEquals(1, SavedSearchRepositoryImpl(extras).getBySourceId(7L).size)
+            assertEquals(1, FeedSavedSearchRepositoryImpl(extras).getGlobal().size)
         } finally {
             extras.close()
             db.close()

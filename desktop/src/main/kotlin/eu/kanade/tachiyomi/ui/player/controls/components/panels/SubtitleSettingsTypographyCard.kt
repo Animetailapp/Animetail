@@ -17,10 +17,8 @@ import androidx.compose.material.icons.filled.BorderColor
 import androidx.compose.material.icons.filled.BorderStyle
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.FontDownload
-import androidx.compose.material.icons.filled.FormatBold
 import androidx.compose.material.icons.filled.FormatClear
 import androidx.compose.material.icons.filled.FormatColorText
-import androidx.compose.material.icons.filled.FormatItalic
 import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material3.CardColors
@@ -45,6 +43,9 @@ import com.animetail.desktop.player.SubtitleStyleSettings
 import eu.kanade.presentation.player.components.ExpandableCard
 import eu.kanade.presentation.player.components.ExposedTextDropDownMenu
 import eu.kanade.presentation.player.components.SliderItem
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.FormatBold
+import mihon.icons.materialsymbols.rounded.FormatItalic
 
 /**
  * 1:1 desktop port of Android's `SubtitleSettingsTypographyCard`.
@@ -92,13 +93,13 @@ fun SubtitleSettingsTypographyCard(
                     checked = style.bold,
                     onCheckedChange = { onStyleChange(style.copy(bold = it)) },
                 ) {
-                    Icon(Icons.Default.FormatBold, contentDescription = null, modifier = Modifier.size(28.dp))
+                    Icon(MaterialSymbols.Rounded.FormatBold, contentDescription = null, modifier = Modifier.size(28.dp))
                 }
                 IconToggleButton(
                     checked = style.italic,
                     onCheckedChange = { onStyleChange(style.copy(italic = it)) },
                 ) {
-                    Icon(Icons.Default.FormatItalic, contentDescription = null, modifier = Modifier.size(28.dp))
+                    Icon(MaterialSymbols.Rounded.FormatItalic, contentDescription = null, modifier = Modifier.size(28.dp))
                 }
                 Spacer(Modifier.weight(1f))
                 TextButton(onClick = onResetTypography) {

@@ -213,8 +213,8 @@ import eu.kanade.presentation.more.settings.screen.debug.WorkerStatusCard
 
 @Composable
 internal fun CustomButtonsManagerDialog(appState: DesktopAppState, onDismiss: () -> Unit) {
-    val dbVersion by appState.db.changes.collectAsState()
-    val buttons = remember(dbVersion) { appState.db.getCustomButtons() }
+    val dbVersion by appState.sqlDelight.changes.collectAsState()
+    val buttons = remember(dbVersion) { appState.sqlDelight.getCustomButtons() }
     var editing by remember { mutableStateOf<CustomButtonItem?>(null) }
     val scrollState = rememberScrollState()
 
@@ -263,7 +263,12 @@ internal fun CustomButtonsManagerDialog(appState: DesktopAppState, onDismiss: ()
                                             overflow = TextOverflow.Ellipsis,
                                         )
                                     }
-                                    IconButton(onClick = { appState.db.toggleCustomButtonFavorite(btn.id) }) {
+                                    IconButton(
+                                        onClick = {
+                                            appState.sqlDelight.toggleCustomButtonFavoriteByName(btn.name)
+                                            appState.sqlDelight.triggerRefresh()
+                                        },
+                                    ) {
                                         Icon(
                                             if (btn.isFavorite) Icons.Default.Star else Icons.Default.StarBorder,
                                             contentDescription = null,
@@ -277,7 +282,7 @@ internal fun CustomButtonsManagerDialog(appState: DesktopAppState, onDismiss: ()
                                     IconButton(onClick = { editing = btn }) {
                                         Icon(Icons.Default.Edit, contentDescription = stringRes("action_edit", "Edit"))
                                     }
-                                    IconButton(onClick = { appState.db.deleteCustomButton(btn.id) }) {
+                                    IconButton(onClick = { appState.sqlDelight.deleteCustomButtonById(btn.id) }) {
                                         Icon(
                                             Icons.Default.Delete,
                                             contentDescription = stringRes("action_delete", "Delete"),
@@ -364,16 +369,18 @@ internal fun CustomButtonsManagerDialog(appState: DesktopAppState, onDismiss: ()
                 Button(
                     enabled = name.isNotBlank() && contentError == null && longPressError == null && startupError == null,
                     onClick = {
-                        appState.db.upsertCustomButton(
-                            target.copy(
+                        appState.sqlDelight.upsertCustomButton(
+                            btn = target.copy(
                                 name = name.trim(),
                                 content = content.trim(),
                                 longPressContent = longPress.trim(),
                                 onStartup = onStartup.trim(),
                             ),
+                            previousName = target.name.takeIf { target.id > 0L },
                         )
+                        appState.sqlDelight.triggerRefresh()
                         runCatching {
-                            MpvConfig(appState.paths.rootDir).setupCustomButtons(appState.db.getCustomButtons())
+                            MpvConfig(appState.paths.rootDir).setupCustomButtons(appState.sqlDelight.getCustomButtons())
                         }
                         editing = null
                     },

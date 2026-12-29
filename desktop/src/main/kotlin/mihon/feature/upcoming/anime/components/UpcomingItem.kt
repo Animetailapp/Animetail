@@ -20,6 +20,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import com.animetail.desktop.i18n.LocalStrings
 import eu.kanade.presentation.updates.anime.UpcomingReleaseEntry
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -30,6 +31,7 @@ fun UpcomingAnimeItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val strings = LocalStrings.current
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -39,8 +41,8 @@ fun UpcomingAnimeItem(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AsyncImage(
-            model = item.entry.thumbnailUrl,
-            contentDescription = item.entry.title,
+            model = item.entry.effectiveCoverUrl,
+            contentDescription = item.entry.effectiveTitle,
             contentScale = ContentScale.Crop,
             modifier = Modifier
                 .height(64.dp)
@@ -52,16 +54,21 @@ fun UpcomingAnimeItem(
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Text(
-                text = item.entry.title,
+                text = item.entry.effectiveTitle,
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Medium,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            val dateText = item.releaseDate.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
+            val dateText = item.releaseDate.format(
+                DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(strings.locale),
+            )
             val detail = buildString {
                 append(dateText)
-                item.episodeNumber?.let { append(" • Ep $it") }
+                item.episodeNumber?.takeIf { it > 0 }?.let { ep ->
+                    append(" • ")
+                    append(strings.getOrDefault("desktop_episodes_short", "Ep %s", ep.toString()))
+                }
             }
             Text(
                 text = detail,

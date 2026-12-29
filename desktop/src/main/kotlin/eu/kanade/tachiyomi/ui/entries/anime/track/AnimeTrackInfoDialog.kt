@@ -147,6 +147,7 @@ import com.animetail.desktop.data.EpisodeItem
 import com.animetail.desktop.data.MediaEntry
 import com.animetail.desktop.data.MediaStatus
 import com.animetail.desktop.data.MediaType
+import com.animetail.desktop.data.upsertTrackForEntry
 import com.animetail.desktop.data.TrackItem
 import com.animetail.desktop.data.TrackerIds
 import com.animetail.desktop.download.DownloadStatus
@@ -243,7 +244,7 @@ fun MultiTrackerDialog(
     var dateDialogTarget by remember { mutableStateOf<Triple<DesktopTracker, TrackItem, Boolean>?>(null) }
 
     fun saveAndSync(tracker: DesktopTracker, updated: TrackItem) {
-        appState.db.upsertTrack(updated)
+        appState.sqlDelight.upsertTrackForEntry(entry, updated)
         if (tracker.isLoggedIn) {
             scope.launch {
                 val ok = tracker.syncProgress(
@@ -269,7 +270,7 @@ fun MultiTrackerDialog(
     }
 
     fun removeTrack(tracker: DesktopTracker, track: TrackItem) {
-        appState.db.deleteTrack(entry.id, tracker.id)
+        appState.sqlDelight.deleteTrackByEntryId(entry.mediaType, entry.id, tracker.id)
         if (tracker.isLoggedIn) {
             scope.launch {
                 tracker.removeRemote(entry.mediaType, track.remoteId)
@@ -288,7 +289,8 @@ fun MultiTrackerDialog(
             onBack = { searchTracker = null },
             onDismiss = onDismiss,
             onSelect = { item ->
-                appState.db.upsertTrack(
+                appState.sqlDelight.upsertTrackForEntry(
+                    entry,
                     TrackItem(
                         mediaType = entry.mediaType,
                         entryId = entry.id,

@@ -1,6 +1,5 @@
 package tachiyomi.data.source.anime
 
-import com.animetail.desktop.data.DesktopDatabase
 import com.animetail.desktop.data.DesktopExtrasStore
 import com.animetail.desktop.data.FeedSavedSearchItem
 import com.animetail.desktop.data.MediaType
@@ -14,8 +13,6 @@ import tachiyomi.domain.source.anime.repository.FeedSavedSearchRepository
 class FeedSavedSearchRepositoryImpl(
     private val extras: DesktopExtrasStore,
 ) : FeedSavedSearchRepository {
-
-    constructor(db: DesktopDatabase) : this(db.extrasStore)
 
     override suspend fun getGlobal(): List<FeedSavedSearch> =
         extras.getFeedItems().filter { it.global }.map { it.toFeed() }

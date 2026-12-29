@@ -9,7 +9,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material3.Icon
@@ -26,6 +25,8 @@ import androidx.compose.ui.unit.dp
 import com.animetail.desktop.data.CategoryItem
 import com.animetail.desktop.i18n.stringRes
 import eu.kanade.presentation.category.visualName
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Edit
 
 /**
  * Desktop counterpart of Android `CategoryListItem.kt`.
@@ -74,7 +75,7 @@ fun CategoryListItem(
                 )
             }
             IconButton(onClick = onRename) {
-                Icon(Icons.Default.Edit, contentDescription = stringRes("action_rename_category", "Rename"))
+                Icon(MaterialSymbols.Rounded.Edit, contentDescription = stringRes("action_rename_category", "Rename"))
             }
             IconButton(onClick = onDelete) {
                 Icon(

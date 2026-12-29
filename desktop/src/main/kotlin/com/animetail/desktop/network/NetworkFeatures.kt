@@ -1,7 +1,8 @@
 package com.animetail.desktop.network
 
+import com.animetail.desktop.data.AndroidSqlDelightStore
 import com.animetail.desktop.data.BackupManager
-import com.animetail.desktop.data.DesktopDatabase
+import com.animetail.desktop.data.DesktopExtrasStore
 import com.animetail.desktop.data.MediaEntry
 import com.animetail.desktop.data.MediaStatus
 import com.animetail.desktop.i18n.LocaleManager
@@ -516,7 +517,8 @@ object LibraryCsvExporter {
 class AutoBackupScheduler(
     private val scope: CoroutineScope,
     private val backupsDir: File,
-    private val db: DesktopDatabase,
+    private val sqlDelight: AndroidSqlDelightStore,
+    private val extrasStore: DesktopExtrasStore? = null,
 ) {
     private val autoDir: File = File(backupsDir, "auto")
     private val maxBackups: Int = 4
@@ -564,7 +566,7 @@ class AutoBackupScheduler(
         val timestamp = LocalDateTime.now().format(formatter)
         val targetFile = File(autoDir, "animetail_$timestamp.tachibk")
         val tempFile = File(autoDir, "${targetFile.name}.tmp")
-        BackupManager.exportBackup(tempFile, db)
+        BackupManager.exportBackup(tempFile, sqlDelight, extrasStore)
         if (targetFile.exists()) {
             targetFile.delete()
         }
@@ -624,7 +626,8 @@ class SyncYomiClient(
 ) {
     suspend fun syncNow(
         config: SyncYomiConfig,
-        db: DesktopDatabase,
+        sqlDelight: AndroidSqlDelightStore,
+        extrasStore: DesktopExtrasStore? = null,
         tempDir: File,
     ): Result<SyncResult> = withContext(Dispatchers.IO) {
         runCatching {
@@ -658,7 +661,7 @@ class SyncYomiClient(
                             val bytes = response.body.bytes()
                             if (bytes.isNotEmpty()) {
                                 pullFile.writeBytes(bytes)
-                                BackupManager.importBackup(pullFile, db)
+                                BackupManager.importBackup(pullFile, sqlDelight, extrasStore)
                                 pulled = true
                             }
                         }
@@ -675,7 +678,7 @@ class SyncYomiClient(
                     }
                 }
 
-                BackupManager.exportBackup(pushFile, db)
+                BackupManager.exportBackup(pushFile, sqlDelight, extrasStore)
                 val pushBytes = pushFile.readBytes()
                 val putBuilder = Request.Builder()
                     .url(endpoint)

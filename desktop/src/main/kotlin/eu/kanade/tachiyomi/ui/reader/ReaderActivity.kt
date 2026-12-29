@@ -133,6 +133,7 @@ import com.animetail.desktop.core.ReaderScaleType
 import com.animetail.desktop.core.TappingInvertMode
 import com.animetail.desktop.data.ChapterItem
 import com.animetail.desktop.data.MediaEntry
+import com.animetail.desktop.data.updateCustomCover
 import com.animetail.desktop.extensions.LocalMangaPage
 import com.animetail.desktop.extensions.LocalSources
 import com.animetail.desktop.extensions.ReaderPageData
@@ -149,6 +150,7 @@ import com.animetail.desktop.ui.components.LoadingState
 import com.animetail.desktop.ui.components.openUrlInBrowser
 import com.animetail.desktop.ui.components.pickFileSuspend
 import eu.kanade.tachiyomi.network.NetworkHelper
+import eu.kanade.tachiyomi.util.chapter.removeDuplicates
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage as DomainReaderPage
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderPageImageView
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderThemedContent
@@ -309,30 +311,53 @@ fun MangaReaderScreen(
     val webtoonState = rememberLazyListState()
     val chaptersListState = rememberLazyListState()
 
-    val chIndex = sortedChapters.indexOfFirst { it.id == currentChapter.id }
+    val navigationChapters = remember(sortedChapters, currentChapter.id, settings.readerSkipDupeChapters) {
+        if (!settings.readerSkipDupeChapters) {
+            sortedChapters
+        } else {
+            val recognized = sortedChapters.filter { it.chapterNumber >= 0.0 }
+            if (recognized.isEmpty()) {
+                sortedChapters
+            } else {
+                val toDomain: (ChapterItem) -> tachiyomi.domain.items.chapter.model.Chapter = { ch ->
+                    tachiyomi.domain.items.chapter.model.Chapter.create().copy(
+                        id = ch.id,
+                        mangaId = ch.mangaId,
+                        chapterNumber = ch.chapterNumber,
+                        scanlator = ch.scanlator,
+                        url = ch.url,
+                        name = ch.name,
+                    )
+                }
+                val keptIds = recognized.map(toDomain)
+                    .removeDuplicates(toDomain(currentChapter))
+                    .mapTo(HashSet()) { it.id }
+                sortedChapters.filter { it.chapterNumber < 0.0 || it.id in keptIds }
+            }
+        }
+    }
+    val chIndex = navigationChapters.indexOfFirst { it.id == currentChapter.id }
     fun findAdjacentChapter(direction: Int): ChapterItem? {
         if (chIndex < 0) return null
         val curNum = currentChapter.chapterNumber
         var idx = chIndex + direction
-        while (idx in sortedChapters.indices) {
-            val cand = sortedChapters[idx]
-            val isDupe = settings.readerSkipDupeChapters &&
-                curNum >= 0.0 && cand.chapterNumber == curNum && cand.id != currentChapter.id
+        while (idx in navigationChapters.indices) {
+            val cand = navigationChapters[idx]
             val isRead = settings.readerSkipReadChapters && (chapterStateMap[cand.id]?.read ?: cand.read)
             val isFiltered = settings.readerSkipFilteredChapters &&
                 cand.scanlator != null &&
                 !currentChapter.scanlator.isNullOrBlank() &&
                 !cand.scanlator.equals(currentChapter.scanlator, ignoreCase = true) &&
                 cand.chapterNumber == curNum
-            if (!isDupe && !isRead && !isFiltered) return cand
+            if (!isRead && !isFiltered) return cand
             idx += direction
         }
-        return sortedChapters.getOrNull(chIndex + direction)
+        return navigationChapters.getOrNull(chIndex + direction)
     }
-    val prevChapter = remember(chIndex, sortedChapters, chapterStateMap.size, settings.readerSkipReadChapters, settings.readerSkipDupeChapters, settings.readerSkipFilteredChapters) {
+    val prevChapter = remember(chIndex, navigationChapters, chapterStateMap.size, settings.readerSkipReadChapters, settings.readerSkipDupeChapters, settings.readerSkipFilteredChapters) {
         findAdjacentChapter(-1)
     }
-    val nextChapter = remember(chIndex, sortedChapters, chapterStateMap.size, settings.readerSkipReadChapters, settings.readerSkipDupeChapters, settings.readerSkipFilteredChapters) {
+    val nextChapter = remember(chIndex, navigationChapters, chapterStateMap.size, settings.readerSkipReadChapters, settings.readerSkipDupeChapters, settings.readerSkipFilteredChapters) {
         findAdjacentChapter(1)
     }
     val activeChapterState = chapterStateMap[currentChapter.id] ?: currentChapter
@@ -589,7 +614,7 @@ fun MangaReaderScreen(
             } else {
                 currentPage >= pages.lastIndex
             }
-            appState.db.updateChapterProgress(
+            appState.sqlDelight.updateChapterProgress(
                 chapterId = currentChapter.id,
                 lastPageRead = currentPage.toLong(),
                 read = isLast || currentChapter.read,
@@ -714,7 +739,7 @@ fun MangaReaderScreen(
                     dest.parentFile?.mkdirs()
                     dest.writeBytes(bytes)
                 }
-                appState.db.updateCustomCover(entry.id, dest.toURI().toString())
+                appState.sqlDelight.updateCustomCover(entry, dest.toURI().toString(), appState.extrasStore)
                 appState.showMessage(s.getOrDefault("cover_updated", "Cover updated"))
             } else {
                 val safeSeries = entry.effectiveTitle.replace(Regex("""[\\/:*?"<>|]"""), "_")
@@ -1311,7 +1336,7 @@ fun MangaReaderScreen(
                 onBack = { appState.pop() },
                 onToggleBookmark = {
                     val nextBookmark = !activeChapterState.bookmark
-                    appState.db.setChapterBookmark(activeChapterState.id, nextBookmark)
+                    appState.sqlDelight.updateChapterById(activeChapterState.id, bookmark = nextBookmark)
                     chapterStateMap[activeChapterState.id] = activeChapterState.copy(bookmark = nextBookmark)
                 },
                 onModeMenuExpandedChange = { showModeMenu = it },
@@ -1483,7 +1508,7 @@ fun MangaReaderScreen(
                                         IconButton(
                                             onClick = {
                                                 val nextBm = !ch.bookmark
-                                                appState.db.setChapterBookmark(ch.id, nextBm)
+                                                appState.sqlDelight.updateChapterById(ch.id, bookmark = nextBm)
                                                 chapterStateMap[ch.id] = ch.copy(bookmark = nextBm)
                                             },
                                             modifier = Modifier.size(32.dp),

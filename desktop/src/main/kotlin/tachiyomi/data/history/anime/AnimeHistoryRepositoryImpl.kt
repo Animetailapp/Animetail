@@ -1,7 +1,6 @@
 package tachiyomi.data.history.anime
 
 import com.animetail.desktop.data.AndroidSqlDelightStore
-import com.animetail.desktop.data.DesktopDatabase
 import com.animetail.desktop.data.DesktopExtrasStore
 import com.animetail.desktop.data.MediaType
 import kotlinx.coroutines.flow.Flow
@@ -15,13 +14,7 @@ import java.util.Date
 class AnimeHistoryRepositoryImpl(
     private val sqlDelight: AndroidSqlDelightStore,
     private val extrasStore: DesktopExtrasStore? = null,
-    private val legacyDb: DesktopDatabase? = null,
 ) : AnimeHistoryRepository {
-
-    constructor(db: DesktopDatabase) : this(db.sqlDelight, db.extrasStore, db)
-
-    private fun resolveAnimeId(id: Long): Long =
-        legacyDb?.resolveSqlDelightEntryId(id, MediaType.ANIME) ?: id
 
     override fun getAnimeHistory(query: String): Flow<List<AnimeHistoryWithRelations>> =
         sqlDelight.changes.map {
@@ -72,20 +65,19 @@ class AnimeHistoryRepositoryImpl(
     }
 
     override suspend fun getHistoryByAnimeId(animeId: Long): List<AnimeHistory> =
-        sqlDelight.getAnimeHistoryByAnimeId(resolveAnimeId(animeId))
+        sqlDelight.getAnimeHistoryByAnimeId(animeId)
             .map { AnimeHistoryMapper.mapAnimeHistory(id = it._id, episodeId = it.episode_id, seenAt = it.last_seen) }
 
     override suspend fun getHistoryByAnimeIds(animeIds: List<Long>): Map<Long, List<AnimeHistory>> {
-        val resolvedByOrig = animeIds.associateWith { resolveAnimeId(it) }
-        val grouped = sqlDelight.getAnimeHistoryByAnimeIds(resolvedByOrig.values.distinct())
+        val grouped = sqlDelight.getAnimeHistoryByAnimeIds(animeIds.distinct())
             .groupBy({ it.anime_id }) {
                 AnimeHistoryMapper.mapAnimeHistory(id = it._id, episodeId = it.episode_id, seenAt = it.last_seen)
             }
-        return animeIds.associateWith { id -> grouped[resolvedByOrig[id]].orEmpty() }
+        return animeIds.associateWith { id -> grouped[id].orEmpty() }
     }
 
     override suspend fun resetHistoryByAnimeId(animeId: Long) {
-        sqlDelight.resetHistoryByEntryId(MediaType.ANIME, resolveAnimeId(animeId))
+        sqlDelight.resetHistoryByEntryId(MediaType.ANIME, animeId)
     }
 
     override suspend fun deleteAllAnimeHistory(): Boolean {

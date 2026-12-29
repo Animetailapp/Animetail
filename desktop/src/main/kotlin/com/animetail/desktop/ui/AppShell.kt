@@ -29,7 +29,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuOpen
 import androidx.compose.material.icons.filled.CollectionsBookmark
-import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
@@ -37,16 +36,13 @@ import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoreHoriz
-import androidx.compose.material.icons.filled.NewReleases
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.outlined.CollectionsBookmark
-import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.MoreHoriz
-import androidx.compose.material.icons.outlined.NewReleases
 import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
@@ -138,6 +134,9 @@ import mihon.feature.migration.list.MigrationScreen
 import eu.kanade.presentation.history.anime.HistoryScreen
 import eu.kanade.presentation.library.anime.LibraryScreen
 import eu.kanade.presentation.updates.anime.UpdatesScreen
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Explore
+import mihon.icons.materialsymbols.rounded.NewReleases
 
 internal fun routeDisplayLabel(route: DesktopRoute, strings: DesktopStrings): String = when (route) {
     is DesktopRoute.Home -> strings.getOrDefault("label_home", "Home")
@@ -209,9 +208,9 @@ fun AppShell(appState: DesktopAppState) {
     val pendingBackupRestore by appState.pendingBackupRestore.collectAsState()
     val isRestoringBackup by appState.isRestoringBackup.collectAsState()
     val isDraggingFile by appState.isDraggingFile.collectAsState()
-    val dbVersion by appState.db.changes.collectAsState()
+    val dbVersion by appState.sqlDelight.changes.collectAsState()
     val unseenUpdatesCount = remember(dbVersion) {
-        runCatching { appState.db.getUnseenUpdatesCount() }.getOrDefault(0)
+        runCatching { appState.sqlDelight.getUnseenUpdatesCount() }.getOrDefault(0)
     }
     val isFullscreenContent = route is DesktopRoute.Reader || route is DesktopRoute.Player
 
@@ -313,8 +312,8 @@ fun AppShell(appState: DesktopAppState) {
                                 ShellNavItem(
                                     label = updatesLabel,
                                     selected = route is DesktopRoute.Updates,
-                                    selectedIcon = Icons.Filled.NewReleases,
-                                    unselectedIcon = Icons.Outlined.NewReleases,
+                                    selectedIcon = MaterialSymbols.Rounded.NewReleases,
+                                    unselectedIcon = MaterialSymbols.Rounded.NewReleases,
                                     badgeCount = if (settings.libraryUpdateShowTabBadge) unseenUpdatesCount else 0,
                                     onClick = { appState.navigateRoot(DesktopRoute.Updates) },
                                 ),
@@ -335,8 +334,8 @@ fun AppShell(appState: DesktopAppState) {
                             ShellNavItem(
                                 label = browseLabel,
                                 selected = browseSelected,
-                                selectedIcon = Icons.Filled.Explore,
-                                unselectedIcon = Icons.Outlined.Explore,
+                                selectedIcon = MaterialSymbols.Rounded.Explore,
+                                unselectedIcon = MaterialSymbols.Rounded.Explore,
                                 badgeCount = extensionUpdatesCount,
                                 onClick = { appState.navigateRoot(DesktopRoute.Browse()) },
                             ),
@@ -561,7 +560,7 @@ fun AppShell(appState: DesktopAppState) {
                                     if (!settings.aniSkipEnabled) {
                                         emptyList()
                                     } else {
-                                        val malId = appState.db.getTracks(ent.id)
+                                        val malId = appState.sqlDelight.getTracksByEntryId(ent.mediaType, ent.id)
                                             .firstOrNull { it.trackerId == TrackerIds.MY_ANIME_LIST }
                                             ?.remoteId
                                             ?: appState.aniSkipService.resolveMalIdFromTitle(ent.effectiveTitle)

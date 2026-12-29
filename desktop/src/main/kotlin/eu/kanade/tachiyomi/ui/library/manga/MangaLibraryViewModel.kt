@@ -1,7 +1,8 @@
 package eu.kanade.tachiyomi.ui.library.manga
 
+import com.animetail.desktop.data.AndroidSqlDelightStore
 import com.animetail.desktop.data.CategoryItem
-import com.animetail.desktop.data.DesktopDatabase
+import com.animetail.desktop.data.DesktopExtrasStore
 import com.animetail.desktop.data.MediaEntry
 import com.animetail.desktop.data.MediaType
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -16,7 +17,8 @@ data class MangaLibraryState(
 )
 
 class MangaLibraryViewModel(
-    private val db: DesktopDatabase,
+    private val sqlDelight: AndroidSqlDelightStore,
+    private val extrasStore: DesktopExtrasStore? = null,
 ) {
     private val _state = MutableStateFlow(MangaLibraryState())
     val state: StateFlow<MangaLibraryState> = _state.asStateFlow()
@@ -27,10 +29,10 @@ class MangaLibraryViewModel(
 
     fun refresh(query: String = _state.value.searchQuery) {
         val needle = query.trim().lowercase()
-        val entries = db.getLibraryEntries(MediaType.MANGA)
+        val entries = sqlDelight.getLibraryEntries(MediaType.MANGA, extrasStore)
             .filter { needle.isEmpty() || it.title.lowercase().contains(needle) }
         _state.value = _state.value.copy(
-            categories = db.getCategories(MediaType.MANGA),
+            categories = sqlDelight.getCategories(MediaType.MANGA),
             entries = entries,
             searchQuery = query,
         )

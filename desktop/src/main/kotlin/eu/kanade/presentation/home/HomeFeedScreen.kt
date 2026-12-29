@@ -100,6 +100,8 @@ import com.animetail.desktop.data.HistoryItem
 import com.animetail.desktop.data.MediaEntry
 import com.animetail.desktop.data.MediaStatus
 import com.animetail.desktop.data.MediaType
+import com.animetail.desktop.data.getChapterItems
+import com.animetail.desktop.data.getEpisodeItems
 import com.animetail.desktop.data.UpdateEntryItem
 import com.animetail.desktop.i18n.DesktopStrings
 import com.animetail.desktop.i18n.LocalStrings
@@ -126,7 +128,7 @@ import eu.kanade.presentation.updates.anime.formatUpcomingDayLabel
 @Composable
 fun HomeFeedScreen(appState: DesktopAppState) {
     val strings = LocalStrings.current
-    val dbVersion by appState.db.changes.collectAsState()
+    val dbVersion by appState.sqlDelight.changes.collectAsState()
     val settings by appState.settingsStore.settings.collectAsState()
     val trendingAnime by appState.trendingAnime.collectAsState()
     val trendingManga by appState.trendingManga.collectAsState()
@@ -137,11 +139,17 @@ fun HomeFeedScreen(appState: DesktopAppState) {
     var formatFilter by remember { mutableStateOf(HomeFormatFilter.ALL) }
     var showSettingsDialog by remember { mutableStateOf(false) }
 
-    val history = remember(dbVersion) { appState.db.getHistory(20) }
-    val library = remember(dbVersion) { appState.db.getLibraryEntries() }
+    val history = remember(dbVersion) { appState.sqlDelight.getHistory(limit = 20, extrasStore = appState.extrasStore) }
+    val library = remember(dbVersion) { appState.sqlDelight.getLibraryEntries(extrasStore = appState.extrasStore) }
     val secretUnlocked by SecretCategoryLock.unlocked.collectAsState()
-    val secretCategoryIds = remember(dbVersion) {
-        runCatching { appState.db.getSecretCategoryIds() }.getOrDefault(emptySet())
+    val secretAnimeCatIds = remember(dbVersion) {
+        runCatching { appState.sqlDelight.getSecretCategoryIds(MediaType.ANIME) }.getOrDefault(emptySet())
+    }
+    val secretMangaCatIds = remember(dbVersion) {
+        runCatching { appState.sqlDelight.getSecretCategoryIds(MediaType.MANGA) }.getOrDefault(emptySet())
+    }
+    val secretCategoryIds = remember(secretAnimeCatIds, secretMangaCatIds) {
+        secretAnimeCatIds + secretMangaCatIds
     }
     LaunchedEffect(Unit) {
         SecretCategoryLock.onHomeTabShown("HOME")
@@ -149,7 +157,7 @@ fun HomeFeedScreen(appState: DesktopAppState) {
     val visibleLibrary = remember(library, secretUnlocked, secretCategoryIds) {
         library.filterNot { !secretUnlocked && SecretCategoryLock.isEntryLocked(it, secretCategoryIds) }
     }
-    val libraryById = remember(visibleLibrary) { visibleLibrary.associateBy { it.id } }
+    val libraryById = remember(visibleLibrary) { visibleLibrary.associateBy { it.mediaType to it.id } }
 
     val mediaTypeAllowed: (MediaType) -> Boolean = { type ->
         when (settings.homeMediaFilter) {
@@ -162,8 +170,10 @@ fun HomeFeedScreen(appState: DesktopAppState) {
     val filteredHistory = remember(history, libraryById, formatFilter, settings.homeMediaFilter, secretUnlocked, secretCategoryIds) {
         history.filter { h ->
             if (!mediaTypeAllowed(h.mediaType)) return@filter false
-            val entry = libraryById[h.entryId] ?: appState.db.getEntryById(h.entryId)
-            if (!secretUnlocked && entry != null && SecretCategoryLock.isEntryLocked(entry, secretCategoryIds)) {
+            val entry = libraryById[h.mediaType to h.entryId]
+                ?: appState.sqlDelight.getEntryById(h.entryId, h.mediaType, appState.extrasStore)
+            val typeSecretIds = if (h.mediaType == MediaType.ANIME) secretAnimeCatIds else secretMangaCatIds
+            if (!secretUnlocked && entry != null && SecretCategoryLock.isEntryLocked(entry, typeSecretIds)) {
                 return@filter false
             }
             h.matchesFormat(formatFilter, entry)
@@ -177,7 +187,7 @@ fun HomeFeedScreen(appState: DesktopAppState) {
         val animeUpdates = if (formatFilter == HomeFormatFilter.MANGA || !mediaTypeAllowed(MediaType.ANIME)) {
             emptyList()
         } else {
-            appState.db.getRecentUpdates(MediaType.ANIME, settings.itemsPerSection)
+            appState.sqlDelight.getRecentUpdates(MediaType.ANIME, settings.itemsPerSection, appState.extrasStore)
         }
         val mangaUpdates = if (
             formatFilter == HomeFormatFilter.ANIME ||
@@ -187,11 +197,11 @@ fun HomeFeedScreen(appState: DesktopAppState) {
         ) {
             emptyList()
         } else {
-            appState.db.getRecentUpdates(MediaType.MANGA, settings.itemsPerSection)
+            appState.sqlDelight.getRecentUpdates(MediaType.MANGA, settings.itemsPerSection, appState.extrasStore)
         }
         (animeUpdates + mangaUpdates)
             .filter { u ->
-                val entry = libraryById[u.entryId] ?: return@filter false
+                val entry = libraryById[u.mediaType to u.entryId] ?: return@filter false
                 if (!secretUnlocked && SecretCategoryLock.isEntryLocked(entry, secretCategoryIds)) return@filter false
                 entry.matchesFormat(formatFilter)
             }
@@ -200,7 +210,9 @@ fun HomeFeedScreen(appState: DesktopAppState) {
     }
 
     val upcomingSoon = remember(dbVersion, filteredLibrary, settings.itemsPerSection) {
-        val airingTimes = runCatching { appState.db.getAllAiringTimes() }.getOrDefault(emptyMap())
+        val airingTimes = runCatching {
+            appState.extrasStore.getAllAiringTimes().associateBy { Triple(it.mediaType, it.sourceId, it.url) }
+        }.getOrDefault(emptyMap())
         val zone = ZoneId.systemDefault()
         val today = LocalDate.now(zone)
         val until = today.plusDays(7)
@@ -209,24 +221,25 @@ fun HomeFeedScreen(appState: DesktopAppState) {
             .filter {
                 it.status == MediaStatus.ONGOING ||
                     it.status == MediaStatus.UPCOMING ||
-                    (airingTimes[it.id]?.nextAiringTime ?: 0L) > 0L
+                    (airingTimes[Triple(it.mediaType, it.sourceId, it.url)]?.nextAiringTime ?: 0L) > 0L
             }
             .flatMap { entry ->
                 val uploads = if (entry.mediaType == MediaType.ANIME) {
-                    appState.db.getEpisodes(entry.id).map { ep ->
+                    appState.sqlDelight.getEpisodeItems(entry.id).map { ep ->
                         ep.episodeNumber to (
                             ep.dateUploadOverride.takeIf { it > 0L } ?: ep.dateUpload.takeIf { it > 0L } ?: ep.dateFetch
                             )
                     }
                 } else {
-                    appState.db.getChapters(entry.id).map { ch ->
+                    appState.sqlDelight.getChapterItems(entry.id).map { ch ->
                         ch.chapterNumber to (
                             ch.dateUploadOverride.takeIf { it > 0L } ?: ch.dateUpload.takeIf { it > 0L } ?: ch.dateFetch
                             )
                     }
                 }
-                val airing = airingTimes[entry.id]
-                val tracksTotal = appState.db.getTracks(entry.id).maxOfOrNull { it.totalCount.toInt() }
+                val airing = airingTimes[Triple(entry.mediaType, entry.sourceId, entry.url)]
+                val tracksTotal = appState.sqlDelight.getTracksByEntryId(entry.mediaType, entry.id)
+                    .maxOfOrNull { it.totalCount.toInt() }
                 computeUpcomingReleases(
                     entry = entry,
                     releases = uploads,
@@ -330,7 +343,8 @@ fun HomeFeedScreen(appState: DesktopAppState) {
 
     val becauseAnchor = remember(filteredHistory, filteredLibrary) {
         val fromHistory = filteredHistory.firstOrNull()?.let { h ->
-            libraryById[h.entryId] ?: appState.db.getEntryById(h.entryId)
+            libraryById[h.mediaType to h.entryId]
+                ?: appState.sqlDelight.getEntryById(h.entryId, h.mediaType, appState.extrasStore)
         }?.takeIf { it.effectiveGenres.isNotEmpty() }
         fromHistory ?: filteredLibrary
             .sortedByDescending { maxOf(it.lastReadAt, it.dateAdded) }
@@ -489,7 +503,8 @@ fun HomeFeedScreen(appState: DesktopAppState) {
                         )
                         DesktopHorizontalCarousel(scrollStepPx = 460f) {
                             items(filteredHistory, key = { "${it.mediaType}_${it.id}" }) { h ->
-                                val entry = libraryById[h.entryId] ?: appState.db.getEntryById(h.entryId)
+                                val entry = libraryById[h.mediaType to h.entryId]
+                                    ?: appState.sqlDelight.getEntryById(h.entryId, h.mediaType, appState.extrasStore)
                                 ContinueCard(
                                     item = h,
                                     displayTitle = entry?.effectiveTitle ?: h.entryTitle,
@@ -497,7 +512,7 @@ fun HomeFeedScreen(appState: DesktopAppState) {
                                     onClick = {
                                         val target = entry ?: return@ContinueCard
                                         if (h.mediaType == MediaType.ANIME) {
-                                            val eps = appState.db.getEpisodes(target.id)
+                                            val eps = appState.sqlDelight.getEpisodeItems(target.id)
                                             val ep = eps.firstOrNull { it.id == h.itemId }
                                             if (ep != null) {
                                                 appState.openPlayer(target, ep, eps)
@@ -505,7 +520,7 @@ fun HomeFeedScreen(appState: DesktopAppState) {
                                                 appState.push(DesktopRoute.Detail(target))
                                             }
                                         } else {
-                                            val chs = appState.db.getChapters(target.id)
+                                            val chs = appState.sqlDelight.getChapterItems(target.id)
                                             val ch = chs.firstOrNull { it.id == h.itemId }
                                             if (ch != null) {
                                                 appState.push(DesktopRoute.Reader(target, ch, chs))
@@ -529,7 +544,7 @@ fun HomeFeedScreen(appState: DesktopAppState) {
                             stringRes(bywKey, bywFallback, becauseAnchor.effectiveTitle),
                         )
                         DesktopHorizontalCarousel {
-                            items(becauseItems, key = { "byw_${it.key}" }) { rec ->
+                            items(becauseItems.distinctBy { it.key }, key = { "byw_${it.key}" }) { rec ->
                                 HomePosterCard(
                                     title = rec.title,
                                     coverUrl = rec.coverUrl,
@@ -551,7 +566,7 @@ fun HomeFeedScreen(appState: DesktopAppState) {
                             }
                         }
                         DesktopHorizontalCarousel {
-                            items(recommendedItems, key = { "rec_${it.key}" }) { rec ->
+                            items(recommendedItems.distinctBy { it.key }, key = { "rec_${it.key}" }) { rec ->
                                 HomePosterCard(
                                     title = rec.title,
                                     coverUrl = rec.coverUrl,
@@ -663,10 +678,11 @@ fun HomeFeedScreen(appState: DesktopAppState) {
                                 HomeUpdateCard(
                                     item = upd,
                                     onClick = {
-                                        val entry = libraryById[upd.entryId] ?: appState.db.getEntryById(upd.entryId)
+                                        val entry = libraryById[upd.mediaType to upd.entryId]
+                                            ?: appState.sqlDelight.getEntryById(upd.entryId, upd.mediaType, appState.extrasStore)
                                             ?: return@HomeUpdateCard
                                         if (upd.mediaType == MediaType.ANIME) {
-                                            val eps = appState.db.getEpisodes(entry.id)
+                                            val eps = appState.sqlDelight.getEpisodeItems(entry.id)
                                             val ep = eps.firstOrNull { it.id == upd.itemId }
                                             if (ep != null) {
                                                 appState.openPlayer(entry, ep, eps)
@@ -674,7 +690,7 @@ fun HomeFeedScreen(appState: DesktopAppState) {
                                                 appState.push(DesktopRoute.Detail(entry))
                                             }
                                         } else {
-                                            val chs = appState.db.getChapters(entry.id)
+                                            val chs = appState.sqlDelight.getChapterItems(entry.id)
                                             val ch = chs.firstOrNull { it.id == upd.itemId }
                                             if (ch != null) {
                                                 appState.push(DesktopRoute.Reader(entry, ch, chs))
@@ -703,7 +719,7 @@ fun HomeFeedScreen(appState: DesktopAppState) {
                             }
                         }
                         DesktopHorizontalCarousel(scrollStepPx = 420f) {
-                            items(upcomingSoon, key = { "air_${it.entry.id}_${it.releaseDate}" }) { up ->
+                            items(upcomingSoon, key = { "air_${it.entry.mediaType}_${it.entry.id}_${it.releaseDate}" }) { up ->
                                 HomeUpcomingCard(
                                     item = up,
                                     strings = strings,

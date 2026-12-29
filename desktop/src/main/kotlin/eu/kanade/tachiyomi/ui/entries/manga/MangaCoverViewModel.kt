@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.ui.entries.manga
 
 import com.animetail.desktop.data.MediaEntry
+import com.animetail.desktop.data.updateCustomCover
 import com.animetail.desktop.ui.DesktopAppState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -24,12 +25,12 @@ class MangaCoverViewModel(
     val state: StateFlow<MangaCoverState> = _state.asStateFlow()
 
     fun setCustomCover(url: String) {
-        appState.db.updateCustomCover(entry.id, url)
+        appState.sqlDelight.updateCustomCover(entry, url, appState.extrasStore)
         _state.value = _state.value.copy(coverUrl = url, isCustomCover = true)
     }
 
     fun resetCustomCover() {
-        appState.db.updateCustomCover(entry.id, null)
+        appState.sqlDelight.updateCustomCover(entry, null, appState.extrasStore)
         _state.value = _state.value.copy(coverUrl = entry.thumbnailUrl, isCustomCover = false)
     }
 }

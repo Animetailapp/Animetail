@@ -10,6 +10,8 @@ import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.ui.player.cast.CastPlaybackSpeed
 import eu.kanade.tachiyomi.ui.player.cast.CastTriedServers
 import eu.kanade.tachiyomi.ui.player.cast.direct.CastV2Message
+import eu.kanade.tachiyomi.ui.player.cast.direct.DirectCastController
+import eu.kanade.tachiyomi.ui.player.cast.direct.DirectCastItem
 import eu.kanade.tachiyomi.ui.player.cast.direct.ui.DirectCastUiState
 import eu.kanade.tachiyomi.ui.player.cast.dlna.DlnaAutoAdvance
 import eu.kanade.tachiyomi.ui.player.cast.dlna.DlnaContentFeatures
@@ -209,6 +211,23 @@ class ReplacementParityCastTest {
         assertEquals(CastPlaybackStatus.DISCONNECTED, afterDisconnect.status)
         assertTrue(afterDisconnect.queue.isEmpty())
         assertNull(afterDisconnect.keptQueue)
+
+        // DirectCastController wires CastPlaybackSpeed (forLoad reset vs rememberSpeed)
+        var rememberDirectSpeed = false
+        val directCtrl = DirectCastController(rememberSpeed = { rememberDirectSpeed })
+        directCtrl.choosePlaybackSpeed(1.5f)
+        assertEquals(1.5f, directCtrl.playbackSpeed.current)
+        directCtrl.playNow(
+            DirectCastItem(id = 1, loadRequest = "{}", title = "Show", subtitle = "Ep 1", imageUrl = null, episodeId = 101L),
+        )
+        // First item replaces null -> resets to 1.0f when rememberSpeed is false
+        assertEquals(1.0f, directCtrl.playbackSpeed.current)
+        rememberDirectSpeed = true
+        directCtrl.choosePlaybackSpeed(1.75f)
+        directCtrl.playNow(
+            DirectCastItem(id = 2, loadRequest = "{}", title = "Show", subtitle = "Ep 2", imageUrl = null, episodeId = 102L),
+        )
+        assertEquals(1.75f, directCtrl.playbackSpeed.current)
 
         // Clean up global singleton queue
         CastSessionManager.clearQueue()

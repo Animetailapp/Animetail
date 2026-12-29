@@ -46,7 +46,6 @@ import androidx.compose.material.icons.automirrored.filled.Note
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.CalendarMonth
@@ -75,7 +74,6 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.RemoveDone
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SelectAll
@@ -201,6 +199,9 @@ import eu.kanade.presentation.entries.components.*
 import eu.kanade.tachiyomi.ui.entries.anime.*
 import eu.kanade.tachiyomi.ui.entries.anime.track.*
 import eu.kanade.tachiyomi.ui.browse.anime.extension.details.*
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.roundedfilled.Bookmark
+import mihon.icons.materialsymbols.rounded.RemoveDone
 
 
 @Composable
@@ -356,7 +357,7 @@ fun EpisodeRow(
         }
         if (episode.bookmark) {
             Icon(
-                Icons.Default.Bookmark,
+                MaterialSymbols.RoundedFilled.Bookmark,
                 contentDescription = stringRes("action_filter_bookmarked", "Bookmarked"),
                 tint = MaterialTheme.colorScheme.primary.copy(alpha = SECONDARY_ALPHA),
                 modifier = Modifier.padding(horizontal = 4.dp).size(18.dp),
@@ -380,8 +381,8 @@ fun EpisodeRow(
                 .distinct()
                 .forEach { swipe ->
                     val (icon, action) = when (swipe) {
-                        SwipeAction.TOGGLE_SEEN -> (if (episode.seen) Icons.Default.RemoveDone else Icons.Default.CheckCircle) to onToggleSeen
-                        SwipeAction.TOGGLE_BOOKMARK -> (if (episode.bookmark) Icons.Default.Bookmark else Icons.Default.BookmarkBorder) to onToggleBookmark
+                        SwipeAction.TOGGLE_SEEN -> (if (episode.seen) MaterialSymbols.Rounded.RemoveDone else Icons.Default.CheckCircle) to onToggleSeen
+                        SwipeAction.TOGGLE_BOOKMARK -> (if (episode.bookmark) MaterialSymbols.RoundedFilled.Bookmark else Icons.Default.BookmarkBorder) to onToggleBookmark
                         SwipeAction.DOWNLOAD -> Icons.Default.Download to onDownloadAction
                         SwipeAction.DELETE -> Icons.Default.Delete to onDownloadAction
                         SwipeAction.FILLER -> Icons.Default.Warning to onToggleFiller
@@ -421,7 +422,7 @@ fun EpisodeRow(
                     },
                     leadingIcon = {
                         Icon(
-                            if (episode.seen) Icons.Default.RemoveDone else Icons.Default.CheckCircle,
+                            if (episode.seen) MaterialSymbols.Rounded.RemoveDone else Icons.Default.CheckCircle,
                             contentDescription = null,
                         )
                     },
@@ -450,7 +451,7 @@ fun EpisodeRow(
                     },
                     leadingIcon = {
                         Icon(
-                            if (episode.bookmark) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                            if (episode.bookmark) MaterialSymbols.RoundedFilled.Bookmark else Icons.Default.BookmarkBorder,
                             contentDescription = null,
                         )
                     },

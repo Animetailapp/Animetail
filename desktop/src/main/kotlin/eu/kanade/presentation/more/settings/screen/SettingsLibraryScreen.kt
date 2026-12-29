@@ -71,10 +71,10 @@ internal fun LibrarySettingsPane(
     settings: AppSettings,
     highlightedKey: String?,
 ) {
-    val dbVersion by appState.db.changes.collectAsState()
+    val dbVersion by appState.sqlDelight.changes.collectAsState()
     val libraryPreferences = remember(appState) { appState.appGraph.resolve<LibraryPreferences>() }
-    val animeCategories = remember(dbVersion) { appState.db.getCategories(MediaType.ANIME) }
-    val mangaCategories = remember(dbVersion) { appState.db.getCategories(MediaType.MANGA) }
+    val animeCategories = remember(dbVersion) { appState.sqlDelight.getCategories(MediaType.ANIME) }
+    val mangaCategories = remember(dbVersion) { appState.sqlDelight.getCategories(MediaType.MANGA) }
     val userAnimeCategoriesCount = remember(animeCategories) { animeCategories.count { it.id != 0L } }
     val userMangaCategoriesCount = remember(mangaCategories) { mangaCategories.count { it.id != 0L } }
 

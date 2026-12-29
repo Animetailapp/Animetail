@@ -1,12 +1,16 @@
 package com.animetail.desktop.extensions
 
 import com.animetail.desktop.core.AppSettings
+import com.animetail.desktop.data.AndroidSqlDelightStore
 import com.animetail.desktop.data.ChapterItem
-import com.animetail.desktop.data.DesktopDatabase
+import com.animetail.desktop.data.DesktopExtrasStore
 import com.animetail.desktop.data.EpisodeItem
 import com.animetail.desktop.data.MediaEntry
 import com.animetail.desktop.data.MediaStatus
 import com.animetail.desktop.data.MediaType
+import com.animetail.desktop.data.getChapterItems
+import com.animetail.desktop.data.getEpisodeItems
+import com.animetail.desktop.data.updateEntryExtras
 import com.animetail.desktop.i18n.LocaleManager
 import eu.kanade.tachiyomi.data.library.LibraryJobProgress
 import eu.kanade.tachiyomi.data.library.LibraryJobState
@@ -264,7 +268,8 @@ object SmartUpdateSchedule {
 
 class LibraryUpdater(
     private val scope: CoroutineScope,
-    private val db: DesktopDatabase,
+    private val sqlDelight: AndroidSqlDelightStore,
+    private val extrasStore: DesktopExtrasStore,
     private val extensionManager: ExtensionManager,
     private val settingsProvider: (() -> AppSettings)? = null,
     private val onUpdateFinished: ((newItemsCount: Int) -> Unit)? = null,
@@ -283,7 +288,7 @@ class LibraryUpdater(
 
     val jobProgress: LibraryJobProgress = LibraryJobProgress()
     val updatingEntries: UpdatingEntries = UpdatingEntries()
-    private val errorLog: LibraryUpdateErrorLog = LibraryUpdateErrorLog(db)
+    private val errorLog: LibraryUpdateErrorLog = LibraryUpdateErrorLog(extrasStore)
 
     @Volatile
     private var activeJob: Job? = null
@@ -298,11 +303,13 @@ class LibraryUpdater(
         val excluded = s.libraryUpdateExcludedCategories
         val respectReleaseInterval = s.libraryUpdateSkipOutsideInterval && !(isManual && s.manualUpdateIgnoresReleasePeriod)
         val airingTimes = if (s.libraryUpdateSmartAiring || respectReleaseInterval) {
-            runCatching { db.getAllAiringTimes() }.getOrDefault(emptyMap())
+            runCatching {
+                extrasStore.getAllAiringTimes().associateBy { Triple(it.mediaType, it.sourceId, it.url) }
+            }.getOrDefault(emptyMap())
         } else {
             emptyMap()
         }
-        val updateStrategies = runCatching { db.getEntryUpdateStrategies() }.getOrDefault(emptyMap())
+        val updateStrategies = runCatching { sqlDelight.getAllEntryUpdateStrategies() }.getOrDefault(emptyMap())
         val eligible = mutableListOf<MediaEntry>()
         val skipped = mutableListOf<MediaEntry>()
         val skippedByRelease = mutableListOf<MediaEntry>()
@@ -311,7 +318,7 @@ class LibraryUpdater(
         val today = Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDate()
 
         for (entry in entries) {
-            val strategy = updateStrategies[entry.id] ?: 0
+            val strategy = updateStrategies[entry.mediaType to entry.id] ?: 0
             val skipOther = when {
                 SmartUpdateSchedule.shouldSkipOnlyFetchOnce(strategy, entry.totalCount) -> true
                 included.isNotEmpty() && entry.categoryIds.none { it in included } -> true
@@ -335,15 +342,15 @@ class LibraryUpdater(
 
             if (respectReleaseInterval) {
                 val uploadTimestamps = if (entry.mediaType == MediaType.ANIME) {
-                    db.getEpisodes(entry.id).map { ep ->
+                    sqlDelight.getEpisodeItems(entry.id).map { ep ->
                         ep.dateUploadOverride.takeIf { it > 0L } ?: ep.dateUpload.takeIf { it > 0L } ?: ep.dateFetch
                     }
                 } else {
-                    db.getChapters(entry.id).map { ch ->
+                    sqlDelight.getChapterItems(entry.id).map { ch ->
                         ch.dateUploadOverride.takeIf { it > 0L } ?: ch.dateUpload.takeIf { it > 0L } ?: ch.dateFetch
                     }
                 }
-                val airingRaw = airingTimes[entry.id]?.nextAiringTime ?: 0L
+                val airingRaw = airingTimes[Triple(entry.mediaType, entry.sourceId, entry.url)]?.nextAiringTime ?: 0L
                 val newestRelease = uploadTimestamps
                     .asSequence()
                     .map(SmartUpdateSchedule::normalizeEpochMillis)
@@ -383,7 +390,7 @@ class LibraryUpdater(
 
     fun startGlobalUpdate(mediaType: MediaType? = null, isManual: Boolean = true) {
         val s = settingsProvider?.invoke()
-        val allEntries = db.getLibraryEntries(mediaType)
+        val allEntries = sqlDelight.getLibraryEntries(mediaType, extrasStore)
         val result = filterWithSkippedCount(allEntries, isManual = isManual)
         val shouldGroup = when (mediaType) {
             MediaType.ANIME -> s?.animeLibraryGroupUpdates == true
@@ -407,7 +414,7 @@ class LibraryUpdater(
 
     fun startCategoryUpdate(mediaType: MediaType, categoryId: Long, isManual: Boolean = true) {
         val s = settingsProvider?.invoke()
-        val categoryEntries = db.getLibraryEntries(mediaType).filter { entry ->
+        val categoryEntries = sqlDelight.getLibraryEntries(mediaType, extrasStore).filter { entry ->
             if (categoryId == 0L) {
                 entry.categoryIds.isEmpty()
             } else {
@@ -438,7 +445,7 @@ class LibraryUpdater(
     /** Manual override matching Android `library_menu_check_every_entry`: checks all entries ignoring release interval. */
     fun startCheckEverythingUpdate(mediaType: MediaType? = null) {
         val s = settingsProvider?.invoke()
-        val allEntries = db.getLibraryEntries(mediaType)
+        val allEntries = sqlDelight.getLibraryEntries(mediaType, extrasStore)
         val included = s?.libraryUpdateIncludedCategories.orEmpty()
         val excluded = s?.libraryUpdateExcludedCategories.orEmpty()
         val eligible = allEntries.filter { entry ->
@@ -570,7 +577,7 @@ class LibraryUpdater(
                 // Stopped by caller
             } finally {
                 updatingEntries.clear()
-                db.triggerRefresh()
+                sqlDelight.triggerRefresh()
                 val newTotal = addedItems.get()
                 _progress.value = LibraryUpdateProgress(
                     isRunning = false,
@@ -615,18 +622,21 @@ class LibraryUpdater(
             } else {
                 entry.copy(lastUpdatedAt = System.currentTimeMillis())
             }
-            db.upsertEntry(refreshedDetails, notify = false)
+            sqlDelight.upsertEntry(refreshedDetails)
+            sqlDelight.updateEntryExtras(refreshedDetails, extrasStore) {
+                it.copy(lastUpdatedAt = refreshedDetails.lastUpdatedAt)
+            }
 
             if (entry.mediaType == MediaType.ANIME) {
-                val existingUrls = db.getEpisodes(entry.id).mapTo(hashSetOf()) { it.url }
+                val existingUrls = sqlDelight.getEpisodeItems(entry.id).mapTo(hashSetOf()) { it.url }
                 val fetched = extensionManager.fetchEpisodes(refreshedDetails)
                 if (fetched.isNotEmpty()) {
                     val newEpisodes = fetched.filter { it.url !in existingUrls }
-                    db.upsertEpisodes(entry.id, fetched, notify = false)
+                    sqlDelight.upsertEpisodesByAnimeId(entry.id, fetched)
                     if (s?.markDuplicateSeenEpisodeSeen == true) {
-                        val allEps = db.getEpisodes(entry.id)
+                        val allEps = sqlDelight.getEpisodeItems(entry.id)
                         SmartUpdateSchedule.computeDuplicateSeenEpisodeIds(allEps, entry.effectiveTitle).forEach { dupId ->
-                            db.setEpisodeSeen(dupId, true)
+                            sqlDelight.updateEpisodeById(dupId, seen = true)
                         }
                     }
                     if (newEpisodes.isNotEmpty()) {
@@ -638,21 +648,21 @@ class LibraryUpdater(
                 val shouldUpdateSeasons = (s?.updateSeasonsOnUpdate == true) ||
                     (shouldRefreshMeta && s?.updateSeasonsOnRefresh == true)
                 if (shouldUpdateSeasons && depth == 0 && refreshedDetails.fetchType.equals("SEASONS", ignoreCase = true)) {
-                    val children = db.getLibraryEntries(MediaType.ANIME).filter { it.parentId == entry.id }
+                    val children = sqlDelight.getLibraryEntries(MediaType.ANIME, extrasStore).filter { it.parentId == entry.id }
                     children.forEach { child ->
                         updateSingleEntry(child, errors, addedItems, depth = 1)
                     }
                 }
             } else {
-                val existingUrls = db.getChapters(entry.id).mapTo(hashSetOf()) { it.url }
+                val existingUrls = sqlDelight.getChapterItems(entry.id).mapTo(hashSetOf()) { it.url }
                 val fetched = extensionManager.fetchChapters(refreshedDetails)
                 if (fetched.isNotEmpty()) {
                     val newChapters = fetched.filter { it.url !in existingUrls }
-                    db.upsertChapters(entry.id, fetched, notify = false)
+                    sqlDelight.upsertChaptersByMangaId(entry.id, fetched)
                     if (s?.markDuplicateReadChapterRead == true) {
-                        val allChs = db.getChapters(entry.id)
+                        val allChs = sqlDelight.getChapterItems(entry.id)
                         SmartUpdateSchedule.computeDuplicateReadChapterIds(allChs, entry.effectiveTitle).forEach { dupId ->
-                            db.setChapterRead(dupId, true)
+                            sqlDelight.updateChapterById(dupId, read = true)
                         }
                     }
                     if (newChapters.isNotEmpty()) {

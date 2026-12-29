@@ -6,7 +6,7 @@ import com.animetail.desktop.ui.DesktopAppState
 class MigrateAnimeSourceViewModel(private val appState: DesktopAppState) {
 
     fun countBySource(): Map<Long, Int> =
-        appState.db.getLibraryEntries(MediaType.ANIME)
+        appState.sqlDelight.getLibraryEntries(MediaType.ANIME, appState.extrasStore)
             .groupingBy { it.sourceId }
             .eachCount()
 }

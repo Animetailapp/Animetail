@@ -1,6 +1,6 @@
 package eu.kanade.tachiyomi.ui.storage.anime
 
-import com.animetail.desktop.data.DesktopDatabase
+import com.animetail.desktop.data.AndroidSqlDelightStore
 import com.animetail.desktop.data.MediaType
 import eu.kanade.presentation.more.storage.StorageItem
 import eu.kanade.presentation.more.storage.StorageScreenState
@@ -8,7 +8,7 @@ import eu.kanade.tachiyomi.ui.storage.CommonStorageViewModel
 import tachiyomi.domain.category.model.Category
 
 class AnimeStorageViewModel(
-    private val db: DesktopDatabase,
+    private val sqlDelight: AndroidSqlDelightStore,
     private val itemsProvider: (Category) -> List<StorageItem> = { emptyList() },
     private val onDeleteEntry: (Long) -> Unit = {},
 ) : CommonStorageViewModel() {
@@ -20,7 +20,7 @@ class AnimeStorageViewModel(
 
     fun refresh() {
         val categories = listOf(selectedCategory.copy(id = -1L, name = "")) +
-            db.getCategories(MediaType.ANIME).map { cat ->
+            sqlDelight.getCategories(MediaType.ANIME).map { cat ->
                 Category(id = cat.id, name = cat.name, order = cat.order, flags = cat.flags, hidden = cat.hidden)
             }
         _state.value = StorageScreenState.Success(

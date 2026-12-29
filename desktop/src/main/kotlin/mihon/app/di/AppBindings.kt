@@ -8,7 +8,8 @@ import aniyomi.core.common.torrent.TorrentServerUtils
 import androidx.compose.ui.graphics.Color
 import com.animetail.desktop.core.AppPaths
 import com.animetail.desktop.core.SettingsStore
-import com.animetail.desktop.data.DesktopDatabase
+import com.animetail.desktop.data.AndroidSqlDelightStore
+import com.animetail.desktop.data.DesktopExtrasStore
 import com.animetail.desktop.data.MediaType
 import com.animetail.desktop.download.DownloadManager
 import com.animetail.desktop.extensions.ExtensionManager
@@ -505,7 +506,8 @@ object AppBindings {
 
     fun registerAll(
         paths: AppPaths,
-        db: DesktopDatabase,
+        sqlDelight: AndroidSqlDelightStore,
+        extrasStore: DesktopExtrasStore,
         settingsStore: SettingsStore,
         extensionManager: ExtensionManager,
         networkHelper: NetworkHelper,
@@ -556,7 +558,6 @@ object AppBindings {
         MetroInjektRegistrar.registerSingleton<Application>(app, "core")
         MetroInjektRegistrar.registerSingleton<Context>(context, "core")
         MetroInjektRegistrar.registerSingleton<AppPaths>(paths, "core")
-        MetroInjektRegistrar.registerSingleton<DesktopDatabase>(db, "core")
         MetroInjektRegistrar.registerSingleton<SettingsStore>(settingsStore, "core")
         MetroInjektRegistrar.registerSingleton<ExtensionManager>(extensionManager, "core")
         MetroInjektRegistrar.registerSingleton<Json>(json, "core")
@@ -691,11 +692,9 @@ object AppBindings {
         MetroInjektRegistrar.registerSingleton(updatesPreferences, "pref")
 
         // 4. Database Handlers, Repositories & Services
-        val sqlDelight = db.sqlDelight
-        val extrasStore = db.extrasStore
         val databaseBindings = DatabaseBindings(sqlDelight, extrasStore)
-        val animeDatabaseHandler = AndroidAnimeDatabaseHandler(db)
-        val mangaDatabaseHandler = AndroidMangaDatabaseHandler(db)
+        val animeDatabaseHandler = AndroidAnimeDatabaseHandler(sqlDelight, extrasStore)
+        val mangaDatabaseHandler = AndroidMangaDatabaseHandler(sqlDelight, extrasStore)
         val databaseRepository = DatabaseRepositoryImpl(sqlDelight)
         val chapterCache = ChapterCache(File(paths.rootDir, "cache/chapters"))
         val animeExtStoreService = AnimeExtensionStoreService(networkHelper.client)
@@ -703,18 +702,18 @@ object AppBindings {
         val animeExtStoreRepo = AnimeExtensionStoreRepositoryImpl(sqlDelight, animeExtStoreService)
         val mangaExtStoreRepo = MangaExtensionStoreRepositoryImpl(sqlDelight, mangaExtStoreService)
         val restoreRepo = RestoreRepositoryImpl(sqlDelight, extrasStore)
-        val animeCategoryRepo = AnimeCategoryRepositoryImpl(sqlDelight, extrasStore, legacyDb = db)
-        val mangaCategoryRepo = MangaCategoryRepositoryImpl(sqlDelight, extrasStore, legacyDb = db)
+        val animeCategoryRepo = AnimeCategoryRepositoryImpl(sqlDelight, extrasStore)
+        val mangaCategoryRepo = MangaCategoryRepositoryImpl(sqlDelight, extrasStore)
         val customButtonRepo = CustomButtonRepositoryImpl(sqlDelight)
-        val animeRelationRepo = AnimeRelationRepositoryImpl(sqlDelight, extrasStore, legacyDb = db)
-        val animeRepo = AnimeRepositoryImpl(sqlDelight, extrasStore, legacyDb = db)
+        val animeRelationRepo = AnimeRelationRepositoryImpl(sqlDelight, extrasStore)
+        val animeRepo = AnimeRepositoryImpl(sqlDelight, extrasStore)
         val customAnimeRepo = CustomAnimeRepositoryImpl(context)
         val customMangaRepo = CustomMangaRepositoryImpl(context)
-        val mangaRepo = MangaRepositoryImpl(sqlDelight, extrasStore, legacyDb = db)
-        val animeHistoryRepo = AnimeHistoryRepositoryImpl(sqlDelight, extrasStore, legacyDb = db)
-        val mangaHistoryRepo = MangaHistoryRepositoryImpl(sqlDelight, extrasStore, legacyDb = db)
-        val chapterRepo = ChapterRepositoryImpl(sqlDelight, extrasStore, legacyDb = db)
-        val episodeRepo = EpisodeRepositoryImpl(sqlDelight, extrasStore, legacyDb = db)
+        val mangaRepo = MangaRepositoryImpl(sqlDelight, extrasStore)
+        val animeHistoryRepo = AnimeHistoryRepositoryImpl(sqlDelight, extrasStore)
+        val mangaHistoryRepo = MangaHistoryRepositoryImpl(sqlDelight, extrasStore)
+        val chapterRepo = ChapterRepositoryImpl(sqlDelight, extrasStore)
+        val episodeRepo = EpisodeRepositoryImpl(sqlDelight, extrasStore)
         val episodeSegmentRepo = EpisodeSegmentRepositoryImpl()
         val releaseService = ReleaseServiceImpl(networkHelper, json)
         val animeSourceRepo = AnimeSourceRepositoryImpl(animeSourceManager, sqlDelight, extrasStore)
@@ -723,17 +722,17 @@ object AppBindings {
         val savedSearchRepo = SavedSearchRepositoryImpl(extrasStore)
         val mangaSourceRepo = MangaSourceRepositoryImpl(mangaSourceManager, sqlDelight, extrasStore)
         val mangaStubSourceRepo = MangaStubSourceRepositoryImpl()
-        val animeTrackRepo = AnimeTrackRepositoryImpl(sqlDelight, extrasStore, legacyDb = db)
-        val mangaTrackRepo = MangaTrackRepositoryImpl(sqlDelight, extrasStore, legacyDb = db)
+        val animeTrackRepo = AnimeTrackRepositoryImpl(sqlDelight, extrasStore)
+        val mangaTrackRepo = MangaTrackRepositoryImpl(sqlDelight, extrasStore)
         val animeUpdatesRepo = AnimeUpdatesRepositoryImpl(sqlDelight, extrasStore)
         val mangaUpdatesRepo = MangaUpdatesRepositoryImpl(sqlDelight, extrasStore)
 
         MetroInjektRegistrar.registerSingleton(databaseBindings, "repo")
         MetroInjektRegistrar.registerSingleton(sqlDelight, "repo")
         MetroInjektRegistrar.registerSingleton(extrasStore, "repo")
-        MetroInjektRegistrar.registerSingleton<tachiyomi.data.Database>(db.mangaDatabase, "repo")
-        MetroInjektRegistrar.registerSingleton<tachiyomi.mi.data.AnimeDatabase>(db.animeDatabase, "repo")
-        MetroInjektRegistrar.registerSingleton<app.cash.sqldelight.db.SqlDriver>(db.sqlDelight.mangaDriver, "repo")
+        MetroInjektRegistrar.registerSingleton<tachiyomi.data.Database>(sqlDelight.mangaDatabase, "repo")
+        MetroInjektRegistrar.registerSingleton<tachiyomi.mi.data.AnimeDatabase>(sqlDelight.animeDatabase, "repo")
+        MetroInjektRegistrar.registerSingleton<app.cash.sqldelight.db.SqlDriver>(sqlDelight.mangaDriver, "repo")
         MetroInjektRegistrar.registerBinding<AnimeDatabaseHandler, AndroidAnimeDatabaseHandler>(animeDatabaseHandler, "repo")
         MetroInjektRegistrar.registerBinding<MangaDatabaseHandler, AndroidMangaDatabaseHandler>(mangaDatabaseHandler, "repo")
         MetroInjektRegistrar.registerBinding<DatabaseRepository, DatabaseRepositoryImpl>(databaseRepository, "repo")
@@ -1047,7 +1046,7 @@ object AppBindings {
         )
         MetroInjektRegistrar.registerSingleton(eu.kanade.tachiyomi.data.player.service.HttpServerService, "core")
         MetroInjektRegistrar.registerSingleton(eu.kanade.tachiyomi.data.player.service.SourceServerLeases, "core")
-        MetroInjektRegistrar.registerSingleton(eu.kanade.tachiyomi.data.export.LibraryExporter(db), "core")
+        MetroInjektRegistrar.registerSingleton(eu.kanade.tachiyomi.data.export.LibraryExporter(sqlDelight, extrasStore), "core")
         MetroInjektRegistrar.registerSingleton(eu.kanade.tachiyomi.data.saver.ImageSaver(), "core")
         MetroInjektRegistrar.registerSingleton(
             eu.kanade.tachiyomi.data.updater.AppUpdateChecker(
@@ -1115,19 +1114,19 @@ object AppBindings {
         MetroInjektRegistrar.registerSingleton(MangaLibraryUpdateJob(mangaLibraryUpdateNotifier), "core")
         MetroInjektRegistrar.registerSingleton(MangaMetadataUpdateJob(mangaLibraryUpdateNotifier), "core")
 
-        viewModelFactory.register { AnimeLibraryViewModel(db) }
+        viewModelFactory.register { AnimeLibraryViewModel(sqlDelight, extrasStore) }
         viewModelFactory.register { AnimeLibrarySettingsViewModel() }
-        viewModelFactory.register { MangaLibraryViewModel(db) }
+        viewModelFactory.register { MangaLibraryViewModel(sqlDelight, extrasStore) }
         viewModelFactory.register { MangaLibrarySettingsViewModel() }
-        viewModelFactory.register { AnimeUpdatesViewModel(db) }
-        viewModelFactory.register { MangaUpdatesViewModel(db) }
+        viewModelFactory.register { AnimeUpdatesViewModel(sqlDelight, extrasStore) }
+        viewModelFactory.register { MangaUpdatesViewModel(sqlDelight, extrasStore) }
         viewModelFactory.register { UpdatesSettingsViewModel() }
-        viewModelFactory.register { AnimeHistoryViewModel(db) }
-        viewModelFactory.register { MangaHistoryViewModel(db) }
-        viewModelFactory.register { AnimeCategoryScreenModel(db) }
-        viewModelFactory.register { MangaCategoryScreenModel(db) }
-        viewModelFactory.register { HomeFeedScreenModel(db) }
-        viewModelFactory.register { LibraryUpdateErrorsViewModel(db) }
+        viewModelFactory.register { AnimeHistoryViewModel(sqlDelight, extrasStore) }
+        viewModelFactory.register { MangaHistoryViewModel(sqlDelight, extrasStore) }
+        viewModelFactory.register { AnimeCategoryScreenModel(sqlDelight) }
+        viewModelFactory.register { MangaCategoryScreenModel(sqlDelight) }
+        viewModelFactory.register { HomeFeedScreenModel(sqlDelight, extrasStore) }
+        viewModelFactory.register { LibraryUpdateErrorsViewModel(extrasStore) }
 
         // 9. Flow 7: Download Queue ViewModels
         viewModelFactory.register { AnimeDownloadQueueViewModel(animeDownloadManager) }
@@ -1178,14 +1177,16 @@ object AppBindings {
             client = networkHelper.client,
             hostProvider = { settingsStore.current.syncYomiUrl },
             apiKeyProvider = { settingsStore.current.syncYomiApiKey },
-            db = db,
+            sqlDelight = sqlDelight,
+            extrasStore = extrasStore,
             tempDir = File(paths.rootDir, "cache/sync"),
             settingsStore = settingsStore,
         )
         val gdriveSyncService = GoogleDriveSyncService(
             client = networkHelper.client,
             tokenProvider = { settingsStore.current.googleDriveToken },
-            db = db,
+            sqlDelight = sqlDelight,
+            extrasStore = extrasStore,
             tempDir = File(paths.rootDir, "cache/gdrive"),
             settingsStore = settingsStore,
         )
@@ -1208,23 +1209,24 @@ object AppBindings {
 
         viewModelFactory.register {
             AnimeStorageViewModel(
-                db = db,
+                sqlDelight = sqlDelight,
                 itemsProvider = { category -> buildStorageItems(MediaType.ANIME, category, downloadManager) },
-                onDeleteEntry = { id -> deleteStorageEntry(db, id, downloadManager) },
+                onDeleteEntry = { id -> deleteStorageEntry(sqlDelight, extrasStore, MediaType.ANIME, id, downloadManager) },
             )
         }
         viewModelFactory.register {
             MangaStorageViewModel(
-                db = db,
+                sqlDelight = sqlDelight,
                 itemsProvider = { category -> buildStorageItems(MediaType.MANGA, category, downloadManager) },
-                onDeleteEntry = { id -> deleteStorageEntry(db, id, downloadManager) },
+                onDeleteEntry = { id -> deleteStorageEntry(sqlDelight, extrasStore, MediaType.MANGA, id, downloadManager) },
             )
         }
 
         // 11. Flow 10: More, Settings, Stats, Editor & Custom Buttons ViewModels
         viewModelFactory.register {
             AnimeStatsViewModel(
-                db = db,
+                sqlDelight = sqlDelight,
+                extrasStore = extrasStore,
                 downloadedCountProvider = {
                     downloadManager?.getDownloadedTitles()
                         ?.filter { it.entry.mediaType == MediaType.ANIME }
@@ -1238,7 +1240,8 @@ object AppBindings {
         }
         viewModelFactory.register {
             MangaStatsViewModel(
-                db = db,
+                sqlDelight = sqlDelight,
+                extrasStore = extrasStore,
                 downloadedCountProvider = {
                     downloadManager?.getDownloadedTitles()
                         ?.filter { it.entry.mediaType == MediaType.MANGA }
@@ -1252,7 +1255,7 @@ object AppBindings {
         }
         viewModelFactory.register {
             ExtensionStoresViewModel(
-                initialStores = db.getExtensionRepos().map { repo ->
+                initialStores = sqlDelight.getExtensionRepos(null, extrasStore).map { repo ->
                     ExtensionStoreEntry(
                         baseUrl = repo.baseUrl,
                         name = repo.name,
@@ -1263,7 +1266,7 @@ object AppBindings {
         }
         viewModelFactory.register {
             PlayerSettingsCustomButtonScreenModel(
-                initialButtons = db.getCustomButtons().map { btn ->
+                initialButtons = sqlDelight.getCustomButtons().map { btn ->
                     CustomButtonEntry(
                         id = btn.id,
                         name = btn.name,
@@ -1274,11 +1277,11 @@ object AppBindings {
                     )
                 },
                 onPersist = { updated ->
-                    val existingIds = db.getCustomButtons().map { it.id }.toSet()
+                    val existingIds = sqlDelight.getCustomButtons().map { it.id }.toSet()
                     val updatedIds = updated.map { it.id }.toSet()
-                    existingIds.filterNot { it in updatedIds }.forEach { db.deleteCustomButton(it) }
+                    existingIds.filterNot { it in updatedIds }.forEach { sqlDelight.deleteCustomButtonById(it) }
                     updated.forEachIndexed { index, entry ->
-                        db.upsertCustomButton(
+                        sqlDelight.upsertCustomButton(
                             CustomButtonItem(
                                 id = entry.id,
                                 name = entry.name,
@@ -1290,6 +1293,7 @@ object AppBindings {
                             ),
                         )
                     }
+                    sqlDelight.triggerRefresh()
                 },
             )
         }
@@ -1410,12 +1414,14 @@ object AppBindings {
     }
 
     private fun deleteStorageEntry(
-        db: DesktopDatabase,
+        sqlDelight: AndroidSqlDelightStore,
+        extrasStore: DesktopExtrasStore,
+        mediaType: MediaType,
         id: Long,
         downloadManager: DownloadManager?,
     ) {
         val manager = downloadManager ?: return
-        val entry = db.getEntryById(id) ?: return
+        val entry = sqlDelight.getEntryById(id, mediaType, extrasStore) ?: return
         manager.deleteAllDownloadsForEntry(entry)
     }
 }

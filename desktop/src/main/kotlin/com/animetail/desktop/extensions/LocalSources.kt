@@ -10,6 +10,12 @@ import org.json.JSONObject
 import tachiyomi.core.metadata.comicinfo.COMIC_INFO_FILE
 import tachiyomi.core.metadata.comicinfo.ComicInfo
 import tachiyomi.core.metadata.comicinfo.ComicInfoPublishingStatus
+import tachiyomi.source.local.image.anime.LocalAnimeBackgroundManager
+import tachiyomi.source.local.image.anime.LocalAnimeCoverManager
+import tachiyomi.source.local.image.anime.LocalEpisodeThumbnailManager
+import tachiyomi.source.local.image.manga.LocalMangaCoverManager
+import tachiyomi.source.local.io.anime.LocalAnimeSourceFileSystem
+import tachiyomi.source.local.io.manga.LocalMangaSourceFileSystem
 import java.io.File
 import java.util.Locale
 import java.util.zip.ZipFile
@@ -24,7 +30,6 @@ object LocalSources {
     private val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp")
     // Desktop reads archives via java.util.zip.ZipFile (pure JVM); rar/cbr/7z/cb7/tar/cbt require native or external extractors.
     private val ARCHIVE_EXTENSIONS = setOf("cbz", "zip", "epub")
-    private val COVER_NAMES = setOf("cover", "poster", "folder", "thumb")
 
     private val naturalComparator = Comparator<String> { a, b ->
         val tokenRegex = Regex("""(\d+|\D+)""")
@@ -155,6 +160,9 @@ object LocalSources {
         if (!rootDir.exists() || !rootDir.isDirectory) return emptyList()
         val filter = query.trim().lowercase(Locale.ROOT)
         val dirs = rootDir.listFiles()?.filter { it.isDirectory }.orEmpty()
+        val animeFs = LocalAnimeSourceFileSystem { rootDir }
+        val coverManager = LocalAnimeCoverManager(animeFs)
+        val backgroundManager = LocalAnimeBackgroundManager(animeFs)
         return dirs
             .sortedWith { a, b -> naturalComparator.compare(a.name, b.name) }
             .mapNotNull { dir ->
@@ -166,7 +174,8 @@ object LocalSources {
                 ) {
                     return@mapNotNull null
                 }
-                val cover = findCover(dir)
+                val cover = coverManager.find(dir.absolutePath)?.backingFile ?: findFallbackImage(dir)
+                val background = backgroundManager.find(dir.absolutePath)?.uri?.toString()
                 MediaEntry(
                     mediaType = MediaType.ANIME,
                     sourceId = LOCAL_ANIME_SOURCE_ID,
@@ -182,6 +191,7 @@ object LocalSources {
                     genres = details?.genres.orEmpty(),
                     status = details?.status ?: 0,
                     thumbnailUrl = cover?.toURI()?.toString(),
+                    backgroundUrl = background,
                     initialized = true,
                 )
             }
@@ -191,6 +201,9 @@ object LocalSources {
         val dir = File(animeDirPath)
         if (!dir.exists() || !dir.isDirectory) return emptyList()
         val overrides = parseItemOverrides(File(dir, "episodes.json"), isEpisode = true)
+        val thumbnailManager = LocalEpisodeThumbnailManager(
+            LocalAnimeSourceFileSystem { dir.parentFile ?: dir },
+        )
         val files = dir.listFiles()
             ?.filter { it.isFile && it.extension.lowercase(Locale.ROOT) in VIDEO_EXTENSIONS }
             .orEmpty()
@@ -199,6 +212,7 @@ object LocalSources {
         return files.mapIndexed { idx, file ->
             val defaultNumber = extractNumber(file.nameWithoutExtension) ?: (idx + 1).toDouble()
             val ov = matchOverride(overrides, file.name, file.nameWithoutExtension, defaultNumber)
+            val thumbnailUrl = thumbnailManager.find(dir.absolutePath, file.name)?.uri?.toString()
             EpisodeItem(
                 animeId = animeId,
                 url = file.absolutePath,
@@ -206,6 +220,7 @@ object LocalSources {
                 episodeNumber = ov?.number ?: defaultNumber,
                 scanlator = ov?.scanlator,
                 summary = ov?.summary,
+                previewUrl = thumbnailUrl,
                 fillermark = ov?.fillermark ?: false,
                 dateUpload = ov?.dateUpload ?: file.lastModified(),
                 sourceOrder = idx.toLong(),
@@ -217,6 +232,7 @@ object LocalSources {
         if (!rootDir.exists() || !rootDir.isDirectory) return emptyList()
         val filter = query.trim().lowercase(Locale.ROOT)
         val dirs = rootDir.listFiles()?.filter { it.isDirectory }.orEmpty()
+        val coverManager = LocalMangaCoverManager(LocalMangaSourceFileSystem { rootDir })
         return dirs
             .sortedWith { a, b -> naturalComparator.compare(a.name, b.name) }
             .mapNotNull { dir ->
@@ -228,7 +244,7 @@ object LocalSources {
                 ) {
                     return@mapNotNull null
                 }
-                val cover = findCover(dir)
+                val cover = coverManager.find(dir.absolutePath)?.backingFile ?: findFallbackImage(dir)
                 MediaEntry(
                     mediaType = MediaType.MANGA,
                     sourceId = LOCAL_MANGA_SOURCE_ID,
@@ -501,13 +517,10 @@ object LocalSources {
             ?: overrides["#num:$number"]
     }
 
-    private fun findCover(dir: File): File? {
-        val files = dir.listFiles()?.filter { it.isFile }.orEmpty()
-        return files.firstOrNull {
-            it.extension.lowercase(Locale.ROOT) in IMAGE_EXTENSIONS &&
-                it.nameWithoutExtension.lowercase(Locale.ROOT) in COVER_NAMES
-        } ?: files.firstOrNull { it.extension.lowercase(Locale.ROOT) in IMAGE_EXTENSIONS }
-    }
+    private fun findFallbackImage(dir: File): File? =
+        dir.listFiles()?.firstOrNull {
+            it.isFile && it.extension.lowercase(Locale.ROOT) in IMAGE_EXTENSIONS
+        }
 
     private fun hasImages(dir: File): Boolean =
         dir.listFiles()?.any { it.isFile && it.extension.lowercase(Locale.ROOT) in IMAGE_EXTENSIONS } == true

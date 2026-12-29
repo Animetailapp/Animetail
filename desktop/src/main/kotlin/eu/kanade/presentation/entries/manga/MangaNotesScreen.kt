@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.animetail.desktop.data.MediaEntry
+import com.animetail.desktop.data.updateNotesByEntry
 import com.animetail.desktop.i18n.stringRes
 import com.animetail.desktop.ui.DesktopAppState
 import eu.kanade.presentation.entries.manga.components.MangaNotesTextArea
@@ -33,7 +34,7 @@ fun MangaNotesDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    appState.db.updateEntryNotes(entry.id, notes)
+                    appState.sqlDelight.updateNotesByEntry(entry, notes)
                     onDismiss()
                 },
             ) { Text(stringRes("action_save", "Save")) }

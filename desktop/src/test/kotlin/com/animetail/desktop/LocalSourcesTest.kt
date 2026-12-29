@@ -4,7 +4,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import com.animetail.desktop.core.AppPaths
 import com.animetail.desktop.core.TappingInvertMode
-import com.animetail.desktop.data.DesktopDatabase
+import com.animetail.desktop.data.AndroidSqlDelightStore
+import com.animetail.desktop.data.DesktopExtrasStore
 import com.animetail.desktop.extensions.ExtensionManager
 import com.animetail.desktop.extensions.LocalMangaPage
 import com.animetail.desktop.extensions.LocalSources
@@ -201,10 +202,13 @@ class LocalSourcesTest {
     @Test
     fun `persists and revokes extension trust`(@TempDir tempDir: File) {
         val paths = AppPaths(tempDir).apply { ensureDirectories() }
-        val db = DesktopDatabase(paths.databaseFile)
+        val dbDir = File(tempDir, "sql").apply { mkdirs() }
+        val sqlDelight = AndroidSqlDelightStore(dbDir)
+        val extrasStore = DesktopExtrasStore(File(dbDir, "desktop_extras.db"))
         val mgr = ExtensionManager(
             paths = paths,
-            db = db,
+            sqlDelight = sqlDelight,
+            extrasStore = extrasStore,
             localAnimeDirProvider = { tempDir },
             localMangaDirProvider = { tempDir },
         )
@@ -221,7 +225,8 @@ class LocalSourcesTest {
         val revokedCount = mgr.revokeAllExtensionTrust()
         revokedCount shouldBe 1
         mgr.isExtensionTrusted("com.example.ext2") shouldBe false
-        db.close()
+        sqlDelight.close()
+        extrasStore.close()
     }
 
     @Test

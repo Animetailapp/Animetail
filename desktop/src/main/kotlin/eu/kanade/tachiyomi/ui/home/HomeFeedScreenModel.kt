@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.ui.home
 
-import com.animetail.desktop.data.DesktopDatabase
+import com.animetail.desktop.data.AndroidSqlDelightStore
+import com.animetail.desktop.data.DesktopExtrasStore
 import com.animetail.desktop.data.HistoryItem
 import com.animetail.desktop.data.MediaType
 import com.animetail.desktop.data.UpdateEntryItem
@@ -16,7 +17,8 @@ data class HomeFeedState(
 )
 
 class HomeFeedScreenModel(
-    private val db: DesktopDatabase,
+    private val sqlDelight: AndroidSqlDelightStore,
+    private val extrasStore: DesktopExtrasStore? = null,
 ) {
     private val _state = MutableStateFlow(HomeFeedState())
     val state: StateFlow<HomeFeedState> = _state.asStateFlow()
@@ -27,9 +29,9 @@ class HomeFeedScreenModel(
 
     fun refresh() {
         _state.value = HomeFeedState(
-            continueWatching = db.getHistory(limit = 20),
-            recentAnimeUpdates = db.getRecentUpdates(MediaType.ANIME, limit = 20),
-            recentMangaUpdates = db.getRecentUpdates(MediaType.MANGA, limit = 20),
+            continueWatching = sqlDelight.getHistory(limit = 20, extrasStore = extrasStore),
+            recentAnimeUpdates = sqlDelight.getRecentUpdates(MediaType.ANIME, limit = 20, extrasStore = extrasStore),
+            recentMangaUpdates = sqlDelight.getRecentUpdates(MediaType.MANGA, limit = 20, extrasStore = extrasStore),
             isRefreshing = false,
         )
     }

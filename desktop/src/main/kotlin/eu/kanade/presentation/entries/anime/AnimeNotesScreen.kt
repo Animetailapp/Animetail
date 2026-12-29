@@ -147,6 +147,7 @@ import com.animetail.desktop.data.EpisodeItem
 import com.animetail.desktop.data.MediaEntry
 import com.animetail.desktop.data.MediaStatus
 import com.animetail.desktop.data.MediaType
+import com.animetail.desktop.data.updateNotesByEntry
 import com.animetail.desktop.data.TrackItem
 import com.animetail.desktop.data.TrackerIds
 import com.animetail.desktop.download.DownloadStatus
@@ -217,7 +218,7 @@ fun EditNotesDialog(appState: DesktopAppState, entry: MediaEntry, onDismiss: () 
         confirmButton = {
             Button(
                 onClick = {
-                    appState.db.updateEntryNotes(entry.id, notes)
+                    appState.sqlDelight.updateNotesByEntry(entry, notes)
                     onDismiss()
                 },
             ) { Text(stringRes("action_save", "Save")) }

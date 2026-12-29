@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.ui.history.manga
 
-import com.animetail.desktop.data.DesktopDatabase
+import com.animetail.desktop.data.AndroidSqlDelightStore
+import com.animetail.desktop.data.DesktopExtrasStore
 import com.animetail.desktop.data.HistoryItem
 import com.animetail.desktop.data.MediaType
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -13,7 +14,8 @@ data class MangaHistoryState(
 )
 
 class MangaHistoryViewModel(
-    private val db: DesktopDatabase,
+    private val sqlDelight: AndroidSqlDelightStore,
+    private val extrasStore: DesktopExtrasStore? = null,
 ) {
     private val _state = MutableStateFlow(MangaHistoryState())
     val state: StateFlow<MangaHistoryState> = _state.asStateFlow()
@@ -24,9 +26,11 @@ class MangaHistoryViewModel(
 
     fun refresh(query: String = _state.value.searchQuery) {
         val needle = query.trim().lowercase()
-        val entries = db.getHistory(limit = 200)
-            .filter { it.mediaType == MediaType.MANGA }
-            .filter { needle.isEmpty() || it.entryTitle.lowercase().contains(needle) }
+        val entries = sqlDelight.getHistory(
+            mediaType = MediaType.MANGA,
+            limit = 200,
+            extrasStore = extrasStore,
+        ).filter { needle.isEmpty() || it.entryTitle.lowercase().contains(needle) }
         _state.value = MangaHistoryState(searchQuery = query, items = entries)
     }
 
@@ -35,12 +39,12 @@ class MangaHistoryViewModel(
     }
 
     fun removeHistory(historyId: Long) {
-        db.deleteHistoryItem(historyId)
+        sqlDelight.resetHistoryById(MediaType.MANGA, historyId)
         refresh()
     }
 
     fun removeAll() {
-        db.clearHistory()
+        sqlDelight.deleteAllHistory(MediaType.MANGA)
         refresh()
     }
 }

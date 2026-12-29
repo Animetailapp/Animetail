@@ -42,8 +42,9 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Flag
-import androidx.compose.material.icons.filled.FlipToFront
 import androidx.compose.material.icons.filled.MoreVert
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.FlipToBack
 import androidx.compose.material.icons.filled.NewReleases
 import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.Refresh
@@ -94,6 +95,9 @@ import com.animetail.desktop.data.EpisodeItem
 import com.animetail.desktop.data.MediaEntry
 import com.animetail.desktop.data.MediaStatus
 import com.animetail.desktop.data.MediaType
+import com.animetail.desktop.data.getAllAiringTimesByEntryId
+import com.animetail.desktop.data.getChapterItems
+import com.animetail.desktop.data.getEpisodeItems
 import com.animetail.desktop.data.UpdateEntryItem
 import com.animetail.desktop.download.DownloadStatus
 import com.animetail.desktop.download.DownloadTask
@@ -128,6 +132,8 @@ import java.util.Locale
 import eu.kanade.presentation.library.anime.SecretCategoryLock
 import eu.kanade.presentation.updates.UpdatesFilterDialog
 import eu.kanade.presentation.updates.UpdatesFilterState
+import mihon.feature.upcoming.anime.UpcomingAnimeScreen
+import mihon.feature.upcoming.manga.UpcomingMangaScreen
 import eu.kanade.presentation.updates.UpdatesSectionMode
 import eu.kanade.presentation.updates.UpdateTriState
 import eu.kanade.presentation.updates.matchesUpdateTriState
@@ -829,27 +835,28 @@ fun UpdatesScreen(appState: DesktopAppState) {
     val strings = LocalStrings.current
     var activeType by remember { mutableStateOf(MediaType.ANIME) }
     var sectionMode by remember { mutableStateOf(UpdatesSectionMode.RECENT) }
+    var upcomingCalendarMode by remember { mutableStateOf(true) }
     var filterState by remember { mutableStateOf(UpdatesFilterState()) }
     var showFilterDialog by remember { mutableStateOf(false) }
     var selectedItemIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var downloadRevision by remember { mutableStateOf(0) }
     var castQueueDialogItems by remember { mutableStateOf<List<CastQueueItem>?>(null) }
 
-    val dbVersion by appState.db.changes.collectAsState()
+    val dbVersion by appState.sqlDelight.changes.collectAsState()
     val settings by appState.settingsStore.settings.collectAsState()
     val updateProgress by appState.libraryUpdater.progress.collectAsState()
     val downloadQueue by appState.downloadManager.queue.collectAsState()
 
     val categories = remember(dbVersion, activeType) {
-        appState.db.getCategories(activeType)
+        appState.sqlDelight.getCategories(activeType)
     }
 
     val rawUpdates = remember(dbVersion, activeType) {
-        appState.db.getRecentUpdates(activeType, 150)
+        appState.sqlDelight.getRecentUpdates(activeType, 150, appState.extrasStore)
     }
     val secretUnlocked by SecretCategoryLock.unlocked.collectAsState()
     val secretCategoryIds = remember(dbVersion, activeType) {
-        runCatching { appState.db.getSecretCategoryIds(activeType) }.getOrDefault(emptySet())
+        runCatching { appState.sqlDelight.getSecretCategoryIds(activeType) }.getOrDefault(emptySet())
     }
     androidx.compose.runtime.LaunchedEffect(Unit) {
         SecretCategoryLock.onHomeTabShown("UPDATES")
@@ -868,17 +875,19 @@ fun UpdatesScreen(appState: DesktopAppState) {
         val episodesCache = mutableMapOf<Long, Map<Long, EpisodeItem>>()
         val chaptersCache = mutableMapOf<Long, Map<Long, ChapterItem>>()
         rawUpdates.associate { item ->
-            val entry = entryCache.getOrPut(item.entryId) { appState.db.getEntryById(item.entryId) }
+            val entry = entryCache.getOrPut(item.entryId) {
+                appState.sqlDelight.getEntryById(item.entryId, activeType, appState.extrasStore)
+            }
             val meta = if (activeType == MediaType.ANIME) {
                 val epMap = episodesCache.getOrPut(item.entryId) {
-                    appState.db.getEpisodes(item.entryId).associateBy { it.id }
+                    appState.sqlDelight.getEpisodeItems(item.entryId).associateBy { it.id }
                 }
                 val ep = epMap[item.itemId]
                 val downloaded = entry != null && ep != null && appState.downloadManager.isEpisodeDownloaded(entry, ep)
                 UpdateRowMeta(entry = entry, episode = ep, isDownloaded = downloaded)
             } else {
                 val chMap = chaptersCache.getOrPut(item.entryId) {
-                    appState.db.getChapters(item.entryId).associateBy { it.id }
+                    appState.sqlDelight.getChapterItems(item.entryId).associateBy { it.id }
                 }
                 val ch = chMap[item.itemId]
                 val downloaded = entry != null && ch != null && appState.downloadManager.isChapterDownloaded(entry, ch)
@@ -922,8 +931,10 @@ fun UpdatesScreen(appState: DesktopAppState) {
         val today = LocalDate.now(zone)
         val until = today.plusDays(30)
         val nowMillis = System.currentTimeMillis()
-        val airingTimes = runCatching { appState.db.getAllAiringTimes() }.getOrDefault(emptyMap())
-        val entries = appState.db.getLibraryEntries(activeType).filter { entry ->
+        val airingTimes = runCatching {
+            appState.sqlDelight.getAllAiringTimesByEntryId(activeType, appState.extrasStore)
+        }.getOrDefault(emptyMap())
+        val entries = appState.sqlDelight.getLibraryEntries(activeType, appState.extrasStore).filter { entry ->
             if (!secretUnlocked && SecretCategoryLock.isEntryLocked(entry, secretCategoryIds)) return@filter false
             if (!filterState.matchesCategories(entry.categoryIds)) return@filter false
             entry.status == MediaStatus.ONGOING ||
@@ -934,19 +945,20 @@ fun UpdatesScreen(appState: DesktopAppState) {
         }
         val scheduled = entries.flatMap { entry ->
             val releases = if (activeType == MediaType.ANIME) {
-                appState.db.getEpisodes(entry.id).map { ep ->
+                appState.sqlDelight.getEpisodeItems(entry.id).map { ep ->
                     ep.episodeNumber to (
                         ep.dateUploadOverride.takeIf { it > 0L } ?: ep.dateUpload.takeIf { it > 0L } ?: ep.dateFetch
                         )
                 }
             } else {
-                appState.db.getChapters(entry.id).map { ch ->
+                appState.sqlDelight.getChapterItems(entry.id).map { ch ->
                     ch.chapterNumber to (
                         ch.dateUploadOverride.takeIf { it > 0L } ?: ch.dateUpload.takeIf { it > 0L } ?: ch.dateFetch
                         )
                 }
             }
-            val total = appState.db.getTracks(entry.id).maxOfOrNull { it.totalCount.toInt() }
+            val total = appState.sqlDelight.getTracksByEntryId(entry.mediaType, entry.id)
+                .maxOfOrNull { it.totalCount.toInt() }
             val airing = airingTimes[entry.id]
             computeUpcomingReleases(
                 entry = entry,
@@ -1030,7 +1042,7 @@ fun UpdatesScreen(appState: DesktopAppState) {
                     },
                 ) {
                     Icon(
-                        Icons.Default.FlipToFront,
+                        MaterialSymbols.Rounded.FlipToBack,
                         contentDescription = stringRes("action_select_inverse", "Select inverse"),
                     )
                 }
@@ -1038,9 +1050,9 @@ fun UpdatesScreen(appState: DesktopAppState) {
                     onClick = {
                         selectedItems.forEach { item ->
                             if (activeType == MediaType.ANIME) {
-                                appState.db.setEpisodeSeen(item.itemId, true)
+                                appState.sqlDelight.updateEpisodeById(item.itemId, seen = true)
                             } else {
-                                appState.db.setChapterRead(item.itemId, true)
+                                appState.sqlDelight.updateChapterById(item.itemId, read = true)
                             }
                         }
                         selectedItemIds = emptySet()
@@ -1059,9 +1071,9 @@ fun UpdatesScreen(appState: DesktopAppState) {
                     onClick = {
                         selectedItems.forEach { item ->
                             if (activeType == MediaType.ANIME) {
-                                appState.db.setEpisodeSeen(item.itemId, false)
+                                appState.sqlDelight.updateEpisodeById(item.itemId, seen = false)
                             } else {
-                                appState.db.setChapterRead(item.itemId, false)
+                                appState.sqlDelight.updateChapterById(item.itemId, read = false)
                             }
                         }
                         selectedItemIds = emptySet()
@@ -1081,9 +1093,9 @@ fun UpdatesScreen(appState: DesktopAppState) {
                         val mark = selectedItems.any { !it.bookmark }
                         selectedItems.forEach { item ->
                             if (activeType == MediaType.ANIME) {
-                                appState.db.setEpisodeBookmark(item.itemId, mark)
+                                appState.sqlDelight.updateEpisodeById(item.itemId, bookmark = mark)
                             } else {
-                                appState.db.setChapterBookmark(item.itemId, mark)
+                                appState.sqlDelight.updateChapterById(item.itemId, bookmark = mark)
                             }
                         }
                         selectedItemIds = emptySet()
@@ -1099,10 +1111,11 @@ fun UpdatesScreen(appState: DesktopAppState) {
                         val single = selectedItems.first()
                         IconButton(
                             onClick = {
-                                val entry = metaByItemId[single.itemId]?.entry ?: appState.db.getEntryById(single.entryId)
+                                val entry = metaByItemId[single.itemId]?.entry
+                                    ?: appState.sqlDelight.getEntryById(single.entryId, single.mediaType, appState.extrasStore)
                                 val ep = metaByItemId[single.itemId]?.episode
                                 if (entry != null && ep != null) {
-                                    appState.openVideoPicker(entry, ep, appState.db.getEpisodes(entry.id))
+                                    appState.openVideoPicker(entry, ep, appState.sqlDelight.getEpisodeItems(entry.id))
                                     selectedItemIds = emptySet()
                                 }
                             },
@@ -1125,7 +1138,8 @@ fun UpdatesScreen(appState: DesktopAppState) {
                         val byEntry = selectedItems.groupBy { it.entryId }
                         var queuedCount = 0
                         byEntry.forEach { (entryId, items) ->
-                            val entry = appState.db.getEntryById(entryId) ?: return@forEach
+                            val entry = appState.sqlDelight.getEntryById(entryId, activeType, appState.extrasStore)
+                                ?: return@forEach
                             if (activeType == MediaType.ANIME) {
                                 val eps = items.mapNotNull { metaByItemId[it.itemId]?.episode }
                                 if (eps.isNotEmpty()) {
@@ -1280,6 +1294,33 @@ fun UpdatesScreen(appState: DesktopAppState) {
                     }
                 },
             )
+            if (sectionMode == UpdatesSectionMode.UPCOMING) {
+                Spacer(Modifier.weight(1f))
+                FilterChip(
+                    selected = upcomingCalendarMode,
+                    onClick = { upcomingCalendarMode = !upcomingCalendarMode },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = if (upcomingCalendarMode) {
+                                Icons.Default.CalendarMonth
+                            } else {
+                                Icons.Default.Schedule
+                            },
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    },
+                    label = {
+                        Text(
+                            if (upcomingCalendarMode) {
+                                stringRes("label_upcoming", "Upcoming")
+                            } else {
+                                stringRes("action_display_list", "List")
+                            },
+                        )
+                    },
+                )
+            }
         }
 
         if (filterState.isActive) {
@@ -1386,7 +1427,19 @@ fun UpdatesScreen(appState: DesktopAppState) {
         }
 
         if (sectionMode == UpdatesSectionMode.UPCOMING) {
-            if (upcomingGrouped.isEmpty()) {
+            if (upcomingCalendarMode) {
+                if (activeType == MediaType.ANIME) {
+                    UpcomingAnimeScreen(
+                        appState = appState,
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                    )
+                } else {
+                    UpcomingMangaScreen(
+                        appState = appState,
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                    )
+                }
+            } else if (upcomingGrouped.isEmpty()) {
                 EmptyState(
                     icon = Icons.Default.CalendarMonth,
                     title = stringRes("upcoming_guide", "Upcoming Guide"),
@@ -1395,7 +1448,7 @@ fun UpdatesScreen(appState: DesktopAppState) {
             } else {
                 val listState = rememberLazyListState()
                 val today = remember { LocalDate.now() }
-                Box(modifier = Modifier.fillMaxSize()) {
+                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                     LazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxSize(),
@@ -1487,7 +1540,8 @@ fun UpdatesScreen(appState: DesktopAppState) {
                                     }
                                 },
                                 onOpenDetail = {
-                                    val entry = meta?.entry ?: appState.db.getEntryById(item.entryId)
+                                    val entry = meta?.entry
+                                        ?: appState.sqlDelight.getEntryById(item.entryId, item.mediaType, appState.extrasStore)
                                     if (entry != null) {
                                         appState.push(DesktopRoute.Detail(entry))
                                     }
@@ -1501,10 +1555,11 @@ fun UpdatesScreen(appState: DesktopAppState) {
                                         castUpdates(listOf(item))
                                         return@UpdateEntryRow
                                     }
-                                    val entry = meta?.entry ?: appState.db.getEntryById(item.entryId)
+                                    val entry = meta?.entry
+                                        ?: appState.sqlDelight.getEntryById(item.entryId, item.mediaType, appState.extrasStore)
                                     if (entry != null) {
                                         if (item.mediaType == MediaType.ANIME) {
-                                            val eps = appState.db.getEpisodes(entry.id)
+                                            val eps = appState.sqlDelight.getEpisodeItems(entry.id)
                                             val ep = eps.firstOrNull { it.id == item.itemId }
                                             if (ep != null) {
                                                 appState.openPlayer(entry, ep, eps)
@@ -1512,7 +1567,7 @@ fun UpdatesScreen(appState: DesktopAppState) {
                                                 appState.push(DesktopRoute.Detail(entry))
                                             }
                                         } else {
-                                            val chs = appState.db.getChapters(entry.id)
+                                            val chs = appState.sqlDelight.getChapterItems(entry.id)
                                             val ch = chs.firstOrNull { it.id == item.itemId }
                                             if (ch != null) {
                                                 appState.push(DesktopRoute.Reader(entry, ch, chs))
@@ -1524,21 +1579,24 @@ fun UpdatesScreen(appState: DesktopAppState) {
                                 },
                                 onToggleCompleted = {
                                     if (item.mediaType == MediaType.ANIME) {
-                                        appState.db.setEpisodeSeen(item.itemId, !item.completed)
+                                        appState.sqlDelight.updateEpisodeById(item.itemId, seen = !item.completed)
                                     } else {
-                                        appState.db.setChapterRead(item.itemId, !item.completed)
+                                        appState.sqlDelight.updateChapterById(item.itemId, read = !item.completed)
                                     }
                                 },
                                 onToggleBookmark = {
                                     if (item.mediaType == MediaType.ANIME) {
-                                        appState.db.setEpisodeBookmark(item.itemId, !item.bookmark)
+                                        appState.sqlDelight.updateEpisodeById(item.itemId, bookmark = !item.bookmark)
                                     } else {
-                                        appState.db.setChapterBookmark(item.itemId, !item.bookmark)
+                                        appState.sqlDelight.updateChapterById(item.itemId, bookmark = !item.bookmark)
                                     }
                                 },
                                 onToggleFiller = {
                                     if (item.mediaType == MediaType.ANIME) {
-                                        appState.db.setEpisodeFillermark(item.itemId, meta?.isFillermark != true)
+                                        appState.sqlDelight.updateEpisodeById(
+                                            item.itemId,
+                                            fillermark = meta?.isFillermark != true,
+                                        )
                                     }
                                 },
                                 onCast = {

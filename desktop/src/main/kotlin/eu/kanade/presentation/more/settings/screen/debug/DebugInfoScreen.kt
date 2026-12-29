@@ -224,10 +224,10 @@ internal fun buildDebugInfoText(appState: DesktopAppState): String {
                 )
             }",
         )
-        appendLine("Anime library: ${appState.db.getLibraryEntries(MediaType.ANIME).size}")
-        appendLine("Manga library: ${appState.db.getLibraryEntries(MediaType.MANGA).size}")
-        appendLine("Installed extensions: ${appState.db.getInstalledExtensions().size}")
-        appendLine("Extension stores: ${appState.db.getExtensionRepos().size}")
+        appendLine("Anime library: ${appState.sqlDelight.getLibraryEntries(MediaType.ANIME, appState.extrasStore).size}")
+        appendLine("Manga library: ${appState.sqlDelight.getLibraryEntries(MediaType.MANGA, appState.extrasStore).size}")
+        appendLine("Installed extensions: ${appState.extrasStore.getInstalledExtensions().size}")
+        appendLine("Extension stores: ${appState.sqlDelight.getExtensionRepos(extrasStore = appState.extrasStore).size}")
         appendLine("Data directory: ${appState.paths.rootDir.absolutePath}")
     }
 }

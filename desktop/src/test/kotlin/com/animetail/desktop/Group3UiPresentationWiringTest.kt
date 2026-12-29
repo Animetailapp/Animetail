@@ -3,7 +3,8 @@ package com.animetail.desktop
 import com.animetail.desktop.core.AppPaths
 import com.animetail.desktop.core.InjektBootstrap
 import com.animetail.desktop.core.SettingsStore
-import com.animetail.desktop.data.DesktopDatabase
+import com.animetail.desktop.data.AndroidSqlDelightStore
+import com.animetail.desktop.data.DesktopExtrasStore
 import com.animetail.desktop.extensions.ExtensionManager
 import com.animetail.desktop.ui.DesktopRoute
 import eu.kanade.domain.ui.model.ThemeMode
@@ -65,28 +66,33 @@ class Group3UiPresentationWiringTest {
     fun `Group 3A routes and OAuth helpers instantiate cleanly with AppGraph`() {
         InjektBootstrap.initForTest(tempDir)
         val paths = AppPaths(tempDir).also { it.ensureDirectories() }
-        val db = DesktopDatabase(File(tempDir, "group3.db"))
+        val dbDir = File(tempDir, "sql").apply { mkdirs() }
+        val sqlDelight = AndroidSqlDelightStore(dbDir)
+        val extrasStore = DesktopExtrasStore(File(dbDir, "desktop_extras.db"))
         val settingsStore = SettingsStore(paths.settingsFile)
         val extManager = ExtensionManager(
             paths = paths,
-            db = db,
+            sqlDelight = sqlDelight,
+            extrasStore = extrasStore,
             localAnimeDirProvider = { paths.localAnimeDir },
             localMangaDirProvider = { paths.localMangaDir },
         )
         val network = Injekt.get<NetworkHelper>()
-        db.use {
-            AppGraph.reinitializeForTest(paths, db, settingsStore, extManager, network)
-            AppGraph.resolve<MihonViewModelFactory>().shouldNotBeNull()
-            TrackLoginActivity().shouldNotBeNull()
-            DiscordLoginActivity().shouldNotBeNull()
-            GoogleDriveLoginActivity().shouldNotBeNull()
+        sqlDelight.use {
+            extrasStore.use {
+                AppGraph.reinitializeForTest(paths, sqlDelight, extrasStore, settingsStore, extManager, network)
+                AppGraph.resolve<MihonViewModelFactory>().shouldNotBeNull()
+                TrackLoginActivity().shouldNotBeNull()
+                DiscordLoginActivity().shouldNotBeNull()
+                GoogleDriveLoginActivity().shouldNotBeNull()
 
-            DesktopRoute.CustomButtons.shouldNotBeNull()
-            DesktopRoute.ExtensionStores.shouldNotBeNull()
-            DesktopRoute.MpvEditor.shouldNotBeNull()
-            val deepLink = DesktopRoute.DeepLink(DeepLinkScreenType.ANIME, "Frieren")
-            deepLink.type shouldBe DeepLinkScreenType.ANIME
-            deepLink.query shouldBe "Frieren"
+                DesktopRoute.CustomButtons.shouldNotBeNull()
+                DesktopRoute.ExtensionStores.shouldNotBeNull()
+                DesktopRoute.MpvEditor.shouldNotBeNull()
+                val deepLink = DesktopRoute.DeepLink(DeepLinkScreenType.ANIME, "Frieren")
+                deepLink.type shouldBe DeepLinkScreenType.ANIME
+                deepLink.query shouldBe "Frieren"
+            }
         }
     }
 }

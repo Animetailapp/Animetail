@@ -1,9 +1,7 @@
 package tachiyomi.data.entries.anime
 
 import com.animetail.desktop.data.AndroidSqlDelightStore
-import com.animetail.desktop.data.DesktopDatabase
 import com.animetail.desktop.data.DesktopExtrasStore
-import com.animetail.desktop.data.MediaType
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
@@ -14,18 +12,12 @@ import java.util.concurrent.ConcurrentHashMap
 class AnimeRelationRepositoryImpl(
     private val sqlDelight: AndroidSqlDelightStore,
     private val extrasStore: DesktopExtrasStore? = null,
-    private val legacyDb: DesktopDatabase? = null,
 ) : AnimeRelationRepository {
-
-    constructor(db: DesktopDatabase) : this(db.sqlDelight, db.extrasStore, db)
 
     private data class RelationCache(val groups: List<Pair<String, List<Long>>>, val fetchedAt: Long)
 
     private val relations = ConcurrentHashMap<Long, RelationCache>()
     private val changes = MutableStateFlow(0L)
-
-    private fun resolveAnimeId(id: Long): Long =
-        legacyDb?.resolveSqlDelightEntryId(id, MediaType.ANIME) ?: id
 
     override fun subscribeRelatedAnime(animeId: Long): Flow<List<AnimeRelationGroup>> =
         changes.map {
@@ -34,7 +26,7 @@ class AnimeRelationRepositoryImpl(
                 AnimeRelationGroup(
                     name = name,
                     anime = ids.mapNotNull { id ->
-                        sqlDelight.getAnimeById(resolveAnimeId(id))?.toDomainAnime(extrasStore)
+                        sqlDelight.getAnimeById(id)?.toDomainAnime(extrasStore)
                     },
                 )
             }

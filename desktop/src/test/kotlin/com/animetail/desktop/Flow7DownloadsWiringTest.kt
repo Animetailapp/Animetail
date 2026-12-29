@@ -3,7 +3,8 @@ package com.animetail.desktop
 import com.animetail.desktop.core.AppPaths
 import com.animetail.desktop.core.InjektBootstrap
 import com.animetail.desktop.core.SettingsStore
-import com.animetail.desktop.data.DesktopDatabase
+import com.animetail.desktop.data.AndroidSqlDelightStore
+import com.animetail.desktop.data.DesktopExtrasStore
 import com.animetail.desktop.extensions.ExtensionManager
 import com.animetail.desktop.ui.DesktopAppState
 import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadCache
@@ -46,18 +47,22 @@ class Flow7DownloadsWiringTest {
         val tempRoot = Files.createTempDirectory("animetail-flow7-test").toFile()
         val paths = AppPaths(tempRoot)
         InjektBootstrap.init(paths)
-        val db = DesktopDatabase(File(tempRoot, "test.db"))
+        val dbDir = File(tempRoot, "sql").apply { mkdirs() }
+        val sqlDelight = AndroidSqlDelightStore(dbDir)
+        val extrasStore = DesktopExtrasStore(File(dbDir, "desktop_extras.db"))
         try {
             val settingsStore = SettingsStore(paths.settingsFile)
             val extManager = ExtensionManager(
                 paths = paths,
-                db = db,
+                sqlDelight = sqlDelight,
+                extrasStore = extrasStore,
                 localAnimeDirProvider = { paths.localAnimeDir },
                 localMangaDirProvider = { paths.localMangaDir },
             )
             AppGraph.reinitializeForTest(
                 paths = paths,
-                db = db,
+                sqlDelight = sqlDelight,
+                extrasStore = extrasStore,
                 settingsStore = settingsStore,
                 extensionManager = extManager,
                 networkHelper = Injekt.get<NetworkHelper>(),
@@ -121,7 +126,7 @@ class Flow7DownloadsWiringTest {
             assertEquals(200L, mDl.chapterId)
 
             // DesktopAppState wrappers
-            val appState = DesktopAppState(paths, settingsStore, db)
+            val appState = DesktopAppState(paths, settingsStore, sqlDelight, extrasStore)
             try {
                 assertNotNull(appState.animeDownloadManager)
                 assertNotNull(appState.mangaDownloadManager)
@@ -132,7 +137,8 @@ class Flow7DownloadsWiringTest {
                 appState.shutdown()
             }
         } finally {
-            runCatching { db.close() }
+            runCatching { sqlDelight.close() }
+            runCatching { extrasStore.close() }
             runCatching { tempRoot.deleteRecursively() }
         }
     }

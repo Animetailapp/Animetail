@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.Crop
@@ -26,6 +25,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.animetail.desktop.i18n.stringRes
 import eu.kanade.presentation.reader.components.ChapterNavigator
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.automirroredrounded.FormatListBulleted
 
 @Composable
 fun BottomReaderBar(
@@ -104,7 +105,7 @@ fun BottomReaderBar(
                     if ("vc" in enabledButtons && onToggleChapters != null) {
                         IconButton(onClick = onToggleChapters) {
                             Icon(
-                                Icons.AutoMirrored.Filled.FormatListBulleted,
+                                MaterialSymbols.AutoMirroredRounded.FormatListBulleted,
                                 contentDescription = stringRes("action_view_chapters", "View chapters"),
                                 tint = Color.White,
                             )

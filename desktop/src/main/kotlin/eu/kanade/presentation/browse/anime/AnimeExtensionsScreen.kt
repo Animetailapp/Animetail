@@ -199,7 +199,7 @@ fun ExtensionsTab(
     onLanguagesAvailable: (List<String>) -> Unit,
     onLoadingChange: (Boolean) -> Unit = {},
 ) {
-    val dbVersion by appState.db.changes.collectAsState()
+    val dbVersion by appState.sqlDelight.changes.collectAsState()
     val allInstalled by appState.extensionManager.loadedExtensions.collectAsState()
     val settings by appState.settingsStore.settings.collectAsState()
     val scope = rememberCoroutineScope()
@@ -207,7 +207,7 @@ fun ExtensionsTab(
     val listState = rememberLazyListState()
 
     val repos = remember(dbVersion, mediaType) {
-        appState.db.getExtensionRepos().filter { it.mediaType == mediaType }
+        appState.sqlDelight.getExtensionRepos(mediaType, appState.extrasStore)
     }
     val installed = remember(allInstalled, mediaType) {
         allInstalled.filter { it.mediaType == mediaType }.sortedBy { it.name.lowercase(Locale.ROOT) }

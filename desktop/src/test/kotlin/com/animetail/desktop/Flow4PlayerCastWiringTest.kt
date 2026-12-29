@@ -7,8 +7,9 @@ import com.animetail.desktop.core.AppPaths
 import com.animetail.desktop.core.InjektBootstrap
 import com.animetail.desktop.core.PlayerAspectMode
 import com.animetail.desktop.core.SettingsStore
+import com.animetail.desktop.data.AndroidSqlDelightStore
 import com.animetail.desktop.data.CustomButtonItem
-import com.animetail.desktop.data.DesktopDatabase
+import com.animetail.desktop.data.DesktopExtrasStore
 import com.animetail.desktop.data.EpisodeItem
 import com.animetail.desktop.data.MediaEntry
 import com.animetail.desktop.data.MediaType
@@ -80,18 +81,21 @@ class Flow4PlayerCastWiringTest {
         val tempRoot = Files.createTempDirectory("animetail-flow4-test").toFile()
         val paths = AppPaths(tempRoot)
         InjektBootstrap.init(paths)
-        val db = DesktopDatabase(File(tempRoot, "test.db"))
+        val sqlDelight = AndroidSqlDelightStore(tempRoot)
+        val extrasStore = DesktopExtrasStore(File(tempRoot, "desktop_extras.db"))
         try {
             val settingsStore = SettingsStore(paths.settingsFile)
             val extManager = ExtensionManager(
                 paths = paths,
-                db = db,
+                sqlDelight = sqlDelight,
+                extrasStore = extrasStore,
                 localAnimeDirProvider = { paths.localAnimeDir },
                 localMangaDirProvider = { paths.localMangaDir },
             )
             AppGraph.reinitializeForTest(
                 paths = paths,
-                db = db,
+                sqlDelight = sqlDelight,
+                extrasStore = extrasStore,
                 settingsStore = settingsStore,
                 extensionManager = extManager,
                 networkHelper = Injekt.get<NetworkHelper>(),
@@ -132,8 +136,8 @@ class Flow4PlayerCastWiringTest {
             assertNotNull(AppGraph.resolve<LastPlayedVideoStore>())
             assertNotNull(AppGraph.resolve<RememberedTracksStore>())
 
-            // Seed anime, episodes, and custom button in temp DesktopDatabase
-            val animeId = db.upsertEntry(
+            // Seed anime, episodes, and custom button in temp AndroidSqlDelightStore
+            val animeId = sqlDelight.upsertEntry(
                 MediaEntry(
                     mediaType = MediaType.ANIME,
                     sourceId = 42L,
@@ -142,14 +146,14 @@ class Flow4PlayerCastWiringTest {
                     favorite = true,
                 ),
             )
-            db.upsertEpisodes(
+            sqlDelight.upsertEpisodesByAnimeId(
                 animeId,
                 listOf(
                     EpisodeItem(animeId = animeId, url = "/ep/1", name = "Episode 1", episodeNumber = 1.0),
                     EpisodeItem(animeId = animeId, url = "/ep/2", name = "Episode 2", episodeNumber = 2.0),
                 ),
             )
-            db.upsertCustomButton(
+            sqlDelight.upsertCustomButton(
                 CustomButtonItem(name = "Toggle Deband", content = "cycle deband"),
             )
 
@@ -218,7 +222,8 @@ class Flow4PlayerCastWiringTest {
             assertTrue(TorrentStreamService.isTorrentUrl("magnet:?xt=urn:btih:0123456789abcdef"))
             assertEquals(CastPlaybackStatus.DISCONNECTED, CastPlaybackStatus.DISCONNECTED)
         } finally {
-            runCatching { db.close() }
+            runCatching { sqlDelight.close() }
+            runCatching { extrasStore.close() }
             runCatching { tempRoot.deleteRecursively() }
         }
     }

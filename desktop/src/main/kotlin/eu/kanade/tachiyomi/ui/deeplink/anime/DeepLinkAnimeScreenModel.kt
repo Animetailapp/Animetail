@@ -26,13 +26,13 @@ class DeepLinkAnimeScreenModel(
             _state.value = DeepLinkAnimeState.NotFound
             return
         }
-        val byId = trimmed.toLongOrNull()?.let { appState.db.getEntryById(it) }
+        val byId = trimmed.toLongOrNull()?.let { appState.sqlDelight.getEntryById(it, MediaType.ANIME, appState.extrasStore) }
         if (byId != null && byId.mediaType == MediaType.ANIME) {
             _state.value = DeepLinkAnimeState.Resolved(byId.id)
             appState.push(DesktopRoute.Detail(byId))
             return
         }
-        val match = appState.db.getLibraryEntries(MediaType.ANIME)
+        val match = appState.sqlDelight.getLibraryEntries(MediaType.ANIME, appState.extrasStore)
             .firstOrNull { it.effectiveTitle.equals(trimmed, ignoreCase = true) }
         if (match != null) {
             _state.value = DeepLinkAnimeState.Resolved(match.id)

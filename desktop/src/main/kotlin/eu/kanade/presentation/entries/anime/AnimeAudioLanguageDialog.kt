@@ -147,6 +147,7 @@ import com.animetail.desktop.data.EpisodeItem
 import com.animetail.desktop.data.MediaEntry
 import com.animetail.desktop.data.MediaStatus
 import com.animetail.desktop.data.MediaType
+import com.animetail.desktop.data.updateEntryPlayerPrefs
 import com.animetail.desktop.data.TrackItem
 import com.animetail.desktop.data.TrackerIds
 import com.animetail.desktop.download.DownloadStatus
@@ -230,10 +231,11 @@ fun PlayerPrefsDialog(appState: DesktopAppState, entry: MediaEntry, onDismiss: (
         confirmButton = {
             Button(
                 onClick = {
-                    appState.db.updateEntryPlayerPrefs(
-                        entryId = entry.id,
+                    appState.sqlDelight.updateEntryPlayerPrefs(
+                        entry = entry,
                         skipIntroLength = skipIntro.toIntOrNull() ?: 0,
                         audioLanguage = audioLang,
+                        extrasStore = appState.extrasStore,
                     )
                     onDismiss()
                 },

@@ -1,7 +1,8 @@
 package eu.kanade.tachiyomi.data.sync.service
 
 import com.animetail.desktop.core.SettingsStore
-import com.animetail.desktop.data.DesktopDatabase
+import com.animetail.desktop.data.AndroidSqlDelightStore
+import com.animetail.desktop.data.DesktopExtrasStore
 import okhttp3.OkHttpClient
 import java.io.File
 import com.animetail.desktop.network.GoogleDriveSyncService as DesktopGoogleDriveSyncService
@@ -9,7 +10,8 @@ import com.animetail.desktop.network.GoogleDriveSyncService as DesktopGoogleDriv
 class GoogleDriveSyncService(
     client: OkHttpClient,
     private val tokenProvider: () -> String,
-    private val db: DesktopDatabase,
+    private val sqlDelight: AndroidSqlDelightStore,
+    private val extrasStore: DesktopExtrasStore? = null,
     private val tempDir: File,
     private val settingsStore: SettingsStore? = null,
 ) : SyncService {
@@ -19,7 +21,8 @@ class GoogleDriveSyncService(
 
     override suspend fun sync(): Result<String> = delegate.syncNow(
         token = tokenProvider(),
-        db = db,
+        sqlDelight = sqlDelight,
+        extrasStore = extrasStore,
         tempDir = tempDir,
         settingsStore = settingsStore,
     )

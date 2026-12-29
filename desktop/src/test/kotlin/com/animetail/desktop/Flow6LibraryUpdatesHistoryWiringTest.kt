@@ -3,7 +3,8 @@ package com.animetail.desktop
 import com.animetail.desktop.core.AppPaths
 import com.animetail.desktop.core.InjektBootstrap
 import com.animetail.desktop.core.SettingsStore
-import com.animetail.desktop.data.DesktopDatabase
+import com.animetail.desktop.data.AndroidSqlDelightStore
+import com.animetail.desktop.data.DesktopExtrasStore
 import com.animetail.desktop.data.MediaEntry
 import com.animetail.desktop.data.MediaType
 import com.animetail.desktop.extensions.ExtensionManager
@@ -50,20 +51,23 @@ class Flow6LibraryUpdatesHistoryWiringTest {
     @Test
     fun appGraphRunsAll50MigrationsAndResolvesFlow6Services() {
         val tempRoot = Files.createTempDirectory("animetail-flow6-test").toFile()
-        val db = DesktopDatabase(File(tempRoot, "library.db"))
+        val sqlDelight = AndroidSqlDelightStore(tempRoot)
+        val extrasStore = DesktopExtrasStore(File(tempRoot, "desktop_extras.db"))
         try {
             val paths = AppPaths(tempRoot)
             InjektBootstrap.init(paths)
             val settingsStore = SettingsStore(paths.settingsFile)
             val extManager = ExtensionManager(
                 paths = paths,
-                db = db,
+                sqlDelight = sqlDelight,
+                extrasStore = extrasStore,
                 localAnimeDirProvider = { paths.localAnimeDir },
                 localMangaDirProvider = { paths.localMangaDir },
             )
             AppGraph.reinitializeForTest(
                 paths = paths,
-                db = db,
+                sqlDelight = sqlDelight,
+                extrasStore = extrasStore,
                 settingsStore = settingsStore,
                 extensionManager = extManager,
                 networkHelper = Injekt.get<NetworkHelper>(),
@@ -109,7 +113,7 @@ class Flow6LibraryUpdatesHistoryWiringTest {
             val catState = animeCatVm.state.value as AnimeCategoryScreenState.Success
             assertTrue(catState.categories.any { it.name == "Favorites" })
 
-            val animeId = db.upsertEntry(
+            val animeId = sqlDelight.upsertEntry(
                 MediaEntry(
                     mediaType = MediaType.ANIME,
                     sourceId = 1L,
@@ -127,15 +131,20 @@ class Flow6LibraryUpdatesHistoryWiringTest {
             assertTrue(animeLibVm.state.value.selection.isEmpty())
 
             // Verify DesktopAppState factory wrappers work cleanly
-            val appState = DesktopAppState(paths, settingsStore, db)
-            assertNotNull(appState.animeLibraryUpdateJob)
-            assertNotNull(appState.mangaLibraryUpdateJob)
-            assertNotNull(appState.createMigrateAnimeViewModel())
-            assertNotNull(appState.createMigrateMangaViewModel())
-            assertNotNull(appState.createUpcomingAnimeViewModel())
-            assertNotNull(appState.createUpcomingMangaViewModel())
+            val appState = DesktopAppState(paths, settingsStore, sqlDelight, extrasStore)
+            try {
+                assertNotNull(appState.animeLibraryUpdateJob)
+                assertNotNull(appState.mangaLibraryUpdateJob)
+                assertNotNull(appState.createMigrateAnimeViewModel())
+                assertNotNull(appState.createMigrateMangaViewModel())
+                assertNotNull(appState.createUpcomingAnimeViewModel())
+                assertNotNull(appState.createUpcomingMangaViewModel())
+            } finally {
+                appState.shutdown()
+            }
         } finally {
-            runCatching { db.close() }
+            runCatching { sqlDelight.close() }
+            runCatching { extrasStore.close() }
             runCatching { tempRoot.deleteRecursively() }
         }
     }

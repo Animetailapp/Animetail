@@ -1,7 +1,6 @@
 package tachiyomi.data.updates.manga
 
 import com.animetail.desktop.data.AndroidSqlDelightStore
-import com.animetail.desktop.data.DesktopDatabase
 import com.animetail.desktop.data.DesktopExtrasStore
 import com.animetail.desktop.data.MediaType
 import kotlinx.coroutines.flow.Flow
@@ -14,8 +13,6 @@ class MangaUpdatesRepositoryImpl(
     private val sqlDelight: AndroidSqlDelightStore,
     private val extrasStore: DesktopExtrasStore? = null,
 ) : MangaUpdatesRepository {
-
-    constructor(db: DesktopDatabase) : this(db.sqlDelight, db.extrasStore)
 
     override suspend fun awaitWithRead(read: Boolean, after: Long, limit: Long): List<MangaUpdatesWithRelations> =
         query(after, limit).filter { it.read == read }

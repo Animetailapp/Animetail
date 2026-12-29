@@ -220,7 +220,7 @@ internal fun ClearDatabaseDialog(
     var excludeWithReadOrHistory by remember { mutableStateOf(true) }
     var refreshTick by remember { mutableIntStateOf(0) }
     val counts = remember(activeType, refreshTick) {
-        appState.db.getNonLibrarySourceCounts(activeType)
+        appState.sqlDelight.getNonLibrarySourceCounts(activeType)
     }
     var selected by remember(activeType, refreshTick) { mutableStateOf<Set<Long>>(emptySet()) }
     val scrollState = rememberScrollState()
@@ -327,7 +327,7 @@ internal fun ClearDatabaseDialog(
                 enabled = selected.isNotEmpty(),
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
                 onClick = {
-                    val deleted = appState.db.clearEntriesBySource(
+                    val deleted = appState.sqlDelight.clearEntriesBySource(
                         mediaType = activeType,
                         sourceIds = selected.toList(),
                         excludeWithReadOrHistory = excludeWithReadOrHistory,

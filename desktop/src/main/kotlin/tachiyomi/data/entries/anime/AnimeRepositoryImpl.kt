@@ -2,7 +2,6 @@ package tachiyomi.data.entries.anime
 
 import aniyomi.domain.anime.SeasonAnime
 import com.animetail.desktop.data.AndroidSqlDelightStore
-import com.animetail.desktop.data.DesktopDatabase
 import com.animetail.desktop.data.DesktopExtrasStore
 import com.animetail.desktop.data.MediaType
 import eu.kanade.tachiyomi.animesource.model.AnimeUpdateStrategy
@@ -17,16 +16,10 @@ import tachiyomi.domain.source.anime.model.DeletableAnime
 class AnimeRepositoryImpl(
     private val sqlDelight: AndroidSqlDelightStore,
     private val extrasStore: DesktopExtrasStore? = null,
-    private val legacyDb: DesktopDatabase? = null,
 ) : AnimeRepository {
 
-    constructor(db: DesktopDatabase) : this(db.sqlDelight, db.extrasStore, db)
-
-    private fun resolveAnimeId(id: Long): Long =
-        legacyDb?.resolveSqlDelightEntryId(id, MediaType.ANIME) ?: id
-
     override suspend fun getAnimeById(id: Long): Anime {
-        val row = sqlDelight.getAnimeById(resolveAnimeId(id))
+        val row = sqlDelight.getAnimeById(id)
             ?: throw NoSuchElementException("Anime $id not found")
         return row.toDomainAnime(extrasStore)
     }
@@ -79,7 +72,7 @@ class AnimeRepositoryImpl(
         }
 
     override suspend fun getDuplicateLibraryAnime(id: Long, title: String): List<Anime> =
-        sqlDelight.getDuplicateLibraryAnime(resolveAnimeId(id), title).map { it.toDomainAnime(extrasStore) }
+        sqlDelight.getDuplicateLibraryAnime(id, title).map { it.toDomainAnime(extrasStore) }
 
     override suspend fun getUpcomingAnime(
         statuses: Set<Long>,
@@ -102,17 +95,16 @@ class AnimeRepositoryImpl(
     }
 
     override suspend fun setAnimeCategories(animeId: Long, categoryIds: List<Long>) {
-        sqlDelight.setEntryCategoriesById(MediaType.ANIME, resolveAnimeId(animeId), categoryIds)
+        sqlDelight.setEntryCategoriesById(MediaType.ANIME, animeId, categoryIds)
     }
 
     override suspend fun insertAnime(anime: Anime): Long =
         sqlDelight.insertAnimeRow(anime.toDesktopEntry())
 
     override suspend fun updateAnime(update: AnimeUpdate): Boolean {
-        val resolvedId = resolveAnimeId(update.id)
-        sqlDelight.getAnimeById(resolvedId) ?: return false
+        sqlDelight.getAnimeById(update.id) ?: return false
         sqlDelight.updateAnimeRowById(
-            animeId = resolvedId,
+            animeId = update.id,
             source = update.source,
             url = update.url,
             artist = update.artist,
@@ -136,7 +128,7 @@ class AnimeRepositoryImpl(
             calculateInterval = update.fetchInterval?.toLong(),
             version = update.version,
             fetchType = update.fetchType,
-            parentId = update.parentId?.let { resolveAnimeId(it) },
+            parentId = update.parentId,
             seasonFlags = update.seasonFlags,
             seasonNumber = update.seasonNumber,
             seasonSourceOrder = update.seasonSourceOrder,
@@ -154,7 +146,7 @@ class AnimeRepositoryImpl(
         animeUpdates.all { updateAnime(it) }
 
     override suspend fun getAnimeSeasonsById(parentId: Long): List<SeasonAnime> {
-        val children = sqlDelight.getChildrenByParentId(resolveAnimeId(parentId))
+        val children = sqlDelight.getChildrenByParentId(parentId)
         if (children.isEmpty()) return emptyList()
         val ids = children.map { it._id }
         val episodesByAnime = sqlDelight.getEpisodesByAnimeIds(ids)
@@ -179,7 +171,7 @@ class AnimeRepositoryImpl(
         sqlDelight.changes.map { getAnimeSeasonsById(parentId) }
 
     override suspend fun removeParentIdByIds(animeIds: List<Long>) {
-        sqlDelight.removeParentIdByIds(animeIds.map { resolveAnimeId(it) })
+        sqlDelight.removeParentIdByIds(animeIds)
     }
 
     override fun getDeletableParentAnime(): Flow<List<DeletableAnime>> =
@@ -196,5 +188,5 @@ class AnimeRepositoryImpl(
         }
 
     override suspend fun getChildrenByParentId(parentId: Long): List<Anime> =
-        sqlDelight.getChildrenByParentId(resolveAnimeId(parentId)).map { it.toDomainAnime(extrasStore) }
+        sqlDelight.getChildrenByParentId(parentId).map { it.toDomainAnime(extrasStore) }
 }

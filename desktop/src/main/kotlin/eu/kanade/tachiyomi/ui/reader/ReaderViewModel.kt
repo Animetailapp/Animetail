@@ -38,7 +38,7 @@ class ReaderViewModel(
     }
 
     fun saveProgress(chapterId: Long, pageIndex: Int, read: Boolean) {
-        appState.db.updateChapterProgress(
+        appState.sqlDelight.updateChapterProgress(
             chapterId = chapterId,
             lastPageRead = pageIndex.toLong(),
             read = read,

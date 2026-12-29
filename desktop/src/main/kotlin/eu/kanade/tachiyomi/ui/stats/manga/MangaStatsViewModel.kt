@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.ui.stats.manga
 
-import com.animetail.desktop.data.DesktopDatabase
+import com.animetail.desktop.data.AndroidSqlDelightStore
+import com.animetail.desktop.data.DesktopExtrasStore
 import com.animetail.desktop.data.MediaType
 import eu.kanade.presentation.more.stats.StatsScreenState
 import eu.kanade.presentation.more.stats.data.StatsData
@@ -9,7 +10,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 class MangaStatsViewModel(
-    private val db: DesktopDatabase,
+    private val sqlDelight: AndroidSqlDelightStore,
+    private val extrasStore: DesktopExtrasStore? = null,
     private val downloadedCountProvider: () -> Int = { 0 },
     private val trackerCountProvider: () -> Int = { 0 },
 ) {
@@ -24,7 +26,7 @@ class MangaStatsViewModel(
     }
 
     fun refresh() {
-        val summary = db.computeStats(MediaType.MANGA)
+        val summary = sqlDelight.computeStats(MediaType.MANGA, extrasStore)
         val localCount = summary.sourceCounts[0L] ?: 0
         _totalPagesRead.value = summary.totalPagesRead
         _state.value = StatsScreenState.SuccessManga(

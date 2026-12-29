@@ -4,7 +4,8 @@ import aniyomi.core.common.torrent.TorrentPreferences
 import com.animetail.desktop.core.AppPaths
 import com.animetail.desktop.core.InjektBootstrap
 import com.animetail.desktop.core.SettingsStore
-import com.animetail.desktop.data.DesktopDatabase
+import com.animetail.desktop.data.AndroidSqlDelightStore
+import com.animetail.desktop.data.DesktopExtrasStore
 import com.animetail.desktop.data.MediaEntry
 import com.animetail.desktop.data.MediaType
 import com.animetail.desktop.extensions.ExtensionManager
@@ -86,27 +87,31 @@ class AppGraphFoundationTest {
     @TempDir
     lateinit var tempDir: File
 
-    private fun bootstrap(): DesktopDatabase {
+    private fun bootstrap(): Pair<AndroidSqlDelightStore, DesktopExtrasStore> {
         InjektBootstrap.initForTest(tempDir)
         val paths = AppPaths(tempDir)
-        val db = DesktopDatabase(File(tempDir, "foundation.db"))
+        val dbDir = File(tempDir, "sql").apply { mkdirs() }
+        val sqlDelight = AndroidSqlDelightStore(dbDir)
+        val extrasStore = DesktopExtrasStore(File(dbDir, "desktop_extras.db"))
         val settingsStore = SettingsStore(paths.settingsFile)
         val extManager = ExtensionManager(
             paths = paths,
-            db = db,
+            sqlDelight = sqlDelight,
+            extrasStore = extrasStore,
             localAnimeDirProvider = { paths.localAnimeDir },
             localMangaDirProvider = { paths.localMangaDir },
         )
         val network = Injekt.get<NetworkHelper>()
-        AppGraph.reinitializeForTest(paths, db, settingsStore, extManager, network)
-        return db
+        AppGraph.reinitializeForTest(paths, sqlDelight, extrasStore, settingsStore, extManager, network)
+        return sqlDelight to extrasStore
     }
 
     @Test
     fun `AppGraph initializes and resolves prefs, storage, handlers, repos, and interactors`() {
-        val db = bootstrap()
-        db.use {
-            AppGraph.isInitialized shouldBe true
+        val (sqlDelight, extrasStore) = bootstrap()
+        sqlDelight.use {
+            extrasStore.use {
+                AppGraph.isInitialized shouldBe true
             AppGraph.registeredPreferencesCount shouldBeGreaterThanOrEqual 25
             AppGraph.registeredRepositoriesCount shouldBeGreaterThanOrEqual 30
             AppGraph.registeredInteractorsCount shouldBeGreaterThanOrEqual 150
@@ -141,8 +146,8 @@ class AppGraphFoundationTest {
             // Storage & DB Handlers & Repositories
             AppGraph.resolve<FolderProvider>().shouldNotBeNull()
             AppGraph.resolve<StorageManager>().shouldNotBeNull()
-            AppGraph.resolve<DatabaseBindings>().sqlDelight shouldBe db.sqlDelight
-            AppGraph.resolve<DatabaseBindings>().extrasStore shouldBe db.extrasStore
+            AppGraph.resolve<DatabaseBindings>().sqlDelight shouldBe sqlDelight
+            AppGraph.resolve<DatabaseBindings>().extrasStore shouldBe extrasStore
             AppGraph.resolve<DatabaseRepository>().shouldNotBeNull()
             AppGraph.resolve<AnimeRepository>().shouldNotBeNull()
             AppGraph.resolve<MangaRepository>().shouldNotBeNull()
@@ -159,14 +164,16 @@ class AppGraphFoundationTest {
             AppGraph.resolve<CustomButtonRepository>().shouldNotBeNull()
             AppGraph.resolve<EpisodeSegmentRepository>().shouldNotBeNull()
             AppGraph.resolve<GetApplicationRelease>().shouldNotBeNull()
+            }
         }
     }
 
     @Test
     fun `Android repositories and interactors perform real DB round-trips`() = runBlocking {
-        val db = bootstrap()
+        val (db, extras) = bootstrap()
         db.use {
-            val animeId = db.upsertEntry(
+            extras.use {
+                val animeId = db.upsertEntry(
                 MediaEntry(
                     mediaType = MediaType.ANIME,
                     sourceId = 100L,
@@ -198,6 +205,7 @@ class AppGraphFoundationTest {
             AppGraph.resolve<GetMangaCategories>().await().any { it.name == "Reading" } shouldBe true
 
             // Custom Buttons
+            val initialBtnCount = AppGraph.resolve<GetCustomButtons>().getAll().size
             AppGraph.resolve<CreateCustomButton>().await(
                 name = "Skip OP",
                 content = "seek 85",
@@ -205,10 +213,10 @@ class AppGraphFoundationTest {
                 onStartup = "",
             )
             val buttons = AppGraph.resolve<GetCustomButtons>().getAll()
-            buttons.shouldHaveSize(1)
-            buttons.first().name shouldBe "Skip OP"
-            AppGraph.resolve<DeleteCustomButton>().await(buttons.first().id)
-            AppGraph.resolve<GetCustomButtons>().getAll().shouldHaveSize(0)
+            buttons.shouldHaveSize(initialBtnCount + 1)
+            val skipBtn = buttons.first { it.name == "Skip OP" }
+            AppGraph.resolve<DeleteCustomButton>().await(skipBtn.id)
+            AppGraph.resolve<GetCustomButtons>().getAll().shouldHaveSize(initialBtnCount)
 
             // Tracks
             AppGraph.resolve<UpsertAnimeTrack>().await(
@@ -248,6 +256,7 @@ class AppGraphFoundationTest {
                 ),
             )
             AppGraph.resolve<GetEpisodeSegments>().await(42L).shouldHaveSize(1)
+            }
         }
     }
 }

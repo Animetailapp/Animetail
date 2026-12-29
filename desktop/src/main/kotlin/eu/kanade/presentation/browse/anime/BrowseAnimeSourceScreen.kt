@@ -37,19 +37,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CollectionsBookmark
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DynamicFeed
-import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
@@ -62,7 +57,6 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material.icons.filled.ViewModule
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.outlined.DoneAll
@@ -130,6 +124,7 @@ import com.animetail.desktop.core.LibraryDisplayMode
 import com.animetail.desktop.data.FeedSavedSearchItem
 import com.animetail.desktop.data.MediaEntry
 import com.animetail.desktop.data.MediaType
+import com.animetail.desktop.data.setFavoriteByEntry
 import com.animetail.desktop.extensions.DesktopSourceDescriptor
 import com.animetail.desktop.extensions.ExtensionRepoService
 import com.animetail.desktop.extensions.LoadedApkExtension
@@ -198,6 +193,13 @@ import eu.kanade.presentation.browse.manga.components.BrowseMangaSourceListItem
 import eu.kanade.presentation.browse.manga.components.BrowseMangaSourceToolbar
 import eu.kanade.presentation.browse.BrowseSourceLoadingItem
 import eu.kanade.presentation.browse.SOURCE_BADGE_COLORS
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.automirroredrounded.ViewList
+import mihon.icons.materialsymbols.rounded.Bookmark
+import mihon.icons.materialsymbols.rounded.BookmarkAdd
+import mihon.icons.materialsymbols.rounded.Error
+import mihon.icons.materialsymbols.rounded.Favorite
+import mihon.icons.materialsymbols.rounded.ViewModule
 
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -210,7 +212,8 @@ fun SourceCatalogScreen(
     val scope = rememberCoroutineScope()
     val strings = LocalStrings.current
     val prefsContext = remember { Injekt.get<Context>() }
-    val dbVersion by appState.db.changes.collectAsState()
+    val dbVersion by appState.sqlDelight.changes.collectAsState()
+    val extrasVersion by appState.extrasStore.changes.collectAsState()
     val settings by appState.settingsStore.settings.collectAsState()
     val displayMode = settings.libraryDisplayMode
 
@@ -233,10 +236,11 @@ fun SourceCatalogScreen(
     val listState = rememberLazyListState()
 
     val favoriteKeys = remember(dbVersion) {
-        appState.db.getLibraryEntries().mapTo(hashSetOf()) { Triple(it.mediaType, it.sourceId, it.url) }
+        appState.sqlDelight.getLibraryEntries(extrasStore = appState.extrasStore)
+            .mapTo(hashSetOf()) { Triple(it.mediaType, it.sourceId, it.url) }
     }
-    val savedSearches = remember(dbVersion, source.id, source.mediaType) {
-        appState.db.getFeedItems().filter { it.sourceId == source.id && it.mediaType == source.mediaType }
+    val savedSearches = remember(extrasVersion, source.id, source.mediaType) {
+        appState.extrasStore.getFeedItems().filter { it.sourceId == source.id && it.mediaType == source.mediaType }
     }
 
     val sourceBaseUrl = remember(source.id, source.mediaType) {
@@ -350,9 +354,9 @@ fun SourceCatalogScreen(
     }
 
     fun toggleFavorite(entry: MediaEntry, isFav: Boolean) {
-        val persistedId = appState.db.upsertEntry(entry)
+        appState.sqlDelight.upsertEntry(entry)
         val nextFav = !isFav
-        appState.db.setFavorite(persistedId, nextFav)
+        appState.sqlDelight.setFavoriteByEntry(entry, nextFav)
         appState.showMessage(
             if (nextFav) {
                 "${entry.title} — ${strings.getOrDefault("in_library", "In library")}"
@@ -395,9 +399,9 @@ fun SourceCatalogScreen(
                         IconButton(onClick = { showDisplayMenu = true }) {
                             Icon(
                                 imageVector = if (displayMode == LibraryDisplayMode.LIST) {
-                                    Icons.AutoMirrored.Filled.ViewList
+                                    MaterialSymbols.AutoMirroredRounded.ViewList
                                 } else {
-                                    Icons.Default.ViewModule
+                                    MaterialSymbols.Rounded.ViewModule
                                 },
                                 contentDescription = stringRes("action_display_mode", "Display mode"),
                             )
@@ -448,7 +452,7 @@ fun SourceCatalogScreen(
                             DropdownMenuItem(
                                 text = { Text(stringRes("desktop_save_search", "Save search")) },
                                 leadingIcon = {
-                                    Icon(Icons.Default.BookmarkAdd, contentDescription = null)
+                                    Icon(MaterialSymbols.Rounded.BookmarkAdd, contentDescription = null)
                                 },
                                 onClick = {
                                     showOverflowMenu = false
@@ -463,7 +467,7 @@ fun SourceCatalogScreen(
                                     )
                                 },
                                 leadingIcon = {
-                                    Icon(Icons.Default.Bookmark, contentDescription = null)
+                                    Icon(MaterialSymbols.Rounded.Bookmark, contentDescription = null)
                                 },
                                 onClick = {
                                     showOverflowMenu = false
@@ -553,7 +557,7 @@ fun SourceCatalogScreen(
                     },
                     leadingIcon = {
                         Icon(
-                            imageVector = Icons.Default.Favorite,
+                            imageVector = MaterialSymbols.Rounded.Favorite,
                             contentDescription = null,
                             modifier = Modifier.size(FilterChipDefaults.IconSize),
                         )
@@ -603,7 +607,7 @@ fun SourceCatalogScreen(
                     onClick = { showSavedSearchesDialog = true },
                     leadingIcon = {
                         Icon(
-                            imageVector = Icons.Default.Bookmark,
+                            imageVector = MaterialSymbols.Rounded.Bookmark,
                             contentDescription = null,
                             modifier = Modifier.size(FilterChipDefaults.IconSize),
                         )
@@ -624,7 +628,7 @@ fun SourceCatalogScreen(
                     onClick = { showSaveSearchDialog = true },
                     leadingIcon = {
                         Icon(
-                            imageVector = Icons.Default.BookmarkAdd,
+                            imageVector = MaterialSymbols.Rounded.BookmarkAdd,
                             contentDescription = null,
                             modifier = Modifier.size(FilterChipDefaults.IconSize),
                         )
@@ -645,7 +649,7 @@ fun SourceCatalogScreen(
                                 contentDescription = stringRes("action_delete", "Delete"),
                                 modifier = Modifier
                                     .size(16.dp)
-                                    .clickable { appState.db.deleteFeedItem(saved.id) },
+                                    .clickable { appState.extrasStore.deleteFeedItem(saved.id) },
                             )
                         },
                     )
@@ -662,7 +666,7 @@ fun SourceCatalogScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Error,
+                        imageVector = MaterialSymbols.Rounded.Error,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.error,
                         modifier = Modifier.size(40.dp),
@@ -796,7 +800,7 @@ fun SourceCatalogScreen(
             defaultName = defaultName,
             initialQuery = query,
             onSave = { trimmedName, trimmedQuery ->
-                appState.db.upsertFeedItem(
+                appState.extrasStore.upsertFeedItem(
                     FeedSavedSearchItem(
                         mediaType = source.mediaType,
                         sourceId = source.id,
@@ -884,7 +888,7 @@ fun SourceCatalogScreen(
                                                     )
                                                 }
                                             }
-                                            IconButton(onClick = { appState.db.deleteFeedItem(saved.id) }) {
+                                            IconButton(onClick = { appState.extrasStore.deleteFeedItem(saved.id) }) {
                                                 Icon(
                                                     Icons.Default.Delete,
                                                     contentDescription = stringRes("action_delete", "Delete"),
@@ -917,7 +921,7 @@ fun SourceCatalogScreen(
 
     if (showFiltersDialog) {
         val saveToFeed: (String) -> Unit = { savedName ->
-            appState.db.upsertFeedItem(
+            appState.extrasStore.upsertFeedItem(
                 FeedSavedSearchItem(
                     mediaType = source.mediaType,
                     sourceId = source.id,

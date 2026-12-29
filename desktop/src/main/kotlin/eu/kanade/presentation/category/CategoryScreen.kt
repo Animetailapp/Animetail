@@ -163,14 +163,14 @@ fun CategoriesManagerScreen(
     embedded: Boolean = false,
 ) {
     var activeType by remember(initialType) { mutableStateOf(initialType) }
-    val dbVersion by appState.db.changes.collectAsState()
+    val dbVersion by appState.sqlDelight.changes.collectAsState()
     var showCreateDialog by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<CategoryItem?>(null) }
     var deleteTarget by remember { mutableStateOf<CategoryItem?>(null) }
     val listState = rememberLazyListState()
 
     val categories = remember(dbVersion, activeType) {
-        appState.db.getCategories(activeType)
+        appState.sqlDelight.getCategories(activeType)
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -222,7 +222,7 @@ fun CategoriesManagerScreen(
                             onMoveUp = { swapCategoryOrder(appState, categories, index, index - 1) },
                             onMoveDown = { swapCategoryOrder(appState, categories, index, index + 1) },
                             onToggleHidden = {
-                                appState.db.setCategoryHidden(category.id, !category.hidden)
+                                appState.sqlDelight.setCategoryHiddenById(activeType, category.id, !category.hidden)
                             },
                             onRename = { renameTarget = category },
                             onDelete = {
@@ -246,7 +246,7 @@ fun CategoriesManagerScreen(
         CategoryCreateDialog(
             onDismissRequest = { showCreateDialog = false },
             onCreate = { name ->
-                appState.db.upsertCategory(activeType, name, order = categories.size.toLong())
+                appState.sqlDelight.upsertCategory(activeType, name, order = categories.size.toLong())
             },
         )
     }
@@ -256,7 +256,7 @@ fun CategoriesManagerScreen(
             currentName = cat.name,
             onDismissRequest = { renameTarget = null },
             onRename = { newName ->
-                appState.db.renameCategory(cat.id, newName)
+                appState.sqlDelight.renameCategoryById(activeType, cat.id, newName)
             },
         )
     }
@@ -266,7 +266,7 @@ fun CategoriesManagerScreen(
             categoryName = cat.name,
             onDismissRequest = { deleteTarget = null },
             onDelete = {
-                appState.db.deleteCategory(cat.id)
+                appState.sqlDelight.deleteCategoryById(activeType, cat.id)
             },
         )
     }
@@ -316,13 +316,6 @@ internal fun swapCategoryOrder(
     val reordered = categories.toMutableList()
     val item = reordered.removeAt(fromIndex)
     reordered.add(toIndex, item)
-    reordered.forEachIndexed { idx, cat ->
-        appState.db.upsertCategory(
-            mediaType = cat.mediaType,
-            name = cat.name,
-            order = idx.toLong(),
-            flags = cat.flags,
-            notify = idx == reordered.lastIndex,
-        )
-    }
+    val mediaType = reordered.firstOrNull()?.mediaType ?: return
+    appState.sqlDelight.updateCategoryOrders(mediaType, reordered.map { it.id })
 }
