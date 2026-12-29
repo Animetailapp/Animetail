@@ -931,7 +931,7 @@ compose.desktop {
             packageVersion = "0.21.2"
             description = "Animetail Desktop — Anime & Manga player and reader"
             vendor = "Animetail"
-            modules("java.sql", "java.naming", "java.instrument", "java.management", "jdk.unsupported", "jdk.zipfs")
+            modules("java.sql", "java.naming", "java.instrument", "java.management", "java.net.http", "jdk.unsupported", "jdk.zipfs")
 
             windows {
                 menuGroup = "Animetail"

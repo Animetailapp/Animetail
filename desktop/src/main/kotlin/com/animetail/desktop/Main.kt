@@ -833,18 +833,34 @@ fun main(args: Array<String>) {
                             val stackText = remember(activeCrash) {
                                 activeCrash.formattedMessage + "\n\n" + activeCrash.stackTraceToString().take(8000)
                             }
-                            CrashScreen(
-                                exceptionText = stackText,
-                                onRestartClick = { appState.clearCrash() },
-                                onCopyClick = {
-                                    runCatching {
-                                        java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(
-                                            java.awt.datatransfer.StringSelection(stackText),
-                                            null,
-                                        )
-                                    }
-                                },
-                            )
+                            DesktopWindowFrame(
+                                window = window,
+                                windowState = windowState,
+                                appState = appState,
+                                settings = settings,
+                                isDarkTheme = isDarkTheme,
+                                isFullscreen = isFullscreen,
+                                isWindowVisible = isWindowVisible,
+                                lastFloatingBounds = lastFloatingBounds,
+                                useNativeWindowsFrame = useNativeWindowsFrame,
+                                onCloseRequest = handleCloseRequest,
+                            ) {
+                                CrashScreen(
+                                    exceptionText = stackText,
+                                    onRestartClick = {
+                                        appState.clearCrash()
+                                        appState.navigateRoot(DesktopRoute.Home)
+                                    },
+                                    onCopyClick = {
+                                        runCatching {
+                                            java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(
+                                                java.awt.datatransfer.StringSelection(stackText),
+                                                null,
+                                            )
+                                        }
+                                    },
+                                )
+                            }
                         } else {
                             DesktopWindowFrame(
                                 window = window,
