@@ -1,6 +1,8 @@
 package eu.kanade.presentation.more.settings.screen
 
 import androidx.compose.animation.animateColorAsState
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.automirroredrounded.Help
 import mihon.icons.simpleicons.Discord
 import mihon.icons.simpleicons.Github
 import mihon.icons.simpleicons.SimpleIcons
@@ -521,6 +523,29 @@ fun SettingsScreen(appState: DesktopAppState, initialCategory: String? = null) {
                             stringRes(selectedCategory.titleKey, selectedCategory.titleFallback),
                             style = MaterialTheme.typography.titleLarge,
                         )
+                    },
+                    actions = {
+                        val helpUrl = when (selectedCategory) {
+                            SettingsCategory.TRACKERS -> "https://aniyomi.org/help/guides/tracking/"
+                            SettingsCategory.DATA -> "https://aniyomi.org/docs/faq/storage"
+                            else -> null
+                        }
+                        if (helpUrl != null) {
+                            IconButton(
+                                onClick = {
+                                    runCatching {
+                                        if (java.awt.Desktop.isDesktopSupported()) {
+                                            java.awt.Desktop.getDesktop().browse(java.net.URI(helpUrl))
+                                        }
+                                    }
+                                },
+                            ) {
+                                Icon(
+                                    imageVector = MaterialSymbols.AutoMirroredRounded.Help,
+                                    contentDescription = stringRes("tracking_guide", "Help"),
+                                )
+                            }
+                        }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = MaterialTheme.colorScheme.surface,
