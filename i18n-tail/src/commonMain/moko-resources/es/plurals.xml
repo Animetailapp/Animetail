@@ -4,6 +4,10 @@
     <item quantity="one">Reintentando %1$d página fallida…</item>
     <item quantity="other">Reintentando %1$d páginas fallidas…</item>
   </plurals>
+  <plurals name="notification_new_episodes_downloaded">
+    <item quantity="one">%1$d episodio nuevo descargado</item>
+    <item quantity="other">%1$d episodios nuevos descargados</item>
+  </plurals>
   <plurals name="pref_download_slots_any_source_summary">
     <item quantity="one">Se descarga %1$d episodio a la vez</item>
     <item quantity="other">Se descargan hasta %1$d episodios al mismo tiempo, de cualquier fuente</item>

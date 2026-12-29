@@ -81,7 +81,7 @@ fun HeroMediaCarousel(
             val item = displayList[page]
             HeroMediaBanner(
                 title = item.title,
-                genres = item.genres.ifBlank { item.subtitle },
+                genres = item.genres.ifBlank { item.subtitleText() },
                 synopsis = item.synopsis,
                 rating = item.rating,
                 coverUrl = item.coverUrl,

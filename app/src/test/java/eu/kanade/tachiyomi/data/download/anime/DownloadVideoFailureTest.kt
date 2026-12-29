@@ -4,6 +4,9 @@ import eu.kanade.tachiyomi.animesource.model.Hoster
 import eu.kanade.tachiyomi.network.HttpException
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.Arguments
 import org.junit.jupiter.params.provider.MethodSource
@@ -36,6 +39,17 @@ class DownloadVideoFailureTest {
     @MethodSource("labels")
     fun `names a video by its hoster and title`(hosterName: String, videoTitle: String, label: String) {
         assertEquals(label, videoLabel(hosterName, videoTitle))
+    }
+
+    @ParameterizedTest(name = "{2} is from {0}")
+    @MethodSource("labels")
+    fun `a label can always be from its own hoster`(hosterName: String, videoTitle: String, label: String) {
+        assertTrue(canBeFromHoster(label, hosterName))
+    }
+
+    @Test
+    fun `a label isn't from a hoster it doesn't name`() {
+        assertFalse(canBeFromHoster("SUB Mp4Upload", "Mega"))
     }
 
     @ParameterizedTest(name = "{1}")

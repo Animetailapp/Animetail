@@ -43,6 +43,10 @@ class GesturePreferences(
 
     fun longPressGesture() = preferenceStore.getEnum("pref_long_press_gesture", LongPressGesture.Screenshot)
 
+    // Pinch
+
+    fun pinchToZoom() = preferenceStore.getBoolean("pref_gesture_pinch_to_zoom", true)
+
     // Media controls
 
     fun mediaPreviousGesture() = preferenceStore.getEnum("pref_media_previous", SingleActionGesture.Switch)
