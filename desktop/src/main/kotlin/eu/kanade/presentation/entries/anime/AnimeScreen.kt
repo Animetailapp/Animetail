@@ -1486,11 +1486,36 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
                     val displayedSeasons = seasons
                         .filter { !seasonUnseenOnly || it.unreadOrUnseenCount > 0 }
                         .let { list ->
-                            val sorted = if (seasonSortByTitle) {
-                                list.sortedBy { it.effectiveTitle.lowercase(Locale.ROOT) }
+                            val sortMode = if (seasonSortByTitle) {
+                                tachiyomi.domain.entries.anime.model.Anime.SEASON_SORT_ALPHABET
                             } else {
-                                list.sortedBy { it.seasonNumber }
+                                tachiyomi.domain.entries.anime.model.Anime.SEASON_SORT_SEASON
                             }
+                            val sortAnime = tachiyomi.domain.entries.anime.model.Anime.create().copy(
+                                seasonFlags = sortMode,
+                            )
+                            val comparator = tachiyomi.domain.items.season.service.getSeasonSortComparator(sortAnime)
+                            val paired = list.map { s ->
+                                s to aniyomi.domain.anime.SeasonAnime(
+                                    anime = tachiyomi.domain.entries.anime.model.Anime.create().copy(
+                                        id = s.id,
+                                        source = s.sourceId,
+                                        ogTitle = s.effectiveTitle,
+                                        seasonNumber = s.seasonNumber,
+                                        favorite = s.favorite,
+                                        url = s.url,
+                                        thumbnailUrl = s.thumbnailUrl,
+                                    ),
+                                    totalCount = s.totalCount.toLong(),
+                                    seenCount = (s.totalCount - s.unreadOrUnseenCount).coerceAtLeast(0).toLong(),
+                                    bookmarkCount = if (s.hasBookmarked) 1L else 0L,
+                                    fillermarkCount = 0L,
+                                    latestUpload = s.latestItemDate,
+                                    fetchedAt = s.lastUpdatedAt,
+                                    lastSeen = s.lastReadAt,
+                                )
+                            }
+                            val sorted = paired.sortedWith { a, b -> comparator.compare(a.second, b.second) }.map { it.first }
                             if (seasonSortAsc) sorted else sorted.reversed()
                         }
                     item {
