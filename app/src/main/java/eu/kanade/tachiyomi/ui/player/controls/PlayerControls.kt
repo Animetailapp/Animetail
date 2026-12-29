@@ -65,6 +65,7 @@ import androidx.constraintlayout.compose.Dimension
 import dev.vivvvek.seeker.Segment
 import eu.kanade.presentation.more.settings.screen.player.custombutton.getButtons
 import eu.kanade.presentation.theme.playerRippleConfiguration
+import eu.kanade.tachiyomi.ui.main.MainActivity
 import eu.kanade.tachiyomi.ui.player.CastManager
 import eu.kanade.tachiyomi.ui.player.Dialogs
 import eu.kanade.tachiyomi.ui.player.Panels
@@ -637,6 +638,7 @@ fun PlayerControls(
         val dismissSheet by viewModel.dismissSheet.collectAsState()
         val subtitles by viewModel.subtitleTracks.collectAsState()
         val selectedSubtitles by viewModel.selectedSubtitles.collectAsState()
+        val onlineSubtitles by viewModel.onlineSubtitlesState.collectAsState()
         val audioTracks by viewModel.audioTracks.collectAsState()
         val selectedAudio by viewModel.selectedAudio.collectAsState()
         val isLoadingHosters by viewModel.isLoadingHosters.collectAsState()
@@ -663,6 +665,14 @@ fun PlayerControls(
             selectedSubtitles = selectedSubtitles.toList().toImmutableList(),
             onAddSubtitle = viewModel::addSubtitle,
             onSelectSubtitle = viewModel::selectSub,
+            onlineSubtitles = onlineSubtitles,
+            onOpenOnlineSubtitles = viewModel::openOnlineSubtitles,
+            onSearchOnlineSubtitles = viewModel::searchOnlineSubtitles,
+            onPickOnlineSubtitle = viewModel::pickOnlineSubtitle,
+            onOpenOnlineSubtitleSettings = {
+                viewModel.showSheet(Sheets.None)
+                context.startActivity(MainActivity.subtitleSettingsIntent(context))
+            },
             audioTracks = audioTracks.toImmutableList(),
             selectedAudio = selectedAudio,
             onAddAudio = viewModel::addAudio,

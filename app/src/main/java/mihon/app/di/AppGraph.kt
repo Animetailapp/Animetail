@@ -92,6 +92,7 @@ import eu.kanade.tachiyomi.data.library.manga.MangaMetadataUpdateJob
 import eu.kanade.tachiyomi.data.notification.NotificationReceiver
 import eu.kanade.tachiyomi.data.opdetect.OpeningEndingDetectionJob
 import eu.kanade.tachiyomi.data.saver.ImageSaver
+import eu.kanade.tachiyomi.data.subtitle.OnlineSubtitles
 import eu.kanade.tachiyomi.data.sync.SyncDataJob
 import eu.kanade.tachiyomi.data.sync.SyncManager
 import eu.kanade.tachiyomi.data.track.TrackerManager
@@ -282,6 +283,7 @@ interface AppGraph : ViewModelGraph {
     val decoderPreferences: DecoderPreferences
     val audioPreferences: AudioPreferences
     val subtitlePreferences: SubtitlePreferences
+    val onlineSubtitles: OnlineSubtitles
     val torrentPreferences: TorrentPreferences
     val connectionsPreferences: ConnectionsPreferences
     val syncPreferences: SyncPreferences

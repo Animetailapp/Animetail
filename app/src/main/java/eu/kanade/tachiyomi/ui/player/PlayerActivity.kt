@@ -1725,16 +1725,22 @@ class PlayerActivity : BaseActivity() {
         }
     }
 
-    private fun setupTracks() {
+    private suspend fun setupTracks() {
         if (player.isExiting) return
         viewModel.isLoadingTracks.update { _ -> true }
 
         val audioTracks = viewModel.currentVideo.value?.audioTracks?.takeIf { it.isNotEmpty() }
         val subtitleTracks = viewModel.currentVideo.value?.subtitleTracks?.takeIf { it.isNotEmpty() }
 
+        val playbackId = viewModel.playbackId
+        val onlineSubtitle = viewModel.findStoredOnlineSubtitle()
+        // The player can be closed, or play another video, while the storage is read
+        if (player.isExiting || viewModel.playbackId != playbackId) return
+
         // If no external audio or subtitle tracks are present, loadTracks() won't be
         // called and we need to call onFinishLoadingTracks() manually
         if (audioTracks == null && subtitleTracks == null) {
+            onlineSubtitle?.let(viewModel::addStoredOnlineSubtitle)
             viewModel.onFinishLoadingTracks()
             return
         }
@@ -1749,6 +1755,7 @@ class PlayerActivity : BaseActivity() {
             subtitleTracks?.forEach { sub ->
                 executeMPVCommand(arrayOf("sub-add", sub.url, "auto", sub.lang))
             }
+            onlineSubtitle?.let(viewModel::addStoredOnlineSubtitle)
         } finally {
             if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) viewModel.resumeStallWatchdog()
         }
