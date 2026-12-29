@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreTime
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
@@ -42,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import eu.kanade.tachiyomi.ui.player.PlayerViewModel.VideoTrack
 import kotlinx.collections.immutable.ImmutableList
 import tachiyomi.i18n.aniyomi.AYMR
+import tachiyomi.i18n.tail.TLMR
 import tachiyomi.presentation.core.apple.AppleTypography
 import tachiyomi.presentation.core.apple.AppleTypography.tabular
 import tachiyomi.presentation.core.apple.applePressable
@@ -55,6 +57,7 @@ fun SubtitlesSheet(
     selectedTracks: ImmutableList<Int>,
     onSelect: (Int) -> Unit,
     onAddSubtitle: () -> Unit,
+    onSearchOnline: () -> Unit,
     onOpenSubtitleSettings: () -> Unit,
     onOpenSubtitleDelay: () -> Unit,
     onDismissRequest: () -> Unit,
@@ -103,6 +106,11 @@ fun SubtitlesSheet(
             AddTrackRow(
                 title = stringResource(AYMR.strings.player_sheets_add_ext_sub),
                 onClick = onAddSubtitle,
+            )
+            AddTrackRow(
+                title = stringResource(TLMR.strings.online_subtitles_search),
+                onClick = onSearchOnline,
+                icon = Icons.Default.Search,
             )
         },
         track = { track ->

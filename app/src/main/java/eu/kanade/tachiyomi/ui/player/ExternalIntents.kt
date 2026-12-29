@@ -1,7 +1,9 @@
 package eu.kanade.tachiyomi.ui.player
 
 import android.app.Application
+import android.content.ClipData
 import android.content.ComponentName
+import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -16,6 +18,7 @@ import eu.kanade.domain.track.anime.service.DelayedAnimeTrackingUpdateJob
 import eu.kanade.domain.track.anime.store.DelayedAnimeTrackingStore
 import eu.kanade.domain.track.service.TrackPreferences
 import eu.kanade.tachiyomi.animesource.AnimeSource
+import eu.kanade.tachiyomi.animesource.model.Track
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.data.connections.discord.DiscordRPCService
@@ -32,6 +35,7 @@ import eu.kanade.tachiyomi.ui.player.loader.EpisodeLoader
 import eu.kanade.tachiyomi.ui.player.loader.HosterLoader
 import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
 import eu.kanade.tachiyomi.ui.player.utils.resumePositionMs
+import eu.kanade.tachiyomi.util.storage.getUriCompat
 import eu.kanade.tachiyomi.util.system.LocaleHelper
 import eu.kanade.tachiyomi.util.system.isOnline
 import eu.kanade.tachiyomi.util.system.toast
@@ -150,6 +154,7 @@ class ExternalIntents(context: Context) {
                 setDataAndTypeAndNormalize(videoUrl, getMime(videoUrl))
                 addExtrasAndFlags(false, this)
                 addVideoHeaders(false, video, this)
+                addSubtitles(context, video)
             }
         } else {
             getIntentForPackage(pkgName, context, videoUrl, video)
@@ -251,12 +256,12 @@ class ExternalIntents(context: Context) {
             videoHeaders(video)?.forEach { (name, value) -> headers.putString(name, value) }
 
             val localLangName = LocaleHelper.getSimpleLocaleDisplayName()
-            video.subtitleTracks.firstOrNull {
-                it.lang.contains(localLangName, true)
-            }?.let {
-                putExtra("subtitle", it.url)
-            } ?: video.subtitleTracks.firstOrNull()?.let {
-                putExtra("subtitle", it.url)
+            val subtitles = readableSubtitles(context, video)
+            val subtitle = subtitles.firstOrNull { (track, _) -> track.lang.contains(localLangName, true) }
+                ?: subtitles.firstOrNull()
+            subtitle?.let { (_, subtitleUri) ->
+                putExtra("subtitle", subtitleUri.toString())
+                grantReadAccess(context, listOf(subtitleUri))
             }
 
             putExtra("android.media.intent.extra.HTTP_HEADERS", headers)
@@ -283,23 +288,52 @@ class ExternalIntents(context: Context) {
             setDataAndType(uri, "video/*")
             addExtrasAndFlags(true, this)
             addVideoHeaders(true, video, this)
+            addSubtitles(context, video)
+        }
+    }
 
-            // Add support for Subtitles to external players
+    private fun Intent.addSubtitles(context: Context, video: Video) {
+        val localLangName = LocaleHelper.getSimpleLocaleDisplayName()
+        val subtitles = readableSubtitles(context, video)
+        val subtitleUris = subtitles.map { (_, uri) -> uri }
+        val requestedSubtitle = subtitles.firstOrNull { (track, _) -> track.lang.contains(localLangName, true) }
+            ?: subtitles.firstOrNull()
+        val requestedUri = requestedSubtitle?.second
+        grantReadAccess(context, subtitleUris)
 
-            val localLangName = LocaleHelper.getSimpleLocaleDisplayName()
-            val langIndex = video.subtitleTracks.indexOfFirst {
-                it.lang.contains(localLangName, true)
-            }
-            val requestedLanguage = if (langIndex == -1) 0 else langIndex
-            val requestedUrl = video.subtitleTracks.getOrNull(requestedLanguage)?.url
+        // Just, Next, MX Player, mpv
+        putExtra("subs", subtitleUris.toTypedArray())
+        putExtra("subs.name", subtitles.map { (track, _) -> track.lang }.toTypedArray())
+        putExtra("subs.enable", requestedUri?.let { arrayOf(it) } ?: emptyArray())
 
-            // Just, Next, MX Player, mpv
-            putExtra("subs", video.subtitleTracks.map { it.url.toUri() }.toTypedArray())
-            putExtra("subs.name", video.subtitleTracks.map { it.lang }.toTypedArray())
-            putExtra("subs.enable", requestedUrl?.let { arrayOf(it.toUri()) } ?: emptyArray())
+        // VLC - seems to only work for local sub files
+        requestedUri?.let { putExtra("subtitles_location", it.toString()) }
+    }
 
-            // VLC - seems to only work for local sub files
-            requestedUrl?.let { putExtra("subtitles_location", it) }
+    // Leaves out the subtitles that can't be shared: the player couldn't open them, and Android can refuse
+    // to launch an intent with a file link.
+    private fun readableSubtitles(context: Context, video: Video): List<Pair<Track, Uri>> =
+        video.subtitleTracks.mapNotNull { track -> readableSubtitleUri(context, track.url)?.let { track to it } }
+
+    // Extensions may save the subtitles in the app's private storage, where other apps can't read them.
+    private fun readableSubtitleUri(context: Context, url: String): Uri? {
+        val uri = url.toUri()
+        if (uri.scheme != ContentResolver.SCHEME_FILE) return uri
+        val path = uri.path ?: return null
+        return try {
+            File(path).getUriCompat(context)
+        } catch (e: IllegalArgumentException) {
+            logcat(LogPriority.WARN, e) { "Skipped a subtitle that can't be shared with the external player" }
+            null
+        }
+    }
+
+    // The read flag of an intent covers its data and clip data, but not the links in its extras.
+    private fun Intent.grantReadAccess(context: Context, uris: List<Uri>) {
+        val shared = uris.filter { it.authority == context.packageName + ".provider" }
+        if (shared.isEmpty()) return
+        clipData = ClipData.newUri(context.contentResolver, "subtitles", shared.first()).apply {
+            shared.drop(1).forEach { addItem(ClipData.Item(it)) }
         }
     }
 
@@ -400,7 +434,10 @@ class ExternalIntents(context: Context) {
         if (videoUrl.scheme !in setOf("http", "https") || url.isLoopbackUrl()) return null
         val headers = videoHeaders(video) ?: return null
         val requiredHeaders = Headers.Builder().apply { headers.forEach { (name, value) -> add(name, value) } }.build()
-        return VideoCacheProxy.headerProxy(appContext).proxyUrl(url, requiredHeaders = requiredHeaders)?.toUri()
+        // Without a key the proxy can't tell it's a whole video, and slow hosts would get a single connection.
+        // The hoster isn't known here; its host keeps apart servers that name their videos the same.
+        val cacheKey = VideoCacheProxy.cacheKey(source.id, episode.url, videoUrl.host.orEmpty(), video.videoTitle)
+        return VideoCacheProxy.headerProxy(appContext).proxyUrl(url, cacheKey, requiredHeaders)?.toUri()
     }
 
     // Extensions may name headers in lower case, as OkHttp accepts, but some players only look
@@ -445,6 +482,8 @@ class ExternalIntents(context: Context) {
             VLC_PLAYER -> ComponentName(packageName, "$packageName.gui.video.VideoPlayerActivity")
 
             MPV_KT, MPV_KT_PREVIEW -> ComponentName(packageName, "live.mehiz.mpvkt.ui.player.PlayerActivity")
+
+            MPV_RX, MPV_RX_PLAY_STORE -> ComponentName(packageName, "app.gyrolet.mpvrx.ui.player.PlayerActivity")
 
             MPV_REMOTE -> ComponentName(packageName, "$packageName.MainActivity")
 
@@ -698,7 +737,7 @@ class ExternalIntents(context: Context) {
     companion object {
         // What hosts answer to an expired or revoked link. Others, like 416 or 429, don't mean a new
         // link would help.
-        private val EXPIRED_LINK_CODES = setOf(401, 403, 404, 410)
+        private val EXPIRED_LINK_CODES = setOf(400, 401, 403, 404, 410)
 
         @Volatile
         private var instance: ExternalIntents? = null
@@ -730,6 +769,8 @@ const val MX_PLAYER_PRO = "com.mxtech.videoplayer.pro"
 const val VLC_PLAYER = "org.videolan.vlc"
 const val MPV_KT = "live.mehiz.mpvkt"
 const val MPV_KT_PREVIEW = "live.mehiz.mpvkt.preview"
+const val MPV_RX = "app.gyrolet.mpvrx"
+const val MPV_RX_PLAY_STORE = "com.gyrolet.mpvrx"
 const val MPV_REMOTE = "com.husudosu.mpvremote"
 const val JUST_PLAYER = "com.brouken.player"
 const val NEXT_PLAYER = "dev.anilbeesetti.nextplayer"

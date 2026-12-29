@@ -22,6 +22,8 @@ import eu.kanade.tachiyomi.ui.player.MPV_KT
 import eu.kanade.tachiyomi.ui.player.MPV_KT_PREVIEW
 import eu.kanade.tachiyomi.ui.player.MPV_PLAYER
 import eu.kanade.tachiyomi.ui.player.MPV_REMOTE
+import eu.kanade.tachiyomi.ui.player.MPV_RX
+import eu.kanade.tachiyomi.ui.player.MPV_RX_PLAY_STORE
 import eu.kanade.tachiyomi.ui.player.MX_PLAYER
 import eu.kanade.tachiyomi.ui.player.MX_PLAYER_FREE
 import eu.kanade.tachiyomi.ui.player.MX_PLAYER_PRO
@@ -697,6 +699,8 @@ val externalPlayers = listOf(
     VLC_PLAYER,
     MPV_KT,
     MPV_KT_PREVIEW,
+    MPV_RX,
+    MPV_RX_PLAY_STORE,
     MPV_REMOTE,
     JUST_PLAYER,
     NEXT_PLAYER,
