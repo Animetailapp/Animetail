@@ -92,7 +92,7 @@ class ChapterLoader(
             chapterName = dbChapter.name,
             chapterScanlator = dbChapter.scanlator,
             chapterUrl = dbChapter.url,
-            mangaTitle = manga.ogTitle,
+            mangaTitle = manga.title,
             source = source,
         )
         return when {
