@@ -10,8 +10,11 @@ import eu.kanade.tachiyomi.source.model.MangasPage
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.model.SManga
+import mihon.core.archive.ArchiveReader
+import mihon.core.archive.EpubReader
 import tachiyomi.source.local.filter.manga.MangaOrderBy
 import tachiyomi.source.local.io.manga.LocalMangaSourceFileSystem
+import tachiyomi.source.local.metadata.fillMetadata
 import java.io.File
 
 class LocalMangaSource(
@@ -66,6 +69,21 @@ class LocalMangaSource(
                 chapter_number = ch.chapterNumber.toFloat()
                 scanlator = ch.scanlator
                 date_upload = ch.dateUpload
+
+                val file = File(ch.url)
+                if (file.isFile && file.extension.equals("epub", ignoreCase = true)) {
+                    val hadCustomName = ch.name != file.nameWithoutExtension
+                    val existingScanlator = ch.scanlator
+                    val existingDate = ch.dateUpload
+                    runCatching {
+                        EpubReader(ArchiveReader(file)).use { epub ->
+                            epub.fillMetadata(manga, this)
+                        }
+                    }
+                    if (hadCustomName) name = ch.name
+                    if (!existingScanlator.isNullOrBlank()) scanlator = existingScanlator
+                    if (existingDate != file.lastModified()) date_upload = existingDate
+                }
             }
         }
 
