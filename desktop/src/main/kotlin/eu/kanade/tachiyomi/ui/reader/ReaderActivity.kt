@@ -146,6 +146,7 @@ import com.animetail.desktop.ui.DesktopAppState
 import com.animetail.desktop.ui.components.DesktopVerticalScrollbar
 import com.animetail.desktop.ui.components.EmptyState
 import com.animetail.desktop.ui.components.LoadingState
+import com.animetail.desktop.ui.components.openUrlInBrowser
 import com.animetail.desktop.ui.components.pickFileSuspend
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage as DomainReaderPage
@@ -1345,6 +1346,43 @@ fun MangaReaderScreen(
                 onNextChapter = { nextChapter?.let { currentChapter = it } },
                 onPageChange = { currentPage = it },
                 onOpenPageActions = { actionTargetPage = pages.getOrNull(currentPage.coerceIn(0, pages.lastIndex)) },
+                enabledButtons = settings.readerBottomButtons,
+                cropEnabled = settings.readerCropBorders,
+                doublePages = effectiveReaderMode == ReaderMode.DOUBLE_PAGE,
+                onToggleChapters = { showChaptersPanel = !showChaptersPanel },
+                onClickWebView = if (entry.url.startsWith("http")) {
+                    { openUrlInBrowser(entry.url) }
+                } else {
+                    null
+                },
+                onClickShare = if (entry.url.startsWith("http")) {
+                    {
+                        runCatching {
+                            Toolkit.getDefaultToolkit().systemClipboard.setContents(
+                                StringSelection(entry.url),
+                                null,
+                            )
+                        }
+                        appState.showMessage(strings.getOrDefault("action_copy_to_clipboard", "Copied"))
+                    }
+                } else {
+                    null
+                },
+                onClickReadingMode = { showModeMenu = true },
+                onClickCropBorder = {
+                    appState.settingsStore.update { it.copy(readerCropBorders = !it.readerCropBorders) }
+                },
+                onClickPageLayout = {
+                    val next = when (settings.readerPageLayout) {
+                        "SINGLE_PAGE" -> "DOUBLE_PAGES"
+                        "DOUBLE_PAGES" -> "AUTOMATIC"
+                        else -> "SINGLE_PAGE"
+                    }
+                    appState.settingsStore.update {
+                        it.copy(readerExtra = it.readerExtra.copy(readerPageLayout = next))
+                    }
+                },
+                onClickShiftPage = { shiftDoublePage = !shiftDoublePage },
             )
         }
 

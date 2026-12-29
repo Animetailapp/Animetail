@@ -1,11 +1,19 @@
 package eu.kanade.presentation.reader.appbars
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.AutoStories
+import androidx.compose.material.icons.filled.Crop
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -31,6 +39,16 @@ fun BottomReaderBar(
     onNextChapter: () -> Unit,
     onPageChange: (Int) -> Unit,
     onOpenPageActions: () -> Unit,
+    enabledButtons: Set<String> = setOf("rm", "rot", "cro", "pl"),
+    cropEnabled: Boolean = false,
+    doublePages: Boolean = false,
+    onToggleChapters: (() -> Unit)? = null,
+    onClickWebView: (() -> Unit)? = null,
+    onClickShare: (() -> Unit)? = null,
+    onClickReadingMode: (() -> Unit)? = null,
+    onClickCropBorder: (() -> Unit)? = null,
+    onClickPageLayout: (() -> Unit)? = null,
+    onClickShiftPage: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     Surface(
@@ -38,35 +56,116 @@ fun BottomReaderBar(
         contentColor = Color.White,
         modifier = modifier.fillMaxWidth(),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            ChapterNavigator(
-                currentPage = currentPage,
-                totalPages = totalPages,
-                pageIndicatorLabel = pageIndicatorLabel,
-                isRtl = isRtl,
-                hasPrevChapter = hasPrevChapter,
-                hasNextChapter = hasNextChapter,
-                onPrevChapter = onPrevChapter,
-                onNextChapter = onNextChapter,
-                onPageChange = onPageChange,
-                modifier = Modifier.weight(1f),
-            )
-            IconButton(onClick = onOpenPageActions) {
-                Icon(
-                    Icons.Default.MoreVert,
-                    contentDescription = stringRes("pref_reader_actions", "Page actions"),
-                    tint = Color.White,
+        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                ChapterNavigator(
+                    currentPage = currentPage,
+                    totalPages = totalPages,
+                    pageIndicatorLabel = pageIndicatorLabel,
+                    isRtl = isRtl,
+                    hasPrevChapter = hasPrevChapter,
+                    hasNextChapter = hasNextChapter,
+                    onPrevChapter = onPrevChapter,
+                    onNextChapter = onNextChapter,
+                    onPageChange = onPageChange,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(onClick = onOpenPageActions) {
+                    Icon(
+                        Icons.Default.MoreVert,
+                        contentDescription = stringRes("pref_reader_actions", "Page actions"),
+                        tint = Color.White,
+                    )
+                }
+                Text(
+                    "A/D · Ctrl+Scroll · +/- · F · M · Esc",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.White.copy(alpha = 0.6f),
                 )
             }
-            Text(
-                "A/D · Ctrl+Scroll · +/- · F · M · Esc",
-                style = MaterialTheme.typography.bodySmall,
-                color = Color.White.copy(alpha = 0.6f),
-            )
+            // Android ReaderBottomButton bar ("rot" omitted on desktop as windows do not rotate)
+            val showAnyButton = ("vc" in enabledButtons && onToggleChapters != null) ||
+                ("wb" in enabledButtons && onClickWebView != null) ||
+                ("sh" in enabledButtons && onClickShare != null) ||
+                ("rm" in enabledButtons && onClickReadingMode != null) ||
+                ("cro" in enabledButtons && onClickCropBorder != null) ||
+                ("pl" in enabledButtons && onClickPageLayout != null) ||
+                (doublePages && onClickShiftPage != null)
+            if (showAnyButton) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if ("vc" in enabledButtons && onToggleChapters != null) {
+                        IconButton(onClick = onToggleChapters) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.FormatListBulleted,
+                                contentDescription = stringRes("action_view_chapters", "View chapters"),
+                                tint = Color.White,
+                            )
+                        }
+                    }
+                    if ("wb" in enabledButtons && onClickWebView != null) {
+                        IconButton(onClick = onClickWebView) {
+                            Icon(
+                                Icons.Outlined.Public,
+                                contentDescription = stringRes("action_open_in_web_view", "Open in WebView"),
+                                tint = Color.White,
+                            )
+                        }
+                    }
+                    if ("sh" in enabledButtons && onClickShare != null) {
+                        IconButton(onClick = onClickShare) {
+                            Icon(
+                                Icons.Default.Share,
+                                contentDescription = stringRes("action_share", "Share"),
+                                tint = Color.White,
+                            )
+                        }
+                    }
+                    if ("rm" in enabledButtons && onClickReadingMode != null) {
+                        IconButton(onClick = onClickReadingMode) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.MenuBook,
+                                contentDescription = stringRes("viewer", "Reading mode"),
+                                tint = Color.White,
+                            )
+                        }
+                    }
+                    if ("cro" in enabledButtons && onClickCropBorder != null) {
+                        IconButton(onClick = onClickCropBorder) {
+                            Icon(
+                                Icons.Default.Crop,
+                                contentDescription = stringRes("pref_crop_borders", "Crop borders"),
+                                tint = if (cropEnabled) MaterialTheme.colorScheme.primary else Color.White,
+                            )
+                        }
+                    }
+                    if ("pl" in enabledButtons && onClickPageLayout != null) {
+                        IconButton(onClick = onClickPageLayout) {
+                            Icon(
+                                Icons.Default.AutoStories,
+                                contentDescription = stringRes("page_layout", "Page layout"),
+                                tint = Color.White,
+                            )
+                        }
+                    }
+                    if (doublePages && onClickShiftPage != null) {
+                        IconButton(onClick = onClickShiftPage) {
+                            Icon(
+                                Icons.Outlined.SwapHoriz,
+                                contentDescription = stringRes("shift_double_pages", "Shift double pages"),
+                                tint = Color.White,
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
