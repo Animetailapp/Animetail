@@ -491,14 +491,18 @@ class ReplacementParityGroup4DTest {
             kotlinx.serialization.builtins.ListSerializer(NetworkLegacyExtension.serializer()),
             legacyExt,
         )
-        org.junit.jupiter.api.assertThrows<kotlinx.serialization.SerializationException> {
-            service.decodeIndexBytesForTest(
-                rawBytes = numericIdJson.toByteArray(Charsets.UTF_8),
-                url = "https://legacy.example/index.min.json",
-                baseUrl = "https://legacy.example",
-                mediaType = MediaType.MANGA,
-            )
-        }
+        // Both numeric ("id":123, Android NetworkLegacyExtension.Source.id: Long)
+        // and string ("id":"123") JSON forms now decode cleanly via FlexibleStringSerializer.
+        val decodedNumericLegacy = service.decodeIndexBytesForTest(
+            rawBytes = numericIdJson.toByteArray(Charsets.UTF_8),
+            url = "https://legacy.example/index.min.json",
+            baseUrl = "https://legacy.example",
+            mediaType = MediaType.MANGA,
+        )
+        assertEquals(1, decodedNumericLegacy.size)
+        assertEquals("Legacy Ext", decodedNumericLegacy.first().name)
+        assertEquals("123", decodedNumericLegacy.first().sources.first().id)
+
         val stringIdJson = numericIdJson.replace("\"id\":123", "\"id\":\"123\"")
         val decodedLegacy = service.decodeIndexBytesForTest(
             rawBytes = stringIdJson.toByteArray(Charsets.UTF_8),

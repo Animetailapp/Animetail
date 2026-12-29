@@ -5,10 +5,17 @@ import com.animetail.desktop.data.MediaType
 import com.animetail.desktop.i18n.LocaleManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromByteArray
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonDecoder
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -34,10 +41,29 @@ data class RemoteExtensionEntry(
     val iconUrl: String = "",
 )
 
+internal object FlexibleStringSerializer : KSerializer<String> {
+    override val descriptor: SerialDescriptor =
+        PrimitiveSerialDescriptor("FlexibleString", PrimitiveKind.STRING)
+
+    override fun deserialize(decoder: Decoder): String {
+        return if (decoder is JsonDecoder) {
+            val element = decoder.decodeJsonElement()
+            if (element is JsonPrimitive) element.contentOrNull.orEmpty() else element.toString()
+        } else {
+            decoder.decodeString()
+        }
+    }
+
+    override fun serialize(encoder: Encoder, value: String) {
+        encoder.encodeString(value)
+    }
+}
+
 @Serializable
 data class RemoteSourceInfo(
     val name: String = "",
     val lang: String = "",
+    @Serializable(with = FlexibleStringSerializer::class)
     val id: String = "",
     val baseUrl: String = "",
 )
@@ -391,36 +417,52 @@ class ExtensionRepoService(
         iconUrl = ext.resources.iconUrl,
     )
 
-    private fun decodeMangaStore(bytes: ByteArray): Pair<List<RemoteExtensionEntry>?, String?> {
-        val store = runCatching { protoBuf.decodeFromByteArray<ProtoMangaStoreIndex>(bytes) }.getOrNull()
+    private data class StoreDecodeResult(
+        val entries: List<RemoteExtensionEntry>? = null,
+        val redirectUrl: String? = null,
+        val error: Throwable? = null,
+    )
+
+    private fun decodeMangaStore(bytes: ByteArray): StoreDecodeResult {
+        var firstError: Throwable? = null
+        val store = runCatching { protoBuf.decodeFromByteArray<ProtoMangaStoreIndex>(bytes) }
+            .onFailure { firstError = it }
+            .getOrNull()
         val exts = store?.extensionList?.extensions
         if (!exts.isNullOrEmpty()) {
-            return exts.map(::mapMangaExtension).filter { it.pkg.isNotBlank() } to null
+            return StoreDecodeResult(entries = exts.map(::mapMangaExtension).filter { it.pkg.isNotBlank() })
         }
         if (!store?.extensionListUrl.isNullOrBlank()) {
-            return null to store.extensionListUrl
+            return StoreDecodeResult(redirectUrl = store.extensionListUrl)
         }
-        val standalone = runCatching { protoBuf.decodeFromByteArray<ProtoMangaExtensionList>(bytes) }.getOrNull()
+        val standalone = runCatching { protoBuf.decodeFromByteArray<ProtoMangaExtensionList>(bytes) }
+            .onFailure { if (firstError == null) firstError = it }
+            .getOrNull()
         if (!standalone?.extensions.isNullOrEmpty()) {
-            return standalone.extensions.map(::mapMangaExtension).filter { it.pkg.isNotBlank() } to null
+            return StoreDecodeResult(entries = standalone.extensions.map(::mapMangaExtension).filter { it.pkg.isNotBlank() })
         }
-        return null to null
+        return StoreDecodeResult(error = firstError)
     }
 
-    private fun decodeAnimeStore(bytes: ByteArray): Pair<List<RemoteExtensionEntry>?, String?> {
-        val store = runCatching { protoBuf.decodeFromByteArray<ProtoAnimeStoreIndex>(bytes) }.getOrNull()
+    private fun decodeAnimeStore(bytes: ByteArray): StoreDecodeResult {
+        var firstError: Throwable? = null
+        val store = runCatching { protoBuf.decodeFromByteArray<ProtoAnimeStoreIndex>(bytes) }
+            .onFailure { firstError = it }
+            .getOrNull()
         val exts = store?.extensionList?.extensions
         if (!exts.isNullOrEmpty()) {
-            return exts.map(::mapAnimeExtension).filter { it.pkg.isNotBlank() } to null
+            return StoreDecodeResult(entries = exts.map(::mapAnimeExtension).filter { it.pkg.isNotBlank() })
         }
         if (!store?.extensionListUrl.isNullOrBlank()) {
-            return null to store.extensionListUrl
+            return StoreDecodeResult(redirectUrl = store.extensionListUrl)
         }
-        val standalone = runCatching { protoBuf.decodeFromByteArray<ProtoAnimeExtensionList>(bytes) }.getOrNull()
+        val standalone = runCatching { protoBuf.decodeFromByteArray<ProtoAnimeExtensionList>(bytes) }
+            .onFailure { if (firstError == null) firstError = it }
+            .getOrNull()
         if (!standalone?.extensions.isNullOrEmpty()) {
-            return standalone.extensions.map(::mapAnimeExtension).filter { it.pkg.isNotBlank() } to null
+            return StoreDecodeResult(entries = standalone.extensions.map(::mapAnimeExtension).filter { it.pkg.isNotBlank() })
         }
-        return null to null
+        return StoreDecodeResult(error = firstError)
     }
 
     private fun decodeProtobufIndex(
@@ -431,22 +473,30 @@ class ExtensionRepoService(
         mediaType: MediaType,
     ): List<RemoteExtensionEntry> {
         val primary = if (mediaType == MediaType.MANGA) decodeMangaStore(bytes) else decodeAnimeStore(bytes)
-        if (!primary.first.isNullOrEmpty()) return primary.first!!
-        if (!primary.second.isNullOrBlank()) return followRedirect(resolveRedirectUrl(primary.second!!, baseUrl))
+        if (!primary.entries.isNullOrEmpty()) return primary.entries
+        if (!primary.redirectUrl.isNullOrBlank()) return followRedirect(resolveRedirectUrl(primary.redirectUrl, baseUrl))
 
         val secondary = if (mediaType == MediaType.MANGA) decodeAnimeStore(bytes) else decodeMangaStore(bytes)
-        if (!secondary.first.isNullOrEmpty()) return secondary.first!!
-        if (!secondary.second.isNullOrBlank()) return followRedirect(resolveRedirectUrl(secondary.second!!, baseUrl))
+        if (!secondary.entries.isNullOrEmpty()) return secondary.entries
+        if (!secondary.redirectUrl.isNullOrBlank()) return followRedirect(resolveRedirectUrl(secondary.redirectUrl, baseUrl))
 
         val decoded = runCatching {
             protoBuf.decodeFromByteArray<ProtoRepoIndex>(bytes)
         }.getOrElse { ex ->
+            val detail = buildString {
+                primary.error?.message?.takeIf { it.isNotBlank() }?.let {
+                    append("store=")
+                    append(it)
+                    append("; ")
+                }
+                append(ex.message.orEmpty())
+            }
             error(
                 LocaleManager.trOrDefault(
                     "desktop_repo_protobuf_error",
                     "Could not decode protobuf index (%1\$s): unknown schema (%2\$s)",
                     url,
-                    ex.message.orEmpty(),
+                    detail,
                 ),
             )
         }
