@@ -58,6 +58,10 @@ class EpisodeCastSender(private val context: Context) {
         quiet: Boolean = false,
     ): Boolean {
         val source = graph.animeSourceManager.get(anime.source)
+        val livePositionMs = withUIContext { CastProgressSync.livePositionMs(context, episode.id) }
+        val keepsPlaying = mode != CastSendMode.ADD_TO_QUEUE && video == null &&
+            continuesOnDevice(livePositionMs, openControls = !quiet)
+        if (keepsPlaying) return true
         val castVideo = video ?: withIOContext { bestVideo(anime, episode) }
         if (castVideo == null) {
             if (!quiet) context.toast(TLMR.strings.cast_episode_no_video)
@@ -75,7 +79,7 @@ class EpisodeCastSender(private val context: Context) {
             ),
         )
         return withUIContext {
-            val startMs = startPositionMs(episode)
+            val startMs = livePositionMs ?: startPositionMs(episode)
             if (usesDirectCast(context)) {
                 sendToDirectCast(mediaInfo, startMs, mode, quiet)
             } else {
@@ -123,6 +127,24 @@ class EpisodeCastSender(private val context: Context) {
         }
     }
 
+    /**
+     * Opens the controls when the device already plays the episode, at [livePositionMs]. Loading the
+     * same stream again restarted it a few seconds back, and some receivers then froze without audio.
+     * A batch send ([openControls] false) still keeps the playing episode but leaves the screen alone.
+     */
+    private suspend fun continuesOnDevice(livePositionMs: Long?, openControls: Boolean): Boolean {
+        if (livePositionMs == null || !graph.playerPreferences.castContinueSameEpisode().get()) return false
+        if (!openControls) return true
+        withUIContext {
+            if (!usesDirectCast(context)) {
+                context.startActivity(Intent(context, ExpandedControlsActivity::class.java))
+            }
+        }
+        return true
+    }
+
+    // Same rule as the player: a seen episode starts over unless the user keeps watched positions.
+    // The saved position trails the device by up to one save interval, so a live one wins over it.
     private fun startPositionMs(episode: Episode): Long =
         episode.resumePositionMs(graph.playerPreferences.preserveWatchingPosition().get())
 

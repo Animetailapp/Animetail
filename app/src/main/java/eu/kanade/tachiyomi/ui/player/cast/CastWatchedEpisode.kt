@@ -22,18 +22,25 @@ internal class CastWatchedEpisode(private val context: Context) {
      * Saves [progressMs] of [durationMs] for [episodeId]. [finished] marks it seen whatever the
      * position, for media the receiver played to the end.
      */
-    suspend fun save(episodeId: Long, sourceId: Long?, progressMs: Long, durationMs: Long, finished: Boolean = false) {
+    suspend fun save(
+        episodeId: Long,
+        sourceId: Long?,
+        progressMs: Long,
+        durationMs: Long,
+        revision: Long = EpisodeProgressWrites.shared.revision(episodeId),
+        finished: Boolean = false,
+    ) {
         if (graph.getAnimeIncognitoState.await(sourceId)) return
         val episode = graph.getEpisode.await(episodeId) ?: return
         val seen = finished || progressMs >= durationMs * graph.playerPreferences.progressPreference().get()
-        graph.updateEpisode.await(
-            EpisodeUpdate(
-                id = episodeId,
-                seen = true.takeIf { seen },
-                lastSecondSeen = if (finished) durationMs else progressMs,
-                totalSeconds = durationMs,
-            ),
+        val update = EpisodeUpdate(
+            id = episodeId,
+            seen = true.takeIf { seen },
+            lastSecondSeen = if (finished) durationMs else progressMs,
+            totalSeconds = durationMs,
         )
+        val written = EpisodeProgressWrites.shared.fromDevice(episodeId, revision) { graph.updateEpisode.await(update) }
+        if (!written) return
         graph.upsertAnimeHistory.await(AnimeHistoryUpdate(episodeId, Date()))
         if (seen && !episode.seen) onWatched(episode.copy(seen = true))
     }

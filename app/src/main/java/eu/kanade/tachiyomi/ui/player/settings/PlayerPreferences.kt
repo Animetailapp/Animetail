@@ -131,6 +131,9 @@ class PlayerPreferences(
 
     fun castPlaybackSpeed() = preferenceStore.getFloat("pref_cast_playback_speed", 1f)
 
+    /** Sending the episode the device already plays opens its controls instead of loading it again. */
+    fun castContinueSameEpisode() = preferenceStore.getBoolean("pref_cast_continue_same_episode", true)
+
     fun alwaysUseExternalPlayer() = preferenceStore.getBoolean(
         "pref_always_use_external_player",
         false,

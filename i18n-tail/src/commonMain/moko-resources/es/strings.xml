@@ -412,6 +412,8 @@
   <string name="cast_send_remember_summary">Puedes cambiarlo en Ajustes > Reproductor > Configuración de transmisión</string>
   <string name="pref_cast_skip_av1_videos">Evitar videos AV1</string>
   <string name="pref_cast_skip_av1_videos_summary">La mayoría de los dispositivos de transmisión no reproducen AV1, así que el episodio se envía desde otro servidor cuando alguno tiene otro formato</string>
+  <string name="pref_cast_continue_same_episode">Continuar el episodio que ya está en la TV</string>
+  <string name="pref_cast_continue_same_episode_summary">Enviar el episodio que la TV ya reproduce abre sus controles en vez de cargarlo de nuevo. Desactívala para reenviarlo desde el inicio o recargar una transmisión congelada</string>
   <string name="cast_av1_warning">Este video es AV1 y la mayoría de los dispositivos de transmisión no lo reproducen. Si no inicia, elige otro servidor</string>
   <string name="cast_send_mode_ask">Preguntar siempre</string>
   <string name="pref_cast_send_mode">Al enviar un episodio</string>

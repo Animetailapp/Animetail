@@ -583,6 +583,12 @@ data object PlayerSettingsPlayerScreen : SearchableSettings {
                     subtitle = stringResource(TLMR.strings.pref_cast_skip_av1_videos_summary),
                     enabled = castEnabled,
                 ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = playerPreferences.castContinueSameEpisode(),
+                    title = stringResource(TLMR.strings.pref_cast_continue_same_episode),
+                    subtitle = stringResource(TLMR.strings.pref_cast_continue_same_episode_summary),
+                    enabled = castEnabled,
+                ),
                 Preference.PreferenceItem.ListPreference(
                     preference = playerPreferences.castBackend(),
                     entries = persistentMapOf(
