@@ -11,6 +11,7 @@ internal fun DlnaCastTopBar(
     onShowQueue: () -> Unit,
     onMinimize: () -> Unit,
     onDisconnect: () -> Unit,
+    disconnected: Boolean,
 ) {
     DirectCastTopBar(
         deviceName = deviceName,
@@ -19,5 +20,6 @@ internal fun DlnaCastTopBar(
         onMinimize = onMinimize,
         onSubtitleSettings = null,
         onDisconnect = onDisconnect,
+        disconnected = disconnected,
     )
 }

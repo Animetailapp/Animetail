@@ -65,6 +65,7 @@ internal fun NowPlayingPanel(
                 onVolumeChanged = controls::setVolume,
                 onMuteChanged = controls::setMuted,
                 modifier = Modifier.weight(1f).height(ACTION_HEIGHT),
+                enabled = !state.isDisconnected,
             )
             StopVideoButton(
                 enabled = state.canControlPlayback,

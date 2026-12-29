@@ -8,6 +8,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
@@ -50,6 +51,7 @@ internal fun CastStatusPill(status: CastPlaybackStatus, modifier: Modifier = Mod
 
 internal val CastPlaybackStatus.label: StringResource
     get() = when (this) {
+        CastPlaybackStatus.DISCONNECTED -> TLMR.strings.cast_status_disconnected
         CastPlaybackStatus.CONNECTING -> TLMR.strings.cast_status_connecting
         CastPlaybackStatus.NOTHING_LOADED -> TLMR.strings.cast_status_nothing_loaded
         CastPlaybackStatus.LOADING -> TLMR.strings.cast_status_loading
@@ -65,6 +67,7 @@ internal val CastPlaybackStatus.label: StringResource
 private val CastPlaybackStatus.icon: ImageVector?
     get() = when (this) {
         CastPlaybackStatus.CONNECTING, CastPlaybackStatus.LOADING, CastPlaybackStatus.BUFFERING -> null
+        CastPlaybackStatus.DISCONNECTED -> Icons.Default.LinkOff
         CastPlaybackStatus.NOTHING_LOADED -> Icons.Default.Tv
         CastPlaybackStatus.PLAYING -> Icons.Default.PlayArrow
         CastPlaybackStatus.PAUSED -> Icons.Default.Pause
@@ -78,7 +81,7 @@ private fun CastPlaybackStatus.colors(): Pair<Color, Color> {
     val scheme = MaterialTheme.colorScheme
     return when (this) {
         CastPlaybackStatus.PLAYING -> scheme.primaryContainer to scheme.onPrimaryContainer
-        CastPlaybackStatus.FAILED -> scheme.errorContainer to scheme.onErrorContainer
+        CastPlaybackStatus.DISCONNECTED, CastPlaybackStatus.FAILED -> scheme.errorContainer to scheme.onErrorContainer
         CastPlaybackStatus.FINISHED -> scheme.tertiaryContainer to scheme.onTertiaryContainer
         else -> scheme.surfaceVariant to scheme.onSurfaceVariant
     }

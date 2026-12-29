@@ -17,8 +17,16 @@ import androidx.core.content.ContextCompat
 import com.google.android.gms.cast.framework.CastContext
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.ui.player.cache.VideoCacheProxy
+import eu.kanade.tachiyomi.ui.player.cast.components.ConnectedCast
 import eu.kanade.tachiyomi.ui.player.cast.direct.DirectCastActivity
+import eu.kanade.tachiyomi.ui.player.cast.dlna.DlnaCastActivity
 import eu.kanade.tachiyomi.util.CastStreamLocks
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import logcat.LogPriority
 import mihon.app.di.appGraph
 import tachiyomi.core.common.i18n.stringResource
@@ -36,8 +44,21 @@ class CastProxyService : Service() {
         const val CHANNEL_ID = "CastProxyChannel"
         const val NOTIFICATION_ID = 2
 
-        private const val IDLE_STOP_MS = 5 * 60 * 1000L
-        private const val IDLE_CHECK_MS = 60 * 1000L
+        internal const val IDLE_STOP_MS = 5 * 60 * 1000L
+        internal const val IDLE_CHECK_MS = 60 * 1000L
+
+        /** Whether a device is connected or still reads the video, so what is served to it must stay. */
+        internal fun isCastOrProxyActive(context: Context): Boolean {
+            val appContext = context.applicationContext
+            val direct = appContext.appGraph.directCastController.session.value != null
+            val google = runCatching {
+                CastContext.getSharedInstance(appContext).sessionManager.currentCastSession?.let {
+                    it.isConnected || it.isConnecting
+                } == true
+            }.getOrDefault(false)
+            val dlna = appContext.appGraph.dlnaPlayback.state.value.renderer != null
+            return direct || dlna || google || VideoCacheProxy.isCastProxyActive(IDLE_STOP_MS)
+        }
 
         fun start(context: Context) {
             val appContext = context.applicationContext
@@ -60,12 +81,13 @@ class CastProxyService : Service() {
         }
     }
 
+    private val scope = MainScope()
     private val handler = Handler(Looper.getMainLooper())
     private val locks by lazy { CastStreamLocks(this, "cast_proxy") }
 
     private val idleCheck = object : Runnable {
         override fun run() {
-            if (!isCastOrProxyActive()) {
+            if (!isCastOrProxyActive(applicationContext)) {
                 logcat(LogPriority.DEBUG) { "Cast proxy idle and no session active, stopping" }
                 CastVideoUrl.stop()
                 stopSelf()
@@ -73,18 +95,6 @@ class CastProxyService : Service() {
                 handler.postDelayed(this, IDLE_CHECK_MS)
             }
         }
-    }
-
-    private fun isCastOrProxyActive(): Boolean {
-        val direct = applicationContext.appGraph.directCastController.session.value != null
-        val google = runCatching {
-            CastContext.getSharedInstance(applicationContext).sessionManager.currentCastSession?.let {
-                it.isConnected || it.isConnecting
-            } == true
-        }.getOrDefault(false)
-        val dlna = applicationContext.appGraph.dlnaPlayback.state.value.renderer != null
-        val proxyActive = VideoCacheProxy.isCastProxyActive(IDLE_STOP_MS)
-        return direct || dlna || google || proxyActive
     }
 
     override fun onCreate() {
@@ -96,6 +106,15 @@ class CastProxyService : Service() {
             startForeground(NOTIFICATION_ID, buildNotification())
         }
         locks.acquire()
+        // It stays for a while after the device is lost, and leads back to the controls.
+        lostCastFlow(applicationContext)
+            .map { it?.backend }
+            .distinctUntilChanged()
+            .onEach {
+                lostCast = it
+                getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification())
+            }
+            .launchIn(scope)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -105,6 +124,7 @@ class CastProxyService : Service() {
     }
 
     override fun onDestroy() {
+        scope.cancel()
         handler.removeCallbacks(idleCheck)
         locks.release()
         super.onDestroy()
@@ -112,18 +132,26 @@ class CastProxyService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    /** The backend of the cast that lost its device, if any. */
+    private var lostCast: ConnectedCast? = null
+
     private fun buildNotification() = NotificationCompat.Builder(this, CHANNEL_ID)
-        .setContentText(stringResource(TLMR.strings.cast_now_casting))
+        .setContentText(
+            stringResource(
+                if (lostCast != null) TLMR.strings.cast_lost_device_notification else TLMR.strings.cast_now_casting,
+            ),
+        )
         .setSmallIcon(R.drawable.cast_ic_notification_0)
         .setContentIntent(controlsPendingIntent())
         .setOngoing(true)
         .build()
 
     private fun controlsPendingIntent(): PendingIntent {
-        val target = if (applicationContext.appGraph.directCastController.session.value != null) {
-            DirectCastActivity::class.java
-        } else {
-            ExpandedControlsActivity::class.java
+        val target = when {
+            applicationContext.appGraph.directCastController.session.value != null -> DirectCastActivity::class.java
+            lostCast == ConnectedCast.DIRECT -> DirectCastActivity::class.java
+            lostCast == ConnectedCast.DLNA -> DlnaCastActivity::class.java
+            else -> ExpandedControlsActivity::class.java
         }
         val intent = Intent(this, target).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
         return PendingIntent.getActivity(

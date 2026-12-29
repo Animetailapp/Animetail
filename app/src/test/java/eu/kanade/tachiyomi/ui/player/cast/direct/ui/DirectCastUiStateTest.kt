@@ -3,10 +3,13 @@ package eu.kanade.tachiyomi.ui.player.cast.direct.ui
 import eu.kanade.tachiyomi.ui.player.cast.direct.CastV2Protocol.MediaStatus
 import eu.kanade.tachiyomi.ui.player.cast.direct.CastV2Protocol.PlayerState
 import eu.kanade.tachiyomi.ui.player.cast.direct.CastV2Protocol.RunningApp
+import eu.kanade.tachiyomi.ui.player.cast.direct.DirectCastDevice
 import eu.kanade.tachiyomi.ui.player.cast.direct.DirectCastItem
 import eu.kanade.tachiyomi.ui.player.cast.direct.DirectCastQueue
 import eu.kanade.tachiyomi.ui.player.cast.direct.DirectCastState
+import eu.kanade.tachiyomi.ui.player.cast.direct.InterruptedCast
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -44,6 +47,27 @@ class DirectCastUiStateTest {
         assertEquals(CastPlaybackStatus.STOPPED, stopped.status)
         assertEquals(321.0, stopped.positionSeconds, 0.001)
         assertTrue(stopped.canPlay)
+    }
+
+    @Test
+    fun `a lost device keeps the video where it was and Play reconnects`() {
+        val tv = DirectCastDevice("tv", "TV", "192.168.1.2")
+        val interrupted = InterruptedCast(tv, positionSeconds = 321.0, durationSeconds = 600.0)
+        fun lost(state: DirectCastState?, device: DirectCastDevice?) =
+            DirectCastUiState.from(state, queue, device, 1f, autoplay = true, nowMs = 0, interrupted = interrupted)
+
+        val disconnected = lost(state = null, device = null)
+        assertEquals(CastPlaybackStatus.DISCONNECTED, disconnected.status)
+        assertEquals("TV", disconnected.deviceName)
+        assertEquals("Episode 1", disconnected.subtitle)
+        assertEquals(321.0, disconnected.positionSeconds, 0.001)
+        assertEquals(600.0, disconnected.durationSeconds, 0.001)
+        assertEquals(listOf(2), disconnected.upcoming.map { it.id })
+        assertTrue(disconnected.canPlay)
+        assertFalse(disconnected.canControlPlayback)
+
+        assertEquals(CastPlaybackStatus.CONNECTING, lost(state = null, device = tv).status)
+        assertEquals(CastPlaybackStatus.LOADING, lost(connected, tv).status)
     }
 
     @Test

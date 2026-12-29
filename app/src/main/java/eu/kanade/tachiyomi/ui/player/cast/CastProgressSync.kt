@@ -188,10 +188,6 @@ object CastProgressSync {
         saveNow(context, position)
     }
 
-    private val DirectCastState.isPlayingOrPaused: Boolean
-        get() = media?.playerState == CastV2Protocol.PlayerState.PLAYING ||
-            media?.playerState == CastV2Protocol.PlayerState.PAUSED
-
     private fun DirectCastState.episodePosition(nowMs: Long): CastPosition? {
         val media = media ?: return null
         val episodeId = episodeId(media.customData) ?: return null
@@ -311,7 +307,7 @@ object CastProgressSync {
 
     // The session's client is gone with it; the LAN servers stay up if another session took over.
     @Synchronized
-    private fun onGoogleSessionEnded(context: Context, session: CastSession) {
+    private fun onGoogleSessionEnded(context: Context, session: CastSession, keepsLinks: Boolean) {
         persistLastSeen(context)
         val activeOtherGoogleSession = runCatching {
             CastContext.getSharedInstance(context).sessionManager.currentCastSession
@@ -332,7 +328,9 @@ object CastProgressSync {
             googleCastPosition = null
         }
         val directSessionActive = context.appGraph.directCastController.session.value != null
-        if (shouldStopCastProxy(activeOtherGoogleSession, staleCastSessions.isEnding(session), directSessionActive)) {
+        if (!keepsLinks &&
+            shouldStopCastProxy(activeOtherGoogleSession, staleCastSessions.isEnding(session), directSessionActive)
+        ) {
             CastVideoUrl.stop(context)
         }
     }
@@ -369,12 +367,30 @@ object CastProgressSync {
     }
 
     private class SessionListener(private val context: Context) : SessionManagerListener<CastSession> {
+        private var endingByUser: CastSession? = null
+
         override fun onSessionStarted(session: CastSession, sessionId: String) = track(context, session)
-        override fun onSessionResumed(session: CastSession, wasSuspended: Boolean) = track(context, session)
+
+        // The framework can get a lost device back while no screen is visible to answer for it.
+        override fun onSessionResumed(session: CastSession, wasSuspended: Boolean) {
+            track(context, session)
+            if (GoogleCastStoppedQueue.lostDevice.value != null) GoogleCastReconnection.resume(context, session)
+        }
+
         override fun onSessionStarting(session: CastSession) = Unit
         override fun onSessionStartFailed(session: CastSession, error: Int) = Unit
-        override fun onSessionEnding(session: CastSession) = persistLastSeen(context)
-        override fun onSessionEnded(session: CastSession, error: Int) = onGoogleSessionEnded(context, session)
+        override fun onSessionEnding(session: CastSession) {
+            endingByUser = session
+            persistLastSeen(context)
+        }
+
+        // The links of a dropped session are kept for reconnecting; CastProxyService stops them once idle.
+        override fun onSessionEnded(session: CastSession, error: Int) {
+            val dropped = error != 0 || endingByUser !== session
+            endingByUser = null
+            val keepsLinks = dropped && context.appGraph.playerPreferences.castKeepQueueOnDrop().get()
+            onGoogleSessionEnded(context, session, keepsLinks)
+        }
         override fun onSessionResuming(session: CastSession, sessionId: String) = Unit
         override fun onSessionResumeFailed(session: CastSession, error: Int) = Unit
         override fun onSessionSuspended(session: CastSession, reason: Int) = persistLastSeen(context)

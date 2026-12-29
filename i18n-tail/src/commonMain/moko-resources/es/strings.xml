@@ -532,7 +532,7 @@
   <string name="pref_cast_continue_same_episode">Continuar el episodio que ya está en la TV</string>
   <string name="pref_cast_continue_same_episode_summary">Enviar el episodio que la TV ya reproduce abre sus controles en vez de cargarlo de nuevo. Desactívala para reenviarlo desde el inicio o recargar una transmisión congelada</string>
   <string name="pref_cast_keep_queue_on_drop">Conservar la cola si se pierde la conexión</string>
-  <string name="pref_cast_keep_queue_on_drop_summary">Si la sesión de Google Cast termina sola, la cola se conserva para reanudarla al reconectar</string>
+  <string name="pref_cast_keep_queue_on_drop_summary">Si la TV se apaga, cierra el video o se corta la red, el video y la cola se conservan para continuar al reconectar</string>
   <string name="pref_cast_queue_autoplay">Reproducir la cola automáticamente</string>
   <string name="pref_cast_remember_speed">Recordar la velocidad de transmisión</string>
   <string name="pref_cast_remember_speed_summary">Si está desactivado, cada episodio nuevo empieza a 1x</string>
@@ -564,6 +564,16 @@
   <string name="cast_mute">Silenciar</string>
   <string name="cast_unmute">Activar sonido</string>
   <string name="cast_muted">Silenciado</string>
+  <string name="cast_status_disconnected">Desconectado</string>
+  <string name="cast_no_device_connected">Ningún dispositivo conectado</string>
+  <string name="cast_lost_device_title">%1$s se desconectó</string>
+  <string name="cast_lost_device_message">El video y la cola siguen aquí. Vuelve a conectarte para continuar donde se quedó.</string>
+  <string name="cast_lost_device_notification">El dispositivo se desconectó. Toca para continuar.</string>
+  <string name="cast_reconnect">Reconectar</string>
+  <string name="cast_pick_other_device">Otro dispositivo</string>
+  <string name="cast_close_lost">Cerrar los controles</string>
+  <string name="cast_close_lost_title">¿Cerrar los controles?</string>
+  <string name="cast_close_lost_message">Se quitarán el video y los episodios pendientes de la cola de reproducción.</string>
   <string name="cast_status_stopped">Detenido</string>
   <string name="cast_queue_now_playing">Reproduciendo ahora</string>
   <string name="cast_queue_played_label">Reproducido</string>

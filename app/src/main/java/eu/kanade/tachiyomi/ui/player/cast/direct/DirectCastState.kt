@@ -24,6 +24,9 @@ data class DirectCastState(
 
     val isPlaying: Boolean get() = media?.playerState == PlayerState.PLAYING
 
+    /** Whether the receiver's position is the video's: while it loads or once it stopped, it reports 0. */
+    val isPlayingOrPaused: Boolean get() = isPlaying || media?.playerState == PlayerState.PAUSED
+
     /** Whether the receiver played the media to its end, rather than being stopped or failing. */
     val isFinished: Boolean get() = media?.playerState == PlayerState.IDLE && media.idleReason == "FINISHED"
 

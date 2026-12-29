@@ -48,6 +48,15 @@ class DirectCastStateTest {
         assertNull(playing.onMediaStatus(emptyList(), nowMs = 0).media)
     }
 
+    @Test
+    fun `a video that is loading or stopped has no position to follow`() {
+        val followed = PlayerState.entries.filter { state ->
+            joined.onMediaStatus(listOf(status(playerState = state)), nowMs = 0).isPlayingOrPaused
+        }
+
+        assertEquals(setOf(PlayerState.PLAYING, PlayerState.PAUSED), followed.toSet())
+    }
+
     data class PositionCase(
         val description: String,
         val playerState: PlayerState,
