@@ -205,12 +205,6 @@
   <string name="pref_discord_show_progress_summary">Mostrar el progreso actual del episodio/capítulo</string>
   <string name="pref_discord_show_timestamp">Mostrar Tiempo</string>
   <string name="pref_discord_show_timestamp_summary">Mostrar el tiempo transcurrido/restante</string>
-  <string name="pref_discord_show_buttons">Mostrar Botones</string>
-  <string name="pref_discord_show_buttons_summary">Mostrar botones para descargar la aplicación o unirse al servidor de Discord</string>
-  <string name="pref_discord_show_download_button">Mostrar el botón de descarga</string>
-  <string name="pref_discord_show_download_button_summary">Muestra un botón para descargar la aplicación</string>
-  <string name="pref_discord_show_discord_button">Mostrar el botón de Discord</string>
-  <string name="pref_discord_show_discord_button_summary">Muestra un botón para unirse al servidor de Discord</string>
   <string name="cast_queue_title">Cola de Reproducción</string>
   <string name="action_clear_queue">Vaciar Cola</string>
   <string name="cast_remove_from_queue">Quitar de la cola</string>
@@ -465,6 +459,7 @@
   <string name="pref_download_try_other_servers">Probar otros servidores si el video elegido falla</string>
   <string name="pref_download_try_other_servers_summary">Una descarga con un video elegido por ti, desde el reproductor o desde la cola de descargas, pasa a los demás servidores, en tu orden de prioridad, si ese video no se puede descargar</string>
   <string name="pref_download_retry_fresh_link_summary">Si el enlace de un servidor falla, por ejemplo porque venció, se pide uno nuevo al mismo servidor una vez antes de probar otro servidor</string>
+  <string name="pref_episode_download_speed_limit">Límite de velocidad de descarga de episodios</string>
   <string name="pref_download_read_ahead">Descargar por adelantado con varias conexiones</string>
   <string name="pref_download_read_ahead_summary">Baja las siguientes partes del episodio a la vez, lo que acelera los servidores que son lentos por conexión, como MP4Upload. Desactívalo si un servidor rechaza varias conexiones</string>
   <string name="pref_download_resume_interrupted">Reanudar descargas de episodios interrumpidas</string>
@@ -830,8 +825,14 @@
     <string name="pref_discord_show_manga">Mostrar lo que lees</string>
     <string name="pref_discord_hide_incognito_activity">No mostrar nada de las entradas ocultas</string>
     <string name="pref_discord_hide_incognito_activity_summary">Las entradas ocultas por el modo incógnito, por su categoría o por una extensión NSFW no muestran actividad, en lugar de una sin título</string>
-    <string name="pref_discord_show_tracker_button">Mostrar el botón del servicio de seguimiento</string>
-    <string name="pref_discord_show_tracker_button_summary">Enlaza a la ficha del título en tu servicio de seguimiento en lugar del botón de descarga. Los títulos sin seguimiento conservan el botón de descarga</string>
+    <string name="pref_discord_first_button">Primer botón</string>
+    <string name="pref_discord_second_button">Segundo botón</string>
+    <string name="pref_discord_button_message">Discord muestra dos botones como máximo. Automático enlaza a tu servicio de seguimiento, o a la descarga en los títulos sin seguimiento</string>
+    <string name="discord_button_automatic">Automático</string>
+    <string name="discord_button_tracker">Servicio de seguimiento</string>
+    <string name="discord_button_download">Descargar Animetail</string>
+    <string name="discord_button_server">Servidor de Discord</string>
+    <string name="discord_button_none">Ninguno</string>
     <string name="discord_view_on_tracker">Ver en %1$s</string>
     <string name="pref_discord_hide_paused_after">Ocultar la actividad tras estar en pausa</string>
     <string name="discord_paused_at">En pausa en %1$s</string>
@@ -846,6 +847,8 @@
     <string name="pref_show_missing_chapter_indicators">Mostrar los indicadores de capítulos que faltan</string>
     <string name="pref_swipe_seek_live_video">Mover el video al deslizar para buscar</string>
     <string name="pref_swipe_seek_live_video_summary">Pausa y mueve el propio video en lugar de mostrar una vista previa pequeña sobre la barra. Los videos en línea pueden tardar un momento en responder</string>
+    <string name="pref_seek_bar_live_video">Mover el video al arrastrar la barra de progreso</string>
+    <string name="pref_seek_bar_live_video_summary">Pausa el video y lo mueve mientras arrastras la barra, en lugar de esperar a que la sueltes. Los videos en línea pueden tardar un momento en responder</string>
     <string name="upcoming_this_week">Esta semana</string>
     <string name="upcoming_next_week">Próxima semana</string>
     <string name="upcoming_last_week">Semana pasada</string>

@@ -12,6 +12,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.util.Log
+import eu.kanade.domain.connections.service.ConnectionsPreferences
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.notification.NotificationReceiver
 import eu.kanade.tachiyomi.data.notification.Notifications
@@ -299,9 +300,6 @@ class DiscordRPCService : Service() {
             val customMessage = connectionsPreferences.discordCustomMessage().get()
             val showProgress = connectionsPreferences.discordShowProgress().get()
             val showTimestamp = connectionsPreferences.discordShowTimestamp().get()
-            val showButtons = connectionsPreferences.discordShowButtons().get()
-            val showDownloadButton = connectionsPreferences.discordShowDownloadButton().get()
-            val showDiscordButton = connectionsPreferences.discordShowDiscordButton().get()
 
             val isPaused = playerData.pausedAt != null
             val name = appName
@@ -335,13 +333,7 @@ class DiscordRPCService : Service() {
                 null
             }
 
-            val trackerLink = playerData.trackerLink.takeIf { showButtons }
-            val button1Label = trackerLink?.label(context)
-                ?: DOWNLOAD_BUTTON_LABEL.takeIf { showButtons && showDownloadButton }
-            val button1Url = trackerLink?.url
-                ?: DOWNLOAD_BUTTON_URL.takeIf { showButtons && showDownloadButton }
-            val button2Label = if (showButtons && showDiscordButton) DISCORD_BUTTON_LABEL else null
-            val button2Url = if (showButtons && showDiscordButton) DISCORD_BUTTON_URL else null
+            val buttons = activityButtons(context, connectionsPreferences.discordButtons, playerData.trackerLink)
 
             val largeImage = imageUrl
             val smallImage = DiscordScreen.APP.imageUrl
@@ -360,10 +352,10 @@ class DiscordRPCService : Service() {
                     largeText = name,
                     smallImage = smallImage,
                     smallText = context.getString(DiscordScreen.APP.text),
-                    button1Label = button1Label,
-                    button1Url = button1Url,
-                    button2Label = button2Label,
-                    button2Url = button2Url,
+                    button1Label = buttons.getOrNull(0)?.label,
+                    button1Url = buttons.getOrNull(0)?.url,
+                    button2Label = buttons.getOrNull(1)?.label,
+                    button2Url = buttons.getOrNull(1)?.url,
                 ),
             )
         }
@@ -403,17 +395,8 @@ class DiscordRPCService : Service() {
             val imageUrl = readerData.thumbnailUrl.takeUnless { it.isNullOrBlank() } ?: discordScreen.imageUrl
 
             val showTimestamp = connectionsPreferences.discordShowTimestamp().get()
-            val showButtons = connectionsPreferences.discordShowButtons().get()
-            val showDownloadButton = connectionsPreferences.discordShowDownloadButton().get()
-            val showDiscordButton = connectionsPreferences.discordShowDiscordButton().get()
 
-            val trackerLink = readerData.trackerLink.takeIf { showButtons }
-            val button1Label = trackerLink?.label(context)
-                ?: DOWNLOAD_BUTTON_LABEL.takeIf { showButtons && showDownloadButton }
-            val button1Url = trackerLink?.url
-                ?: DOWNLOAD_BUTTON_URL.takeIf { showButtons && showDownloadButton }
-            val button2Label = if (showButtons && showDiscordButton) DISCORD_BUTTON_LABEL else null
-            val button2Url = if (showButtons && showDiscordButton) DISCORD_BUTTON_URL else null
+            val buttons = activityButtons(context, connectionsPreferences.discordButtons, readerData.trackerLink)
 
             val largeImage = imageUrl
             val smallImage = DiscordScreen.APP.imageUrl
@@ -431,10 +414,10 @@ class DiscordRPCService : Service() {
                     largeText = name,
                     smallImage = smallImage,
                     smallText = context.getString(DiscordScreen.APP.text),
-                    button1Label = button1Label,
-                    button1Url = button1Url,
-                    button2Label = button2Label,
-                    button2Url = button2Url,
+                    button1Label = buttons.getOrNull(0)?.label,
+                    button1Url = buttons.getOrNull(0)?.url,
+                    button2Label = buttons.getOrNull(1)?.label,
+                    button2Url = buttons.getOrNull(1)?.url,
                 ),
             )
         }
@@ -565,15 +548,18 @@ class DiscordRPCService : Service() {
             return listOfNotNull(this, paused).joinToString(" · ")
         }
 
+        private fun ConnectionsPreferences.showsTrackerButton(): Boolean =
+            discordButtons.any { it == DiscordButton.AUTOMATIC || it == DiscordButton.TRACKER }
+
         private suspend fun getAnimeTrackerLink(context: Context, animeId: Long): TrackerLink? {
             val graph = context.appGraph
-            if (!graph.connectionsPreferences.discordShowTrackerButton().get()) return null
+            if (!graph.connectionsPreferences.showsTrackerButton()) return null
             return graph.getAnimeTracks.await(animeId).animeTrackerLink(graph.trackerManager)
         }
 
         private suspend fun getMangaTrackerLink(context: Context, mangaId: Long): TrackerLink? {
             val graph = context.appGraph
-            if (!graph.connectionsPreferences.discordShowTrackerButton().get()) return null
+            if (!graph.connectionsPreferences.showsTrackerButton()) return null
             return graph.getMangaTracks.await(mangaId).mangaTrackerLink(graph.trackerManager)
         }
 

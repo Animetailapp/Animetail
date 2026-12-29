@@ -142,6 +142,9 @@ class AnimeDownloader(
 
     private val converter by lazy { DownloadConverter(context, preferences, ffmpegOutputCache) }
 
+    /** Shared by all downloads, so the limit is for their total speed. */
+    private val speedLimiter = DownloadSpeedLimiter { preferences.episodeDownloadSpeedLimit.get() }
+
     /** Counts retries and pauses, so the running downloader selects the active downloads again. */
     private val selectionChanges = MutableStateFlow(0)
 
@@ -1104,8 +1107,9 @@ class AnimeDownloader(
         filename: String,
     ) {
         val video = download.video!!
+        val client = download.source.client.newBuilder().addInterceptor(speedLimiter).build()
         val parts = openPartStore(download)
-        val relay = DownloadStreamRelay(download.source.client, video.headers ?: download.source.headers, parts).open()
+        val relay = DownloadStreamRelay(client, video.headers ?: download.source.headers, parts).open()
         try {
             ffmpegDownload(download, tmpDir, videoFile, filename, relay, parts)
         } catch (e: Exception) {
@@ -1190,7 +1194,7 @@ class AnimeDownloader(
         val probe = SourceProbe.parse(probeOutput)
         duration = probe.durationSeconds?.toLong() ?: 0L
         relay.clearFailure()
-        relay.readAhead = preferences.downloadReadAhead.get()
+        relay.readAhead = preferences.downloadReadAhead.get() && speedLimiter.allowsReadAhead
         if (preferences.saveMp4Directly.get() && canSaveDirectly(video, probe)) {
             val size = relay.fileSize(video.videoUrl)
             if (size != null && size >= MIN_VIDEO_SIZE) {

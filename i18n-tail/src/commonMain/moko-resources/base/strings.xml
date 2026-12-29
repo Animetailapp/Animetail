@@ -249,12 +249,6 @@
     <string name="pref_discord_show_progress_summary">Display the current episode/chapter progress</string>
     <string name="pref_discord_show_timestamp">Show Time</string>
     <string name="pref_discord_show_timestamp_summary">Display elapsed/remaining time</string>
-    <string name="pref_discord_show_buttons">Show Buttons</string>
-    <string name="pref_discord_show_buttons_summary">Display buttons to download the app or join the Discord server</string>
-    <string name="pref_discord_show_download_button">Show Download Button</string>
-    <string name="pref_discord_show_download_button_summary">Displays a button to download the app</string>
-    <string name="pref_discord_show_discord_button">Show Discord Button</string>
-    <string name="pref_discord_show_discord_button_summary">Displays a button to join the Discord server</string>
 
     <string name="cast_queue_title">Playback Queue</string>
     <string name="action_clear_queue">Clear Queue</string>
@@ -618,6 +612,7 @@
     <string name="pref_download_try_other_servers">Try other servers when the chosen video fails</string>
     <string name="pref_download_try_other_servers_summary">A download queued with a video picked by you, from the player or from the download queue, moves on to the other servers, in your server priority order, if that video can\'t be downloaded</string>
     <string name="pref_download_retry_fresh_link_summary">When a server\'s link fails, for example because it expired, it gets a new one from the same server once before trying another server</string>
+    <string name="pref_episode_download_speed_limit">Episode download speed limit</string>
     <string name="pref_download_read_ahead">Download ahead over several connections</string>
     <string name="pref_download_read_ahead_summary">Fetches the next parts of an episode at the same time, which speeds up servers that are slow per connection, such as MP4Upload. Turn it off if a server refuses several connections</string>
     <string name="pref_download_resume_interrupted">Resume interrupted episode downloads</string>
@@ -982,8 +977,14 @@
     <string name="pref_discord_show_manga">Show what you read</string>
     <string name="pref_discord_hide_incognito_activity">Don\'t show hidden entries at all</string>
     <string name="pref_discord_hide_incognito_activity_summary">Entries hidden by incognito, their category or an NSFW extension show no activity, instead of one without the title</string>
-    <string name="pref_discord_show_tracker_button">Show the tracker button</string>
-    <string name="pref_discord_show_tracker_button_summary">Links to the page of the entry in your tracker instead of the download button. Entries without tracking keep the download button</string>
+    <string name="pref_discord_first_button">First button</string>
+    <string name="pref_discord_second_button">Second button</string>
+    <string name="pref_discord_button_message">Discord shows two buttons at most. Automatic links to your tracker, or to the download for entries without tracking</string>
+    <string name="discord_button_automatic">Automatic</string>
+    <string name="discord_button_tracker">Tracker page</string>
+    <string name="discord_button_download">Download Animetail</string>
+    <string name="discord_button_server">Discord server</string>
+    <string name="discord_button_none">None</string>
     <string name="discord_view_on_tracker">View on %1$s</string>
     <string name="pref_discord_hide_paused_after">Hide the activity when paused for</string>
     <string name="discord_paused_at">Paused at %1$s</string>
@@ -998,6 +999,8 @@
     <string name="pref_show_missing_chapter_indicators">Show missing chapter indicators</string>
     <string name="pref_swipe_seek_live_video">Move the video while swiping to seek</string>
     <string name="pref_swipe_seek_live_video_summary">Pauses and seeks the video itself instead of showing a small preview above the seekbar. Online videos may take a moment to catch up</string>
+    <string name="pref_seek_bar_live_video">Move the video while dragging the seekbar</string>
+    <string name="pref_seek_bar_live_video_summary">Pauses the video and moves it as you drag the seekbar, instead of waiting until you let go. Online videos may take a moment to catch up</string>
     <string name="upcoming_this_week">This week</string>
     <string name="upcoming_next_week">Next week</string>
     <string name="upcoming_last_week">Last week</string>

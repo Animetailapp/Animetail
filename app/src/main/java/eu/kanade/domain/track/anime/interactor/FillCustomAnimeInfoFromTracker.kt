@@ -1,9 +1,8 @@
 package eu.kanade.domain.track.anime.interactor
 
 import dev.zacsweers.metro.Inject
-import eu.kanade.domain.entries.anime.interactor.UpdateAnime
+import eu.kanade.domain.entries.anime.interactor.SaveCustomAnimeInfo
 import eu.kanade.domain.track.service.TrackPreferences
-import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadManager
 import eu.kanade.tachiyomi.data.track.AnimeTracker
 import eu.kanade.tachiyomi.data.track.model.TrackAnimeMetadata
 import kotlinx.coroutines.CancellationException
@@ -11,8 +10,6 @@ import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.entries.anime.interactor.GetAnime
 import tachiyomi.domain.entries.anime.interactor.GetCustomAnimeInfo
-import tachiyomi.domain.entries.anime.interactor.SetCustomAnimeInfo
-import tachiyomi.domain.entries.anime.model.AnimeUpdate
 import tachiyomi.domain.entries.anime.model.CustomAnimeInfo
 import tachiyomi.domain.track.anime.model.AnimeTrack
 import tachiyomi.source.local.entries.anime.isLocal
@@ -26,9 +23,7 @@ class FillCustomAnimeInfoFromTracker(
     private val trackPreferences: TrackPreferences,
     private val getAnime: GetAnime,
     private val getCustomAnimeInfo: GetCustomAnimeInfo,
-    private val setCustomAnimeInfo: SetCustomAnimeInfo,
-    private val updateAnime: UpdateAnime,
-    private val downloadManager: AnimeDownloadManager,
+    private val saveCustomAnimeInfo: SaveCustomAnimeInfo,
 ) {
 
     @Suppress("TooGenericExceptionCaught")
@@ -40,12 +35,7 @@ class FillCustomAnimeInfoFromTracker(
 
         try {
             val metadata = tracker.getAnimeMetadata(track) ?: return
-            val info = metadata.fillMissing(anime.id, getCustomAnimeInfo.get(anime.id))
-            // The download folder is named after the title shown
-            info.title?.let { downloadManager.renameAnime(anime, it) }
-            setCustomAnimeInfo.set(info)
-            // The custom info lives outside the database, so touch the row for the open screens to reload it
-            updateAnime.await(AnimeUpdate(id = anime.id))
+            saveCustomAnimeInfo.await(anime, metadata.fillMissing(anime.id, getCustomAnimeInfo.get(anime.id)))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
