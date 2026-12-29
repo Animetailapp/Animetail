@@ -1,5 +1,6 @@
 package eu.kanade.domain.track.manga.interactor
 
+import eu.kanade.domain.entries.manga.interactor.SaveCustomMangaInfo
 import eu.kanade.domain.entries.manga.interactor.UpdateManga
 import eu.kanade.tachiyomi.data.track.MangaTracker
 import eu.kanade.tachiyomi.data.track.model.TrackMangaMetadata
@@ -34,9 +35,7 @@ class FillCustomMangaInfoFromTrackerTest {
             trackPreferences = mockk { every { useTrackerInfo.get() } returns true },
             getManga = mockk { coEvery { await(manga.id) } returns manga },
             getCustomMangaInfo = mockk { every { get(manga.id) } returns null },
-            setCustomMangaInfo = setCustomMangaInfo,
-            updateManga = updateManga,
-            downloadManager = mockk(relaxed = true),
+            saveCustomMangaInfo = SaveCustomMangaInfo(setCustomMangaInfo, updateManga, mockk(relaxed = true)),
         ).await(tracker, track)
 
         coVerify { setCustomMangaInfo.set(match { it.title == "Sousou no Frieren" }) }
