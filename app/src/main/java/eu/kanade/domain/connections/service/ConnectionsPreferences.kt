@@ -5,9 +5,11 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import eu.kanade.tachiyomi.data.connections.ConnectionsService
+import eu.kanade.tachiyomi.data.connections.discord.DiscordButton
 import eu.kanade.tachiyomi.data.connections.discord.log.DiscordLogEvent
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
+import tachiyomi.core.common.preference.getEnum
 
 @Inject
 @SingleIn(AppScope::class)
@@ -77,13 +79,27 @@ class ConnectionsPreferences(
 
     fun discordShowTimestamp() = preferenceStore.getBoolean("pref_discord_show_timestamp", true)
 
-    fun discordShowButtons() = preferenceStore.getBoolean("pref_discord_show_buttons", true)
+    // Until a button is chosen, both follow the switches they replaced, which may also come back from an old backup
+    private val legacyShowButtons = preferenceStore.getBoolean("pref_discord_show_buttons", true)
+    private val legacyShowDownloadButton = preferenceStore.getBoolean("pref_discord_show_download_button", true)
+    private val legacyShowTrackerButton = preferenceStore.getBoolean("pref_discord_show_tracker_button", false)
+    private val legacyShowDiscordButton = preferenceStore.getBoolean("pref_discord_show_discord_button", true)
 
-    fun discordShowDownloadButton() = preferenceStore.getBoolean("pref_discord_show_download_button", true)
+    fun discordFirstButton() = preferenceStore.getEnum(
+        "pref_discord_first_button",
+        when {
+            !legacyShowButtons.get() -> DiscordButton.NONE
+            legacyShowTrackerButton.get() && legacyShowDownloadButton.get() -> DiscordButton.AUTOMATIC
+            legacyShowTrackerButton.get() -> DiscordButton.TRACKER
+            legacyShowDownloadButton.get() -> DiscordButton.DOWNLOAD
+            else -> DiscordButton.NONE
+        },
+    )
 
-    fun discordShowTrackerButton() = preferenceStore.getBoolean("pref_discord_show_tracker_button", false)
-
-    fun discordShowDiscordButton() = preferenceStore.getBoolean("pref_discord_show_discord_button", true)
+    fun discordSecondButton() = preferenceStore.getEnum(
+        "pref_discord_second_button",
+        if (legacyShowButtons.get() && legacyShowDiscordButton.get()) DiscordButton.DISCORD else DiscordButton.NONE,
+    )
 
     fun discordAccounts() = preferenceStore.getString("discord_accounts", "")
 

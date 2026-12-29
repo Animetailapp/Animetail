@@ -189,12 +189,6 @@
   <string name="pref_discord_show_progress_summary">Vis nåværende episode/kapittel fremgang</string>
   <string name="pref_discord_show_timestamp">Vis tid</string>
   <string name="pref_discord_show_timestamp_summary">Vis elapsed/gjenværende tid</string>
-  <string name="pref_discord_show_buttons">Vis knapper</string>
-  <string name="pref_discord_show_buttons_summary">Vis knappene for å laste ned appen eller bli med på Discord-serveren</string>
-  <string name="pref_discord_show_download_button">Vis nedlastingsknapp</string>
-  <string name="pref_discord_show_download_button_summary">Viser en knapp som skal laste ned appen</string>
-  <string name="pref_discord_show_discord_button">Vis Discord-knapp</string>
-  <string name="pref_discord_show_discord_button_summary">Viser en knapp som vil bli med i Discord-serveren</string>
   <string name="cast_queue_title">Avspillingskø</string>
   <string name="action_clear_queue">Tøm kø</string>
   <string name="cast_remove_from_queue">Fjern fra køen</string>

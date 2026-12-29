@@ -189,12 +189,6 @@
   <string name="pref_discord_show_progress_summary">Visa pågående avsnitt/kapitel framsteg</string>
   <string name="pref_discord_show_timestamp">Visa tid</string>
   <string name="pref_discord_show_timestamp_summary">Visa förfluten / återstående tid</string>
-  <string name="pref_discord_show_buttons">Visa knappar</string>
-  <string name="pref_discord_show_buttons_summary">Visa knappar för att ladda ner appen eller gå med i Discord-servern</string>
-  <string name="pref_discord_show_download_button">Visa nedladdningsknapp</string>
-  <string name="pref_discord_show_download_button_summary">Visar en knapp för att ladda ner appen</string>
-  <string name="pref_discord_show_discord_button">Visa Discord-knapp</string>
-  <string name="pref_discord_show_discord_button_summary">Visar en knapp för att ansluta till Discord-servern</string>
   <string name="cast_queue_title">Uppspelningskö</string>
   <string name="action_clear_queue">Rensa kö</string>
   <string name="cast_remove_from_queue">Ta bort från kön</string>

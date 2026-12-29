@@ -190,12 +190,6 @@
   <string name="pref_discord_show_progress_summary">Afișează progresul episodului curent/capitolului</string>
   <string name="pref_discord_show_timestamp">Arată timpul</string>
   <string name="pref_discord_show_timestamp_summary">Afișează timpul scurs/rămas</string>
-  <string name="pref_discord_show_buttons">Arată butoanele</string>
-  <string name="pref_discord_show_buttons_summary">Afișează butoane pentru a descărca aplicația sau pentru a se alătura serverului Discord</string>
-  <string name="pref_discord_show_download_button">Arată butonul de Descărcare</string>
-  <string name="pref_discord_show_download_button_summary">Afișează un buton pentru descărcarea aplicației</string>
-  <string name="pref_discord_show_discord_button">Arată butonul Discord</string>
-  <string name="pref_discord_show_discord_button_summary">Afișează un buton pentru a se alătura serverului Discord</string>
   <string name="cast_queue_title">Lista de redare</string>
   <string name="action_clear_queue">Șterge coada</string>
   <string name="cast_remove_from_queue">Elimină din coadă</string>

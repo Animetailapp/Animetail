@@ -189,12 +189,6 @@
   <string name="pref_discord_show_progress_summary">Afficher la progression de l\'épisode/chapitre en cours</string>
   <string name="pref_discord_show_timestamp">Afficher l\'heure</string>
   <string name="pref_discord_show_timestamp_summary">Afficher le temps écoulé/restant</string>
-  <string name="pref_discord_show_buttons">Afficher les boutons</string>
-  <string name="pref_discord_show_buttons_summary">Afficher les boutons pour télécharger l\'application ou rejoindre le serveur Discord</string>
-  <string name="pref_discord_show_download_button">Afficher le bouton de téléchargement</string>
-  <string name="pref_discord_show_download_button_summary">Affiche un bouton pour télécharger l\'application</string>
-  <string name="pref_discord_show_discord_button">Afficher le bouton Discord</string>
-  <string name="pref_discord_show_discord_button_summary">Affiche un bouton pour rejoindre le serveur Discord</string>
   <string name="cast_queue_title">File d\'attente de lecture</string>
   <string name="action_clear_queue">Vider la file d\'attente</string>
   <string name="cast_remove_from_queue">Retirer de la file d\'attente</string>

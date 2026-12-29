@@ -188,12 +188,6 @@
   <string name="pref_discord_show_progress_summary">現在のエピソード/チャプターの進行状況を表示する</string>
   <string name="pref_discord_show_timestamp">時間を表示</string>
   <string name="pref_discord_show_timestamp_summary">経過時間/残り時間を表示</string>
-  <string name="pref_discord_show_buttons">ボタンを表示</string>
-  <string name="pref_discord_show_buttons_summary">アプリをダウンロードしたりDiscordサーバーに参加するボタンを表示します</string>
-  <string name="pref_discord_show_download_button">ダウンロードボタンを表示</string>
-  <string name="pref_discord_show_download_button_summary">アプリをダウンロードするボタンを表示します</string>
-  <string name="pref_discord_show_discord_button">Discordボタンを表示</string>
-  <string name="pref_discord_show_discord_button_summary">Discordサーバーに参加するボタンを表示します</string>
   <string name="cast_queue_title">再生キュー</string>
   <string name="action_clear_queue">キューをクリア</string>
   <string name="cast_remove_from_queue">キューから削除</string>

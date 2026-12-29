@@ -191,12 +191,6 @@
   <string name="pref_discord_show_progress_summary">Показать текущую серию/главу прогресс</string>
   <string name="pref_discord_show_timestamp">Показать время</string>
   <string name="pref_discord_show_timestamp_summary">Показать старый/оставшееся время</string>
-  <string name="pref_discord_show_buttons">Показать кнопки</string>
-  <string name="pref_discord_show_buttons_summary">Отображать кнопки для загрузки приложения или присоединения к серверу Discord</string>
-  <string name="pref_discord_show_download_button">Показать кнопку загрузки</string>
-  <string name="pref_discord_show_download_button_summary">Отображает кнопку загрузки приложения</string>
-  <string name="pref_discord_show_discord_button">Показать кнопку Discord</string>
-  <string name="pref_discord_show_discord_button_summary">Отображает кнопку для присоединения к серверу Discord</string>
   <string name="cast_queue_title">Очередь воспроизведения</string>
   <string name="action_clear_queue">Очистить очередь</string>
   <string name="cast_remove_from_queue">Удалить из очереди</string>

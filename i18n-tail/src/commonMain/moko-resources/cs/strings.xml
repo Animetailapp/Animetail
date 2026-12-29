@@ -191,12 +191,6 @@
   <string name="pref_discord_show_progress_summary">Zobrazit aktuální epizodu/kapitolu</string>
   <string name="pref_discord_show_timestamp">Zobrazit čas</string>
   <string name="pref_discord_show_timestamp_summary">Zobrazení uplynulého/zbývajícího času</string>
-  <string name="pref_discord_show_buttons">Zobrazit tlačítka</string>
-  <string name="pref_discord_show_buttons_summary">Zobrazit tlačítka ke stažení aplikace nebo se připojit k Discord serveru</string>
-  <string name="pref_discord_show_download_button">Zobrazit tlačítko Stahování</string>
-  <string name="pref_discord_show_download_button_summary">Zobrazí tlačítko ke stažení aplikace</string>
-  <string name="pref_discord_show_discord_button">Zobrazit Discord tlačítko</string>
-  <string name="pref_discord_show_discord_button_summary">Zobrazí tlačítko pro připojení k Discord serveru</string>
   <string name="cast_queue_title">Fronta přehrávání</string>
   <string name="action_clear_queue">Vymazat frontu</string>
   <string name="cast_remove_from_queue">Odebrat z fronty</string>
