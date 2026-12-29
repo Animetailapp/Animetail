@@ -1,6 +1,8 @@
 package eu.kanade.tachiyomi.ui.player.cast.direct
 
 import android.content.Context
+import android.os.SystemClock
+import android.text.TextUtils
 import android.widget.Toast
 import com.google.android.gms.cast.MediaLoadRequestData
 import dev.icerock.moko.resources.StringResource
@@ -15,13 +17,8 @@ import io.mockk.mockk
 import io.mockk.mockkConstructor
 import io.mockk.mockkStatic
 import io.mockk.unmockkAll
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.newSingleThreadContext
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -34,16 +31,18 @@ import org.junit.jupiter.api.Test
 import tachiyomi.core.common.preference.InMemoryPreferenceStore
 
 /** What happens to an episode the receiver refuses to play. */
-@OptIn(ExperimentalCoroutinesApi::class)
 class DirectCastRefusalTest {
 
-    private val main = newSingleThreadContext("main")
     private val tv = FakeCastReceiver()
     private lateinit var controller: DirectCastController
 
     @BeforeEach
     fun setUp() {
-        Dispatchers.setMain(main)
+        CastTestMain.install()
+        // The Cast SDK calls these Android statics while its classes load, and the android.jar stubs throw.
+        mockkStatic(SystemClock::class, TextUtils::class)
+        every { TextUtils.isEmpty(any()) } answers { firstArg<CharSequence?>().isNullOrEmpty() }
+        every { SystemClock.elapsedRealtime() } returns 0L
         mockkStatic("eu.kanade.tachiyomi.util.system.NetworkExtensionsKt")
         mockkStatic("eu.kanade.tachiyomi.util.system.ToastExtensionsKt")
         mockkConstructor(EpisodeCastSender::class)
@@ -58,11 +57,8 @@ class DirectCastRefusalTest {
 
     @AfterEach
     fun tearDown() {
-        controller.closeWith(main)
         tv.close()
         unmockkAll()
-        Dispatchers.resetMain()
-        main.close()
     }
 
     @Test
