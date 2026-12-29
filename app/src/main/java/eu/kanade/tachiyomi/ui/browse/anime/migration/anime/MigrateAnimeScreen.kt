@@ -13,7 +13,6 @@ import kotlinx.coroutines.flow.collectLatest
 import mihon.core.navigation.AnimeMigrationConfigRoute
 import mihon.core.navigation.AnimeRoute
 import mihon.core.navigation.LocalNavigator
-import mihon.core.navigation.MigrateAnimeSearchRoute
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.screens.LoadingScreen
 
@@ -51,7 +50,7 @@ fun MigrateAnimeScreen(sourceId: Long) {
             if (isSelectionMode) {
                 viewModel.toggleSelection(anime)
             } else {
-                navigator.push(MigrateAnimeSearchRoute(anime.id))
+                navigator.push(AnimeMigrationConfigRoute(anime.id))
             }
         },
         onClickCover = { anime ->

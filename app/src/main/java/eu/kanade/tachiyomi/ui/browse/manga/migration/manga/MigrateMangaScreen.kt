@@ -13,7 +13,6 @@ import kotlinx.coroutines.flow.collectLatest
 import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.MangaMigrationConfigRoute
 import mihon.core.navigation.MangaRoute
-import mihon.core.navigation.MigrateMangaSearchRoute
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.screens.LoadingScreen
 
@@ -51,7 +50,7 @@ fun MigrateMangaScreen(sourceId: Long) {
             if (isSelectionMode) {
                 viewModel.toggleSelection(manga)
             } else {
-                navigator.push(MigrateMangaSearchRoute(manga.id))
+                navigator.push(MangaMigrationConfigRoute(manga.id))
             }
         },
         onClickCover = { manga ->
