@@ -113,6 +113,38 @@ class DirectCastLifecycleTest {
         }
     }
 
+    @Test
+    fun `ending the session forgets it at once and closes the connection`() = withReceiver { receiver ->
+        val controller = DirectCastController(mockk<Context>(relaxed = true))
+        val device = DirectCastDevice(id = "tv", name = "TV", host = LOCALHOST, port = receiver.port)
+        controller.connect(device)
+
+        controller.endSession()
+
+        assertEquals(null, controller.session.value)
+        assertEquals(null, controller.device.value)
+        assertTrue(receiver.awaitSenderClosed(seconds = 15), "the connection stayed open")
+    }
+
+    @Test
+    fun `ending while connecting closes the connection without waiting for the receiver`() = withReceiver { _ ->
+        FakeCastReceiver(FakeCastReceiver.Mode.SILENT).use { silent ->
+            val controller = DirectCastController(mockk<Context>(relaxed = true))
+            val slow = DirectCastDevice(id = "slow", name = "Slow", host = LOCALHOST, port = silent.port)
+            val connecting = async(Dispatchers.IO, start = CoroutineStart.UNDISPATCHED) {
+                runCatching { controller.connect(slow) }
+            }
+            assertTrue(silent.awaitConnection())
+
+            controller.endSession()
+            assertEquals(null, controller.device.value)
+
+            assertTrue(silent.awaitSenderClosed(seconds = 3), "the connection stayed open")
+            assertTrue(withTimeout(3_000) { connecting.await() }.isFailure)
+            assertEquals(null, controller.session.value)
+        }
+    }
+
     private fun withReceiver(block: suspend kotlinx.coroutines.CoroutineScope.(FakeCastReceiver) -> Unit) {
         FakeCastReceiver().use { receiver ->
             assertTimeoutPreemptively(Duration.ofSeconds(30)) { runBlocking { block(receiver) } }
