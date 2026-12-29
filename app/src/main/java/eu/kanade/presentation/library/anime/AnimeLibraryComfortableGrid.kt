@@ -51,12 +51,12 @@ internal fun AnimeLibraryComfortableGrid(
                     lastModified = anime.coverLastModified,
                 ),
                 coverBadgeStart = {
-                    DownloadsBadge(count = libraryItem.downloadCount)
-                    UnviewedBadge(count = libraryItem.unseenCount)
+                    DownloadsBadge(count = libraryItem.badges.downloadCount)
+                    UnviewedBadge(count = libraryItem.badges.unseenCount)
                 },
                 coverBadgeEnd = {
                     LanguageBadge(
-                        isLocal = libraryItem.isLocal,
+                        isLocal = libraryItem.badges.isLocal,
                         sourceLanguage = libraryItem.badges.sourceLanguage,
                     )
                 },
