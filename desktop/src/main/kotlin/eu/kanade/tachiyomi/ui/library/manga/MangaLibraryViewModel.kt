@@ -32,7 +32,7 @@ class MangaLibraryViewModel(
         val entries = sqlDelight.getLibraryEntries(MediaType.MANGA, extrasStore)
             .filter { needle.isEmpty() || it.title.lowercase().contains(needle) }
         _state.value = _state.value.copy(
-            categories = sqlDelight.getCategories(MediaType.MANGA),
+            categories = sqlDelight.getCategories(MediaType.MANGA).filterNot { it.id == 0L && it.name.isBlank() },
             entries = entries,
             searchQuery = query,
         )

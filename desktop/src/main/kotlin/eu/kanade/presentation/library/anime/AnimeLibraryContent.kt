@@ -303,7 +303,9 @@ fun LibraryScreen(appState: DesktopAppState, mediaType: MediaType = MediaType.AN
         selectedIds = emptySet()
     }
 
-    val allCategories = remember(dbVersion, activeType) { appState.sqlDelight.getCategories(activeType) }
+    val allCategories = remember(dbVersion, activeType) {
+        appState.sqlDelight.getCategories(activeType).filterNot { it.id == 0L && it.name.isBlank() }
+    }
     val secretCategoryIds = remember(dbVersion, activeType) {
         runCatching { appState.sqlDelight.getSecretCategoryIds(activeType) }.getOrDefault(emptySet())
     }

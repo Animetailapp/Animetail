@@ -32,7 +32,7 @@ class AnimeLibraryViewModel(
         val entries = sqlDelight.getLibraryEntries(MediaType.ANIME, extrasStore)
             .filter { needle.isEmpty() || it.title.lowercase().contains(needle) }
         _state.value = _state.value.copy(
-            categories = sqlDelight.getCategories(MediaType.ANIME),
+            categories = sqlDelight.getCategories(MediaType.ANIME).filterNot { it.id == 0L && it.name.isBlank() },
             entries = entries,
             searchQuery = query,
         )
