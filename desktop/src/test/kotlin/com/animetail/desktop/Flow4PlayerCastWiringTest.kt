@@ -156,7 +156,11 @@ class Flow4PlayerCastWiringTest {
             // Resolve PlayerViewModel through MihonViewModelFactory
             val vm = AppGraph.resolve<MihonViewModelFactory>().create<PlayerViewModel>()
             assertEquals(2, vm.loadEpisodesForAnime(animeId).size)
-            assertEquals(1, vm.loadCustomButtons().size)
+            val customButtons = vm.loadCustomButtons()
+            // Includes Android's pre-seeded "+85 s" button from custom_buttons.sq plus "Toggle Deband"
+            assertEquals(2, customButtons.size)
+            assertTrue(customButtons.any { it.name == "+85 s" })
+            assertTrue(customButtons.any { it.name == "Toggle Deband" })
             assertTrue(vm.loadEpisodeSegments(animeId).isEmpty())
 
             // Exercise playback state & AV1 cast filtering

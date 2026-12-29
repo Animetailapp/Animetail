@@ -1,11 +1,46 @@
 package tachiyomi.data.entries.manga
 
+import com.animetail.desktop.data.DesktopExtrasStore
 import com.animetail.desktop.data.MediaEntry
 import com.animetail.desktop.data.MediaType
+import data.Manga as DbManga
 import eu.kanade.tachiyomi.source.model.UpdateStrategy
 import kotlinx.serialization.json.JsonObject
 import mihon.core.common.extensions.EMPTY
 import tachiyomi.domain.entries.manga.model.Manga
+
+internal fun DbManga.toDomainManga(extrasStore: DesktopExtrasStore? = null): Manga {
+    val extras = extrasStore?.getEntryExtras(MediaType.MANGA, source_id, remote_url)
+    val effectiveTitle = extras?.customTitle?.takeIf { it.isNotBlank() } ?: remote_title
+    val effectiveAuthor = extras?.customAuthor?.takeIf { it.isNotBlank() } ?: remote_author
+    val effectiveArtist = extras?.customArtist?.takeIf { it.isNotBlank() } ?: remote_artist
+    val effectiveDescription = extras?.customDescription?.takeIf { it.isNotBlank() } ?: remote_description
+    val effectiveGenres = extras?.customGenres ?: remote_genre.orEmpty()
+    val effectiveLastUpdate = maxOf(state_chapter_last_update ?: 0L, extras?.lastUpdatedAt ?: 0L)
+    return MangaMapper.mapManga(
+        id = id,
+        sourceId = source_id,
+        remoteUrl = remote_url,
+        remoteTitle = effectiveTitle,
+        remoteAuthor = effectiveAuthor,
+        remoteArtist = effectiveArtist,
+        remoteDescription = effectiveDescription,
+        remoteGenre = effectiveGenres,
+        remoteStatus = remote_status,
+        remoteCover = remote_cover,
+        remoteUpdateStrategy = remote_update_strategy,
+        remoteMemo = remote_memo,
+        userFavoriteAt = user_favorite_at,
+        userNotes = user_notes,
+        userReaderFlags = user_reader_flags,
+        userChapterFlags = user_chapter_flags,
+        stateChapterLastUpdate = effectiveLastUpdate,
+        stateChapterNextUpdate = state_chapter_next_update ?: 0L,
+        stateChapterFetchInterval = state_chapter_fetch_interval,
+        stateCoverLastModified = state_cover_last_modified,
+        stateInitialized = state_initialized,
+    )
+}
 
 internal fun MediaEntry.toDomainManga(
     updateStrategyInt: Int = 0,

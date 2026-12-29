@@ -1,193 +1,186 @@
 package tachiyomi.data.entries.manga
 
+import com.animetail.desktop.data.AndroidSqlDelightStore
 import com.animetail.desktop.data.DesktopDatabase
+import com.animetail.desktop.data.DesktopExtrasStore
 import com.animetail.desktop.data.MediaType
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import tachiyomi.domain.entries.manga.model.Manga
 import tachiyomi.domain.entries.manga.model.MangaRemoteUpdate
 import tachiyomi.domain.entries.manga.model.MangaUpdate
 import tachiyomi.domain.entries.manga.repository.MangaRepository
 import tachiyomi.domain.library.manga.LibraryManga
-import java.util.concurrent.ConcurrentHashMap
 
 class MangaRepositoryImpl(
-    private val db: DesktopDatabase,
+    private val sqlDelight: AndroidSqlDelightStore,
+    private val extrasStore: DesktopExtrasStore? = null,
+    private val legacyDb: DesktopDatabase? = null,
 ) : MangaRepository {
 
-    private val excludedScanlators = ConcurrentHashMap<Long, Set<String>>()
-    private val scanlatorChanges = MutableStateFlow(0L)
+    constructor(db: DesktopDatabase) : this(db.sqlDelight, db.extrasStore, db)
+
+    private fun resolveMangaId(id: Long): Long =
+        legacyDb?.resolveSqlDelightEntryId(id, MediaType.MANGA) ?: id
 
     override suspend fun getMangaById(id: Long): Manga {
-        val entry = db.getEntryById(id) ?: throw NoSuchElementException("Manga $id not found")
-        return entry.toDomainManga(
-            db.getEntryUpdateStrategies()[id] ?: 0,
-            db.getEntryViewerFlags()[id] ?: 0,
-        )
+        val row = sqlDelight.getMangaById(resolveMangaId(id))
+            ?: throw NoSuchElementException("Manga $id not found")
+        return row.toDomainManga(extrasStore)
     }
 
     override fun getMangaByIdAsFlow(id: Long): Flow<Manga> =
-        db.changes.map { getMangaById(id) }
+        sqlDelight.changes.map { getMangaById(id) }
 
     override suspend fun getMangaByUrlAndSourceId(url: String, sourceId: Long): Manga? =
-        db.getEntryByKey(MediaType.MANGA, sourceId, url)?.let { entry ->
-            entry.toDomainManga(
-                db.getEntryUpdateStrategies()[entry.id] ?: 0,
-                db.getEntryViewerFlags()[entry.id] ?: 0,
-            )
-        }
+        sqlDelight.getMangaByUrlAndSource(url, sourceId)?.toDomainManga(extrasStore)
 
     override fun getMangaByUrlAndSourceIdAsFlow(url: String, sourceId: Long): Flow<Manga?> =
-        db.changes.map { getMangaByUrlAndSourceId(url, sourceId) }
+        sqlDelight.changes.map { getMangaByUrlAndSourceId(url, sourceId) }
 
-    override suspend fun getMangaFavorites(): List<Manga> {
-        val strategies = db.getEntryUpdateStrategies()
-        val flags = db.getEntryViewerFlags()
-        return db.getLibraryEntries(MediaType.MANGA).map {
-            it.toDomainManga(strategies[it.id] ?: 0, flags[it.id] ?: 0)
-        }
-    }
+    override suspend fun getMangaFavorites(): List<Manga> =
+        sqlDelight.getFavoriteMangaRows().map { it.toDomainManga(extrasStore) }
 
-    override suspend fun getReadMangaNotInLibrary(): List<Manga> {
-        val strategies = db.getEntryUpdateStrategies()
-        val flags = db.getEntryViewerFlags()
-        return db.getAllEntries(MediaType.MANGA)
-            .filter { !it.favorite && db.getChapters(it.id).any { ch -> ch.read } }
-            .map { it.toDomainManga(strategies[it.id] ?: 0, flags[it.id] ?: 0) }
-    }
+    override suspend fun getReadMangaNotInLibrary(): List<Manga> =
+        sqlDelight.getReadMangaNotInLibrary().map { it.toDomainManga(extrasStore) }
 
     override suspend fun getLibraryManga(): List<LibraryManga> {
-        val strategies = db.getEntryUpdateStrategies()
-        val flags = db.getEntryViewerFlags()
-        return db.getLibraryEntries(MediaType.MANGA).map { entry ->
-            val chapters = db.getChapters(entry.id)
+        val favorites = sqlDelight.getFavoriteMangaRows()
+        if (favorites.isEmpty()) return emptyList()
+        val ids = favorites.map { it.id }
+        val chaptersByManga = sqlDelight.getChaptersByMangaIds(ids)
+        val catsByManga = sqlDelight.getCategoryIdsByEntryIds(MediaType.MANGA, ids)
+        val historyByManga = sqlDelight.getMangaHistoryByMangaIds(ids).groupBy { it.manga_id }
+        return favorites.map { row ->
+            val chapters = chaptersByManga[row.id].orEmpty()
+            val extras = extrasStore?.getEntryExtras(MediaType.MANGA, row.source_id, row.remote_url)
+            val lastRead = historyByManga[row.id]?.maxOfOrNull { it.read_at?.time ?: 0L } ?: 0L
             MangaMapper.mapLibraryManga(
-                id = entry.id,
-                sourceId = entry.sourceId,
-                remoteUrl = entry.url,
-                remoteTitle = entry.effectiveTitle,
-                remoteAuthor = entry.effectiveAuthor,
-                remoteArtist = entry.effectiveArtist,
-                remoteDescription = entry.effectiveDescription,
-                remoteGenre = entry.effectiveGenres,
-                remoteStatus = entry.status.toLong(),
-                remoteCover = entry.thumbnailUrl,
-                remoteUpdateStrategy = eu.kanade.tachiyomi.source.model.UpdateStrategy.entries
-                    .getOrElse(strategies[entry.id] ?: 0) { eu.kanade.tachiyomi.source.model.UpdateStrategy.ALWAYS_UPDATE },
-                remoteMemo = kotlinx.serialization.json.JsonObject(emptyMap()),
-                userFavoriteAt = entry.dateAdded,
-                userNotes = entry.notes,
-                userReaderFlags = (flags[entry.id] ?: 0).toLong(),
-                userChapterFlags = 0L,
-                stateChapterLastUpdate = entry.lastUpdatedAt,
-                stateChapterNextUpdate = 0L,
-                stateChapterFetchInterval = 0L,
-                stateCoverLastModified = entry.lastModifiedAt,
-                stateInitialized = entry.initialized,
+                id = row.id,
+                sourceId = row.source_id,
+                remoteUrl = row.remote_url,
+                remoteTitle = extras?.customTitle?.takeIf { it.isNotBlank() } ?: row.remote_title,
+                remoteAuthor = extras?.customAuthor?.takeIf { it.isNotBlank() } ?: row.remote_author,
+                remoteArtist = extras?.customArtist?.takeIf { it.isNotBlank() } ?: row.remote_artist,
+                remoteDescription = extras?.customDescription?.takeIf { it.isNotBlank() } ?: row.remote_description,
+                remoteGenre = extras?.customGenres ?: row.remote_genre.orEmpty(),
+                remoteStatus = row.remote_status,
+                remoteCover = row.remote_cover,
+                remoteUpdateStrategy = row.remote_update_strategy,
+                remoteMemo = row.remote_memo,
+                userFavoriteAt = row.user_favorite_at ?: 0L,
+                userNotes = row.user_notes,
+                userReaderFlags = row.user_reader_flags,
+                userChapterFlags = row.user_chapter_flags,
+                stateChapterLastUpdate = maxOf(row.state_chapter_last_update ?: 0L, extras?.lastUpdatedAt ?: 0L),
+                stateChapterNextUpdate = row.state_chapter_next_update ?: 0L,
+                stateChapterFetchInterval = row.state_chapter_fetch_interval,
+                stateCoverLastModified = row.state_cover_last_modified,
+                stateInitialized = row.state_initialized,
                 totalCount = chapters.size.toLong(),
-                readCount = chapters.count { it.read }.toDouble(),
-                latestUpload = chapters.maxOfOrNull { it.dateUpload } ?: 0L,
-                chapterFetchedAt = chapters.maxOfOrNull { it.dateFetch } ?: 0L,
-                lastRead = entry.lastReadAt,
-                bookmarkCount = chapters.count { it.bookmark }.toDouble(),
-                category = entry.categoryIds.firstOrNull() ?: 0L,
+                readCount = chapters.count { it.user_read }.toDouble(),
+                latestUpload = chapters.maxOfOrNull { it.remote_date_upload } ?: 0L,
+                chapterFetchedAt = chapters.maxOfOrNull { it.state_date_fetch } ?: 0L,
+                lastRead = lastRead,
+                bookmarkCount = chapters.count { it.user_bookmark }.toDouble(),
+                category = catsByManga[row.id]?.firstOrNull() ?: 0L,
             )
         }
     }
 
     override fun getLibraryMangaAsFlow(): Flow<List<LibraryManga>> =
-        db.changes.map { getLibraryManga() }
+        sqlDelight.changes.map { getLibraryManga() }
 
     override fun getMangaFavoritesBySourceId(sourceId: Long): Flow<List<Manga>> =
-        db.changes.map { getMangaFavorites().filter { it.source == sourceId } }
-
-    override suspend fun getDuplicateLibraryManga(id: Long, title: String): List<Manga> {
-        val strategies = db.getEntryUpdateStrategies()
-        val flags = db.getEntryViewerFlags()
-        return db.findLibraryDuplicates(MediaType.MANGA, title, id).map {
-            it.toDomainManga(strategies[it.id] ?: 0, flags[it.id] ?: 0)
+        sqlDelight.changes.map {
+            sqlDelight.getFavoriteMangaBySourceId(sourceId).map { it.toDomainManga(extrasStore) }
         }
-    }
+
+    override suspend fun getDuplicateLibraryManga(id: Long, title: String): List<Manga> =
+        sqlDelight.getDuplicateLibraryManga(resolveMangaId(id), title).map { it.toDomainManga(extrasStore) }
 
     override suspend fun getUpcomingManga(
         statuses: Set<Long>,
         excludedCategories: List<Long>,
         includedCategories: List<Long>,
-    ): Flow<List<Manga>> = db.changes.map {
-        val strategies = db.getEntryUpdateStrategies()
-        val flags = db.getEntryViewerFlags()
-        db.getLibraryEntries(MediaType.MANGA)
-            .filter { it.status.toLong() in statuses }
-            .filter { entry ->
-                val cats = entry.categoryIds
-                (includedCategories.isEmpty() || cats.any { it in includedCategories }) &&
-                    cats.none { it in excludedCategories }
-            }
-            .map { it.toDomainManga(strategies[it.id] ?: 0, flags[it.id] ?: 0) }
+    ): Flow<List<Manga>> = sqlDelight.changes.map {
+        val favorites = sqlDelight.getFavoriteMangaRows().filter { it.remote_status in statuses }
+        val catsByManga = sqlDelight.getCategoryIdsByEntryIds(MediaType.MANGA, favorites.map { it.id })
+        favorites.filter { row ->
+            val cats = catsByManga[row.id].orEmpty()
+            (includedCategories.isEmpty() || cats.any { it in includedCategories }) &&
+                cats.none { it in excludedCategories }
+        }.map { it.toDomainManga(extrasStore) }
     }
 
     override suspend fun resetMangaViewerFlags(): Boolean {
-        db.resetAllViewerFlags()
+        sqlDelight.resetAllViewerFlags()
+        sqlDelight.triggerRefresh()
         return true
     }
 
     override suspend fun deleteNonLibraryManga(sourceIds: List<Long>, keepReadManga: Boolean) {
-        db.deleteNonLibraryEntries(MediaType.MANGA, sourceIds)
+        sqlDelight.deleteNonLibraryManga(sourceIds, keepReadManga)
     }
 
     override suspend fun setMangaCategories(mangaId: Long, categoryIds: List<Long>) {
-        db.setEntryCategories(mangaId, categoryIds)
+        sqlDelight.setEntryCategoriesById(MediaType.MANGA, resolveMangaId(mangaId), categoryIds)
     }
 
     override suspend fun insertManga(manga: Manga): Long =
-        db.upsertEntry(manga.toDesktopEntry())
+        sqlDelight.insertMangaRow(manga.toDesktopEntry())
 
     override suspend fun getExcludedScanlators(mangaId: Long): Set<String> =
-        excludedScanlators[mangaId].orEmpty()
+        sqlDelight.getExcludedScanlators(resolveMangaId(mangaId))
 
-    override suspend fun getExcludedScanlatorsByMangaIds(mangaIds: List<Long>): Map<Long, List<String>> =
-        mangaIds.associateWith { excludedScanlators[it].orEmpty().toList() }
+    override suspend fun getExcludedScanlatorsByMangaIds(mangaIds: List<Long>): Map<Long, List<String>> {
+        val resolvedByOrig = mangaIds.associateWith { resolveMangaId(it) }
+        val byResolved = sqlDelight.getExcludedScanlatorsByMangaIds(resolvedByOrig.values.distinct())
+        return mangaIds.associateWith { id -> byResolved[resolvedByOrig[id]].orEmpty() }
+    }
 
     override fun getExcludedScanlatorsAsFlow(mangaId: Long): Flow<Set<String>> =
-        scanlatorChanges.map { excludedScanlators[mangaId].orEmpty() }
+        sqlDelight.changes.map { getExcludedScanlators(mangaId) }
 
     override suspend fun setExcludedScanlators(mangaId: Long, excludedScanlators: Set<String>) {
-        this.excludedScanlators[mangaId] = excludedScanlators
-        scanlatorChanges.value = scanlatorChanges.value + 1L
+        sqlDelight.setExcludedScanlators(resolveMangaId(mangaId), excludedScanlators)
     }
 
     override suspend fun updateManga(update: MangaUpdate): Boolean {
-        val current = db.getEntryById(update.id) ?: return false
-        db.upsertEntry(
-            current.copy(
-                favorite = if (update.favoriteAt != null) true else current.favorite,
-                lastUpdatedAt = update.lastUpdate ?: current.lastUpdatedAt,
-                dateAdded = update.favoriteAt ?: current.dateAdded,
-                lastModifiedAt = update.coverLastModified ?: current.lastModifiedAt,
-                notes = update.notes ?: current.notes,
-            ),
+        val resolvedId = resolveMangaId(update.id)
+        sqlDelight.getMangaById(resolvedId) ?: return false
+        sqlDelight.updateMangaRowById(
+            mangaId = resolvedId,
+            userFavoriteAtSet = update.favoriteAt != null,
+            userFavoriteAt = update.favoriteAt,
+            userNotes = update.notes,
+            userReaderFlags = update.viewerFlags,
+            userChapterFlags = update.chapterFlags,
+            stateChapterLastUpdate = update.lastUpdate,
+            stateChapterNextUpdate = update.nextUpdate,
+            stateChapterFetchInterval = update.fetchInterval?.toLong(),
+            stateCoverLastModified = update.coverLastModified,
         )
-        update.viewerFlags?.let { db.updateEntryViewerFlags(update.id, it.toInt()) }
         return true
     }
 
     override suspend fun updateMangaRemote(update: MangaRemoteUpdate): Boolean {
-        val current = db.getEntryById(update.id) ?: return false
-        db.upsertEntry(
-            current.copy(
-                title = update.title ?: current.title,
-                artist = update.artist ?: current.artist,
-                author = update.author ?: current.author,
-                description = update.description ?: current.description,
-                genres = update.genre ?: current.genres,
-                status = update.status.toInt(),
-                thumbnailUrl = update.thumbnailUrl ?: current.thumbnailUrl,
-                initialized = update.initialized,
-                lastModifiedAt = update.coverLastModified ?: current.lastModifiedAt,
-            ),
+        val resolvedId = resolveMangaId(update.id)
+        sqlDelight.getMangaById(resolvedId) ?: return false
+        sqlDelight.updateMangaRemoteRowById(
+            mangaId = resolvedId,
+            remoteTitle = update.title,
+            remoteAuthor = update.author,
+            remoteArtist = update.artist,
+            remoteDescription = update.description,
+            remoteGenre = update.genre,
+            remoteStatus = update.status,
+            remoteCover = update.thumbnailUrl,
+            remoteUpdateStrategy = update.updateStrategy,
+            remoteMemo = update.memo,
+            stateCoverLastModified = update.coverLastModified,
+            stateInitialized = update.initialized,
         )
-        db.updateEntryUpdateStrategy(update.id, update.updateStrategy.ordinal)
         return true
     }
 

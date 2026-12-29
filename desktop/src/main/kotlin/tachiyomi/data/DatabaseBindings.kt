@@ -1,5 +1,6 @@
 package tachiyomi.data
 
+import com.animetail.desktop.data.AndroidSqlDelightStore
 import com.animetail.desktop.data.DesktopDatabase
 import com.animetail.desktop.data.DesktopExtrasStore
 import kotlinx.coroutines.flow.Flow
@@ -7,15 +8,21 @@ import kotlinx.coroutines.flow.map
 import tachiyomi.mi.data.AnimeDatabase
 
 /**
- * Pure-JVM desktop database bindings factory exposing Android SQLDelight databases alongside
- * [DesktopDatabase] and optional [DesktopExtrasStore] sidecar.
+ * Pure-JVM desktop database bindings exposing Android SQLDelight databases alongside
+ * [DesktopExtrasStore] sidecar (no hard dependency on legacy `DesktopDatabase`).
  */
 class DatabaseBindings(
-    val database: DesktopDatabase,
-    val extrasStore: DesktopExtrasStore? = null,
+    val sqlDelight: AndroidSqlDelightStore,
+    val extrasStore: DesktopExtrasStore,
 ) {
-    val animeDatabase: AnimeDatabase get() = database.animeDatabase
-    val mangaDatabase: Database get() = database.mangaDatabase
+    constructor(
+        database: DesktopDatabase,
+        extrasStore: DesktopExtrasStore = database.extrasStore,
+    ) : this(database.sqlDelight, extrasStore)
 
-    fun <T> observe(block: DesktopDatabase.() -> T): Flow<T> = database.changes.map { database.block() }
+    val animeDatabase: AnimeDatabase get() = sqlDelight.animeDatabase
+    val mangaDatabase: Database get() = sqlDelight.mangaDatabase
+
+    fun <T> observe(block: AndroidSqlDelightStore.() -> T): Flow<T> =
+        sqlDelight.changes.map { sqlDelight.block() }
 }

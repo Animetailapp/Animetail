@@ -1,6 +1,8 @@
 package tachiyomi.data.history.manga
 
+import com.animetail.desktop.data.AndroidSqlDelightStore
 import com.animetail.desktop.data.DesktopDatabase
+import com.animetail.desktop.data.DesktopExtrasStore
 import com.animetail.desktop.data.MediaType
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -11,39 +13,52 @@ import tachiyomi.domain.history.manga.repository.MangaHistoryRepository
 import java.util.Date
 
 class MangaHistoryRepositoryImpl(
-    private val db: DesktopDatabase,
+    private val sqlDelight: AndroidSqlDelightStore,
+    private val extrasStore: DesktopExtrasStore? = null,
+    private val legacyDb: DesktopDatabase? = null,
 ) : MangaHistoryRepository {
 
+    constructor(db: DesktopDatabase) : this(db.sqlDelight, db.extrasStore, db)
+
+    private fun resolveMangaId(id: Long): Long =
+        legacyDb?.resolveSqlDelightEntryId(id, MediaType.MANGA) ?: id
+
     override fun getMangaHistory(query: String): Flow<List<MangaHistoryWithRelations>> =
-        db.changes.map {
+        sqlDelight.changes.map {
             val q = query.trim()
-            db.getHistory(limit = 500)
-                .filter { it.mediaType == MediaType.MANGA }
+            val historyItems = sqlDelight.getHistory(MediaType.MANGA, limit = 500, extrasStore = extrasStore)
                 .filter { q.isEmpty() || it.entryTitle.contains(q, ignoreCase = true) || it.itemName.contains(q, ignoreCase = true) }
-                .map { item ->
-                    val entry = db.getEntryById(item.entryId)
-                    val ch = db.getChapters(item.entryId).firstOrNull { it.id == item.itemId }
-                    MangaHistoryMapper.mapMangaHistoryWithRelations(
-                        historyId = item.id,
-                        mangaId = item.entryId,
-                        chapterId = item.itemId,
-                        title = item.entryTitle,
-                        thumbnailUrl = item.thumbnailUrl,
-                        sourceId = item.sourceId,
-                        isFavorite = entry?.favorite ?: false,
-                        coverLastModified = entry?.lastModifiedAt ?: 0L,
-                        chapterNumber = ch?.chapterNumber ?: -1.0,
-                        lastPageRead = ch?.lastPageRead ?: 0L,
-                        readAt = Date(item.lastReadAt),
-                        readDuration = 0L,
-                    )
-                }
+            val mangasById = sqlDelight.getAllMangaRows().associateBy { it.id }
+            val chsByManga = sqlDelight.getChaptersByMangaIds(historyItems.map { it.entryId }.distinct())
+            val durationsByChapter = sqlDelight.getMangaHistoryByMangaIds(historyItems.map { it.entryId }.distinct())
+                .associateBy({ it.chapter_id }) { it.read_duration }
+            historyItems.map { item ->
+                val manga = mangasById[item.entryId]
+                val ch = chsByManga[item.entryId]?.firstOrNull { it.id == item.itemId }
+                MangaHistoryMapper.mapMangaHistoryWithRelations(
+                    historyId = item.id,
+                    mangaId = item.entryId,
+                    chapterId = item.itemId,
+                    title = item.entryTitle,
+                    thumbnailUrl = item.thumbnailUrl,
+                    sourceId = item.sourceId,
+                    isFavorite = manga?.user_favorite_at != null,
+                    coverLastModified = manga?.state_cover_last_modified ?: 0L,
+                    chapterNumber = ch?.remote_chapter_number ?: -1.0,
+                    lastPageRead = ch?.user_last_page_read ?: 0L,
+                    readAt = Date(item.lastReadAt),
+                    readDuration = durationsByChapter[item.itemId] ?: 0L,
+                )
+            }
         }
 
     override suspend fun getLastMangaHistory(): MangaHistoryWithRelations? {
-        val item = db.getHistory(limit = 50).firstOrNull { it.mediaType == MediaType.MANGA } ?: return null
-        val entry = db.getEntryById(item.entryId)
-        val ch = db.getChapters(item.entryId).firstOrNull { it.id == item.itemId }
+        val item = sqlDelight.getHistory(MediaType.MANGA, limit = 1, extrasStore = extrasStore).firstOrNull()
+            ?: return null
+        val manga = sqlDelight.getMangaById(item.entryId)
+        val ch = sqlDelight.getChapterById(item.itemId)
+        val duration = sqlDelight.getMangaHistoryByMangaId(item.entryId)
+            .firstOrNull { it.chapter_id == item.itemId }?.read_duration ?: 0L
         return MangaHistoryMapper.mapMangaHistoryWithRelations(
             historyId = item.id,
             mangaId = item.entryId,
@@ -51,58 +66,64 @@ class MangaHistoryRepositoryImpl(
             title = item.entryTitle,
             thumbnailUrl = item.thumbnailUrl,
             sourceId = item.sourceId,
-            isFavorite = entry?.favorite ?: false,
-            coverLastModified = entry?.lastModifiedAt ?: 0L,
-            chapterNumber = ch?.chapterNumber ?: -1.0,
-            lastPageRead = ch?.lastPageRead ?: 0L,
+            isFavorite = manga?.user_favorite_at != null,
+            coverLastModified = manga?.state_cover_last_modified ?: 0L,
+            chapterNumber = ch?.remote_chapter_number ?: -1.0,
+            lastPageRead = ch?.user_last_page_read ?: 0L,
             readAt = Date(item.lastReadAt),
-            readDuration = 0L,
+            readDuration = duration,
         )
     }
 
-    override suspend fun getTotalReadDuration(): Long = 0L
+    override suspend fun getTotalReadDuration(): Long = sqlDelight.getTotalReadDuration()
 
     override suspend fun getHistoryByMangaId(mangaId: Long): List<MangaHistory> =
-        db.getHistory(limit = 1000)
-            .filter { it.mediaType == MediaType.MANGA && it.entryId == mangaId }
-            .map { MangaHistoryMapper.mapMangaHistory(id = it.id, chapterId = it.itemId, readAt = Date(it.lastReadAt), readDuration = 0L) }
+        sqlDelight.getMangaHistoryByMangaId(resolveMangaId(mangaId))
+            .map {
+                MangaHistoryMapper.mapMangaHistory(
+                    id = it.id,
+                    chapterId = it.chapter_id,
+                    readAt = it.read_at,
+                    readDuration = it.read_duration,
+                )
+            }
 
     override suspend fun getHistoryByMangaIds(mangaIds: List<Long>): Map<Long, List<MangaHistory>> {
-        val idSet = mangaIds.toSet()
-        return db.getHistory(limit = 5000)
-            .filter { it.mediaType == MediaType.MANGA && it.entryId in idSet }
-            .groupBy({ it.entryId }) {
-                MangaHistoryMapper.mapMangaHistory(id = it.id, chapterId = it.itemId, readAt = Date(it.lastReadAt), readDuration = 0L)
+        val resolvedByOrig = mangaIds.associateWith { resolveMangaId(it) }
+        val grouped = sqlDelight.getMangaHistoryByMangaIds(resolvedByOrig.values.distinct())
+            .groupBy({ it.manga_id }) {
+                MangaHistoryMapper.mapMangaHistory(
+                    id = it.id,
+                    chapterId = it.chapter_id,
+                    readAt = it.read_at,
+                    readDuration = it.read_duration,
+                )
             }
+        return mangaIds.associateWith { id -> grouped[resolvedByOrig[id]].orEmpty() }
     }
 
     override suspend fun resetMangaHistory(historyId: Long) {
-        db.deleteHistoryItem(historyId)
+        sqlDelight.resetHistoryById(MediaType.MANGA, historyId)
     }
 
     override suspend fun resetHistoryByMangaId(mangaId: Long) {
-        db.getHistory(limit = 1000)
-            .filter { it.mediaType == MediaType.MANGA && it.entryId == mangaId }
-            .forEach { db.deleteHistoryItem(it.id) }
+        sqlDelight.resetHistoryByEntryId(MediaType.MANGA, resolveMangaId(mangaId))
     }
 
     override suspend fun deleteAllMangaHistory(): Boolean {
-        db.getHistory(limit = 5000)
-            .filter { it.mediaType == MediaType.MANGA }
-            .forEach { db.deleteHistoryItem(it.id) }
+        sqlDelight.deleteAllHistory(MediaType.MANGA)
         return true
     }
 
     override suspend fun deleteResetHistory() {
-        // Desktop history rows are removed directly on reset.
+        sqlDelight.deleteResetHistory(MediaType.MANGA)
     }
 
     override suspend fun upsertMangaHistory(historyUpdate: MangaHistoryUpdate) {
-        db.upsertHistory(
-            mediaType = MediaType.MANGA,
-            entryId = historyUpdate.chapterId,
-            itemId = historyUpdate.chapterId,
-            lastReadAt = historyUpdate.readAt.time,
+        sqlDelight.upsertMangaHistoryByChapterId(
+            chapterId = historyUpdate.chapterId,
+            readAt = historyUpdate.readAt.time,
+            readDuration = historyUpdate.sessionReadDuration,
         )
     }
 }

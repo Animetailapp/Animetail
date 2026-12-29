@@ -1,6 +1,8 @@
 package tachiyomi.data.source.manga
 
+import com.animetail.desktop.data.AndroidSqlDelightStore
 import com.animetail.desktop.data.DesktopDatabase
+import com.animetail.desktop.data.DesktopExtrasStore
 import com.animetail.desktop.data.MediaType
 import eu.kanade.tachiyomi.source.CatalogueSource
 import eu.kanade.tachiyomi.source.model.FilterList
@@ -10,15 +12,17 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
 import tachiyomi.domain.source.manga.model.MangaSourceWithCount
 import tachiyomi.domain.source.manga.model.Source
-import tachiyomi.domain.source.manga.model.StubMangaSource
 import tachiyomi.domain.source.manga.repository.MangaSourceRepository
 import tachiyomi.domain.source.manga.repository.SourcePagingSourceType
 import tachiyomi.domain.source.manga.service.MangaSourceManager
 
 class MangaSourceRepositoryImpl(
     private val sourceManager: MangaSourceManager,
-    private val db: DesktopDatabase,
+    private val sqlDelight: AndroidSqlDelightStore,
+    @Suppress("UNUSED_PARAMETER") private val extrasStore: DesktopExtrasStore? = null,
 ) : MangaSourceRepository {
+
+    constructor(sourceManager: MangaSourceManager, db: DesktopDatabase) : this(sourceManager, db.sqlDelight, db.extrasStore)
 
     override fun getMangaSources(): Flow<List<Source>> =
         sourceManager.catalogueSources.map { sources ->
@@ -37,15 +41,15 @@ class MangaSourceRepositoryImpl(
         getMangaSources().map { list -> list.filterNot { it.isStub || it.id == 0L } }
 
     override fun getMangaSourcesWithFavoriteCount(): Flow<List<Pair<Source, Long>>> =
-        combine(getMangaSources(), db.changes) { sources, _ ->
-            val counts = db.getSourceEntryCounts(MediaType.MANGA).associate { it.sourceId to it.count.toLong() }
+        combine(getMangaSources(), sqlDelight.changes) { sources, _ ->
+            val counts = sqlDelight.getSourceEntryCounts(MediaType.MANGA).associate { it.sourceId to it.count.toLong() }
             sources.map { it to (counts[it.id] ?: 0L) }
         }
 
     override fun getMangaSourcesWithNonLibraryManga(): Flow<List<MangaSourceWithCount>> =
-        combine(getMangaSources(), db.changes) { sources, _ ->
+        combine(getMangaSources(), sqlDelight.changes) { sources, _ ->
             val byId = sources.associateBy { it.id }
-            db.getNonLibrarySourceCounts(MediaType.MANGA).mapNotNull { row ->
+            sqlDelight.getNonLibrarySourceCounts(MediaType.MANGA).mapNotNull { row ->
                 val src = byId[row.sourceId] ?: Source(
                     id = row.sourceId,
                     lang = "",

@@ -1,7 +1,9 @@
 package tachiyomi.data.category.anime
 
+import com.animetail.desktop.data.AndroidSqlDelightStore
 import com.animetail.desktop.data.CategoryItem
 import com.animetail.desktop.data.DesktopDatabase
+import com.animetail.desktop.data.DesktopExtrasStore
 import com.animetail.desktop.data.MediaType
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -10,35 +12,42 @@ import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.category.model.NewCategory
 
 class AnimeCategoryRepositoryImpl(
-    private val db: DesktopDatabase,
+    private val sqlDelight: AndroidSqlDelightStore,
+    @Suppress("UNUSED_PARAMETER") private val extrasStore: DesktopExtrasStore? = null,
+    private val legacyDb: DesktopDatabase? = null,
 ) : AnimeCategoryRepository {
+
+    constructor(db: DesktopDatabase) : this(db.sqlDelight, db.extrasStore, db)
+
+    private fun resolveAnimeId(id: Long): Long =
+        legacyDb?.resolveSqlDelightEntryId(id, MediaType.ANIME) ?: id
 
     override suspend fun getAnimeCategory(id: Long): Category? =
         getAllAnimeCategories().firstOrNull { it.id == id }
 
-    override suspend fun getAllAnimeCategories(): List<Category> {
-        val secrets = db.getSecretCategoryIds(MediaType.ANIME)
-        return db.getCategories(MediaType.ANIME).map { it.toDomain(it.id in secrets) }
-    }
+    override suspend fun getAllAnimeCategories(): List<Category> =
+        sqlDelight.getCategoriesWithSecret(MediaType.ANIME).map { (cat, secret) -> cat.toDomain(secret) }
 
     override suspend fun getAllVisibleAnimeCategories(): List<Category> =
         getAllAnimeCategories().filterNot { it.hidden || it.secret }
 
     override fun getAllAnimeCategoriesAsFlow(): Flow<List<Category>> =
-        db.changes.map { getAllAnimeCategories() }
+        sqlDelight.changes.map { getAllAnimeCategories() }
 
     override fun getAllVisibleAnimeCategoriesAsFlow(): Flow<List<Category>> =
-        db.changes.map { getAllVisibleAnimeCategories() }
+        sqlDelight.changes.map { getAllVisibleAnimeCategories() }
 
     override suspend fun getCategoriesByAnimeId(animeId: Long): List<Category> {
-        val ids = db.getEntryById(animeId)?.categoryIds?.toSet().orEmpty()
+        val ids = sqlDelight.getCategoryIdsForEntry(MediaType.ANIME, resolveAnimeId(animeId)).toSet()
         return getAllAnimeCategories().filter { it.id in ids }
     }
 
     override suspend fun getCategoriesByAnimeIds(animeIds: List<Long>): Map<Long, List<Category>> {
         val all = getAllAnimeCategories().associateBy { it.id }
+        val resolvedByOrig = animeIds.associateWith { resolveAnimeId(it) }
+        val catIdsByAnime = sqlDelight.getCategoryIdsByEntryIds(MediaType.ANIME, resolvedByOrig.values.distinct())
         return animeIds.associateWith { id ->
-            db.getEntryById(id)?.categoryIds?.mapNotNull { all[it] }.orEmpty()
+            catIdsByAnime[resolvedByOrig[id]].orEmpty().mapNotNull { all[it] }
         }
     }
 
@@ -46,14 +55,13 @@ class AnimeCategoryRepositoryImpl(
         getCategoriesByAnimeId(animeId).filterNot { it.hidden || it.secret }
 
     override fun getCategoriesByAnimeIdAsFlow(animeId: Long): Flow<List<Category>> =
-        db.changes.map { getCategoriesByAnimeId(animeId) }
+        sqlDelight.changes.map { getCategoriesByAnimeId(animeId) }
 
     override fun getVisibleCategoriesByAnimeIdAsFlow(animeId: Long): Flow<List<Category>> =
-        db.changes.map { getVisibleCategoriesByAnimeId(animeId) }
+        sqlDelight.changes.map { getVisibleCategoriesByAnimeId(animeId) }
 
     override suspend fun insertAnimeCategory(category: NewCategory) {
-        val nextOrder = db.getCategories(MediaType.ANIME).size.toLong()
-        db.upsertCategory(mediaType = MediaType.ANIME, name = category.name, order = nextOrder, flags = category.flags)
+        sqlDelight.insertCategory(MediaType.ANIME, category.name, category.flags)
     }
 
     override suspend fun insertAllAnimeCategories(categories: List<NewCategory>) {
@@ -61,40 +69,31 @@ class AnimeCategoryRepositoryImpl(
     }
 
     override suspend fun updateAnimeCategoryName(categoryId: Long, name: String) {
-        db.renameCategory(categoryId, name)
+        sqlDelight.renameCategoryById(MediaType.ANIME, categoryId, name)
     }
 
     override suspend fun updateAnimeCategoryFlags(categoryId: Long, flags: Long) {
-        val current = db.getCategories(MediaType.ANIME).firstOrNull { it.id == categoryId } ?: return
-        db.upsertCategory(mediaType = MediaType.ANIME, name = current.name, order = current.order, flags = flags)
+        sqlDelight.updateCategoryFlagsById(MediaType.ANIME, categoryId, flags)
     }
 
     override suspend fun updateAnimeCategoryHidden(categoryId: Long, hidden: Boolean) {
-        db.setCategoryHidden(categoryId, hidden)
+        sqlDelight.setCategoryHiddenById(MediaType.ANIME, categoryId, hidden)
     }
 
     override suspend fun updateAnimeCategorySecret(categoryId: Long, secret: Boolean) {
-        db.setCategorySecret(categoryId, secret)
+        sqlDelight.setCategorySecretById(MediaType.ANIME, categoryId, secret)
     }
 
     override suspend fun updateAllAnimeCategoryFlags(flags: Long?) {
-        val resolved = flags ?: 0L
-        db.getCategories(MediaType.ANIME).forEach {
-            db.upsertCategory(mediaType = MediaType.ANIME, name = it.name, order = it.order, flags = resolved)
-        }
+        sqlDelight.updateAllCategoryFlags(MediaType.ANIME, flags)
     }
 
     override suspend fun updateAnimeCategoryAllOrders(orderedIds: List<Long>) {
-        val byId = db.getCategories(MediaType.ANIME).associateBy { it.id }
-        orderedIds.forEachIndexed { idx, id ->
-            byId[id]?.let {
-                db.upsertCategory(mediaType = MediaType.ANIME, name = it.name, order = idx.toLong(), flags = it.flags)
-            }
-        }
+        sqlDelight.updateCategoryOrders(MediaType.ANIME, orderedIds)
     }
 
     override suspend fun deleteAnimeCategory(categoryId: Long) {
-        db.deleteCategory(categoryId)
+        sqlDelight.deleteCategoryById(MediaType.ANIME, categoryId)
     }
 
     private fun CategoryItem.toDomain(secret: Boolean) = Category(

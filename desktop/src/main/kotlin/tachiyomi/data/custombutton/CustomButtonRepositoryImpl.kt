@@ -1,5 +1,6 @@
 package tachiyomi.data.custombutton
 
+import com.animetail.desktop.data.AndroidSqlDelightStore
 import com.animetail.desktop.data.CustomButtonItem
 import com.animetail.desktop.data.DesktopDatabase
 import kotlinx.coroutines.flow.Flow
@@ -9,14 +10,16 @@ import tachiyomi.domain.custombuttons.model.CustomButtonUpdate
 import tachiyomi.domain.custombuttons.repository.CustomButtonRepository
 
 class CustomButtonRepositoryImpl(
-    private val db: DesktopDatabase,
+    private val sqlDelight: AndroidSqlDelightStore,
 ) : CustomButtonRepository {
 
+    constructor(db: DesktopDatabase) : this(db.sqlDelight)
+
     override fun subscribeAll(): Flow<List<CustomButton>> =
-        db.changes.map { getAll() }
+        sqlDelight.changes.map { getAll() }
 
     override suspend fun getAll(): List<CustomButton> =
-        db.getCustomButtons().map { it.toDomain() }
+        sqlDelight.getCustomButtons().map { it.toDomain() }
 
     override suspend fun insertCustomButton(
         name: String,
@@ -25,7 +28,7 @@ class CustomButtonRepositoryImpl(
         longPressContent: String,
         onStartup: String,
     ) {
-        db.upsertCustomButton(
+        sqlDelight.upsertCustomButton(
             CustomButtonItem(
                 name = name,
                 isFavorite = false,
@@ -35,11 +38,12 @@ class CustomButtonRepositoryImpl(
                 onStartup = onStartup,
             ),
         )
+        sqlDelight.triggerRefresh()
     }
 
     override suspend fun updatePartialCustomButton(update: CustomButtonUpdate) {
-        val current = db.getCustomButtons().firstOrNull { it.id == update.id } ?: return
-        db.upsertCustomButton(
+        val current = sqlDelight.getCustomButtons().firstOrNull { it.id == update.id } ?: return
+        sqlDelight.upsertCustomButton(
             current.copy(
                 name = update.name ?: current.name,
                 isFavorite = update.isFavorite ?: current.isFavorite,
@@ -48,7 +52,9 @@ class CustomButtonRepositoryImpl(
                 longPressContent = update.longPressContent ?: current.longPressContent,
                 onStartup = update.onStartup ?: current.onStartup,
             ),
+            previousName = current.name,
         )
+        sqlDelight.triggerRefresh()
     }
 
     override suspend fun updatePartialCustomButtons(updates: List<CustomButtonUpdate>) {
@@ -56,7 +62,7 @@ class CustomButtonRepositoryImpl(
     }
 
     override suspend fun deleteCustomButton(customButtonId: Long) {
-        db.deleteCustomButton(customButtonId)
+        sqlDelight.deleteCustomButtonById(customButtonId)
     }
 
     private fun CustomButtonItem.toDomain() = CustomButton(

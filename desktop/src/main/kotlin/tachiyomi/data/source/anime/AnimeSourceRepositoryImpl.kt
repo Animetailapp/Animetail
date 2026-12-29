@@ -1,6 +1,8 @@
 package tachiyomi.data.source.anime
 
+import com.animetail.desktop.data.AndroidSqlDelightStore
 import com.animetail.desktop.data.DesktopDatabase
+import com.animetail.desktop.data.DesktopExtrasStore
 import com.animetail.desktop.data.MediaType
 import eu.kanade.tachiyomi.animesource.AnimeCatalogueSource
 import eu.kanade.tachiyomi.animesource.model.AnimeFilterList
@@ -15,8 +17,11 @@ import tachiyomi.domain.source.anime.service.AnimeSourceManager
 
 class AnimeSourceRepositoryImpl(
     private val sourceManager: AnimeSourceManager,
-    private val db: DesktopDatabase,
+    private val sqlDelight: AndroidSqlDelightStore,
+    @Suppress("UNUSED_PARAMETER") private val extrasStore: DesktopExtrasStore? = null,
 ) : AnimeSourceRepository {
+
+    constructor(sourceManager: AnimeSourceManager, db: DesktopDatabase) : this(sourceManager, db.sqlDelight, db.extrasStore)
 
     override fun getAnimeSources(): Flow<List<AnimeSource>> =
         sourceManager.sources.map { sources ->
@@ -35,8 +40,8 @@ class AnimeSourceRepositoryImpl(
         getAnimeSources().map { list -> list.filterNot { it.isStub || it.id == 0L } }
 
     override fun getAnimeSourcesWithFavoriteCount(): Flow<List<Pair<AnimeSource, Long>>> =
-        combine(getAnimeSources(), db.changes) { sources, _ ->
-            val counts = db.getSourceEntryCounts(MediaType.ANIME).associate { it.sourceId to it.count.toLong() }
+        combine(getAnimeSources(), sqlDelight.changes) { sources, _ ->
+            val counts = sqlDelight.getSourceEntryCounts(MediaType.ANIME).associate { it.sourceId to it.count.toLong() }
             sources.map { it to (counts[it.id] ?: 0L) }
         }
 

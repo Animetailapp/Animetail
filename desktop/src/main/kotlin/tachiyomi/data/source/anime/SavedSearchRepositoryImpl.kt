@@ -1,6 +1,7 @@
 package tachiyomi.data.source.anime
 
 import com.animetail.desktop.data.DesktopDatabase
+import com.animetail.desktop.data.DesktopExtrasStore
 import com.animetail.desktop.data.FeedSavedSearchItem
 import com.animetail.desktop.data.MediaType
 import kotlinx.coroutines.flow.Flow
@@ -9,24 +10,26 @@ import tachiyomi.domain.source.anime.model.SavedSearch
 import tachiyomi.domain.source.anime.repository.SavedSearchRepository
 
 class SavedSearchRepositoryImpl(
-    private val db: DesktopDatabase,
+    private val extras: DesktopExtrasStore,
 ) : SavedSearchRepository {
 
+    constructor(db: DesktopDatabase) : this(db.extrasStore)
+
     override suspend fun getById(savedSearchId: Long): SavedSearch? =
-        db.getFeedItems().firstOrNull { it.id == savedSearchId }?.toDomain()
+        extras.getFeedItems().firstOrNull { it.id == savedSearchId }?.toDomain()
 
     override suspend fun getBySourceId(sourceId: Long): List<SavedSearch> =
-        db.getFeedItems().filter { it.sourceId == sourceId }.map { it.toDomain() }
+        extras.getFeedItems().filter { it.sourceId == sourceId }.map { it.toDomain() }
 
     override fun getBySourceIdAsFlow(sourceId: Long): Flow<List<SavedSearch>> =
-        db.changes.map { getBySourceId(sourceId) }
+        extras.changes.map { getBySourceId(sourceId) }
 
     override suspend fun delete(savedSearchId: Long) {
-        db.deleteFeedItem(savedSearchId)
+        extras.deleteFeedItem(savedSearchId)
     }
 
     override suspend fun insert(savedSearch: SavedSearch): Long =
-        db.upsertFeedItem(
+        extras.upsertFeedItem(
             FeedSavedSearchItem(
                 id = if (savedSearch.id > 0L) savedSearch.id else 0L,
                 mediaType = MediaType.ANIME,

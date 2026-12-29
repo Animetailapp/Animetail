@@ -141,7 +141,8 @@ class AppGraphFoundationTest {
             // Storage & DB Handlers & Repositories
             AppGraph.resolve<FolderProvider>().shouldNotBeNull()
             AppGraph.resolve<StorageManager>().shouldNotBeNull()
-            AppGraph.resolve<DatabaseBindings>().database shouldBe db
+            AppGraph.resolve<DatabaseBindings>().sqlDelight shouldBe db.sqlDelight
+            AppGraph.resolve<DatabaseBindings>().extrasStore shouldBe db.extrasStore
             AppGraph.resolve<DatabaseRepository>().shouldNotBeNull()
             AppGraph.resolve<AnimeRepository>().shouldNotBeNull()
             AppGraph.resolve<MangaRepository>().shouldNotBeNull()

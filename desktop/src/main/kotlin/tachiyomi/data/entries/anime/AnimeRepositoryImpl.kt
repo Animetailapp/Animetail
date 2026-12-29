@@ -1,8 +1,11 @@
 package tachiyomi.data.entries.anime
 
 import aniyomi.domain.anime.SeasonAnime
+import com.animetail.desktop.data.AndroidSqlDelightStore
 import com.animetail.desktop.data.DesktopDatabase
+import com.animetail.desktop.data.DesktopExtrasStore
 import com.animetail.desktop.data.MediaType
+import eu.kanade.tachiyomi.animesource.model.AnimeUpdateStrategy
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import tachiyomi.domain.entries.anime.model.Anime
@@ -12,135 +15,138 @@ import tachiyomi.domain.library.anime.LibraryAnime
 import tachiyomi.domain.source.anime.model.DeletableAnime
 
 class AnimeRepositoryImpl(
-    private val db: DesktopDatabase,
+    private val sqlDelight: AndroidSqlDelightStore,
+    private val extrasStore: DesktopExtrasStore? = null,
+    private val legacyDb: DesktopDatabase? = null,
 ) : AnimeRepository {
 
+    constructor(db: DesktopDatabase) : this(db.sqlDelight, db.extrasStore, db)
+
+    private fun resolveAnimeId(id: Long): Long =
+        legacyDb?.resolveSqlDelightEntryId(id, MediaType.ANIME) ?: id
+
     override suspend fun getAnimeById(id: Long): Anime {
-        val entry = db.getEntryById(id) ?: throw NoSuchElementException("Anime $id not found")
-        return entry.toDomainAnime(
-            db.getAnimeStrategies()[id] ?: 0,
-            db.getAnimeViewerFlags()[id] ?: 0,
-        )
+        val row = sqlDelight.getAnimeById(resolveAnimeId(id))
+            ?: throw NoSuchElementException("Anime $id not found")
+        return row.toDomainAnime(extrasStore)
     }
 
     override fun getAnimeByIdAsFlow(id: Long): Flow<Anime> =
-        db.changes.map { getAnimeById(id) }
+        sqlDelight.changes.map { getAnimeById(id) }
 
     override suspend fun getAnimeByUrlAndSourceId(url: String, sourceId: Long): Anime? =
-        db.getEntryByKey(MediaType.ANIME, sourceId, url)?.let { entry ->
-            entry.toDomainAnime(
-                db.getAnimeStrategies()[entry.id] ?: 0,
-                db.getAnimeViewerFlags()[entry.id] ?: 0,
-            )
-        }
+        sqlDelight.getAnimeByUrlAndSource(url, sourceId)?.toDomainAnime(extrasStore)
 
     override fun getAnimeByUrlAndSourceIdAsFlow(url: String, sourceId: Long): Flow<Anime?> =
-        db.changes.map { getAnimeByUrlAndSourceId(url, sourceId) }
+        sqlDelight.changes.map { getAnimeByUrlAndSourceId(url, sourceId) }
 
-    override suspend fun getAnimeFavorites(): List<Anime> {
-        val strategies = db.getAnimeStrategies()
-        val flags = db.getAnimeViewerFlags()
-        return db.getLibraryEntries(MediaType.ANIME).map {
-            it.toDomainAnime(strategies[it.id] ?: 0, flags[it.id] ?: 0)
-        }
-    }
+    override suspend fun getAnimeFavorites(): List<Anime> =
+        sqlDelight.getFavoriteAnimeRows().map { it.toDomainAnime(extrasStore) }
 
-    override suspend fun getWatchedAnimeNotInLibrary(): List<Anime> {
-        val strategies = db.getAnimeStrategies()
-        val flags = db.getAnimeViewerFlags()
-        return db.getAllEntries(MediaType.ANIME)
-            .filter { !it.favorite && db.getEpisodes(it.id).any { ep -> ep.seen } }
-            .map { it.toDomainAnime(strategies[it.id] ?: 0, flags[it.id] ?: 0) }
-    }
+    override suspend fun getWatchedAnimeNotInLibrary(): List<Anime> =
+        sqlDelight.getWatchedAnimeNotInLibrary().map { it.toDomainAnime(extrasStore) }
 
     override suspend fun getLibraryAnime(): List<LibraryAnime> {
-        val strategies = db.getAnimeStrategies()
-        val flags = db.getAnimeViewerFlags()
-        return db.getLibraryEntries(MediaType.ANIME).map { entry ->
-            val eps = db.getEpisodes(entry.id)
+        val favorites = sqlDelight.getFavoriteAnimeRows()
+        if (favorites.isEmpty()) return emptyList()
+        val ids = favorites.map { it._id }
+        val episodesByAnime = sqlDelight.getEpisodesByAnimeIds(ids)
+        val catsByAnime = sqlDelight.getCategoryIdsByEntryIds(MediaType.ANIME, ids)
+        val historyByAnime = sqlDelight.getAnimeHistoryByAnimeIds(ids).groupBy { it.anime_id }
+        return favorites.map { row ->
+            val eps = episodesByAnime[row._id].orEmpty()
+            val lastSeen = historyByAnime[row._id]?.maxOfOrNull { it.last_seen?.time ?: 0L } ?: 0L
             LibraryAnime(
-                anime = entry.toDomainAnime(strategies[entry.id] ?: 0, flags[entry.id] ?: 0),
-                category = entry.categoryIds.firstOrNull() ?: 0L,
+                anime = row.toDomainAnime(extrasStore),
+                category = catsByAnime[row._id]?.firstOrNull() ?: 0L,
                 totalCount = eps.size.toLong(),
                 seenCount = eps.count { it.seen }.toLong(),
                 bookmarkCount = eps.count { it.bookmark }.toLong(),
                 fillermarkCount = eps.count { it.fillermark }.toLong(),
-                latestUpload = eps.maxOfOrNull { it.dateUpload } ?: 0L,
-                episodeFetchedAt = eps.maxOfOrNull { it.dateFetch } ?: 0L,
-                lastSeen = entry.lastReadAt,
+                latestUpload = eps.maxOfOrNull { it.date_upload } ?: 0L,
+                episodeFetchedAt = eps.maxOfOrNull { it.date_fetch } ?: 0L,
+                lastSeen = lastSeen,
             )
         }
     }
 
     override fun getLibraryAnimeAsFlow(): Flow<List<LibraryAnime>> =
-        db.changes.map { getLibraryAnime() }
+        sqlDelight.changes.map { getLibraryAnime() }
 
     override fun getAnimeFavoritesBySourceId(sourceId: Long): Flow<List<Anime>> =
-        db.changes.map { getAnimeFavorites().filter { it.source == sourceId } }
-
-    override suspend fun getDuplicateLibraryAnime(id: Long, title: String): List<Anime> {
-        val strategies = db.getAnimeStrategies()
-        val flags = db.getAnimeViewerFlags()
-        return db.findLibraryDuplicates(MediaType.ANIME, title, id).map {
-            it.toDomainAnime(strategies[it.id] ?: 0, flags[it.id] ?: 0)
+        sqlDelight.changes.map {
+            sqlDelight.getFavoriteAnimeBySourceId(sourceId).map { it.toDomainAnime(extrasStore) }
         }
-    }
+
+    override suspend fun getDuplicateLibraryAnime(id: Long, title: String): List<Anime> =
+        sqlDelight.getDuplicateLibraryAnime(resolveAnimeId(id), title).map { it.toDomainAnime(extrasStore) }
 
     override suspend fun getUpcomingAnime(
         statuses: Set<Long>,
         excludedCategories: List<Long>,
         includedCategories: List<Long>,
-    ): Flow<List<Anime>> = db.changes.map {
-        val strategies = db.getAnimeStrategies()
-        val flags = db.getAnimeViewerFlags()
-        db.getLibraryEntries(MediaType.ANIME)
-            .filter { it.status.toLong() in statuses }
-            .filter { entry ->
-                val cats = entry.categoryIds
-                (includedCategories.isEmpty() || cats.any { it in includedCategories }) &&
-                    cats.none { it in excludedCategories }
-            }
-            .map { it.toDomainAnime(strategies[it.id] ?: 0, flags[it.id] ?: 0) }
+    ): Flow<List<Anime>> = sqlDelight.changes.map {
+        val favorites = sqlDelight.getFavoriteAnimeRows().filter { it.status in statuses }
+        val catsByAnime = sqlDelight.getCategoryIdsByEntryIds(MediaType.ANIME, favorites.map { it._id })
+        favorites.filter { row ->
+            val cats = catsByAnime[row._id].orEmpty()
+            (includedCategories.isEmpty() || cats.any { it in includedCategories }) &&
+                cats.none { it in excludedCategories }
+        }.map { it.toDomainAnime(extrasStore) }
     }
 
     override suspend fun resetAnimeViewerFlags(): Boolean {
-        db.resetAllViewerFlags()
+        sqlDelight.resetAllViewerFlags()
+        sqlDelight.triggerRefresh()
         return true
     }
 
     override suspend fun setAnimeCategories(animeId: Long, categoryIds: List<Long>) {
-        db.setEntryCategories(animeId, categoryIds)
+        sqlDelight.setEntryCategoriesById(MediaType.ANIME, resolveAnimeId(animeId), categoryIds)
     }
 
     override suspend fun insertAnime(anime: Anime): Long =
-        db.upsertEntry(anime.toDesktopEntry())
+        sqlDelight.insertAnimeRow(anime.toDesktopEntry())
 
     override suspend fun updateAnime(update: AnimeUpdate): Boolean {
-        val current = db.getEntryById(update.id) ?: return false
-        db.upsertEntry(
-            current.copy(
-                sourceId = update.source ?: current.sourceId,
-                favorite = update.favorite ?: current.favorite,
-                lastUpdatedAt = update.lastUpdate ?: current.lastUpdatedAt,
-                dateAdded = update.dateAdded ?: current.dateAdded,
-                url = update.url ?: current.url,
-                title = update.title ?: current.title,
-                artist = update.artist ?: current.artist,
-                author = update.author ?: current.author,
-                description = update.description ?: current.description,
-                genres = update.genre ?: current.genres,
-                status = update.status?.toInt() ?: current.status,
-                thumbnailUrl = update.thumbnailUrl ?: current.thumbnailUrl,
-                backgroundUrl = update.backgroundUrl ?: current.backgroundUrl,
-                initialized = update.initialized ?: current.initialized,
-                notes = update.notes ?: current.notes,
-                parentId = update.parentId ?: current.parentId,
-                seasonNumber = update.seasonNumber ?: current.seasonNumber,
-                audioLanguage = update.audioLanguage ?: current.audioLanguage,
-            ),
+        val resolvedId = resolveAnimeId(update.id)
+        sqlDelight.getAnimeById(resolvedId) ?: return false
+        sqlDelight.updateAnimeRowById(
+            animeId = resolvedId,
+            source = update.source,
+            url = update.url,
+            artist = update.artist,
+            author = update.author,
+            description = update.description,
+            genre = update.genre,
+            title = update.title,
+            status = update.status,
+            thumbnailUrl = update.thumbnailUrl,
+            favorite = update.favorite,
+            lastUpdate = update.lastUpdate,
+            nextUpdate = update.nextUpdate,
+            initialized = update.initialized,
+            viewerFlags = update.viewerFlags,
+            episodeFlags = update.episodeFlags,
+            coverLastModified = update.coverLastModified,
+            dateAdded = update.dateAdded,
+            updateStrategy = update.updateStrategy?.let {
+                AnimeUpdateStrategy.entries.getOrElse(it.ordinal) { AnimeUpdateStrategy.ALWAYS_UPDATE }
+            },
+            calculateInterval = update.fetchInterval?.toLong(),
+            version = update.version,
+            fetchType = update.fetchType,
+            parentId = update.parentId?.let { resolveAnimeId(it) },
+            seasonFlags = update.seasonFlags,
+            seasonNumber = update.seasonNumber,
+            seasonSourceOrder = update.seasonSourceOrder,
+            backgroundUrl = update.backgroundUrl,
+            backgroundLastModified = update.backgroundLastModified,
+            notes = update.notes,
+            audioLanguage = update.audioLanguage,
+            originalLanguage = update.originalLanguage,
+            autoDownload = update.autoDownload,
         )
-        update.updateStrategy?.let { db.updateEntryUpdateStrategy(update.id, it.ordinal) }
-        update.viewerFlags?.let { db.updateEntryViewerFlags(update.id, it.toInt()) }
         return true
     }
 
@@ -148,50 +154,47 @@ class AnimeRepositoryImpl(
         animeUpdates.all { updateAnime(it) }
 
     override suspend fun getAnimeSeasonsById(parentId: Long): List<SeasonAnime> {
-        val strategies = db.getAnimeStrategies()
-        val flags = db.getAnimeViewerFlags()
-        return db.getSeasons(parentId).map { entry ->
-            val eps = db.getEpisodes(entry.id)
+        val children = sqlDelight.getChildrenByParentId(resolveAnimeId(parentId))
+        if (children.isEmpty()) return emptyList()
+        val ids = children.map { it._id }
+        val episodesByAnime = sqlDelight.getEpisodesByAnimeIds(ids)
+        val historyByAnime = sqlDelight.getAnimeHistoryByAnimeIds(ids).groupBy { it.anime_id }
+        return children.map { row ->
+            val eps = episodesByAnime[row._id].orEmpty()
+            val lastSeen = historyByAnime[row._id]?.maxOfOrNull { it.last_seen?.time ?: 0L } ?: 0L
             SeasonAnime(
-                anime = entry.toDomainAnime(strategies[entry.id] ?: 0, flags[entry.id] ?: 0),
+                anime = row.toDomainAnime(extrasStore),
                 totalCount = eps.size.toLong(),
                 seenCount = eps.count { it.seen }.toLong(),
                 bookmarkCount = eps.count { it.bookmark }.toLong(),
                 fillermarkCount = eps.count { it.fillermark }.toLong(),
-                latestUpload = eps.maxOfOrNull { it.dateUpload } ?: 0L,
-                fetchedAt = eps.maxOfOrNull { it.dateFetch } ?: 0L,
-                lastSeen = entry.lastReadAt,
+                latestUpload = eps.maxOfOrNull { it.date_upload } ?: 0L,
+                fetchedAt = eps.maxOfOrNull { it.date_fetch } ?: 0L,
+                lastSeen = lastSeen,
             )
         }
     }
 
     override fun getAnimeSeasonsByIdAsFlow(parentId: Long): Flow<List<SeasonAnime>> =
-        db.changes.map { getAnimeSeasonsById(parentId) }
+        sqlDelight.changes.map { getAnimeSeasonsById(parentId) }
 
     override suspend fun removeParentIdByIds(animeIds: List<Long>) {
-        animeIds.forEach { db.updateEntryParentId(it, null) }
+        sqlDelight.removeParentIdByIds(animeIds.map { resolveAnimeId(it) })
     }
 
     override fun getDeletableParentAnime(): Flow<List<DeletableAnime>> =
-        db.changes.map {
-            db.getAllEntries(MediaType.ANIME)
-                .filter { !it.favorite && it.parentId == null }
-                .map { entry ->
+        sqlDelight.changes.map {
+            sqlDelight.getAllAnimeRows()
+                .filter { !it.favorite && it.parent_id == null }
+                .map { row ->
                     AnimeMapper.mapDeletableAnime(
-                        id = entry.id,
-                        source = entry.sourceId,
-                        fetchType = runCatching {
-                            eu.kanade.tachiyomi.animesource.model.FetchType.valueOf(entry.fetchType)
-                        }.getOrDefault(eu.kanade.tachiyomi.animesource.model.FetchType.Episodes),
+                        id = row._id,
+                        source = row.source,
+                        fetchType = row.fetch_type,
                     )
                 }
         }
 
-    override suspend fun getChildrenByParentId(parentId: Long): List<Anime> {
-        val strategies = db.getAnimeStrategies()
-        val flags = db.getAnimeViewerFlags()
-        return db.getSeasons(parentId).map {
-            it.toDomainAnime(strategies[it.id] ?: 0, flags[it.id] ?: 0)
-        }
-    }
+    override suspend fun getChildrenByParentId(parentId: Long): List<Anime> =
+        sqlDelight.getChildrenByParentId(resolveAnimeId(parentId)).map { it.toDomainAnime(extrasStore) }
 }

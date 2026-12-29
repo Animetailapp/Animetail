@@ -23,6 +23,7 @@ class DesktopDatabase(val dbFile: File) : Closeable {
     val changes: StateFlow<Long> = _changes.asStateFlow()
 
     val sqlDelight: AndroidSqlDelightStore
+    val extrasStore: DesktopExtrasStore
     val mangaDatabase: tachiyomi.data.Database get() = sqlDelight.mangaDatabase
     val animeDatabase: tachiyomi.mi.data.AnimeDatabase get() = sqlDelight.animeDatabase
 
@@ -38,12 +39,97 @@ class DesktopDatabase(val dbFile: File) : Closeable {
             createSchema()
             migrateSchema()
         }
-        sqlDelight = AndroidSqlDelightStore(dbFile.parentFile ?: File("."))
+        val dbDir = dbFile.parentFile ?: File(".")
+        sqlDelight = AndroidSqlDelightStore(dbDir)
         sqlDelight.migrateFromLegacyIfNeeded(dbFile)
+        extrasStore = DesktopExtrasStore(File(dbDir, "desktop_extras.db"))
+        runCatching { extrasStore.migrateFromLegacyIfNeeded(dbFile) }
     }
 
     private fun notifyChanged() {
         _changes.value = _changes.value + 1L
+        sqlDelight.triggerRefresh()
+    }
+
+    /**
+     * Bridges a legacy `media_entries.id` to its native SQLDelight `animes._id` / `manga.id`
+     * while Wave 3 callers and legacy tests still pass `DesktopDatabase`.
+     */
+    fun resolveSqlDelightEntryId(legacyId: Long, expectedType: MediaType): Long = synchronized(lock) {
+        val key = getEntryKeyById(legacyId) ?: return@synchronized legacyId
+        if (key.first != expectedType) return@synchronized legacyId
+        when (expectedType) {
+            MediaType.ANIME -> sqlDelight.getAnimeRow(key.second, key.third)?._id ?: legacyId
+            MediaType.MANGA -> sqlDelight.getMangaRow(key.second, key.third)?.id ?: legacyId
+        }
+    }
+
+    /**
+     * Reverse bridge from native SQLDelight `animes._id` / `manga.id` back to `media_entries.id`
+     * when a repository is constructed with `legacyDb` during Wave 2/3 coexistence.
+     */
+    fun resolveLegacyEntryId(sqlDelightId: Long, expectedType: MediaType): Long = synchronized(lock) {
+        val (sourceId, url) = when (expectedType) {
+            MediaType.ANIME -> sqlDelight.getAnimeById(sqlDelightId)?.let { it.source to it.url }
+            MediaType.MANGA -> sqlDelight.getMangaById(sqlDelightId)?.let { it.source_id to it.remote_url }
+        } ?: return@synchronized sqlDelightId
+        connection.prepareStatement(
+            "SELECT id FROM media_entries WHERE media_type = ? AND source_id = ? AND url = ?",
+        ).use { ps ->
+            ps.setString(1, expectedType.name)
+            ps.setLong(2, sourceId)
+            ps.setString(3, url)
+            ps.executeQuery().use { rs -> if (rs.next()) rs.getLong(1) else sqlDelightId }
+        }
+    }
+
+    private fun syncEntryExtras(entryId: Long) {
+        val row = connection.prepareStatement(
+            """
+            SELECT media_type, source_id, url, custom_title, custom_author, custom_artist,
+                   custom_description, custom_genres_json, custom_cover_path, custom_background_path,
+                   skip_intro_length, audio_language, next_airing_episode, next_airing_time,
+                   last_updated_at
+            FROM media_entries WHERE id = ?
+            """.trimIndent(),
+        ).use { ps ->
+            ps.setLong(1, entryId)
+            ps.executeQuery().use { rs ->
+                if (!rs.next()) null
+                else {
+                    val genresJson = rs.getString("custom_genres_json")
+                    val genres = genresJson?.let {
+                        runCatching { json.decodeFromString<List<String>>(it) }.getOrNull()
+                    }
+                    EntryExtrasRecord(
+                        mediaType = MediaType.valueOf(rs.getString("media_type")),
+                        sourceId = rs.getLong("source_id"),
+                        url = rs.getString("url"),
+                        customTitle = rs.getString("custom_title"),
+                        customAuthor = rs.getString("custom_author"),
+                        customArtist = rs.getString("custom_artist"),
+                        customDescription = rs.getString("custom_description"),
+                        customGenres = genres,
+                        customCoverPath = rs.getString("custom_cover_path"),
+                        customBackgroundPath = rs.getString("custom_background_path"),
+                        skipIntroLength = rs.getInt("skip_intro_length"),
+                        audioLanguage = rs.getString("audio_language").orEmpty(),
+                        nextAiringEpisode = rs.getInt("next_airing_episode"),
+                        nextAiringTime = rs.getLong("next_airing_time"),
+                        lastUpdatedAt = rs.getLong("last_updated_at"),
+                    )
+                }
+            }
+        } ?: return
+        val hasData = row.customTitle != null || row.customAuthor != null || row.customArtist != null ||
+            row.customDescription != null || row.customGenres != null || row.customCoverPath != null ||
+            row.customBackgroundPath != null || row.skipIntroLength > 0 || row.audioLanguage.isNotBlank() ||
+            row.nextAiringEpisode > 0 || row.nextAiringTime > 0L || row.lastUpdatedAt > 0L
+        if (hasData) {
+            extrasStore.upsertEntryExtras(row)
+        } else {
+            extrasStore.deleteEntryExtras(row.mediaType, row.sourceId, row.url)
+        }
     }
 
     private fun createSchema() {
@@ -439,6 +525,7 @@ class DesktopDatabase(val dbFile: File) : Closeable {
             }
         }
         sqlDelight.upsertEntry(entry)
+        if (id > 0L) syncEntryExtras(id)
         if (notify) notifyChanged()
         id
     }
@@ -698,6 +785,7 @@ class DesktopDatabase(val dbFile: File) : Closeable {
             ps.setLong(7, entryId)
             ps.executeUpdate()
         }
+        syncEntryExtras(entryId)
         notifyChanged()
     }
 
@@ -719,6 +807,7 @@ class DesktopDatabase(val dbFile: File) : Closeable {
             ps.setLong(2, entryId)
             ps.executeUpdate()
         }
+        syncEntryExtras(entryId)
         notifyChanged()
     }
 
@@ -732,6 +821,7 @@ class DesktopDatabase(val dbFile: File) : Closeable {
             ps.setLong(3, entryId)
             ps.executeUpdate()
         }
+        syncEntryExtras(entryId)
         notifyChanged()
     }
 
@@ -745,6 +835,7 @@ class DesktopDatabase(val dbFile: File) : Closeable {
             ps.setLong(3, entryId)
             ps.executeUpdate()
         }
+        syncEntryExtras(entryId)
         notifyChanged()
     }
 
@@ -780,6 +871,7 @@ class DesktopDatabase(val dbFile: File) : Closeable {
                 sqlDelight.updateEntryAudioLanguage(srcId, url, audioLanguage.trim())
             }
         }
+        syncEntryExtras(entryId)
         notifyChanged()
     }
 
@@ -801,6 +893,7 @@ class DesktopDatabase(val dbFile: File) : Closeable {
             ps.setLong(3, entryId)
             ps.executeUpdate()
         }
+        syncEntryExtras(entryId)
         if (notify) notifyChanged()
     }
 
@@ -2567,6 +2660,7 @@ class DesktopDatabase(val dbFile: File) : Closeable {
 
     override fun close() {
         runCatching { sqlDelight.close() }
+        runCatching { extrasStore.close() }
         synchronized(lock) {
             runCatching { connection.close() }
         }

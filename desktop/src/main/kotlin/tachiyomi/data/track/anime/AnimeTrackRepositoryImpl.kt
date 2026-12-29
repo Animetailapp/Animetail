@@ -1,6 +1,8 @@
 package tachiyomi.data.track.anime
 
+import com.animetail.desktop.data.AndroidSqlDelightStore
 import com.animetail.desktop.data.DesktopDatabase
+import com.animetail.desktop.data.DesktopExtrasStore
 import com.animetail.desktop.data.MediaType
 import com.animetail.desktop.data.TrackItem
 import kotlinx.coroutines.flow.Flow
@@ -9,37 +11,44 @@ import tachiyomi.domain.track.anime.model.AnimeTrack
 import tachiyomi.domain.track.anime.repository.AnimeTrackRepository
 
 class AnimeTrackRepositoryImpl(
-    private val db: DesktopDatabase,
+    private val sqlDelight: AndroidSqlDelightStore,
+    @Suppress("UNUSED_PARAMETER") private val extrasStore: DesktopExtrasStore? = null,
+    private val legacyDb: DesktopDatabase? = null,
 ) : AnimeTrackRepository {
+
+    constructor(db: DesktopDatabase) : this(db.sqlDelight, db.extrasStore, db)
+
+    private fun resolveAnimeId(id: Long): Long =
+        legacyDb?.resolveSqlDelightEntryId(id, MediaType.ANIME) ?: id
 
     override suspend fun getTrackByAnimeId(id: Long): AnimeTrack? =
         getTracksByAnimeId(id).firstOrNull()
 
     override suspend fun getAnimeTracks(): List<AnimeTrack> =
-        db.getAllEntries(MediaType.ANIME).flatMap { getTracksByAnimeId(it.id) }
+        sqlDelight.getAllAnimeTracks().map { it.toDomain() }
 
     override suspend fun getTracksByAnimeIds(animeIds: List<Long>): List<AnimeTrack> =
-        animeIds.flatMap { getTracksByAnimeId(it) }
+        sqlDelight.getTracksByAnimeIds(animeIds.map { resolveAnimeId(it) }.distinct()).map { it.toDomain() }
 
     override suspend fun getTracksByAnimeId(animeId: Long): List<AnimeTrack> =
-        db.getTracks(animeId).filter { it.mediaType == MediaType.ANIME }.map { it.toDomain() }
+        sqlDelight.getTracksByEntryId(MediaType.ANIME, resolveAnimeId(animeId)).map { it.toDomain() }
 
     override fun getAnimeTracksAsFlow(): Flow<List<AnimeTrack>> =
-        db.changes.map { getAnimeTracks() }
+        sqlDelight.changes.map { getAnimeTracks() }
 
     override fun getTracksByAnimeIdAsFlow(animeId: Long): Flow<List<AnimeTrack>> =
-        db.changes.map { getTracksByAnimeId(animeId) }
+        sqlDelight.changes.map { getTracksByAnimeId(animeId) }
 
     override suspend fun delete(animeId: Long, trackerId: Long) {
-        db.deleteTrack(animeId, trackerId)
+        sqlDelight.deleteTrackByEntryId(MediaType.ANIME, resolveAnimeId(animeId), trackerId)
     }
 
     override suspend fun upsertAnime(track: AnimeTrack) {
-        db.upsertTrack(
+        sqlDelight.upsertAnimeTrackByEntryId(
             TrackItem(
                 id = track.id,
                 mediaType = MediaType.ANIME,
-                entryId = track.animeId,
+                entryId = resolveAnimeId(track.animeId),
                 trackerId = track.trackerId,
                 remoteId = track.remoteId,
                 libraryId = track.libraryId,
@@ -62,7 +71,7 @@ class AnimeTrackRepositoryImpl(
 
     private fun TrackItem.toDomain() = AnimeTrackMapper.mapTrack(
         id = id,
-        animeId = entryId,
+        animeId = legacyDb?.resolveLegacyEntryId(entryId, MediaType.ANIME) ?: entryId,
         syncId = trackerId,
         remoteId = remoteId,
         libraryId = libraryId,

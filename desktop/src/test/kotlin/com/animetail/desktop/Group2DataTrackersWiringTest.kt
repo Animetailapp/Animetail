@@ -366,7 +366,7 @@ class Group2DataTrackersWiringTest {
 
             // Verify tachiyomi/data repositories backed by SQLDelight & dataPureJvm mappers
             assertEquals("Custom G2C", AnimeRepositoryImpl(db).getAnimeById(animeId).title)
-            assertEquals("G2C Manga", MangaRepositoryImpl(db).getMangaById(mangaId).title)
+            assertEquals("Custom Manga", MangaRepositoryImpl(db).getMangaById(mangaId).title)
             assertEquals(1, EpisodeRepositoryImpl(db).getEpisodeByAnimeId(animeId).size)
             assertEquals(1, ChapterRepositoryImpl(db).getChapterByMangaId(mangaId).size)
             assertEquals(1, AnimeHistoryRepositoryImpl(db).getAnimeHistory("").first().size)
