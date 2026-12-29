@@ -1479,8 +1479,16 @@ fun EmbeddedPlayerScreen(
             if (snap.fileLoaded) {
                 stallDetector.onPosition(snap.positionSeconds.toFloat())
             }
-            if (tick % 2 == 0 && stallDetector.tick(pausedByUser = !snap.isPlaying || !snap.fileLoaded || snap.loadingFile)) {
+            if (tick % 2 == 0 && stallDetector.tick(pausedByUser = !snap.isPlaying || !snap.fileLoaded || snap.loadingFile || snap.isBuffering)) {
                 if (settings.hostersSwitchOnError && videos.isNotEmpty()) {
+                    val stalledVideo = videos.getOrNull(selectedVideoIdx)
+                    runCatching {
+                        com.animetail.desktop.core.CrashLogger.log(
+                            appState.paths,
+                            "libmpv-stall",
+                            IllegalStateException("Playback stalled [${stalledVideo?.videoTitle.orEmpty()}] pos=${snap.positionSeconds}s | url=${stalledVideo?.videoUrl.orEmpty()}"),
+                        )
+                    }
                     failedVideoIndices[selectedVideoIdx] = true
                     val nextIdx = videos.indices.firstOrNull {
                         it != selectedVideoIdx && failedVideoIndices[it] != true
@@ -1492,7 +1500,7 @@ fun EmbeddedPlayerScreen(
                                 "player_hoster_switching",
                                 "Playback failed, trying %s",
                                 nextTitle,
-                            ),
+                            ) + " (stall)",
                         )
                         selectedVideoIdx = nextIdx
                     }
