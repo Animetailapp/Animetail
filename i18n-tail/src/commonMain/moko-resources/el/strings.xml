@@ -190,12 +190,6 @@
   <string name="pref_discord_show_progress_summary">Εμφάνιση προόδου τρέχοντος επεισοδίου/κεφαλαίου</string>
   <string name="pref_discord_show_timestamp">Εμφάνιση Ώρας</string>
   <string name="pref_discord_show_timestamp_summary">Εμφάνιση παρήλθε/υπόλοιπος χρόνος</string>
-  <string name="pref_discord_show_buttons">Εμφάνιση Κουμπιών</string>
-  <string name="pref_discord_show_buttons_summary">Εμφάνιση κουμπιών για λήψη της εφαρμογής ή σύνδεση με τον διακομιστή Discord</string>
-  <string name="pref_discord_show_download_button">Εμφάνιση Κουμπιού Λήψης</string>
-  <string name="pref_discord_show_download_button_summary">Εμφανίζει ένα κουμπί για λήψη της εφαρμογής</string>
-  <string name="pref_discord_show_discord_button">Εμφάνιση Κουμπιού Discord</string>
-  <string name="pref_discord_show_discord_button_summary">Εμφανίζει ένα κουμπί για να συνδεθεί με τον διακομιστή του Discord</string>
   <string name="cast_queue_title">Ουρά Αναπαραγωγής</string>
   <string name="action_clear_queue">Εκκαθάριση Ουράς</string>
   <string name="cast_remove_from_queue">Αφαίρεση από την ουρά</string>

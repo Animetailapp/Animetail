@@ -32,6 +32,7 @@ import eu.kanade.presentation.category.visualName
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.widget.TriStateListDialog
 import eu.kanade.tachiyomi.R
+import eu.kanade.tachiyomi.data.connections.discord.DiscordButton
 import eu.kanade.tachiyomi.util.system.openDiscordLoginActivity
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
@@ -41,7 +42,9 @@ import mihon.app.di.appGraph
 import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.SettingsDiscordAccountsRoute
 import tachiyomi.i18n.tail.TLMR
+import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
+import tachiyomi.core.common.preference.Preference as PreferenceData
 
 @Serializable
 data object SettingsDiscordScreen : SearchableSettings {
@@ -74,13 +77,11 @@ data object SettingsDiscordScreen : SearchableSettings {
         val customMessagePref = connectionsPreferences.discordCustomMessage()
         val showProgressPref = connectionsPreferences.discordShowProgress()
         val showTimestampPref = connectionsPreferences.discordShowTimestamp()
-        val showButtonsPref = connectionsPreferences.discordShowButtons()
-        val showDownloadButtonPref = connectionsPreferences.discordShowDownloadButton()
-        val showDiscordButtonPref = connectionsPreferences.discordShowDiscordButton()
 
         val enableDRPC by enableDRPCPref.collectAsState()
         val useChapterTitles by useChapterTitlesPref.collectAsState()
-        val showButtons by showButtonsPref.collectAsState()
+        val firstButton by connectionsPreferences.discordFirstButton().collectAsState()
+        val secondButton by connectionsPreferences.discordSecondButton().collectAsState()
 
         val username by connectionsPreferences.connectionsUsername(connectionsManager.discord).collectAsState()
         val logWebhook by connectionsPreferences.discordLogWebhook().collectAsState()
@@ -255,28 +256,15 @@ data object SettingsDiscordScreen : SearchableSettings {
                         title = stringResource(R.string.pref_discord_show_timestamp),
                         subtitle = stringResource(R.string.pref_discord_show_timestamp_summary),
                     ),
-                    Preference.PreferenceItem.SwitchPreference(
-                        preference = showButtonsPref,
-                        title = stringResource(R.string.pref_discord_show_buttons),
-                        subtitle = stringResource(R.string.pref_discord_show_buttons_summary),
+                    buttonPreference(
+                        preference = connectionsPreferences.discordFirstButton(),
+                        title = stringResource(TLMR.strings.pref_discord_first_button),
+                        other = secondButton,
                     ),
-                    Preference.PreferenceItem.SwitchPreference(
-                        preference = showDownloadButtonPref,
-                        title = stringResource(R.string.pref_discord_show_download_button),
-                        subtitle = stringResource(R.string.pref_discord_show_download_button_summary),
-                        enabled = showButtons,
-                    ),
-                    Preference.PreferenceItem.SwitchPreference(
-                        preference = connectionsPreferences.discordShowTrackerButton(),
-                        title = stringResource(R.string.pref_discord_show_tracker_button),
-                        subtitle = stringResource(R.string.pref_discord_show_tracker_button_summary),
-                        enabled = showButtons,
-                    ),
-                    Preference.PreferenceItem.SwitchPreference(
-                        preference = showDiscordButtonPref,
-                        title = stringResource(R.string.pref_discord_show_discord_button),
-                        subtitle = stringResource(R.string.pref_discord_show_discord_button_summary),
-                        enabled = showButtons,
+                    buttonPreference(
+                        preference = connectionsPreferences.discordSecondButton(),
+                        title = stringResource(TLMR.strings.pref_discord_second_button),
+                        other = firstButton,
                     ),
                 ),
             ),
@@ -285,6 +273,22 @@ data object SettingsDiscordScreen : SearchableSettings {
                 title = stringResource(R.string.logout),
                 onClick = { dialog = LogoutConnectionsDialog(connectionsManager.discord) },
             ),
+        )
+    }
+
+    @Composable
+    private fun buttonPreference(
+        preference: PreferenceData<DiscordButton>,
+        title: String,
+        other: DiscordButton,
+    ): Preference.PreferenceItem.ListPreference<DiscordButton> {
+        return Preference.PreferenceItem.ListPreference(
+            preference = preference,
+            title = title,
+            entries = DiscordButton.entries
+                .filter { it == DiscordButton.NONE || it != other }
+                .associateWith { stringResource(it.stringRes) },
+            dialogMessage = stringResource(TLMR.strings.pref_discord_button_message),
         )
     }
 

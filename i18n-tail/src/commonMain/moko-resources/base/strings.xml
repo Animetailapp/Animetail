@@ -250,12 +250,6 @@
     <string name="pref_discord_show_progress_summary">Display the current episode/chapter progress</string>
     <string name="pref_discord_show_timestamp">Show Time</string>
     <string name="pref_discord_show_timestamp_summary">Display elapsed/remaining time</string>
-    <string name="pref_discord_show_buttons">Show Buttons</string>
-    <string name="pref_discord_show_buttons_summary">Display buttons to download the app or join the Discord server</string>
-    <string name="pref_discord_show_download_button">Show Download Button</string>
-    <string name="pref_discord_show_download_button_summary">Displays a button to download the app</string>
-    <string name="pref_discord_show_discord_button">Show Discord Button</string>
-    <string name="pref_discord_show_discord_button_summary">Displays a button to join the Discord server</string>
 
     <string name="cast_queue_title">Playback Queue</string>
     <string name="action_clear_queue">Clear Queue</string>
@@ -697,8 +691,14 @@
     <string name="pref_discord_show_manga">Show what you read</string>
     <string name="pref_discord_hide_incognito_activity">Don\'t show hidden entries at all</string>
     <string name="pref_discord_hide_incognito_activity_summary">Entries hidden by incognito, their category or an NSFW extension show no activity, instead of one without the title</string>
-    <string name="pref_discord_show_tracker_button">Show the tracker button</string>
-    <string name="pref_discord_show_tracker_button_summary">Links to the page of the entry in your tracker instead of the download button. Entries without tracking keep the download button</string>
+    <string name="pref_discord_first_button">First button</string>
+    <string name="pref_discord_second_button">Second button</string>
+    <string name="pref_discord_button_message">Discord shows two buttons at most. Automatic links to your tracker, or to the download for entries without tracking</string>
+    <string name="discord_button_automatic">Automatic</string>
+    <string name="discord_button_tracker">Tracker page</string>
+    <string name="discord_button_download">Download Nigaku</string>
+    <string name="discord_button_server">Discord server</string>
+    <string name="discord_button_none">None</string>
     <string name="discord_view_on_tracker">View on %1$s</string>
     <string name="pref_discord_hide_paused_after">Hide the activity when paused for</string>
     <string name="discord_paused_at">Paused at %1$s</string>
