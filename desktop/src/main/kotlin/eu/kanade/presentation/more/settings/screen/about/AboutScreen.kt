@@ -187,6 +187,9 @@ import eu.kanade.presentation.more.settings.screen.formatBytes
 import eu.kanade.presentation.more.settings.screen.buildSettingsSearchIndex
 import eu.kanade.presentation.more.settings.screen.SettingsSearchEntry
 import eu.kanade.presentation.more.settings.screen.AppearanceSettingsPane
+import mihon.feature.support.SupportUsScreen
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.VolunteerActivism
 import eu.kanade.presentation.more.settings.screen.about.OpenSourceLicensesDialog
 import eu.kanade.presentation.more.settings.screen.appearance.AppLanguagePickerDialog
 import eu.kanade.presentation.more.settings.screen.appearance.CustomThemeColorPickerDialog
@@ -218,6 +221,12 @@ internal fun AboutSettingsPane(appState: DesktopAppState, highlightedKey: String
     var checkingUpdate by remember { mutableStateOf(false) }
     var availableRelease by remember { mutableStateOf<AppUpdateRelease?>(null) }
     var showLicenses by remember { mutableStateOf(false) }
+    var showSupportUs by remember { mutableStateOf(false) }
+
+    if (showSupportUs) {
+        SupportUsScreen(onBack = { showSupportUs = false })
+        return
+    }
 
     Column {
         LogoHeader()
@@ -310,6 +319,11 @@ internal fun AboutSettingsPane(appState: DesktopAppState, highlightedKey: String
                 TextPreferenceWidget(
                     title = stringRes("help_translate", "Help translate"),
                     onClick = { openUrlInBrowser("https://aniyomi.org/docs/contribute#translation") },
+                )
+                TextPreferenceWidget(
+                    title = stringRes("label_support_us", "Support us"),
+                    icon = MaterialSymbols.Rounded.VolunteerActivism,
+                    onClick = { showSupportUs = true },
                 )
                 TextPreferenceWidget(
                     title = stringRes("desktop_licenses", "Open-source licenses"),
