@@ -226,6 +226,8 @@
   <string name="cast_rewind_30s">Rebobinar 30s</string>
   <string name="cast_forward_30s">Avanzar 30s</string>
   <string name="cast_volume">Volumen</string>
+  <string name="cast_casting_to">Transmitiendo a %1$s</string>
+  <string name="cast_casting">Transmitiendo</string>
   <string name="cast_end_session">Finalizar Sesión Cast</string>
   <string name="empty_queue">La cola está vacía</string>
   <string name="cast_end_session_message">¿Seguro que quieres finalizar la transmisión actual?</string>

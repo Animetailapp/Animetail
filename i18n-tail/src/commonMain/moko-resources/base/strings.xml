@@ -280,6 +280,8 @@
     <string name="cast_forward_30s">Forward 30s</string>
     <string name="playback_speed">Playback Speed</string>
     <string name="cast_volume">Volume</string>
+    <string name="cast_casting_to">Casting to %1$s</string>
+    <string name="cast_casting">Casting</string>
     <string name="cast_end_session">End Cast Session</string>
 
 
