@@ -79,6 +79,7 @@ import androidx.compose.material.icons.filled.RemoveDone
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SelectAll
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.Sync
@@ -1057,6 +1058,21 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
                                                 onClick = {
                                                     showOverflowMenu = false
                                                     showRecommendsDialog = true
+                                                },
+                                            )
+                                        }
+                                        if (entry.url.startsWith("http")) {
+                                            DropdownMenuItem(
+                                                text = { Text(stringRes("action_share", "Share")) },
+                                                leadingIcon = {
+                                                    Icon(Icons.Default.Share, contentDescription = null)
+                                                },
+                                                onClick = {
+                                                    showOverflowMenu = false
+                                                    copyToClipboard(entry.url)
+                                                    appState.showMessage(
+                                                        strings.getOrDefault("action_copy_to_clipboard", "Copied"),
+                                                    )
                                                 },
                                             )
                                         }
