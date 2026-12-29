@@ -173,7 +173,7 @@ private fun AnimeDownloadProgressRing(
             }
         }
 
-        state == AnimeDownloadItemState.Paused -> {
+        state == AnimeDownloadItemState.Paused || state == AnimeDownloadItemState.PausedAlone -> {
             Box(
                 modifier = Modifier.size(32.dp),
                 contentAlignment = Alignment.Center,
