@@ -423,7 +423,7 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
 
         val syncTriggerOpt = syncPreferences.getSyncTriggerOptions()
         if (syncPreferences.isSyncEnabled() && syncTriggerOpt.syncOnAppStart) {
-            SyncDataJob.startNow(this@App)
+            SyncDataJob.startOnAppOpened(this@App)
         }
     }
 
@@ -516,7 +516,7 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
         hasStartedOnce = true
         val syncTriggerOpt = syncPreferences.getSyncTriggerOptions()
         if (isResume && syncPreferences.isSyncEnabled() && syncTriggerOpt.syncOnAppResume) {
-            SyncDataJob.startNow(this@App)
+            SyncDataJob.startOnAppOpened(this@App)
         }
 
         // AM (DISCORD) -->

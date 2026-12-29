@@ -19,6 +19,7 @@ import com.hippo.unifile.UniFile
 import dev.zacsweers.metro.Inject
 import eu.kanade.tachiyomi.data.backup.BackupNotifier
 import eu.kanade.tachiyomi.data.backup.restore.BackupRestoreJob
+import eu.kanade.tachiyomi.data.library.AutomaticJobTurns
 import eu.kanade.tachiyomi.data.library.LibraryJobProgress
 import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.util.system.cancelNotification
@@ -48,10 +49,13 @@ class BackupCreateJob(private val context: Context, workerParams: WorkerParamete
 
     @Inject private lateinit var libraryJobProgress: LibraryJobProgress
 
+    @Inject private lateinit var jobTurns: AutomaticJobTurns
+
     override suspend fun doWork(): Result {
         graph.inject(this)
 
         val isAutoBackup = inputData.getBoolean(IS_AUTO_BACKUP_KEY, true)
+        jobTurns.awaitAppLoaded(isAutoBackup)
 
         if (isAutoBackup && BackupRestoreJob.isRunning(context.workManager)) return Result.retry()
 
@@ -64,6 +68,10 @@ class BackupCreateJob(private val context: Context, workerParams: WorkerParamete
         val options = inputData.getBooleanArray(OPTIONS_KEY)?.let { BackupOptions.fromBooleanArray(it) }
             ?: BackupOptions()
 
+        return jobTurns.run(isAutoBackup) { createBackup(uri, options, isAutoBackup) }
+    }
+
+    private suspend fun createBackup(uri: Uri, options: BackupOptions, isAutoBackup: Boolean): Result {
         libraryJobProgress.startBackup()
         return try {
             val location = backupCreatorFactory.create(isAutoBackup = isAutoBackup).backup(uri, options)
