@@ -2,6 +2,7 @@
 package eu.kanade.tachiyomi.data.connections.discord
 
 import android.content.Context
+import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.util.Base64
@@ -51,6 +52,7 @@ data class DiscordUser(
  */
 object DiscordRpcManager {
     private const val TAG = "DiscordRpcManager"
+    private const val DISCORD_APP_SERVICE = "com.discord.socialsdk.rpc.IDiscordRpcService"
     private val APP_ID = BuildConfig.DISCORD_APP_ID
     private const val SCOPES = "identify openid sdk.social_layer_presence"
     private val REDIRECT_URI = "discord-$APP_ID:///authorize/callback"
@@ -179,6 +181,7 @@ object DiscordRpcManager {
     private external fun nativeInit(appId: Long): Boolean
     private external fun nativeSetTokenAndConnect(token: String)
     private external fun nativeConnect()
+    private external fun nativeUseDiscordApp(): Boolean
     private external fun nativeSetActivity(
         activityType: Int,
         name: String?,
@@ -510,8 +513,8 @@ object DiscordRpcManager {
 
     fun setOnlineStatus(status: StatusType) {
         synchronized(this) {
-            if (!readyInternal) {
-                Log.w(TAG, "setOnlineStatus: skipping — ready=false")
+            if (!readyInternal || !authorizedInternal) {
+                Log.w(TAG, "setOnlineStatus: skipping — ready=$readyInternal, authorized=$authorizedInternal")
                 return
             }
         }
@@ -630,6 +633,22 @@ object DiscordRpcManager {
 
     suspend fun refreshAndReconnect(): Boolean = kotlinx.coroutines.withContext(Dispatchers.IO) {
         refreshAndReconnectSync()
+    }
+
+    /** Whether the Discord app of the device can show the activity without logging in here. */
+    fun canUseDiscordApp(context: Context): Boolean {
+        return context.packageManager.queryIntentServices(Intent(DISCORD_APP_SERVICE), 0).isNotEmpty()
+    }
+
+    /** Shows the activity with the account that is signed in to the Discord app. */
+    fun useDiscordApp() = nativeLifecycle.whileStarted {
+        if (nativeUseDiscordApp()) {
+            synchronized(this) {
+                authorizedInternal = false
+                readyInternal = true
+                _connectionStatus.value = Status.Connected
+            }
+        }
     }
 
     fun reconnectWithToken(token: String) {

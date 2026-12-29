@@ -158,6 +158,12 @@ class FakeCastReceiver(private val mode: Mode = Mode.RECEIVER) : Closeable {
                 send(TRANSPORT_ID, message.sourceId, message.namespace, mediaStatus(requestId))
             }
 
+            // Like some TVs, which answer with what they were doing and tell the change right after.
+            "PAUSE" -> {
+                send(TRANSPORT_ID, message.sourceId, message.namespace, mediaStatus(requestId))
+                send(TRANSPORT_ID, "*", message.namespace, mediaStatus(requestId = 0, playerState = "PAUSED"))
+            }
+
             "SET_PLAYBACK_RATE" -> {
                 val speed = body.getValue("playbackRate").jsonPrimitive.double
                 advance()
@@ -212,7 +218,7 @@ class FakeCastReceiver(private val mode: Mode = Mode.RECEIVER) : Closeable {
         positionAtNs = now
     }
 
-    private fun mediaStatus(requestId: Int) = buildJsonObject {
+    private fun mediaStatus(requestId: Int, playerState: String = "PLAYING") = buildJsonObject {
         put("type", "MEDIA_STATUS")
         put("requestId", requestId)
         put(
@@ -223,7 +229,7 @@ class FakeCastReceiver(private val mode: Mode = Mode.RECEIVER) : Closeable {
                 add(
                     buildJsonObject {
                         put("mediaSessionId", 1)
-                        put("playerState", "PLAYING")
+                        put("playerState", playerState)
                         put("currentTime", position)
                         put("playbackRate", speed)
                     },
