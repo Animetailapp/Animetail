@@ -56,7 +56,6 @@ import eu.kanade.domain.entries.anime.interactor.GetAnimeAudioLanguage
 import eu.kanade.domain.entries.anime.interactor.SetAnimeAudioLanguage
 import eu.kanade.domain.entries.anime.interactor.SetAnimeViewerFlags
 import eu.kanade.domain.entries.anime.interactor.UpdateAnime
-import eu.kanade.domain.items.episode.model.toDbEpisode
 import eu.kanade.domain.source.anime.interactor.GetAnimeIncognitoState
 import eu.kanade.domain.track.anime.interactor.TrackEpisode
 import eu.kanade.domain.track.service.TrackPreferences
@@ -80,7 +79,6 @@ import eu.kanade.tachiyomi.data.database.models.anime.Episode
 import eu.kanade.tachiyomi.data.database.models.anime.EpisodeImpl
 import eu.kanade.tachiyomi.data.database.models.anime.isRecognizedNumber
 import eu.kanade.tachiyomi.data.database.models.anime.toDomainEpisode
-import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadCache
 import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadManager
 import eu.kanade.tachiyomi.data.download.anime.model.AnimeDownload
 import eu.kanade.tachiyomi.data.download.anime.model.episodeProgress
@@ -145,7 +143,6 @@ import eu.kanade.tachiyomi.ui.reader.SaveImageNotifier
 import eu.kanade.tachiyomi.util.editBackground
 import eu.kanade.tachiyomi.util.editCover
 import eu.kanade.tachiyomi.util.editThumbnail
-import eu.kanade.tachiyomi.util.episode.filterDownloadedEpisodes
 import eu.kanade.tachiyomi.util.lang.byteSize
 import eu.kanade.tachiyomi.util.lang.takeBytes
 import eu.kanade.tachiyomi.util.storage.DiskUtil
@@ -198,10 +195,8 @@ import tachiyomi.domain.entries.anime.model.Anime
 import tachiyomi.domain.history.anime.interactor.GetNextEpisodes
 import tachiyomi.domain.history.anime.interactor.UpsertAnimeHistory
 import tachiyomi.domain.history.anime.model.AnimeHistoryUpdate
-import tachiyomi.domain.items.episode.interactor.GetEpisodesByAnimeId
 import tachiyomi.domain.items.episode.interactor.UpdateEpisode
 import tachiyomi.domain.items.episode.model.EpisodeUpdate
-import tachiyomi.domain.items.episode.service.getEpisodeSort
 import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.source.anime.service.AnimeSourceManager
 import tachiyomi.domain.track.anime.interactor.GetAnimeTracks
@@ -250,7 +245,7 @@ class PlayerViewModel(
     private val trackEpisode: TrackEpisode,
     private val getAnime: GetAnime,
     private val getNextEpisodes: GetNextEpisodes,
-    private val getEpisodesByAnimeId: GetEpisodesByAnimeId,
+    private val playerPlaylist: PlayerPlaylist,
     private val getAnimeCategories: GetAnimeCategories,
     private val getTracks: GetAnimeTracks,
     private val upsertHistory: UpsertAnimeHistory,
@@ -266,7 +261,6 @@ class PlayerViewModel(
     private val getIncognitoState: GetAnimeIncognitoState,
     private val libraryPreferences: LibraryPreferences,
     uiPreferences: UiPreferences,
-    private val downloadCache: AnimeDownloadCache,
     private val updateAnime: UpdateAnime,
     private val coverCache: AnimeCoverCache,
     private val backgroundCache: AnimeBackgroundCache,
@@ -581,8 +575,11 @@ class PlayerViewModel(
         _isLoadingEpisode.update { _ -> value }
     }
 
-    private fun updateEpisodeList(episodeList: List<Episode>) {
-        _currentPlaylist.update { _ -> filterEpisodeList(episodeList) }
+    private fun updateEpisodeList(anime: Anime) {
+        val episodes = runBlocking {
+            playerPlaylist.episodes(anime, episodeId, queuedIds = playbackQueue.map { (_, id) -> id })
+        }
+        _currentPlaylist.update { _ -> episodes }
     }
 
     fun getDecoder() {
@@ -1741,69 +1738,6 @@ class PlayerViewModel(
     private var playbackQueue = emptyList<Pair<Long, Long>>()
     private var queueDownloadsOnly = false
 
-    private fun filterEpisodeList(episodes: List<Episode>): List<Episode> {
-        if (playbackQueue.isNotEmpty()) {
-            val byId = episodes.associateBy { it.id }
-            return playbackQueue.mapNotNull { (_, id) -> byId[id] }
-        }
-        val anime = currentAnime.value ?: return episodes
-        val selectedEpisode = episodes.find { it.id == episodeId }
-            ?: error("Requested episode of id $episodeId not found in episode list")
-
-        val episodesForPlayer = episodes.filterNot {
-            (
-                anime.unseenFilterRaw == Anime.EPISODE_SHOW_SEEN &&
-                    !it.seen
-                ) ||
-                (
-                    anime.unseenFilterRaw == Anime.EPISODE_SHOW_UNSEEN &&
-                        it.seen
-                    ) ||
-                (
-                    anime.downloadedFilterRaw == Anime.EPISODE_SHOW_DOWNLOADED &&
-                        !downloadManager.isEpisodeDownloaded(
-                            it.name,
-                            it.scanlator,
-                            it.url,
-                            anime.title,
-                            anime.source,
-                        )
-                    ) ||
-                (
-                    anime.downloadedFilterRaw == Anime.EPISODE_SHOW_NOT_DOWNLOADED &&
-                        downloadManager.isEpisodeDownloaded(
-                            it.name,
-                            it.scanlator,
-                            it.url,
-                            anime.title,
-                            anime.source,
-                        )
-                    ) ||
-                (
-                    anime.bookmarkedFilterRaw == Anime.EPISODE_SHOW_BOOKMARKED &&
-                        !it.bookmark
-                    ) ||
-                (
-                    anime.bookmarkedFilterRaw == Anime.EPISODE_SHOW_NOT_BOOKMARKED &&
-                        it.bookmark
-                    ) ||
-                (
-                    anime.fillermarkedFilterRaw == Anime.EPISODE_SHOW_FILLERMARKED &&
-                        !it.fillermark
-                    ) ||
-                (
-                    anime.fillermarkedFilterRaw == Anime.EPISODE_SHOW_NOT_FILLERMARKED &&
-                        it.fillermark
-                    )
-        }.toMutableList()
-
-        if (episodesForPlayer.all { it.id != episodeId }) {
-            episodesForPlayer += listOf(selectedEpisode)
-        }
-
-        return episodesForPlayer
-    }
-
     fun getCurrentEpisodeIndex(): Int {
         return currentPlaylist.value.indexOfFirst { currentEpisode.value?.id == it.id }
     }
@@ -1912,7 +1846,7 @@ class PlayerViewModel(
 
                 checkTrackers(anime)
 
-                updateEpisodeList(initEpisodeList(anime))
+                updateEpisodeList(anime)
 
                 val episode = currentPlaylist.value.first { it.id == episodeId }
                 val source = sourceManager.getOrStub(anime.source)
@@ -2052,22 +1986,6 @@ class PlayerViewModel(
         mediaTitle.update { _ -> episode.name }
         _isEpisodeOnline.update { _ -> isEpisodeOnline() == true }
         mpv.setPropertyDouble("user-data/current-anime/episode-number", episode.episode_number.toDouble())
-    }
-
-    private fun initEpisodeList(anime: Anime): List<Episode> {
-        val episodes = runBlocking { getEpisodesByAnimeId.await(anime.id) }
-        if (playbackQueue.isNotEmpty()) return episodes.map { it.toDbEpisode() }
-
-        return episodes
-            .sortedWith(getEpisodeSort(anime, sortDescending = false))
-            .run {
-                if (basePreferences.downloadedOnly.get()) {
-                    filterDownloadedEpisodes(anime, downloadCache)
-                } else {
-                    this
-                }
-            }
-            .map { it.toDbEpisode() }
     }
 
     private var hasTrackers: Boolean = false
