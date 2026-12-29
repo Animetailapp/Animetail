@@ -14,6 +14,7 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import dev.zacsweers.metro.Inject
 import eu.kanade.tachiyomi.data.backup.BackupNotifier
+import eu.kanade.tachiyomi.data.library.AutomaticJobTurns
 import eu.kanade.tachiyomi.data.library.LibraryJobProgress
 import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.util.system.cancelNotification
@@ -21,6 +22,7 @@ import eu.kanade.tachiyomi.util.system.isRunning
 import eu.kanade.tachiyomi.util.system.setForegroundSafely
 import eu.kanade.tachiyomi.util.system.workManager
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
 import logcat.LogPriority
 import mihon.app.di.AppGraph
 import mihon.core.metro.metroGraph
@@ -38,6 +40,8 @@ class BackupRestoreJob(private val context: Context, workerParams: WorkerParamet
     @Inject private lateinit var notifier: BackupNotifier
 
     @Inject private lateinit var libraryJobProgress: LibraryJobProgress
+
+    @Inject private lateinit var jobTurns: AutomaticJobTurns
 
     override suspend fun doWork(): Result {
         graph.inject(this)
@@ -57,6 +61,11 @@ class BackupRestoreJob(private val context: Context, workerParams: WorkerParamet
             logcat(LogPriority.ERROR, e) { "Not allowed to run on foreground service" }
         }
 
+        // Never waits: synced data would be stale by the time a long update ends
+        return jobTurns.run(automatic = false) { restore(uri, options, isSync) }
+    }
+
+    private suspend fun restore(uri: Uri, options: RestoreOptions, isSync: Boolean): Result {
         return try {
             backupRestorerFactory.create(notifier = notifier, isSync = isSync).restore(uri, options)
             Result.success()
@@ -94,6 +103,10 @@ class BackupRestoreJob(private val context: Context, workerParams: WorkerParamet
 
         fun isRunning(workManager: WorkManager): Boolean {
             return workManager.isRunning(TAG)
+        }
+
+        suspend fun awaitFinished(workManager: WorkManager) {
+            workManager.getWorkInfosForUniqueWorkFlow(TAG).first { works -> works.all { it.state.isFinished } }
         }
 
         fun start(

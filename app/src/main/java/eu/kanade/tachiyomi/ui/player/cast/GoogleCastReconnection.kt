@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.ui.player.cast
 
 import android.content.Context
+import androidx.annotation.VisibleForTesting
 import androidx.mediarouter.media.MediaRouteSelector
 import androidx.mediarouter.media.MediaRouter
 import com.google.android.gms.cast.CastDevice
@@ -65,8 +66,7 @@ object GoogleCastReconnection {
         val appContext = context.applicationContext
         resumeJob = scope.launch {
             val lost = GoogleCastStoppedQueue.stopped.value ?: return@launch
-            withTimeoutOrNull(STATUS_TIMEOUT) { client.requestStatus().awaitResult() }
-            if (client.stillPlays(lost)) {
+            if (client.confirmsPlaying(lost)) {
                 GoogleCastStoppedQueue.clear()
                 return@launch
             }
@@ -126,6 +126,13 @@ object GoogleCastReconnection {
 
     private fun MediaRouter.routeOf(device: GoogleCastStoppedQueue.Device) =
         routes.firstOrNull { it.isEnabled && CastDevice.getFromBundle(it.extras)?.deviceId == device.id }
+
+    /** Whether the receiver itself answers that it plays [lost]: the client may still hold the status it had before. */
+    @VisibleForTesting
+    internal suspend fun RemoteMediaClient.confirmsPlaying(lost: GoogleCastStoppedQueue.Stopped): Boolean {
+        val answer = withTimeoutOrNull(STATUS_TIMEOUT) { requestStatus().awaitResult() }
+        return answer?.status?.isSuccess == true && stillPlays(lost)
+    }
 
     private fun RemoteMediaClient.stillPlays(lost: GoogleCastStoppedQueue.Stopped): Boolean =
         hasMediaSession() &&
