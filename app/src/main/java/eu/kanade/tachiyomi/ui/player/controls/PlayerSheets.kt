@@ -23,6 +23,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import dev.vivvvek.seeker.Segment
 import eu.kanade.tachiyomi.animesource.model.Hoster
+import eu.kanade.tachiyomi.data.subtitle.SubtitleQuery
+import eu.kanade.tachiyomi.data.subtitle.SubtitleResult
 import eu.kanade.tachiyomi.ui.player.ArtType
 import eu.kanade.tachiyomi.ui.player.Decoder
 import eu.kanade.tachiyomi.ui.player.Panels
@@ -33,6 +35,8 @@ import eu.kanade.tachiyomi.ui.player.controls.components.sheets.ChaptersSheet
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.HosterPrioritySheet
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.HosterState
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.MoreSheet
+import eu.kanade.tachiyomi.ui.player.controls.components.sheets.OnlineSubtitlesSheet
+import eu.kanade.tachiyomi.ui.player.controls.components.sheets.OnlineSubtitlesState
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.PlaybackSpeedSheet
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.PriorityChoice
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.QualitySheet
@@ -58,6 +62,13 @@ fun PlayerSheets(
     selectedSubtitles: ImmutableList<Int>,
     onAddSubtitle: (Uri) -> Unit,
     onSelectSubtitle: (Int) -> Unit,
+
+    // online subtitles sheet
+    onlineSubtitles: OnlineSubtitlesState,
+    onOpenOnlineSubtitles: () -> Unit,
+    onSearchOnlineSubtitles: (SubtitleQuery) -> Unit,
+    onPickOnlineSubtitle: (SubtitleResult) -> Unit,
+    onOpenOnlineSubtitleSettings: () -> Unit,
 
     // audio sheet
     audioTracks: ImmutableList<VideoTrack>,
@@ -138,9 +149,22 @@ fun PlayerSheets(
                 selectedTracks = selectedSubtitles,
                 onSelect = onSelectSubtitle,
                 onAddSubtitle = { subtitlesPicker.launch(arrayOf("*/*")) },
+                onSearchOnline = onOpenOnlineSubtitles,
                 onOpenSubtitleSettings = { onOpenPanel(Panels.SubtitleSettings) },
                 onOpenSubtitleDelay = { onOpenPanel(Panels.SubtitleDelay) },
                 onDismissRequest = onDismissRequest,
+            )
+        }
+
+        Sheets.OnlineSubtitles -> {
+            OnlineSubtitlesSheet(
+                state = onlineSubtitles,
+                onSearch = onSearchOnlineSubtitles,
+                onPick = onPickOnlineSubtitle,
+                onKeySaved = onOpenOnlineSubtitles,
+                onOpenSettings = onOpenOnlineSubtitleSettings,
+                onDismissRequest = onDismissRequest,
+                dismissSheet = dismissSheet,
             )
         }
 

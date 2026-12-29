@@ -32,6 +32,7 @@ import eu.kanade.tachiyomi.data.library.anime.AnimeLibraryUpdateNotifier
 import eu.kanade.tachiyomi.data.notification.NotificationHandler
 import eu.kanade.tachiyomi.data.opdetect.OpeningEndingDetectionJob
 import eu.kanade.tachiyomi.data.player.service.SourceServerLeases
+import eu.kanade.tachiyomi.data.subtitle.OnlineSubtitles
 import eu.kanade.tachiyomi.data.torrent.service.TorrentServerService
 import eu.kanade.tachiyomi.network.HttpException
 import eu.kanade.tachiyomi.ui.main.MainActivity
@@ -121,6 +122,7 @@ class AnimeDownloader(
     private val playerPreferences: PlayerPreferences,
     private val setEpisodeSegments: SetEpisodeSegments,
     private val issueLog: AnimeDownloadIssueLog,
+    private val onlineSubtitles: OnlineSubtitles,
 ) {
     /**
      * Queue where active downloads are kept.
@@ -719,6 +721,8 @@ class AnimeDownloader(
                 ?.let { saveSourceSegments(download, it.length()) }
 
             download.status = AnimeDownload.State.DOWNLOADED
+            // By itself: the episode is finished whether or not this works
+            scope.launch { onlineSubtitles.onEpisodeDownloaded(download.anime, download.episode, episodeDir) }
             VideoCacheProxy.clearFinishedEpisodes(context, download.source.id, listOf(download.episode.url))
         } catch (error: Throwable) {
             if (error is CancellationException) throw error
