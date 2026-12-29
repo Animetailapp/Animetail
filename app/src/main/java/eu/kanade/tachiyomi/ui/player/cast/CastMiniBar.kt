@@ -47,7 +47,11 @@ import eu.kanade.tachiyomi.ui.player.CastManager
 import tachiyomi.i18n.tail.TLMR
 import tachiyomi.presentation.core.i18n.stringResource
 
-/** The mini player layout shared by every cast backend; what it shows and does comes from the caller. */
+/**
+ * The mini player layout shared by every cast backend; what it shows and does comes from the caller.
+ *
+ * @param lostDeviceActions takes the place of the playback buttons while no device is there to follow them.
+ */
 @Composable
 internal fun CastMiniBar(
     title: String,
@@ -64,6 +68,7 @@ internal fun CastMiniBar(
     onNext: () -> Unit,
     modifier: Modifier = Modifier,
     onControllerClick: (() -> Unit)? = null,
+    lostDeviceActions: (@Composable () -> Unit)? = null,
 ) {
     val animatedProgress by animateFloatAsState(
         targetValue = (positionSeconds / durationSeconds.coerceAtLeast(1.0)).toFloat().coerceIn(0f, 1f),
@@ -132,6 +137,11 @@ internal fun CastMiniBar(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
+                }
+
+                if (lostDeviceActions != null) {
+                    lostDeviceActions()
+                    return@Row
                 }
 
                 // Control buttons

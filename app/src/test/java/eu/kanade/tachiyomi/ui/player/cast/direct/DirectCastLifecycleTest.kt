@@ -7,20 +7,15 @@ import io.mockk.mockk
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.newSingleThreadContext
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
-import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
@@ -31,19 +26,10 @@ import tachiyomi.core.common.preference.InMemoryPreferenceStore
 import java.time.Duration
 
 /** Connection lifecycle against a receiver on localhost: what happens to the socket when a session ends or never starts. */
-@OptIn(ExperimentalCoroutinesApi::class)
 class DirectCastLifecycleTest {
 
-    private val main = newSingleThreadContext("main")
-
     @BeforeEach
-    fun setUp() = Dispatchers.setMain(main)
-
-    @AfterEach
-    fun tearDown() {
-        Dispatchers.resetMain()
-        main.close()
-    }
+    fun setUp() = CastTestMain.install()
 
     @Test
     fun `the connection is closed when the receiver app is stopped from the TV`() = withReceiver { receiver ->
@@ -220,9 +206,11 @@ class DirectCastLifecycleTest {
         val session = DirectCastSession.connect(LOCALHOST, receiver.port)
         session.load("{}")
 
-        val pausing = launch(main) { session.pause() }
+        val pausing = launch(Dispatchers.Main) { session.pause() }
         // Whoever paused is kept from reading the answer until the status after it is applied.
-        val busy = launch(main) { runBlocking { session.state.first { it.media?.playerState == PlayerState.PAUSED } } }
+        val busy = launch(Dispatchers.Main) {
+            runBlocking { session.state.first { it.media?.playerState == PlayerState.PAUSED } }
+        }
         joinAll(pausing, busy)
 
         assertEquals(PlayerState.PAUSED, session.state.value.media?.playerState)

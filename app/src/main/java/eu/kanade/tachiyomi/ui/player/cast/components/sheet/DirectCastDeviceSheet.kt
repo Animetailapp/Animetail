@@ -100,6 +100,7 @@ internal fun DirectCastDeviceSheet(
                         },
                     )
                 }
+                LostCastCard(onControlsOpened = onDismissRequest)
                 if (searching) CastSearchingIndicator()
                 val availableDeviceCount = devices.count { !it.isConnected } + dlna.availableCount
                 if (availableDeviceCount > 0) {

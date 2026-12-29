@@ -658,7 +658,7 @@
     <string name="pref_cast_continue_same_episode">Continue the episode already on the TV</string>
     <string name="pref_cast_continue_same_episode_summary">Sending the episode the TV is playing opens its controls instead of loading it again. Turn it off to resend from the start or to reload a frozen stream</string>
     <string name="pref_cast_keep_queue_on_drop">Keep the queue when the connection drops</string>
-    <string name="pref_cast_keep_queue_on_drop_summary">If the Google Cast session ends on its own, the queue is kept so you can resume it after reconnecting</string>
+    <string name="pref_cast_keep_queue_on_drop_summary">If the TV turns off, closes the video or the network drops, the video and the queue are kept so you can continue after reconnecting</string>
     <string name="pref_cast_queue_autoplay">Play the cast queue automatically</string>
 
 
@@ -726,6 +726,16 @@
     <string name="cast_mute">Mute</string>
     <string name="cast_unmute">Unmute</string>
     <string name="cast_muted">Muted</string>
+    <string name="cast_status_disconnected">Disconnected</string>
+    <string name="cast_no_device_connected">No device connected</string>
+    <string name="cast_lost_device_title">%1$s disconnected</string>
+    <string name="cast_lost_device_message">The video and the queue are still here. Reconnect to continue where it was.</string>
+    <string name="cast_lost_device_notification">Cast device disconnected. Tap to continue.</string>
+    <string name="cast_reconnect">Reconnect</string>
+    <string name="cast_pick_other_device">Other device</string>
+    <string name="cast_close_lost">Close cast controls</string>
+    <string name="cast_close_lost_title">Close the cast controls?</string>
+    <string name="cast_close_lost_message">The video and the episodes waiting in the playback queue are removed.</string>
     <string name="cast_status_stopped">Stopped</string>
     <string name="cast_queue_now_playing">Now playing</string>
     <string name="cast_queue_played_label">Played</string>

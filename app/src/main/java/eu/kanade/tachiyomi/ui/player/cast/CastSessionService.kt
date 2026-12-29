@@ -36,6 +36,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
@@ -55,8 +56,9 @@ import kotlin.math.roundToInt
  * is connected. The session lives in the app-scoped [DirectCastController], not in the
  * player, so this service follows the controller and keeps working after the player is closed;
  * being a foreground service it also keeps the process, and with it the receiver connection, alive
- * while the app is in the background. It stops itself as soon as the session ends, whichever way
- * it ended. Google Cast sessions get their notification from the Cast framework instead.
+ * while the app is in the background. It stops itself as soon as the session ends, except when the
+ * device was lost: then it stays for a while, so the video and the queue aren't lost with the
+ * process before the user reconnects. Google Cast sessions get their notification from the Cast framework instead.
  *
  * The notification is a plain one with its own action buttons, not a MediaStyle one: Android
  * containers that do not bridge media sessions to the system UI (HarmonyOS NEXT's) never show a
@@ -83,6 +85,9 @@ class CastSessionService : Service() {
 
     private var stopped = false
 
+    /** Runs while the device is lost and stops the service once nothing needs it. */
+    private var lostJob: Job? = null
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
@@ -106,10 +111,19 @@ class CastSessionService : Service() {
         locks.acquire()
         logcat(LogPriority.INFO) { "Cast notification shown (media session: ${mediaSession != null})" }
 
-        combine(controller.state, controller.device) { state, device ->
+        combine(controller.state, controller.device, controller.interrupted) { state, device, _ ->
             CastNotificationState.from(state, device, System.currentTimeMillis())
         }
-            .onEach { content -> if (content == null) stop() else render(content) }
+            .onEach { content ->
+                when {
+                    content != null -> render(content)
+
+                    controller.interrupted.value != null -> waitForDevice()
+
+                    // A session that just ended is still there until the controller tells whether it was lost.
+                    controller.session.value == null -> stop()
+                }
+            }
             .launchIn(scope)
     }
 
@@ -134,6 +148,12 @@ class CastSessionService : Service() {
 
     private fun render(content: CastNotificationState) {
         this.content = content
+        if (lostJob != null) {
+            lostJob?.cancel()
+            lostJob = null
+            shownKey = null
+            mediaSession?.isActive = true
+        }
         updateCover(content)
         // A failing media session must not keep the notification from updating.
         runCatching { updateMediaSession(content) }
@@ -143,6 +163,24 @@ class CastSessionService : Service() {
             shownKey = key
             postNotification()
         }
+    }
+
+    private fun waitForDevice() {
+        if (lostJob != null || stopped) return
+        lostJob = scope.launch {
+            delay(CastProxyService.IDLE_STOP_MS)
+            while (CastProxyService.isCastOrProxyActive(applicationContext)) delay(CastProxyService.IDLE_CHECK_MS)
+            CastVideoUrl.stop()
+            stop()
+        }
+        // The system controls would go on showing the video as playing.
+        mediaSession?.setPlaybackState(
+            PlaybackStateCompat.Builder()
+                .setState(PlaybackStateCompat.STATE_STOPPED, PlaybackStateCompat.PLAYBACK_POSITION_UNKNOWN, 0f)
+                .build(),
+        )
+        mediaSession?.isActive = false
+        postNotification()
     }
 
     private fun stop() {
@@ -172,9 +210,7 @@ class CastSessionService : Service() {
     }
 
     /** The same as the cast banner's stop: closes the receiver app and ends the session. */
-    private fun stopCasting() {
-        scope.launch { controller.stop() }
-    }
+    private fun stopCasting() = controller.endSession()
 
     private inner class SessionCallback : MediaSessionCompat.Callback() {
         override fun onPlay() = command { it.play() }
@@ -274,11 +310,18 @@ class CastSessionService : Service() {
 
     private fun buildNotification(): Notification {
         val content = content
+        val deviceLost = lostJob != null
         val playing = content?.playback == CastNotificationState.Playback.PLAYING
         return notificationBuilder(Notifications.CHANNEL_CAST) {
             setSmallIcon(R.drawable.ic_cast_20dp)
             setContentTitle(content?.title ?: stringResource(TLMR.strings.cast_casting))
-            setContentText(content?.let { it.detailLine(castingLabel(it)) })
+            setContentText(
+                if (deviceLost) {
+                    stringResource(TLMR.strings.cast_lost_device_notification)
+                } else {
+                    content?.let { it.detailLine(castingLabel(it)) }
+                },
+            )
             setLargeIcon(cover)
             setContentIntent(openControlsIntent())
             setOngoing(true)
@@ -289,7 +332,7 @@ class CastSessionService : Service() {
             setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
 
-            if (content?.canTogglePlayback == true) {
+            if (!deviceLost && content?.canTogglePlayback == true) {
                 addAction(
                     if (playing) R.drawable.ic_pause_24dp else R.drawable.ic_play_arrow_24dp,
                     stringResource(if (playing) TLMR.strings.cast_pause else TLMR.strings.cast_play),
@@ -353,7 +396,7 @@ class CastSessionService : Service() {
             }.getOrNull() ?: return@launch
             if (coverKey != key) return@launch
             cover = bitmap
-            this@CastSessionService.content?.let(::render)
+            if (lostJob == null) this@CastSessionService.content?.let(::render)
         }
     }
 

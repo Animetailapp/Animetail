@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewModelScope
 import com.google.android.gms.cast.MediaLoadRequestData
@@ -36,6 +37,7 @@ import eu.kanade.tachiyomi.ui.player.cast.ExpandedControlsActivity
 import eu.kanade.tachiyomi.ui.player.cast.GoogleCastLastSeenQueue
 import eu.kanade.tachiyomi.ui.player.cast.GoogleCastQueueHistory
 import eu.kanade.tachiyomi.ui.player.cast.GoogleCastQueueTracker
+import eu.kanade.tachiyomi.ui.player.cast.GoogleCastReconnection
 import eu.kanade.tachiyomi.ui.player.cast.GoogleCastStoppedQueue
 import eu.kanade.tachiyomi.ui.player.cast.RemotePlayerStatus
 import eu.kanade.tachiyomi.ui.player.cast.clearGoogleCastQueue
@@ -164,6 +166,7 @@ class CastManager(
     private var castProgressJob: Job? = null
     private var directSessionJob: Job? = null
 
+    private var connectedDevice: GoogleCastStoppedQueue.Device? = null
     private val lastSeenQueue = GoogleCastLastSeenQueue { _queueItems.value }
     private var discoveryRetryJob: Job? = null
     private var mediaRouterCallback: androidx.mediarouter.media.MediaRouter.Callback? = null
@@ -229,8 +232,11 @@ class CastManager(
     val backend: CastBackend
 
     /** Whether the receiver already plays [episodeId], so reopening the player must not reload it. */
-    fun isCastingEpisode(episodeId: Long?): Boolean =
-        episodeId != null && hasRemoteMedia() && remoteEpisodeId() == episodeId
+    fun isCastingEpisode(episodeId: Long?): Boolean {
+        // A direct receiver that is still loading the episode has no position yet, but it has the episode.
+        val hasEpisode = backend == CastBackend.DIRECT || hasRemoteMedia()
+        return episodeId != null && hasEpisode && remoteEpisodeId() == episodeId
+    }
 
     private var playerJob: Job? = null
 
@@ -256,7 +262,8 @@ class CastManager(
     }
 
     init {
-        var resolved = if (context.appGraph.directCastController.session.value != null) {
+        val direct = context.appGraph.directCastController
+        var resolved = if (direct.session.value != null || direct.interrupted.value != null) {
             CastBackend.DIRECT
         } else {
             CastBackend.resolve(
@@ -378,8 +385,44 @@ class CastManager(
         startTrackingCastProgress()
         updateCurrentMedia()
         updateQueueItems()
-        sendOncePerSession(session)
+        if (continuesLostCast()) {
+            GoogleCastReconnection.resume(context, session)
+        } else {
+            sendOncePerSession(session)
+        }
         observeMediaClient(session.remoteMediaClient)
+        session.castDevice?.let {
+            connectedDevice =
+                GoogleCastStoppedQueue.Device(it.deviceId, it.friendlyName.orEmpty())
+        }
+    }
+
+    /**
+     * Whether a new connection picks the lost video up instead of sending the player's. Every screen hears
+     * the connection, so only the visible one answers.
+     */
+    private fun continuesLostCast(): Boolean {
+        if (GoogleCastStoppedQueue.lostDevice.value == null) return false
+        if (GoogleCastReconnection.isRunning.value) return true
+        val lost = GoogleCastStoppedQueue.stopped.value ?: return false
+        if (!activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return false
+        val playerEpisode = viewModel?.currentEpisode?.value?.id ?: return viewModel == null
+        return playerEpisode == CastProgressSync.episodeId(lost.media.customData)
+    }
+
+    /** The device is out of reach. The framework may still get it back by itself. */
+    fun onSessionSuspended(session: CastSession) {
+        if (session !== castSession || !playerPreferences.castKeepQueueOnDrop().get()) return
+        keepLostCast(session)
+        if (GoogleCastStoppedQueue.lostDevice.value != null) updateCastState(CastState.DISCONNECTED)
+    }
+
+    private fun keepLostCast(session: CastSession?) {
+        if (GoogleCastStoppedQueue.stopped.value == null) {
+            lastSeenQueue.forDroppedSession((session ?: castSession)?.remoteMediaClient)
+                ?.let(GoogleCastStoppedQueue::save)
+        }
+        connectedDevice?.let(GoogleCastStoppedQueue::loseDevice)
     }
 
     /**
@@ -395,10 +438,7 @@ class CastManager(
         }
         castProgressJob?.cancel()
         val keepsQueue = unexpected && playerPreferences.castKeepQueueOnDrop().get()
-        if (keepsQueue && GoogleCastStoppedQueue.stopped.value == null) {
-            lastSeenQueue.forDroppedSession((session ?: castSession)?.remoteMediaClient)
-                ?.let(GoogleCastStoppedQueue::save)
-        }
+        if (keepsQueue) keepLostCast(session)
         lastSeenQueue.clear()
         observeMediaClient(null)
         val lastPosition = getCurrentCastPosition()
@@ -435,6 +475,7 @@ class CastManager(
     fun handleQualitySelection() {
         // Every session used to add another collector, and each one sent the video again.
         qualitySelectionJob?.cancel()
+        if (continuesLostCast()) return
         qualitySelectionJob = viewModel?.hosterList?.filter { it.isNotEmpty() }
             ?.onEach { videos ->
                 val hasQueueItems = (castSession?.remoteMediaClient?.mediaQueue?.itemCount ?: 0) > 0
@@ -490,6 +531,11 @@ class CastManager(
 
     /** Plays a queued or already played video now. */
     fun jumpToQueueItem(itemId: Int) {
+        if (GoogleCastStoppedQueue.lostDevice.value != null) {
+            GoogleCastStoppedQueue.stopped.value?.startingAt(itemId)?.let(GoogleCastStoppedQueue::save)
+            GoogleCastReconnection.start(context)
+            return
+        }
         val client = remoteClient() ?: return
         val stopped = GoogleCastStoppedQueue.stopped.value
         if (stopped != null) return resumeStoppedQueueAt(client, stopped, itemId)
@@ -609,7 +655,12 @@ class CastManager(
             showLoadErrorToast()
             return
         }
+        val lostQueue = GoogleCastStoppedQueue.stopped.value.takeIf { GoogleCastStoppedQueue.lostDevice.value != null }
         GoogleCastStoppedQueue.clear()
+        // The new video replaces the lost one; what waited after it still follows.
+        lostQueue?.upcoming?.map { it.asNewQueueItem() }?.takeIf { it.isNotEmpty() }?.let { upcoming ->
+            remoteClient()?.queueInsertItems(upcoming.toTypedArray(), MediaQueueItem.INVALID_ITEM_ID, null)
+        }
         // The phone's player is paused while casting, so the cast controls take its place.
         if (openControls) activity.startActivity(Intent(activity, ExpandedControlsActivity::class.java))
     }
@@ -708,7 +759,7 @@ class CastManager(
     // A video the device failed to load (or finished) stays as an idle session at position 0;
     // following it reset the phone's position, which playback then resumed from.
     private fun hasRemoteMedia(): Boolean = when (backend) {
-        CastBackend.DIRECT -> directController?.state?.value?.media != null
+        CastBackend.DIRECT -> directController?.state?.value?.isPlayingOrPaused == true
 
         else -> castSession?.remoteMediaClient?.let { client ->
             client.hasMediaSession() && client.playerState != MediaStatus.PLAYER_STATE_IDLE &&
@@ -1078,7 +1129,14 @@ class CastManager(
     fun togglePlayPause() {
         if (backend == CastBackend.DIRECT) {
             val playing = directController?.state?.value?.isPlaying == true
-            directCommand { if (playing) it.pause() else it.play() }
+            val stopped = directController?.stoppedAtSeconds?.value != null
+            directCommand {
+                when {
+                    playing -> it.pause()
+                    stopped -> directController?.resumeStopped()
+                    else -> it.play()
+                }
+            }
             return
         }
         castSession?.remoteMediaClient?.let { client -> if (client.isPlaying) client.pause() else client.play() }
@@ -1148,12 +1206,12 @@ class CastManager(
     }
 
     private fun jumpToNeighbor(offset: Int) {
-        val client = remoteClient() ?: return
         logcat(LogPriority.INFO) { "Previous or next button: $offset" }
         val stopped = GoogleCastStoppedQueue.stopped.value
         val neighborId = if (stopped != null) {
             stopped.neighborOfCurrent(offset)
         } else {
+            val client = remoteClient() ?: return
             updateQueueItems()
             GoogleCastQueueTracker.neighborOf(GoogleCastQueueTracker.currentItemId(client), offset)
         }
@@ -1162,7 +1220,7 @@ class CastManager(
 
     fun endSession() {
         if (backend == CastBackend.DIRECT) {
-            activity.lifecycleScope.launch { directController?.stop() }
+            directController?.endSession()
             return
         }
         val mSessionManager = castContext!!.sessionManager
@@ -1370,8 +1428,10 @@ class CastManager(
         CastProgressSync.start(activity)
         updateCastState(CastState.CONNECTED)
         startTrackingCastProgress()
-        // A session we just started has nothing loaded: send what the player shows now.
-        if (directController?.state?.value?.media == null) loadRemoteMedia()
+        // A session we just started has nothing loaded: send what the player shows now, unless it is to
+        // continue what an earlier one was playing.
+        val controller = directController ?: return
+        if (controller.state.value?.media == null && !controller.isResuming) loadRemoteMedia()
     }
 
     private fun onDirectStatus(state: DirectCastState) {
@@ -1400,8 +1460,13 @@ class CastManager(
         connectionJob = activity.lifecycleScope.launch {
             _castState.value = CastState.CONNECTING
             try {
-                startCastSpeedOver()
-                controller.connect(device)
+                // The player sends its own video; anywhere else the lost one continues on the picked device.
+                if (viewModel == null && controller.interrupted.value != null) {
+                    controller.resumeOn(device)
+                } else {
+                    startCastSpeedOver()
+                    controller.connect(device)
+                }
             } catch (e: Exception) {
                 // Cancelled because another device was picked: that attempt owns the state now.
                 if (e is CancellationException) throw e

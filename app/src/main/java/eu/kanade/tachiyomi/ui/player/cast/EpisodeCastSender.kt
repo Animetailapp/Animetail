@@ -22,9 +22,12 @@ import eu.kanade.tachiyomi.ui.player.cast.dlna.openDlnaControls
 import eu.kanade.tachiyomi.ui.player.loader.EpisodeLoader
 import eu.kanade.tachiyomi.ui.player.loader.HosterLoader
 import eu.kanade.tachiyomi.ui.player.utils.resumePositionMs
+import eu.kanade.tachiyomi.util.LocalHttpServer
+import eu.kanade.tachiyomi.util.LocalHttpServerService
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import logcat.LogPriority
@@ -38,6 +41,7 @@ import tachiyomi.domain.items.episode.model.Episode
 import tachiyomi.i18n.tail.TLMR
 import kotlin.coroutines.resume
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Sends episodes to the cast device from outside the player, through whichever backend is in use.
@@ -223,6 +227,41 @@ class EpisodeCastSender(private val context: Context) {
             context,
         ).buildMediaInfo(retry.video, castEpisodeInfo(retry.anime, retry.episode))
         return loadRequest(mediaInfo, startPositionMs(retry.episode))
+    }
+
+    /**
+     * Whether [url], a video already sent to a device, can still be played from it. A downloaded episode
+     * comes from the phone's local server, which may have stopped meanwhile and is started again.
+     */
+    suspend fun linkWorks(url: String): Boolean {
+        if (LocalHttpServer.isFileUrl(url)) {
+            LocalHttpServerService.start(context)
+            withTimeoutOrNull(LOCAL_SERVER_START) { LocalHttpServerService.running.first { it } }
+        }
+        return codecProbe.serves(url)
+    }
+
+    /**
+     * [episodeId] again once the URL it was sent with stopped working, from the server it was last sent
+     * from when it still has it. That server's link is only asked for again if the known one expired.
+     * Null when no video was found.
+     */
+    suspend fun freshRequest(episodeId: Long): MediaLoadRequestData? {
+        val episode = graph.getEpisode.await(episodeId) ?: return null
+        val anime = graph.getAnime.await(episode.animeId) ?: return null
+        val server = CastTriedServers.lastOf(episodeId)
+        CastTriedServers.forget(episodeId)
+        val known = withIOContext { bestVideo(anime, episode, preferred = server) }
+        val fromSameServer = server == null || CastTriedServers.lastOf(episodeId) == server
+        val video = if (known != null && fromSameServer && codecProbe.probe(known) != CastVideoProbe.BROKEN) {
+            known
+        } else {
+            CastTriedServers.forget(episodeId)
+            dropCachedLinks(anime, episode)
+            withIOContext { bestVideo(anime, episode, preferred = server) }
+        } ?: return null
+        val mediaInfo = CastMediaBuilder(context).buildMediaInfo(video, castEpisodeInfo(anime, episode))
+        return loadRequest(mediaInfo, startPositionMs(episode))
     }
 
     /**
@@ -515,6 +554,7 @@ class EpisodeCastSender(private val context: Context) {
     companion object {
         private const val CONNECTION_POLL_MS = 1_000L
         private const val MAX_OTHER_SERVERS = 2
+        private val LOCAL_SERVER_START = 3.seconds
         private val DEVICE_PICK_TIMEOUT = 2.minutes
 
         /** Whether a cast device is connected, through any backend. */
@@ -527,7 +567,8 @@ class EpisodeCastSender(private val context: Context) {
 
         /** Whether casting goes through the direct backend: its session is connected, or it is the one in use. */
         fun usesDirectCast(context: Context): Boolean {
-            if (context.appGraph.directCastController.session.value != null) return true
+            val direct = context.appGraph.directCastController
+            if (direct.session.value != null || direct.interrupted.value != null) return true
             val preference = context.appGraph.playerPreferences.castBackend().get()
             return CastBackend.resolve(
                 preference = preference,

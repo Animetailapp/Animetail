@@ -10,7 +10,10 @@ import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.ui.player.cast.CastEpisodeInfo
 import eu.kanade.tachiyomi.ui.player.cast.CastProxyService
 import eu.kanade.tachiyomi.ui.player.cast.EpisodeCastSender
+import eu.kanade.tachiyomi.ui.player.cast.LostCast
+import eu.kanade.tachiyomi.ui.player.cast.components.ConnectedCast
 import eu.kanade.tachiyomi.ui.player.cast.relativeSeekTarget
+import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -18,14 +21,18 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import logcat.LogPriority
 import mihon.app.di.appGraph
 import tachiyomi.core.common.util.system.logcat
+import tachiyomi.i18n.tail.TLMR
 import java.io.IOException
 
 /** What the controls show for the video on the TV. */
@@ -70,6 +77,10 @@ class DlnaPlayback(context: Context) {
         val queue: DlnaQueue = DlnaQueue(),
         val volume: Float = 1f,
         val muted: Boolean = false,
+        /** Where the TV stopped the video; Play loads it again from there. */
+        val stoppedAtSeconds: Double? = null,
+        /** The renderer that stopped answering, whose video and queue wait here until it is back. */
+        val lostRenderer: DlnaRenderer? = null,
     ) {
         val isPlaying get() = transportState == "PLAYING"
 
@@ -116,6 +127,23 @@ class DlnaPlayback(context: Context) {
     /** Whether the renderer was given another link since [playFrom] began, so it no longer plays the old one. */
     private var rendererReplaced = false
 
+    private val keepsLostCast get() = appContext.appGraph.playerPreferences.castKeepQueueOnDrop().get()
+
+    internal val lostCast: Flow<LostCast?> = state.map { state ->
+        state.lostRenderer?.let {
+            LostCast(
+                backend = ConnectedCast.DLNA,
+                deviceName = (state.connecting ?: it).name,
+                connecting = state.busy,
+                title = state.media?.title.orEmpty(),
+                subtitle = state.media?.subtitle.orEmpty(),
+                imageUrl = state.media?.imageUrl,
+                positionSeconds = state.positionSeconds,
+                durationSeconds = state.durationSeconds,
+            )
+        }
+    }.distinctUntilChanged()
+
     private val autoplayNext get() = appContext.appGraph.playerPreferences.dlnaAutoplayNext().get()
 
     internal fun send(
@@ -156,7 +184,7 @@ class DlnaPlayback(context: Context) {
                 throw e
             }
             leaveCurrent(finished = false)
-            commit(renderer, state.value.queue.playNow(item), ready.served)
+            commit(renderer, state.value.queue.playNow(item), ready)
             onPlaying()
         }
     }
@@ -169,6 +197,7 @@ class DlnaPlayback(context: Context) {
      * session of its own, so nothing reaches the TV until something is sent.
      */
     internal fun select(renderer: DlnaRenderer) {
+        if (state.value.lostRenderer != null) return resumeOn(renderer)
         val current = state.value.renderer
         if (current?.endpoint == renderer.endpoint) return
         if (state.value.busy) return
@@ -189,8 +218,65 @@ class DlnaPlayback(context: Context) {
     /** Whether the last [send] reached the TV. */
     internal val lastSendSucceeded get() = state.value.run { media != null && !failed && !videoUnavailable }
 
+    /** Connects to the lost renderer again and continues its video, see [resumeOn]. */
+    fun reconnect() {
+        resumeOn(state.value.lostRenderer ?: return)
+    }
+
+    /**
+     * Continues the lost video on [renderer], unless that one never stopped playing it. The video and the
+     * queue stay as they are when it can't be reached.
+     */
+    private fun resumeOn(renderer: DlnaRenderer) {
+        if (state.value.busy) return
+        mutableState.update { it.copy(connecting = renderer) }
+        keepServingInBackground()
+        operate {
+            try {
+                val found = findAnswering(renderer)
+                val position = DlnaClient.position(found)
+                if (position.state in ACTIVE_STATES && DlnaClient.sameUri(position.trackUri, playing?.url)) {
+                    mutableState.update { it.copy(renderer = found, lostRenderer = null) }
+                    publish(position)
+                    followStatus(found)
+                } else {
+                    reload(found)
+                }
+            } catch (e: IOException) {
+                appContext.toast(TLMR.strings.cast_connection_error)
+                throw e
+            }
+        }
+    }
+
+    /** [renderer] itself, or where it is now if its address changed. */
+    private suspend fun findAnswering(renderer: DlnaRenderer): DlnaRenderer = try {
+        DlnaClient.transportState(renderer)
+        renderer
+    } catch (e: IOException) {
+        DlnaClient.discover(appContext).firstOrNull { it.name == renderer.name && it.model == renderer.model }
+            ?: throw e
+    }
+
+    /** Loads the current video again where it was, through the link it had while that one still works. */
+    private suspend fun reload(renderer: DlnaRenderer) {
+        val queue = state.value.queue
+        val item = queue.current ?: return
+        val startSeconds = state.value.run { stoppedAtSeconds ?: positionSeconds }.takeIf { it > 0 }
+        val served = playing?.takeIf { episodes.linkWorks(it.url) }
+        val ready = served?.let { startServed(renderer, item, ServedEpisode(it, startSeconds ?: 0.0)) }
+            ?: loadItem(renderer, item, startSeconds = startSeconds)
+            ?: throw IOException("The renderer didn't take ${item.media.displayName} again")
+        commit(renderer, queue, ready)
+    }
+
     fun togglePlayPause() {
+        if (state.value.lostRenderer != null) return reconnect()
         val renderer = state.value.renderer ?: return
+        if (state.value.stoppedAtSeconds != null) {
+            operate { reload(renderer) }
+            return
+        }
         val playing = state.value.isPlaying
         operate {
             if (playing) DlnaClient.pause(renderer) else DlnaClient.play(renderer)
@@ -207,6 +293,10 @@ class DlnaPlayback(context: Context) {
 
     fun seekTo(seconds: Double) {
         val renderer = state.value.renderer ?: return
+        if (state.value.stoppedAtSeconds != null) {
+            mutableState.update { it.copy(stoppedAtSeconds = seconds, positionSeconds = seconds) }
+            return
+        }
         operate {
             DlnaClient.seek(renderer, seconds)
             mutableState.update { it.copy(positionSeconds = seconds, positionReadAtMs = SystemClock.elapsedRealtime()) }
@@ -226,7 +316,8 @@ class DlnaPlayback(context: Context) {
     /** Restarts the video after its first seconds, otherwise goes back to the one before. */
     internal fun skipToPrevious() {
         val queue = state.value.queue
-        if (state.value.positionSeconds > RESTART_AFTER_SECONDS || !queue.hasPrevious) {
+        val restarts = state.value.lostRenderer == null && state.value.positionSeconds > RESTART_AFTER_SECONDS
+        if (restarts || !queue.hasPrevious) {
             seekTo(0.0)
         } else {
             jumpTo(queue.previous())
@@ -267,7 +358,11 @@ class DlnaPlayback(context: Context) {
 
     /** Stops the TV and ends the session, cancelling a video being sent; also how the controls disconnect. */
     fun disconnect() {
-        val renderer = state.value.renderer ?: state.value.connecting ?: return
+        val renderer = state.value.renderer ?: state.value.connecting
+        if (renderer == null) {
+            if (state.value.lostRenderer != null) endSession()
+            return
+        }
         // A video still resolving or opening would hold the session; its cleanup runs before the stop.
         val loading = operation
         scope.launch {
@@ -280,7 +375,22 @@ class DlnaPlayback(context: Context) {
         }
     }
 
+    /** Stops connecting to a renderer; a lost video keeps waiting for one. */
+    internal fun cancelConnecting() {
+        if (state.value.lostRenderer != null) operation?.cancel() else disconnect()
+    }
+
     private fun jumpTo(queue: DlnaQueue) {
+        if (state.value.lostRenderer != null) {
+            if (state.value.busy) return
+            // The renderer may still have the old video, which is no longer the one to continue.
+            playing?.stop()
+            playing = null
+            mutableState.update {
+                it.copy(queue = queue, media = queue.current?.media, positionSeconds = 0.0, durationSeconds = 0.0)
+            }
+            return reconnect()
+        }
         val renderer = state.value.renderer ?: return
         keepServingInBackground()
         operate {
@@ -318,7 +428,7 @@ class DlnaPlayback(context: Context) {
             showLoading(item)
             val ready = loadItem(renderer, item, firstAttempt = if (retry && item == queue.current) 1 else 0)
             if (ready != null) {
-                commit(renderer, target, ready.served)
+                commit(renderer, target, ready)
                 return true
             }
             target = target.markFailed(item.id)
@@ -372,19 +482,33 @@ class DlnaPlayback(context: Context) {
     }
 
     /** Serves [item] and starts it on the renderer; a refused link gets one more try with another server. */
-    private suspend fun loadItem(renderer: DlnaRenderer, item: DlnaQueueItem, firstAttempt: Int = 0): ServedEpisode? {
+    private suspend fun loadItem(
+        renderer: DlnaRenderer,
+        item: DlnaQueueItem,
+        firstAttempt: Int = 0,
+        startSeconds: Double? = null,
+    ): ServedEpisode? {
         for (attempt in firstAttempt until LINK_ATTEMPTS + firstAttempt) {
-            val ready = takePrepared(item) ?: resolveAndServe(item, attempt) ?: continue
-            try {
-                startOnRenderer(renderer, item, ready)
-                return ready
-            } catch (e: Exception) {
-                ready.served.stop()
-                if (e is CancellationException) throw e
-                logcat(LogPriority.WARN, e) { "DLNA could not load a queued video" }
-            }
+            val resolved = takePrepared(item) ?: resolveAndServe(item, attempt) ?: continue
+            val ready = ServedEpisode(resolved.served, startSeconds ?: resolved.startSeconds)
+            startServed(renderer, item, ready)?.let { return it }
         }
         return null
+    }
+
+    /** Starts [ready] on the renderer; null, with its servers stopped, when it doesn't play. */
+    private suspend fun startServed(
+        renderer: DlnaRenderer,
+        item: DlnaQueueItem,
+        ready: ServedEpisode,
+    ): ServedEpisode? = try {
+        startOnRenderer(renderer, item, ready)
+        ready
+    } catch (e: Exception) {
+        ready.served.stop()
+        if (e is CancellationException) throw e
+        logcat(LogPriority.WARN, e) { "DLNA could not load a queued video" }
+        null
     }
 
     /** Resolves the link of [item]'s episode now, since it may have expired while queued, and serves it. */
@@ -425,16 +549,18 @@ class DlnaPlayback(context: Context) {
         resumeAt(renderer, ready.startSeconds)
     }
 
-    /** Makes [served] the video that plays and shows [queue] from now on. */
-    private fun commit(renderer: DlnaRenderer, queue: DlnaQueue, served: ServedVideo) {
-        replacePlaying(served)
+    /** Makes [started] the video that plays and shows [queue] from now on. */
+    private fun commit(renderer: DlnaRenderer, queue: DlnaQueue, started: ServedEpisode) {
+        replacePlaying(started.served)
         mutableState.update {
             it.copy(
                 renderer = renderer,
                 queue = queue,
                 media = queue.current?.media,
                 transportState = "",
-                positionSeconds = 0.0,
+                stoppedAtSeconds = null,
+                lostRenderer = null,
+                positionSeconds = started.startSeconds,
                 positionReadAtMs = SystemClock.elapsedRealtime(),
                 durationSeconds = 0.0,
             )
@@ -450,7 +576,7 @@ class DlnaPlayback(context: Context) {
 
     private fun replacePlaying(served: ServedVideo) {
         prepareJob?.cancel()
-        playing?.stop()
+        if (playing !== served) playing?.stop()
         prepared?.served?.stop()
         prepared = null
         playing = served
@@ -494,7 +620,7 @@ class DlnaPlayback(context: Context) {
                 }
                 delay(STATUS_INTERVAL_MS)
             }
-            endSession()
+            onRendererLost(renderer)
         }
     }
 
@@ -517,6 +643,10 @@ class DlnaPlayback(context: Context) {
             operate { playFollowing(renderer) }
             return true
         }
+        if (position.state in IDLE_STATES && keepsLostCast) {
+            if (before.stoppedAtSeconds == null) holdStopped(finished = endedAtTheEnd)
+            return true
+        }
         if (position.state == "NO_MEDIA_PRESENT") {
             leaveCurrent(finished = endedAtTheEnd)
             return false
@@ -530,14 +660,53 @@ class DlnaPlayback(context: Context) {
     private suspend fun playFollowing(renderer: DlnaRenderer) {
         val queue = state.value.queue
         if (!playFrom(renderer, queue.advance(), finished = true)) {
-            leaveCurrent(finished = true)
+            holdOrEnd(queue, finished = true)
+        }
+    }
+
+    // The failures are forgotten with it: without internet every episode fails, and they work again later.
+    private fun holdOrEnd(queue: DlnaQueue, finished: Boolean) {
+        if (keepsLostCast) {
+            mutableState.update { it.copy(queue = queue, media = queue.current?.media) }
+            holdStopped(finished)
+        } else {
+            leaveCurrent(finished)
             endSession()
+        }
+    }
+
+    /** The TV stopped the video: it stays, so Play can bring it back where it was. */
+    private fun holdStopped(finished: Boolean) {
+        leaveCurrent(finished)
+        mutableState.update {
+            val position = if (finished) 0.0 else it.positionSeconds
+            it.copy(transportState = "STOPPED", stoppedAtSeconds = position, positionSeconds = position)
+        }
+    }
+
+    /** The renderer was turned off or left the network, so its video and queue wait for it. */
+    private fun onRendererLost(renderer: DlnaRenderer) {
+        if (!keepsLostCast || state.value.media == null) return endSession()
+        prepareJob?.cancel()
+        prepared?.served?.stop()
+        prepared = null
+        setNextUnsupported = false
+        leaveCurrent(finished = false)
+        mutableState.update {
+            it.copy(
+                renderer = null,
+                lostRenderer = renderer,
+                transportState = "",
+                stoppedAtSeconds = null,
+                failed = false,
+            )
         }
     }
 
     private fun publish(position: DlnaClient.Position) = mutableState.update {
         it.copy(
             transportState = position.state,
+            stoppedAtSeconds = null,
             positionSeconds = position.positionSeconds ?: it.positionSeconds,
             positionReadAtMs = SystemClock.elapsedRealtime(),
             durationSeconds = position.durationSeconds ?: it.durationSeconds,
@@ -640,10 +809,8 @@ class DlnaPlayback(context: Context) {
             return
         }
         logcat(LogPriority.INFO) { "DLNA announced episode didn't start, loading it again" }
-        if (!playFrom(renderer, state.value.queue, retry = true)) {
-            leaveCurrent(finished = false)
-            endSession()
-        }
+        val queue = state.value.queue
+        if (!playFrom(renderer, queue, retry = true)) holdOrEnd(queue, finished = false)
     }
 
     private suspend fun refreshVolume(renderer: DlnaRenderer) {
@@ -676,6 +843,7 @@ class DlnaPlayback(context: Context) {
         const val RESTART_AFTER_SECONDS = 10.0
         const val UNREACHABLE_TIMEOUT_MS = 15_000L
         const val LINK_ATTEMPTS = 2
+        private val ACTIVE_STATES = setOf("PLAYING", "PAUSED_PLAYBACK", "TRANSITIONING")
         private val IDLE_STATES = setOf("STOPPED", "NO_MEDIA_PRESENT")
     }
 }

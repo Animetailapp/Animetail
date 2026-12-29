@@ -28,14 +28,15 @@ internal fun CastVolumeButton(
     onVolumeChanged: (Float) -> Unit,
     onMuteChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     var showSheet by remember { mutableStateOf(false) }
-    FilledTonalButton(onClick = { showSheet = true }, modifier = modifier) {
+    FilledTonalButton(onClick = { showSheet = true }, enabled = enabled, modifier = modifier) {
         Icon(volumeIcon(volume, muted), contentDescription = null, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(8.dp))
         Text(if (muted) stringResource(TLMR.strings.cast_muted) else "${(volume * 100).roundToInt()}%")
     }
-    if (showSheet) {
+    if (showSheet && enabled) {
         CastVolumeSheet(
             deviceName = deviceName,
             volume = volume,

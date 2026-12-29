@@ -2,15 +2,18 @@ package eu.kanade.tachiyomi.ui.player.cast.direct.ui
 
 import androidx.compose.runtime.Immutable
 import eu.kanade.tachiyomi.ui.player.cast.components.queue.CastQueueSnapshot
+import eu.kanade.tachiyomi.ui.player.cast.direct.CastV2Protocol.MediaStatus
 import eu.kanade.tachiyomi.ui.player.cast.direct.CastV2Protocol.PlayerState
 import eu.kanade.tachiyomi.ui.player.cast.direct.DirectCastDevice
 import eu.kanade.tachiyomi.ui.player.cast.direct.DirectCastItem
 import eu.kanade.tachiyomi.ui.player.cast.direct.DirectCastQueue
 import eu.kanade.tachiyomi.ui.player.cast.direct.DirectCastState
+import eu.kanade.tachiyomi.ui.player.cast.direct.InterruptedCast
 import eu.kanade.tachiyomi.ui.player.cast.shownSpeed
 
 /** What the receiver is doing, in the words the cast controls show. */
 enum class CastPlaybackStatus {
+    DISCONNECTED,
     CONNECTING,
     NOTHING_LOADED,
     LOADING,
@@ -44,6 +47,9 @@ data class DirectCastUiState(
 ) {
     val isPlaying: Boolean get() = status == CastPlaybackStatus.PLAYING || status == CastPlaybackStatus.BUFFERING
 
+    /** No device is connected: the controls keep what the lost one played. */
+    val isDisconnected: Boolean get() = status == CastPlaybackStatus.DISCONNECTED
+
     val canControlPlayback: Boolean
         get() = status in setOf(
             CastPlaybackStatus.PLAYING,
@@ -51,7 +57,7 @@ data class DirectCastUiState(
             CastPlaybackStatus.BUFFERING,
         )
 
-    /** Play also works on a stopped, finished or failed video: it loads it again. */
+    /** Play also works on a stopped, finished or failed video, which loads again, and reconnects a lost device. */
     val canPlay: Boolean
         get() = canControlPlayback ||
             (status in REPLAYABLE && (title.isNotEmpty() || imageUrl != null))
@@ -61,6 +67,7 @@ data class DirectCastUiState(
 
     companion object {
         private val REPLAYABLE = setOf(
+            CastPlaybackStatus.DISCONNECTED,
             CastPlaybackStatus.STOPPED,
             CastPlaybackStatus.FINISHED,
             CastPlaybackStatus.FAILED,
@@ -77,17 +84,25 @@ data class DirectCastUiState(
             autoplay: Boolean,
             nowMs: Long,
             stoppedAtSeconds: Double? = null,
+            interrupted: InterruptedCast? = null,
         ): DirectCastUiState {
-            val media = state?.media
+            val media = state?.media.takeIf { interrupted == null }
             val current = queue.current
-            val stopped = stoppedAtSeconds != null && current != null
-            val position = stoppedAtSeconds.takeIf { stopped } ?: state?.estimatedPositionSeconds(nowMs) ?: 0.0
-            val status = if (stopped) CastPlaybackStatus.STOPPED else status(state)
-            val duration = media?.durationSeconds ?: 0.0
+            val stopped = stoppedAtSeconds != null && current != null && !playsOtherThan(current, media)
+            val position = interrupted?.positionSeconds
+                ?: stoppedAtSeconds.takeIf { stopped }
+                ?: state?.estimatedPositionSeconds(nowMs)
+                ?: 0.0
+            val status = when {
+                interrupted != null -> interruptedStatus(state, device)
+                stopped -> CastPlaybackStatus.STOPPED
+                else -> status(state)
+            }
+            val duration = media?.durationSeconds ?: interrupted?.durationSeconds ?: 0.0
             // Real seconds: at 2x, the last 30 s of video take 15.
             val remaining = (duration - position) / (media?.playbackRate?.takeIf { it > 0 } ?: 1.0)
             return DirectCastUiState(
-                deviceName = device?.name.orEmpty(),
+                deviceName = (device ?: interrupted?.device)?.name.orEmpty(),
                 status = status,
                 title = media?.title ?: current?.title.orEmpty(),
                 subtitle = media?.subtitle ?: current?.subtitle.orEmpty(),
@@ -107,6 +122,18 @@ data class DirectCastUiState(
                 },
             )
         }
+
+        // The lost video loads as soon as the device answers.
+        private fun interruptedStatus(state: DirectCastState?, device: DirectCastDevice?): CastPlaybackStatus = when {
+            device == null -> CastPlaybackStatus.DISCONNECTED
+            state?.phase == DirectCastState.Phase.CONNECTED -> CastPlaybackStatus.LOADING
+            else -> CastPlaybackStatus.CONNECTING
+        }
+
+        /** Another phone sent its own video after the one here stopped. */
+        private fun playsOtherThan(current: DirectCastItem, media: MediaStatus?): Boolean =
+            media != null && media.playerState != PlayerState.IDLE &&
+                media.contentId != null && current.contentId != null && media.contentId != current.contentId
 
         private fun status(state: DirectCastState?): CastPlaybackStatus {
             if (state == null || state.phase != DirectCastState.Phase.CONNECTED) return CastPlaybackStatus.CONNECTING

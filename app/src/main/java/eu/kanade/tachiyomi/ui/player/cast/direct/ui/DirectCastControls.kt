@@ -35,6 +35,7 @@ class DirectCastControls internal constructor(
     val uiState: DirectCastUiState get() = state.value
 
     fun togglePlayPause() = command {
+        if (uiState.isDisconnected) return@command controller.reconnect()
         val session = controller.session.value ?: return@command
         when {
             uiState.status == CastPlaybackStatus.STOPPED -> controller.resumeStopped()
@@ -87,8 +88,10 @@ class DirectCastControls internal constructor(
     /** Stops the video and closes the media app on the TV. */
     fun stopVideo() = command { controller.stopVideo() }
 
-    /** Closes the media app on the TV and ends the session, like Google Cast's disconnect. */
-    fun disconnect() = command { controller.stop() }
+    /** Closes the media app on the TV and ends the session, like Google Cast's disconnect, or gives up a lost one. */
+    fun disconnect() = controller.endSession()
+
+    fun reconnect() = controller.reconnect()
 
     private fun command(block: suspend () -> Unit) {
         scope.launch {
@@ -118,6 +121,7 @@ fun rememberDirectCastControls(): DirectCastControls {
     val speed = preferences.castPlaybackSpeed().collectPreferenceAsState()
     val autoplay = preferences.castQueueAutoplay().collectPreferenceAsState()
     val stoppedAt = controller.stoppedAtSeconds.collectAsState()
+    val interrupted = controller.interrupted.collectAsState()
     val lifecycleOwner = LocalLifecycleOwner.current
     fun currentUiState() = DirectCastUiState.from(
         state.value,
@@ -127,6 +131,7 @@ fun rememberDirectCastControls(): DirectCastControls {
         autoplay.value,
         System.currentTimeMillis(),
         stoppedAt.value,
+        interrupted.value,
     )
     val uiState = produceState(
         initialValue = currentUiState(),
@@ -136,6 +141,7 @@ fun rememberDirectCastControls(): DirectCastControls {
         speed.value,
         autoplay.value,
         stoppedAt.value,
+        interrupted.value,
     ) {
         value = currentUiState()
         // Statuses redraw the screen on their own; the clock only moves while the video plays,

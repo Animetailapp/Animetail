@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.filled.CastConnected
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SmallFloatingActionButton
@@ -39,6 +40,8 @@ import eu.kanade.tachiyomi.ui.player.cast.CastControls
 import eu.kanade.tachiyomi.ui.player.cast.ExpandedControlsActivity
 import eu.kanade.tachiyomi.ui.player.cast.dlna.openDlnaControls
 import eu.kanade.tachiyomi.ui.player.cast.openCastControls
+import eu.kanade.tachiyomi.ui.player.cast.openControls
+import eu.kanade.tachiyomi.ui.player.cast.rememberLostCast
 import kotlinx.coroutines.launch
 import mihon.app.di.appGraph
 import tachiyomi.i18n.tail.TLMR
@@ -61,6 +64,8 @@ fun CastBubble(modifier: Modifier = Modifier) {
 
     val connectedCast = rememberConnectedCast()
     val directConnected = connectedCast == ConnectedCast.DIRECT
+    // A device lost while casting keeps the bubble, which leads to the controls to reconnect it.
+    val lostCast = rememberLostCast()
     val connected = connectedCast != ConnectedCast.NONE
     val scope = rememberCoroutineScope()
     val offsetX = remember { Animatable(0f) }
@@ -85,7 +90,7 @@ fun CastBubble(modifier: Modifier = Modifier) {
             .onSizeChanged { parentSize = it },
     ) {
         AnimatedVisibility(
-            visible = connected,
+            visible = connected || lostCast != null,
             enter = scaleIn(),
             exit = scaleOut(),
             modifier = modifier
@@ -114,7 +119,8 @@ fun CastBubble(modifier: Modifier = Modifier) {
                 },
         ) {
             SmallFloatingActionButton(
-                onClick = {
+                onClick = onClick@{
+                    if (lostCast != null) return@onClick lostCast.openControls(context)
                     if (connectedCast == ConnectedCast.DLNA) {
                         openDlnaControls(context)
                     } else {
@@ -126,7 +132,7 @@ fun CastBubble(modifier: Modifier = Modifier) {
                     .alpha(0.85f),
             ) {
                 Icon(
-                    imageVector = Icons.Default.CastConnected,
+                    imageVector = if (connected) Icons.Default.CastConnected else Icons.Default.Cast,
                     contentDescription = stringResource(TLMR.strings.pref_show_cast_bubble),
                     modifier = Modifier.size(26.dp),
                 )

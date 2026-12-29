@@ -44,6 +44,18 @@ class CastCodecProbe(client: OkHttpClient) {
         }
     }
 
+    /** Whether [url] still serves its video. Unlike [probe], one that can't be reached counts as broken. */
+    suspend fun serves(url: String): Boolean = withContext(Dispatchers.IO) {
+        val videoUrl = url.toHttpUrlOrNull() ?: return@withContext false
+        try {
+            probeStream(videoUrl, Headers.headersOf())
+            true
+        } catch (e: IOException) {
+            logcat(LogPriority.DEBUG, e) { "A video sent before no longer answers" }
+            false
+        }
+    }
+
     private fun probeStream(url: HttpUrl, headers: Headers): CastVideoProbe {
         val playlist = fetchPlaylist(url, headers) ?: return CastVideoProbe.PLAYABLE
         if (Av1Detection.declaredInPlaylist(playlist)) return CastVideoProbe.AV1

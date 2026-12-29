@@ -40,8 +40,10 @@ internal class DlnaPicker(
     val discoveryFailed: Boolean,
     val searchAgain: () -> Unit,
     val send: (DlnaRenderer) -> Unit,
-    /** Cancels a receiver still connecting, or ends the session. */
+    /** Ends the session, cancelling a receiver still connecting. */
     val disconnect: () -> Unit,
+    /** Stops connecting to a receiver, keeping a lost video waiting for one. */
+    val cancelConnecting: () -> Unit,
     /** Whether picking a receiver opens the controls, which show the video loading. */
     val showsControlsOnPick: Boolean,
     /** Whether a cast device is connecting, which keeps the receivers from being picked meanwhile. */
@@ -113,6 +115,7 @@ internal fun rememberDlnaPicker(viewModel: PlayerViewModel?, castManager: CastMa
         showsControlsOnPick = viewModel != null,
         castConnecting = castState == CastManager.CastState.CONNECTING,
         disconnect = playback::disconnect,
+        cancelConnecting = playback::cancelConnecting,
         send = send@{ renderer ->
             if (castState != CastManager.CastState.DISCONNECTED) castManager.endSession()
             if (viewModel == null) {
@@ -197,7 +200,7 @@ internal fun DlnaDevices(
         card(renderer.name, renderer.type(), status, connecting || !(picker.state.busy || picker.castConnecting)) {
             if (connecting) {
                 picked = null
-                picker.disconnect()
+                picker.cancelConnecting()
                 return@card
             }
             // Elsewhere the screen sending the episode closes the sheet once the TV plays it.

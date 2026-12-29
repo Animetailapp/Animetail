@@ -58,6 +58,9 @@ class FakeCastReceiver(private val mode: Mode = Mode.RECEIVER) : Closeable {
     /** The speeds asked for with SET_PLAYBACK_RATE, in order. */
     val speedChanges = CopyOnWriteArrayList<Double>()
 
+    /** The LOAD requests received, in order. */
+    val loads = CopyOnWriteArrayList<JsonObject>()
+
     /** Whether a load's speed is applied. Some TVs only report it. */
     @Volatile
     var appliesLoadedSpeed = true
@@ -134,8 +137,9 @@ class FakeCastReceiver(private val mode: Mode = Mode.RECEIVER) : Closeable {
             }
 
             "LOAD" -> {
+                loads += body
                 val speed = body["playbackRate"]?.jsonPrimitive?.double ?: 1.0
-                position = 0.0
+                position = body["currentTime"]?.jsonPrimitive?.double ?: 0.0
                 positionAtNs = System.nanoTime()
                 reportedSpeed = speed
                 actualSpeed = if (appliesLoadedSpeed) speed else 1.0

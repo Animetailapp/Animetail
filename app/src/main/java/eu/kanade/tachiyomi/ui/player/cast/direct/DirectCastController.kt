@@ -11,6 +11,7 @@ import eu.kanade.tachiyomi.ui.player.cast.CastVideoUrl
 import eu.kanade.tachiyomi.ui.player.cast.EpisodeCastSender
 import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
 import eu.kanade.tachiyomi.util.LocalHttpServerService
+import eu.kanade.tachiyomi.util.system.isOnline
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -33,6 +34,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
+import tachiyomi.i18n.MR
 import tachiyomi.i18n.tail.TLMR
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
@@ -90,21 +92,36 @@ class DirectCastController(
      * handling one twice skipped a video or dropped the one loaded after it.
      */
     private val endTracker = DirectCastEndTracker()
+    private val progress = DirectCastProgress()
+
+    private val _interrupted = MutableStateFlow<InterruptedCast?>(null)
+
+    /** The session that was lost, until the user reconnects, plays something else or gives it up. */
+    val interrupted: StateFlow<InterruptedCast?> = _interrupted.asStateFlow()
+
+    /** Whether the current connection is made to continue the interrupted video, which loads right after it. */
+    @Volatile
+    var isResuming = false
+        private set
+
+    private val loadAttempt = AtomicInteger()
 
     init {
         state.onEach { state ->
             val media = state?.media ?: return@onEach
+            progress.onStatus(media)
             val ended = state.isFinished || state.failed || state.wasCancelled
             if (!endTracker.isEnd(media.contentId, ended, state.failed)) return@onEach
-            // A Stop from this phone keeps the video so Play can bring it back.
-            if (state.wasCancelled) {
-                if (_stoppedAtSeconds.value == null) _queue.update { it.dropCurrent() }
-                return@onEach
-            }
-            if (state.failed) {
-                recoverFromFailure()
-            } else {
-                playNextQueued()
+            when {
+                // Whoever stopped it, the video stays so Play can bring it back.
+                state.wasCancelled -> holdAsStopped()
+
+                state.failed -> recoverFromFailure()
+
+                else -> {
+                    progress.onFinished()
+                    playNextQueued()
+                }
             }
         }.launchIn(scope)
     }
@@ -114,6 +131,12 @@ class DirectCastController(
     // play is skipped instead of stalling the queue.
     private fun recoverFromFailure() = scope.launch {
         val item = _queue.value.current
+        // Without internet every queued episode would fail in turn, so the current one waits for the user.
+        if (item != null && !item.servedLocally && !appContext.isOnline()) {
+            holdAsStopped()
+            appContext.toast(MR.strings.exception_offline)
+            return@launch
+        }
         if (item != null && tryOtherServer(item)) return@launch
         item?.let { failed -> _queue.update { it.markFailed(failed.id) } }
         playNextQueued()
@@ -135,6 +158,10 @@ class DirectCastController(
         }
     }
 
+    private fun holdAsStopped() {
+        if (_stoppedAtSeconds.value == null) _stoppedAtSeconds.value = progress.positionSeconds
+    }
+
     private fun playNextQueued() {
         val next = _queue.value.next ?: return
         if (playerPreferences.castQueueAutoplay().get()) playQueued(next)
@@ -151,15 +178,74 @@ class DirectCastController(
 
     suspend fun addDeviceByIp(host: String): DirectCastDevice? = discovery.addManual(host.trim())
 
-    /** Connects to [device], replacing any current session. Throws when the receiver cannot be reached. */
+    /**
+     * Connects to [device], replacing any current session. The queue of an interrupted one stays, with
+     * its video stopped where it was. Throws when the receiver cannot be reached.
+     */
     suspend fun connect(device: DirectCastDevice): DirectCastSession {
+        isResuming = false
+        return openConnection(device).also { settleInterrupted() }
+    }
+
+    /**
+     * Connects to [device] and continues the interrupted video where it was, unless the receiver kept
+     * playing it. Throws when the receiver cannot be reached; the video and the queue stay either way.
+     */
+    suspend fun resumeOn(device: DirectCastDevice) {
+        val interrupted = _interrupted.value ?: return
+        val item = _queue.value.current ?: return
+        isResuming = true
+        val session = openConnection(device)
+        if (session.state.value.media.isStillOn(item)) {
+            isResuming = false
+            _interrupted.value = null
+        } else {
+            playQueued(item, interrupted.positionSeconds)
+        }
+    }
+
+    // One that finished meanwhile is still the receiver's last video; the queue moves on from its status.
+    private fun CastV2Protocol.MediaStatus?.isStillOn(item: DirectCastItem): Boolean {
+        if (this == null || contentId == null || contentId != item.contentId) return false
+        return playerState != CastV2Protocol.PlayerState.IDLE || idleReason == "FINISHED"
+    }
+
+    /** [resumeOn] the device that was lost, telling the user when it can't be reached. */
+    fun reconnect() {
+        val lost = _interrupted.value?.device ?: return
+        if (_device.value != null) return
+        // Its address may have changed since.
+        val device = devices.value.firstOrNull { it.id == lost.id } ?: lost
+        scope.launch {
+            try {
+                resumeOn(device)
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                logcat(LogPriority.WARN, e) { "Direct cast: couldn't reconnect to ${device.name}" }
+                appContext.toast(TLMR.strings.cast_connection_error)
+            }
+        }
+    }
+
+    /** Turns the interrupted video into a stopped one, now that a receiver is there to play it. */
+    private fun settleInterrupted() {
+        val interrupted = _interrupted.value ?: return
+        if (_session.value == null) return
+        _stoppedAtSeconds.value = interrupted.positionSeconds
+        _interrupted.value = null
+    }
+
+    private suspend fun openConnection(device: DirectCastDevice): DirectCastSession {
         val attempt = connectAttempt.incrementAndGet()
-        _session.value?.disconnect("Switched device")
+        val replaced = _session.value
         _session.value = null
         _device.value = device
-        _queue.value = DirectCastQueue()
-        _stoppedAtSeconds.value = null
+        if (_interrupted.value == null) {
+            _queue.value = DirectCastQueue()
+            _stoppedAtSeconds.value = null
+        }
         return try {
+            replaced?.disconnect("Switched device")
             openSession(device).also { session ->
                 if (attempt != connectAttempt.get()) {
                     // A newer connect started while this one was finishing.
@@ -173,9 +259,7 @@ class DirectCastController(
                 scope.launch {
                     val ended = session.awaitEnd()
                     logcat(LogPriority.INFO) { "Direct cast session ended: ${ended.endReason}" }
-                    if (_session.value === session) {
-                        forgetSession()
-                    }
+                    if (_session.value === session) onSessionLost()
                 }
             }
         } catch (e: Throwable) {
@@ -261,12 +345,49 @@ class DirectCastController(
         if (state.value?.media != null) _session.value?.setPlaybackRate(speed.toDouble())
     }
 
-    // A queued video loads at the speed chosen now, not the one it was queued with.
-    private suspend fun load(item: DirectCastItem, startSeconds: Double? = null) {
-        val session = _session.value ?: throw IllegalStateException("No direct cast session")
-        // A downloaded episode is served by the local server, which may have stopped while it waited.
+    // A queued video loads at the speed chosen now, not the one it was queued with. Picking one while
+    // the device is lost connects to it again first.
+    private suspend fun load(queued: DirectCastItem, startSeconds: Double? = null) {
+        val attempt = loadAttempt.incrementAndGet()
+        try {
+            val session = _session.value ?: openLostDevice()
+            val item = withWorkingLink(queued)
+            if (attempt != loadAttempt.get()) throw CancellationException("Superseded by another load")
+            loadOn(session, item, startSeconds)
+            _interrupted.value = null
+        } catch (e: Throwable) {
+            if (attempt == loadAttempt.get()) settleInterrupted()
+            throw e
+        } finally {
+            if (attempt == loadAttempt.get()) isResuming = false
+        }
+    }
+
+    private suspend fun openLostDevice(): DirectCastSession {
+        val lost = _interrupted.value ?: throw IllegalStateException("No direct cast session")
+        isResuming = true
+        return openConnection(lost.device)
+    }
+
+    private suspend fun withWorkingLink(item: DirectCastItem): DirectCastItem {
+        val episodeId = item.episodeId
+        if (!item.linkUnchecked || episodeId == null) return item
+        if (item.contentId != null && episodeSender.linkWorks(item.contentId)) return item
+        return try {
+            val request = episodeSender.freshRequest(episodeId) ?: return item
+            DirectCastItem.fromLoadRequest(item.id, request.toJson().toString())
+                .also { fresh -> _queue.update { it.replace(fresh) } }
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            logcat(LogPriority.WARN, e) { "Direct cast: couldn't get a new link for the episode" }
+            item
+        }
+    }
+
+    private suspend fun loadOn(session: DirectCastSession, item: DirectCastItem, startSeconds: Double?) {
         if (item.servedLocally) LocalHttpServerService.start(appContext)
         endTracker.onLoad(item.contentId)
+        progress.onLoad(item.contentId, startSeconds ?: item.startSeconds)
         if (!_queue.value.isCurrentEpisode(item)) CastPlaybackSpeed(playerPreferences).startOver()
         try {
             session.load(item.loadRequest, playerPreferences.castPlaybackSpeed().get().toDouble(), startSeconds)
@@ -281,9 +402,9 @@ class DirectCastController(
         }
     }
 
-    private fun playQueued(item: DirectCastItem) = scope.launch {
+    private fun playQueued(item: DirectCastItem, startSeconds: Double? = null) = scope.launch {
         try {
-            load(item)
+            load(item, startSeconds)
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             logcat(LogPriority.ERROR, e) { "Direct cast: couldn't play the next queued video" }
@@ -300,20 +421,29 @@ class DirectCastController(
         session.stopMedia()
     }
 
-    /** Loads the stopped video again where it was; if it can't, it leaves the queue. */
+    /** Loads the stopped video again where it was; if it can't, it stays stopped. */
     suspend fun resumeStopped() {
         val item = _queue.value.current ?: return
-        val start = _stoppedAtSeconds.value ?: return
-        try {
-            load(item, start)
-        } catch (e: Exception) {
-            _stoppedAtSeconds.value = null
-            _queue.update { it.dropCurrent() }
-            throw e
+        load(item, _stoppedAtSeconds.value ?: return)
+    }
+
+    private fun onSessionLost() {
+        val device = _device.value
+        if (device == null || _queue.value.current == null || !playerPreferences.castKeepQueueOnDrop().get()) {
+            return forgetSession()
         }
+        val position = _interrupted.value?.positionSeconds ?: _stoppedAtSeconds.value ?: progress.positionSeconds
+        _interrupted.value = InterruptedCast(device, position, progress.durationSeconds)
+        _queue.update { it.withLinksUnchecked() }
+        _stoppedAtSeconds.value = null
+        // The proxy stays until CastProxyService finds it idle: after a network cut the TV may still play from it.
+        _session.value = null
+        _device.value = null
     }
 
     private fun forgetSession() {
+        _interrupted.value = null
+        isResuming = false
         _session.value = null
         _device.value = null
         _queue.value = DirectCastQueue()
@@ -328,20 +458,15 @@ class DirectCastController(
     }
 
     /**
-     * Forgets the session at once, or the connection being made, and closes the receiver's app in the
-     * background: a slow receiver must not keep this backend in use.
+     * Forgets the session at once, or the connection being made, or the lost one, and closes the receiver's
+     * app in the background: a slow receiver must not keep this backend in use.
      */
     fun endSession() {
         val session = _session.value
-        if (session == null && _device.value == null) return
+        if (session == null && _device.value == null && _interrupted.value == null) return
         connectAttempt.incrementAndGet()
         connecting.getAndSet(null)?.cancel()
         forgetSession()
         if (session != null) scope.launch { session.stop() }
-    }
-
-    /** Stops playback on the receiver and closes its media app. */
-    suspend fun stop() {
-        _session.value?.stop()
     }
 }

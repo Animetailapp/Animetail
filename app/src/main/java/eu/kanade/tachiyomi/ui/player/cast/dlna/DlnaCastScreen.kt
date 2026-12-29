@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.ui.player.cast.dlna
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -25,7 +26,10 @@ import androidx.compose.ui.unit.dp
 import eu.kanade.tachiyomi.ui.player.cast.components.queue.castQueueSections
 import eu.kanade.tachiyomi.ui.player.cast.direct.ui.ArtworkBackdrop
 import eu.kanade.tachiyomi.ui.player.cast.direct.ui.CastQueueSheet
+import eu.kanade.tachiyomi.ui.player.cast.direct.ui.LostDeviceCard
 import mihon.app.di.appGraph
+import tachiyomi.i18n.tail.TLMR
+import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState as collectPreferenceAsState
 
 /**
@@ -33,7 +37,7 @@ import tachiyomi.presentation.core.util.collectAsState as collectPreferenceAsSta
  * app keeps for it. Side by side on wide screens, one scrolling column otherwise, like direct cast.
  */
 @Composable
-internal fun DlnaCastScreen(playback: DlnaPlayback, onMinimize: () -> Unit) {
+internal fun DlnaCastScreen(playback: DlnaPlayback, onMinimize: () -> Unit, onPickDevice: () -> Unit) {
     val state by playback.state.collectAsState()
     val context = LocalContext.current
     val autoplayNext by remember(context) { context.appGraph.playerPreferences.dlnaAutoplayNext() }
@@ -45,6 +49,15 @@ internal fun DlnaCastScreen(playback: DlnaPlayback, onMinimize: () -> Unit) {
     val togglePlayed = { showPlayed = !showPlayed }
     val wideLayout = LocalConfiguration.current.screenWidthDp.dp >= WIDE_LAYOUT_MIN_WIDTH
     val nowPlaying: @Composable () -> Unit = {
+        state.lostRenderer?.takeIf { state.waitsForRenderer }?.let { renderer ->
+            LostDeviceCard(
+                deviceName = renderer.name,
+                onReconnect = playback::reconnect,
+                secondaryAction = stringResource(TLMR.strings.cast_pick_other_device),
+                onSecondaryAction = onPickDevice,
+                modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 12.dp),
+            )
+        }
         DlnaNowPlayingPanel(state, state.nextStartsInSeconds(autoplayNext), playback)
     }
 
@@ -55,11 +68,12 @@ internal fun DlnaCastScreen(playback: DlnaPlayback, onMinimize: () -> Unit) {
             contentColor = MaterialTheme.colorScheme.onBackground,
             topBar = {
                 DlnaCastTopBar(
-                    deviceName = state.renderer?.name.orEmpty(),
+                    deviceName = (state.renderer ?: state.connecting ?: state.lostRenderer)?.name.orEmpty(),
                     queueCount = state.queue.upcoming.size,
                     onShowQueue = { showQueue = true },
                     onMinimize = onMinimize,
                     onDisconnect = playback::disconnect,
+                    disconnected = state.waitsForRenderer,
                 )
             },
         ) { padding ->
@@ -67,7 +81,7 @@ internal fun DlnaCastScreen(playback: DlnaPlayback, onMinimize: () -> Unit) {
                 if (wideLayout) {
                     Row {
                         LazyColumn(modifier = Modifier.weight(1f)) {
-                            item { nowPlaying() }
+                            item { Column { nowPlaying() } }
                             item { Spacer(Modifier.height(24.dp)) }
                         }
                         LazyColumn(modifier = Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
@@ -76,7 +90,7 @@ internal fun DlnaCastScreen(playback: DlnaPlayback, onMinimize: () -> Unit) {
                     }
                 } else {
                     LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
-                        item { nowPlaying() }
+                        item { Column { nowPlaying() } }
                         item { Spacer(Modifier.height(16.dp)) }
                         castQueueSections(queue, actions, showPlayed, togglePlayed)
                     }
