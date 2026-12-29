@@ -35,6 +35,17 @@ class HlsFormatProbe(client: OkHttpClient) {
         }
     }
 
+    /** Whether [playlistUrl] lists the segments of one stream, instead of the versions and audio of a video. */
+    fun isMediaPlaylist(playlistUrl: String): Boolean {
+        val url = playlistUrl.toHttpUrlOrNull() ?: return false
+        return try {
+            HlsPlaylist.mediaSegments(fetch(url), url).isNotEmpty()
+        } catch (e: IOException) {
+            logcat(LogPriority.WARN, e) { "Couldn't read the HLS playlist to add its audio" }
+            false
+        }
+    }
+
     private fun fetch(url: HttpUrl): String =
         client.newCall(Request.Builder().url(url).build()).execute().use { response ->
             if (!response.isSuccessful) throw IOException("HTTP ${response.code} for the playlist")

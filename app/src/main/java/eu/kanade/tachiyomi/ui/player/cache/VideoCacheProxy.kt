@@ -79,6 +79,11 @@ class VideoCacheProxy(
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Headers>) = size > MAX_RESOURCE_OWNERS
     }
 
+    // Playlists made here, which no host serves, by the name they're served under.
+    private val ownPlaylists = object : LinkedHashMap<String, String>() {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>) = size > MAX_OWN_PLAYLISTS
+    }
+
     // HTTP/2 would send every part over one connection, and slow hosts limit each connection.
     private val partClient = client.newBuilder()
         .protocols(listOf(Protocol.HTTP_1_1))
@@ -114,6 +119,19 @@ class VideoCacheProxy(
         requiredHeaders?.let { registerRequiredHeaders(httpUrl, it) }
         val port = startedPort() ?: return null
         return proxyUrl(port, httpUrl, cacheKey)
+    }
+
+    /**
+     * URL of a stream that plays [videoUrl], an HLS playlist without sound, with its [audioTracks]. All of them
+     * are URLs of this proxy already. The same stream always gets the same URL.
+     */
+    @Synchronized
+    fun playlistWithAudio(videoUrl: String, audioTracks: List<AudioRendition>): String? {
+        val port = startedPort() ?: return null
+        val playlist = HlsPlaylist.withAudio(videoUrl, audioTracks)
+        val name = playlist.encodeUtf8().sha256().hex()
+        synchronized(ownPlaylists) { ownPlaylists[name] = playlist }
+        return "http://$host:$port/$token/$OWN_PLAYLIST_PATH/$name/master.m3u8"
     }
 
     /** True when the server is stopped or nothing streams and [idleMs] passed since last activity. */
@@ -183,6 +201,7 @@ class VideoCacheProxy(
             if (segments.size < 3 || segments[0] != token) {
                 return newFixedLengthResponse(Response.Status.FORBIDDEN, MIME_PLAINTEXT, "")
             }
+            if (segments[1] == OWN_PLAYLIST_PATH) return ownPlaylistResponse(segments[2])
             val url = segments[1].decodeBase64()?.utf8()?.toHttpUrlOrNull()
                 ?: return newFixedLengthResponse(Response.Status.BAD_REQUEST, MIME_PLAINTEXT, "")
             val cacheKey = segments[2].takeIf { it != NO_CACHE_KEY }?.decodeBase64()?.utf8()
@@ -194,6 +213,12 @@ class VideoCacheProxy(
                 logcat(LogPriority.ERROR, e) { "Video cache proxy failed for $url" }
                 newFixedLengthResponse(BadGateway, MIME_PLAINTEXT, "")
             }
+        }
+
+        private fun ownPlaylistResponse(name: String): Response {
+            val playlist = synchronized(ownPlaylists) { ownPlaylists[name] }
+                ?: return newFixedLengthResponse(Response.Status.NOT_FOUND, MIME_PLAINTEXT, "")
+            return newFixedLengthResponse(Response.Status.OK, HLS_MIME_TYPE, playlist)
         }
 
         private fun serveResource(url: HttpUrl, requestHeaders: Map<String, String>, cacheKey: String?): Response {
@@ -904,6 +929,8 @@ class VideoCacheProxy(
         private const val EXTENSION_SERVER_READ_TIMEOUT_SECONDS = 30
         private const val CAST_UPSTREAM_READ_TIMEOUT_SECONDS = 30L
         private const val CAST_SOCKET_READ_TIMEOUT_MILLIS = 3 * 60 * 1000
+        private const val OWN_PLAYLIST_PATH = "playlist"
+        private const val MAX_OWN_PLAYLISTS = 200
         private const val HLS_MIME_TYPE = "application/vnd.apple.mpegurl"
         private const val DEFAULT_MIME_TYPE = "application/octet-stream"
         private val UNSAFE_FILE_NAME_CHARS = Regex("[^A-Za-z0-9._-]")

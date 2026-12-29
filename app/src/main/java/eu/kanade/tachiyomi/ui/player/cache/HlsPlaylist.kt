@@ -49,6 +49,22 @@ object HlsPlaylist {
         return best
     }
 
+    /** Master playlist that joins [videoUrl], a media playlist without sound, with its [audioTracks]. */
+    fun withAudio(videoUrl: String, audioTracks: List<AudioRendition>): String = buildString {
+        appendLine(HEADER)
+        audioTracks.forEachIndexed { index, track ->
+            val isDefault = if (index == 0) "YES" else "NO"
+            // Names must differ inside a group, and quotes can't be escaped.
+            val name = "${index + 1}. ${track.name.replace(UNQUOTABLE_CHARS, " ")}"
+            appendLine(
+                "#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"$AUDIO_GROUP\",NAME=\"$name\"," +
+                    "DEFAULT=$isDefault,AUTOSELECT=YES,URI=\"${track.url}\"",
+            )
+        }
+        appendLine("#EXT-X-STREAM-INF:BANDWIDTH=$UNKNOWN_BANDWIDTH,AUDIO=\"$AUDIO_GROUP\"")
+        appendLine(videoUrl)
+    }
+
     /** Segment URLs of a media playlist in playback order; empty for master playlists. */
     fun mediaSegments(playlist: String, baseUrl: HttpUrl): List<HttpUrl> {
         if ("#EXT-X-STREAM-INF" in playlist) return emptyList()
@@ -106,4 +122,12 @@ object HlsPlaylist {
     )
 
     private const val MAP_TAG = "#EXT-X-MAP"
+    private const val AUDIO_GROUP = "audio"
+    private val UNQUOTABLE_CHARS = Regex("[\"\\r\\n]")
+
+    // The attribute is required, but with a single variant its value decides nothing.
+    private const val UNKNOWN_BANDWIDTH = 5_000_000
 }
+
+/** An audio track of a stream that comes in a playlist of its own. */
+data class AudioRendition(val name: String, val url: String)

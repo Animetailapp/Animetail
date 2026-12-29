@@ -280,6 +280,19 @@ class VideoCacheProxyTest {
         }.build()
 
     @Test
+    fun `a video without sound is served with its audio under one URL`() {
+        val proxy = VideoCacheProxy(upstreamServing(cachedContent), store())
+        val video = proxy.proxyUrl("https://cdn.example/index-v1.m3u8")!!
+        val audio = listOf(AudioRendition("Audio", proxy.proxyUrl("https://cdn.example/index-a1.m3u8")!!))
+
+        val joined = proxy.playlistWithAudio(video, audio)!!
+
+        assertEquals(HlsPlaylist.withAudio(video, audio), get(joined))
+        assertEquals(joined, proxy.playlistWithAudio(video, audio))
+        proxy.stop()
+    }
+
+    @Test
     fun `isIdle tracks request activity and server lifecycle`() {
         val store = VideoCacheStore(dir, { Long.MAX_VALUE }, blockSize = 10)
         val proxy = VideoCacheProxy(upstreamServing(cachedContent), store)

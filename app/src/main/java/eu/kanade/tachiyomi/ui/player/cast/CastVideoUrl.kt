@@ -6,6 +6,7 @@ import android.net.NetworkCapabilities
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.data.player.service.SourceServerLeases
+import eu.kanade.tachiyomi.ui.player.cache.AudioRendition
 import eu.kanade.tachiyomi.ui.player.cache.VideoCacheProxy
 import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
@@ -31,6 +32,22 @@ object CastVideoUrl {
         return VideoCacheProxy.castProxy(context, lanAddress)
             .proxyUrl(playable.videoUrl, requiredHeaders = playable.headers ?: source?.headers)
             ?.also { CastProxyService.start(context) }
+    }
+
+    /**
+     * URL that plays [videoUrl], what [proxied] gave for [video], together with the audio tracks of [video],
+     * which are HLS playlists too. Null when they can't be served.
+     */
+    @Synchronized
+    fun withAudio(context: Context, videoUrl: String, video: Video, source: AnimeHttpSource?): String? {
+        val playable = withSourceServer(video, source, this) ?: return null
+        val proxy = VideoCacheProxy.castProxy(context, localIpAddress(context) ?: return null)
+        val audioTracks = playable.audioTracks.mapNotNull { track ->
+            proxy.proxyUrl(track.url, requiredHeaders = playable.headers ?: source?.headers)
+                ?.let { AudioRendition(track.lang, it) }
+        }
+        if (audioTracks.isEmpty()) return null
+        return proxy.playlistWithAudio(videoUrl, audioTracks)
     }
 
     /** Stops the servers started for casting, once the session ends. */

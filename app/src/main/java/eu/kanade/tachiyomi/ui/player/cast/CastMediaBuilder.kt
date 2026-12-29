@@ -47,6 +47,8 @@ class CastMediaBuilder(context: Context) {
 
     suspend fun buildMediaInfo(video: Video, episode: CastEpisodeInfo): MediaInfo = withContext(Dispatchers.IO) {
         var videoUrl = video.videoUrl
+        val source = episode.source as? AnimeHttpSource
+        var audioIsJoined = false
         logcat(LogPriority.DEBUG) { "Video URL: $videoUrl" }
 
         videoUrl = when {
@@ -60,12 +62,15 @@ class CastMediaBuilder(context: Context) {
                 videoUrl.endsWith(".torrent") -> formatUrlForCast(torrentLinkHandler(videoUrl, video.videoTitle))
 
             else -> {
-                CastVideoUrl.proxied(context, video, episode.source as? AnimeHttpSource) ?: formatUrlForCast(videoUrl)
+                val proxiedUrl = CastVideoUrl.proxied(context, video, source)
+                val urlWithAudio = proxiedUrl?.let { withSeparateAudio(it, video, source) }
+                audioIsJoined = urlWithAudio != null
+                urlWithAudio ?: proxiedUrl ?: formatUrlForCast(videoUrl)
             }
         }
 
         val contentType = when {
-            videoUrl.contains(".m3u8") -> HLS_CONTENT_TYPE
+            HLS_EXTENSION in videoUrl -> HLS_CONTENT_TYPE
             videoUrl.contains(".mpd") -> "application/dash+xml"
             else -> "video/mp4"
         }
@@ -81,11 +86,20 @@ class CastMediaBuilder(context: Context) {
                 }
             }
             .addMetadata(episode, artworkUrl(episode.artwork))
-            .addTracks(video)
+            .addTracks(video, listsAudio = !audioIsJoined)
             // No duration: the local player's may belong to another video (another quality or server, or
             // the previous episode), and a longer one made forward seeks near the end overshoot it.
             .setCustomData(CastProgressSync.episodeData(episode.episodeId, episode.source?.id))
             .build()
+    }
+
+    // Some hosters serve the sound in a playlist of its own, and a receiver that gets it as a track next to the
+    // video plays it silent, so both go in one stream.
+    private fun withSeparateAudio(videoUrl: String, video: Video, source: AnimeHttpSource?): String? {
+        val audioTracks = video.audioTracks.filter { HLS_EXTENSION in it.url }
+        if (audioTracks.isEmpty() || HLS_EXTENSION !in video.videoUrl) return null
+        if (!hlsFormatProbe.isMediaPlaylist(videoUrl)) return null
+        return CastVideoUrl.withAudio(context, videoUrl, video.copy(audioTracks = audioTracks), source)
     }
 
     private fun formatUrlForCast(url: String): String {
@@ -139,7 +153,7 @@ class CastMediaBuilder(context: Context) {
             artwork.version.takeIf { it > 0 }?.let { "?v=$it" }.orEmpty()
     }
 
-    private fun MediaInfo.Builder.addTracks(video: Video): MediaInfo.Builder {
+    private fun MediaInfo.Builder.addTracks(video: Video, listsAudio: Boolean): MediaInfo.Builder {
         val subtitleTracks = video.subtitleTracks.mapIndexed { trackIndex, sub ->
             val formattedUrl = formatUrlForCast(sub.url)
             logcat(LogPriority.DEBUG) { "Subtitle URL: $formattedUrl" }
@@ -150,7 +164,7 @@ class CastMediaBuilder(context: Context) {
                 .build()
         }
 
-        val audioTracks = video.audioTracks.mapIndexed { trackIndex, audio ->
+        val audioTracks = video.audioTracks.takeIf { listsAudio }.orEmpty().mapIndexed { trackIndex, audio ->
             val formattedUrl = formatUrlForCast(audio.url)
             MediaTrack.Builder((subtitleTracks.size + trackIndex).toLong(), MediaTrack.TYPE_AUDIO)
                 .setContentId(formattedUrl)
@@ -203,4 +217,5 @@ private const val LOOPBACK = "127.0.0.1"
 private const val LOCAL_SERVER_ATTEMPTS = 30
 private const val LOCAL_SERVER_POLL_MS = 100L
 
+private const val HLS_EXTENSION = ".m3u8"
 private const val HLS_CONTENT_TYPE = "application/x-mpegURL"
