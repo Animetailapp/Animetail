@@ -671,21 +671,8 @@ internal fun SettingsGroupBlock(title: String, content: @Composable () -> Unit) 
 
 
 
-internal fun formatBytes(bytes: Long): String {
-    if (bytes <= 0L) return "0 B"
-    val units = arrayOf("B", "KB", "MB", "GB", "TB")
-    var value = bytes.toDouble()
-    var unitIndex = 0
-    while (value >= 1024.0 && unitIndex < units.lastIndex) {
-        value /= 1024.0
-        unitIndex++
-    }
-    return if (unitIndex == 0) {
-        "$bytes B"
-    } else {
-        String.format(Locale.getDefault(), "%.1f %s", value, units[unitIndex])
-    }
-}
+internal fun formatBytes(bytes: Long): String =
+    eu.kanade.tachiyomi.util.formatBinarySize(bytes.coerceAtLeast(0L))
 
 internal val BACKUP_PROTO_SCHEMA = """
 syntax = "proto2";

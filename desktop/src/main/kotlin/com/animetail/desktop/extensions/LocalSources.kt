@@ -18,8 +18,11 @@ object LocalSources {
     const val LOCAL_ANIME_SOURCE_ID = 0L
     const val LOCAL_MANGA_SOURCE_ID = 0L
 
-    private val VIDEO_EXTENSIONS = setOf("mp4", "mkv", "avi", "webm", "mov", "m4v", "wmv", "ts", "flv")
+    // libmpv natively plays m3u/m3u8 playlists in addition to local video containers.
+    // `.torrent` files remain excluded because LocalAnimeSource passes raw file paths directly to libmpv without TorrServer resolution.
+    private val VIDEO_EXTENSIONS = setOf("mp4", "mkv", "avi", "webm", "mov", "m4v", "wmv", "ts", "flv", "m3u", "m3u8")
     private val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp")
+    // Desktop reads archives via java.util.zip.ZipFile (pure JVM); rar/cbr/7z/cb7/tar/cbt require native or external extractors.
     private val ARCHIVE_EXTENSIONS = setOf("cbz", "zip", "epub")
     private val COVER_NAMES = setOf("cover", "poster", "folder", "thumb")
 

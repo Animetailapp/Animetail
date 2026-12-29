@@ -8,9 +8,13 @@ package com.animetail.desktop.data
  * - Parenthesized grouping `(...)`
  * - Quoted strings `"..."` and `'...'`
  * - Field prefixes: `title:`, `author:`, `artist:`, `desc:`/`description:`, `genre:`/`tag:`,
- *   `source:`/`src:`, `notes:`/`note:`, `status:`
- * - Numeric comparisons (`:`, `=`, `>`, `<`, `>=`, `<=`) for:
- *   `unread`/`unseen`, `read`/`seen`, `total`/`episodes`/`chapters`
+ *   `source:`/`src:`, `source_id:`/`sourceid:`/`src_id:`/`srcid:`, `language:`/`lang:`,
+ *   `notes:`/`note:`, `status:`, `type:`/`media:`, `tracked:`, `downloaded:`, `bookmarked:`,
+ *   `started:`
+ * - Numeric/date comparisons (`:`, `=`, `>`, `<`, `>=`, `<=`) for:
+ *   `id`, `added` (ISO `yyyy-MM-dd` or epoch ms), `unread`/`unseen`, `read`/`seen`,
+ *   `total`/`episodes`/`chapters` (`fetchinterval`/`fi` and `nextupdate`/`nu` are accepted
+ *   without crashing; `MediaEntry` does not currently store those fields)
  */
 object LibrarySearchEngine {
 
@@ -19,6 +23,7 @@ object LibrarySearchEngine {
         query: String,
         isTrackedResolver: (MediaEntry) -> Boolean = { false },
         isDownloadedResolver: (MediaEntry) -> Boolean = { false },
+        sourceLanguageResolver: (MediaEntry) -> String = { "" },
         sourceNameResolver: (MediaEntry) -> String,
     ): List<MediaEntry> {
         val trimmed = query.trim()
@@ -31,6 +36,7 @@ object LibrarySearchEngine {
                 expr = ast,
                 entry = entry,
                 sourceName = sourceNameResolver(entry),
+                sourceLanguage = sourceLanguageResolver(entry),
                 isTracked = isTrackedResolver(entry),
                 isDownloaded = isDownloadedResolver(entry),
             )
@@ -105,6 +111,8 @@ object LibrarySearchEngine {
                 else -> {
                     val sb = StringBuilder()
                     var hadQuote = false
+                    var quoteBeforeOp = false
+                    var seenOp = false
                     while (i < n) {
                         val ch = input[i]
                         if (ch.isWhitespace() || ch == '(' || ch == ')') break
@@ -114,8 +122,10 @@ object LibrarySearchEngine {
                             val (q, nextIdx) = readQuoted(input, i)
                             sb.append(q)
                             hadQuote = true
+                            if (!seenOp) quoteBeforeOp = true
                             i = nextIdx
                         } else {
+                            if (ch == ':' || ch == '=' || ch == '<' || ch == '>') seenOp = true
                             sb.append(ch)
                             i++
                         }
@@ -127,7 +137,7 @@ object LibrarySearchEngine {
                         } else if (!hadQuote && text.equals("OR", ignoreCase = true)) {
                             result += Token.Or
                         } else {
-                            result += Token.Term(text, quoted = hadQuote)
+                            result += Token.Term(text, quoted = quoteBeforeOp)
                         }
                     }
                 }
@@ -226,6 +236,9 @@ object LibrarySearchEngine {
 
         private fun toPredicate(token: Token.Term): Expr.Predicate {
             val raw = token.text
+            if (token.quoted) {
+                return Expr.Predicate(field = null, op = ":", value = raw)
+            }
             // Match field(>=|<=|>|<|=|:)value
             val match = FIELD_REGEX.matchEntire(raw)
             if (match != null) {
@@ -243,6 +256,12 @@ object LibrarySearchEngine {
     private val FIELD_REGEX = Regex("""^([a-zA-Z_]+)(>=|<=|>|<|=|:)(.+)$""")
 
     private val KNOWN_FIELDS = setOf(
+        "id",
+        "added",
+        "fetchinterval",
+        "fi",
+        "nextupdate",
+        "nu",
         "title",
         "author",
         "artist",
@@ -252,6 +271,12 @@ object LibrarySearchEngine {
         "tag",
         "source",
         "src",
+        "source_id",
+        "sourceid",
+        "src_id",
+        "srcid",
+        "language",
+        "lang",
         "notes",
         "note",
         "status",
@@ -274,23 +299,25 @@ object LibrarySearchEngine {
         expr: Expr,
         entry: MediaEntry,
         sourceName: String,
+        sourceLanguage: String,
         isTracked: Boolean,
         isDownloaded: Boolean,
     ): Boolean = when (expr) {
         is Expr.And ->
-            evaluate(expr.left, entry, sourceName, isTracked, isDownloaded) &&
-                evaluate(expr.right, entry, sourceName, isTracked, isDownloaded)
+            evaluate(expr.left, entry, sourceName, sourceLanguage, isTracked, isDownloaded) &&
+                evaluate(expr.right, entry, sourceName, sourceLanguage, isTracked, isDownloaded)
         is Expr.Or ->
-            evaluate(expr.left, entry, sourceName, isTracked, isDownloaded) ||
-                evaluate(expr.right, entry, sourceName, isTracked, isDownloaded)
-        is Expr.Not -> !evaluate(expr.inner, entry, sourceName, isTracked, isDownloaded)
-        is Expr.Predicate -> evaluatePredicate(expr, entry, sourceName, isTracked, isDownloaded)
+            evaluate(expr.left, entry, sourceName, sourceLanguage, isTracked, isDownloaded) ||
+                evaluate(expr.right, entry, sourceName, sourceLanguage, isTracked, isDownloaded)
+        is Expr.Not -> !evaluate(expr.inner, entry, sourceName, sourceLanguage, isTracked, isDownloaded)
+        is Expr.Predicate -> evaluatePredicate(expr, entry, sourceName, sourceLanguage, isTracked, isDownloaded)
     }
 
     private fun evaluatePredicate(
         pred: Expr.Predicate,
         entry: MediaEntry,
         sourceName: String,
+        sourceLanguage: String,
         isTracked: Boolean,
         isDownloaded: Boolean,
     ): Boolean {
@@ -307,12 +334,18 @@ object LibrarySearchEngine {
                 sourceName.contains(v, ignoreCase = true)
         }
         return when (field) {
+            "id" -> compareLong(entry.id, pred.op, v)
+            "added" -> compareTimestamp(entry.dateAdded, pred.op, v)
+            // MediaEntry does not currently store fetchInterval/nextUpdate; accept gracefully without matching false positives.
+            "fetchinterval", "fi", "nextupdate", "nu" -> false
             "title" -> entry.effectiveTitle.contains(v, ignoreCase = true) || entry.title.contains(v, ignoreCase = true)
             "author" -> entry.effectiveAuthor?.contains(v, ignoreCase = true) == true
             "artist" -> entry.effectiveArtist?.contains(v, ignoreCase = true) == true
             "desc", "description" -> entry.effectiveDescription?.contains(v, ignoreCase = true) == true
             "genre", "tag" -> entry.effectiveGenres.any { it.contains(v, ignoreCase = true) }
             "source", "src" -> sourceName.contains(v, ignoreCase = true) || entry.sourceId.toString() == v
+            "source_id", "sourceid", "src_id", "srcid" -> compareLong(entry.sourceId, pred.op, v)
+            "language", "lang" -> sourceLanguage.ifBlank { entry.audioLanguage }.contains(v, ignoreCase = true)
             "notes", "note" -> entry.notes.contains(v, ignoreCase = true)
             "status" -> matchStatus(entry.status, v)
             "type", "media" -> entry.mediaType.name.equals(v, ignoreCase = true)
@@ -361,8 +394,11 @@ object LibrarySearchEngine {
         return localizedLabel.contains(value, ignoreCase = true) || englishLabel.contains(value, ignoreCase = true)
     }
 
-    private fun compareNumber(actual: Int, op: String, value: String): Boolean {
-        val target = value.toIntOrNull() ?: return false
+    private fun compareNumber(actual: Int, op: String, value: String): Boolean =
+        compareLong(actual.toLong(), op, value)
+
+    private fun compareLong(actual: Long, op: String, value: String): Boolean {
+        val target = value.toLongOrNull() ?: return false
         return when (op) {
             ":", "=" -> actual == target
             ">" -> actual > target
@@ -371,5 +407,24 @@ object LibrarySearchEngine {
             "<=" -> actual <= target
             else -> false
         }
+    }
+
+    private fun compareTimestamp(timestampMs: Long, op: String, value: String): Boolean {
+        if (timestampMs <= 0L) return false
+        val isoDate = runCatching { java.time.LocalDate.parse(value) }.getOrNull()
+        if (isoDate != null) {
+            val actualDate = java.time.Instant.ofEpochMilli(timestampMs)
+                .atZone(java.time.ZoneId.systemDefault())
+                .toLocalDate()
+            return when (op) {
+                ":", "=" -> actualDate == isoDate
+                ">" -> actualDate > isoDate
+                "<" -> actualDate < isoDate
+                ">=" -> actualDate >= isoDate
+                "<=" -> actualDate <= isoDate
+                else -> false
+            }
+        }
+        return compareLong(timestampMs, op, value)
     }
 }

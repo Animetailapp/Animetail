@@ -1123,6 +1123,7 @@ fun EmbeddedPlayerScreen(
                     subBlackBars = settings.playerSubBlackBars,
                     smoothSeek = settings.playerSmoothSeek,
                     userFilesDir = settings.playerMpvUserFilesDir,
+                    customButtons = appState.db.getCustomButtons(),
                 )
             }
             res.onSuccess {

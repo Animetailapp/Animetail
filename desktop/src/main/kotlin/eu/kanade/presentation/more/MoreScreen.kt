@@ -488,15 +488,8 @@ internal fun computeFolderBytes(dir: java.io.File): Long {
     }.getOrDefault(0L)
 }
 
-internal fun formatBytes(bytes: Long): String {
-    if (bytes <= 0L) return "0 MB"
-    val mb = bytes / (1024.0 * 1024.0)
-    return if (mb >= 1024.0) {
-        String.format(Locale.getDefault(), "%.2f GB", mb / 1024.0)
-    } else {
-        String.format(Locale.getDefault(), "%.1f MB", mb)
-    }
-}
+internal fun formatBytes(bytes: Long): String =
+    eu.kanade.tachiyomi.util.formatBinarySize(bytes.coerceAtLeast(0L))
 
 internal fun formatWatchDuration(totalSeconds: Long): String {
     if (totalSeconds <= 0L) return "0m"
