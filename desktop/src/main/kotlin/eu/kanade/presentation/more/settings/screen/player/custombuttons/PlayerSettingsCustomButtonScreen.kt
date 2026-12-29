@@ -1,5 +1,7 @@
 package eu.kanade.presentation.more.settings.screen.player.custombuttons
 
+import animetail.feature.mpvfiles.CustomButtonLua
+import animetail.feature.mpvfiles.MpvConfig
 import androidx.compose.animation.animateColorAsState
 import mihon.icons.simpleicons.Discord
 import mihon.icons.simpleicons.Github
@@ -297,6 +299,9 @@ internal fun CustomButtonsManagerDialog(appState: DesktopAppState, onDismiss: ()
         var content by remember(target) { mutableStateOf(target.content) }
         var longPress by remember(target) { mutableStateOf(target.longPressContent) }
         var onStartup by remember(target) { mutableStateOf(target.onStartup) }
+        val contentError = remember(content) { CustomButtonLua.actionError(content) }
+        val longPressError = remember(longPress) { CustomButtonLua.actionError(longPress) }
+        val startupError = remember(onStartup) { CustomButtonLua.startupError(onStartup) }
         AlertDialog(
             onDismissRequest = { editing = null },
             title = {
@@ -321,6 +326,8 @@ internal fun CustomButtonsManagerDialog(appState: DesktopAppState, onDismiss: ()
                         onValueChange = { content = it },
                         label = { Text(stringRes("desktop_mpv_cmd_click", "mpv commands (click)")) },
                         placeholder = { Text("seek 85 relative") },
+                        isError = contentError != null,
+                        supportingText = contentError?.let { err -> { Text(err) } },
                         minLines = 2,
                         maxLines = 5,
                         textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
@@ -330,6 +337,8 @@ internal fun CustomButtonsManagerDialog(appState: DesktopAppState, onDismiss: ()
                         value = longPress,
                         onValueChange = { longPress = it },
                         label = { Text(stringRes("desktop_mpv_cmd_long_click", "mpv commands (long click)")) },
+                        isError = longPressError != null,
+                        supportingText = longPressError?.let { err -> { Text(err) } },
                         minLines = 2,
                         maxLines = 4,
                         textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
@@ -339,6 +348,8 @@ internal fun CustomButtonsManagerDialog(appState: DesktopAppState, onDismiss: ()
                         value = onStartup,
                         onValueChange = { onStartup = it },
                         label = { Text(stringRes("desktop_mpv_cmd_startup", "mpv commands (on startup)")) },
+                        isError = startupError != null,
+                        supportingText = startupError?.let { err -> { Text(err) } },
                         minLines = 2,
                         maxLines = 4,
                         textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
@@ -351,7 +362,7 @@ internal fun CustomButtonsManagerDialog(appState: DesktopAppState, onDismiss: ()
             },
             confirmButton = {
                 Button(
-                    enabled = name.isNotBlank(),
+                    enabled = name.isNotBlank() && contentError == null && longPressError == null && startupError == null,
                     onClick = {
                         appState.db.upsertCustomButton(
                             target.copy(
@@ -361,6 +372,9 @@ internal fun CustomButtonsManagerDialog(appState: DesktopAppState, onDismiss: ()
                                 onStartup = onStartup.trim(),
                             ),
                         )
+                        runCatching {
+                            MpvConfig(appState.paths.rootDir).setupCustomButtons(appState.db.getCustomButtons())
+                        }
                         editing = null
                     },
                 ) { Text(stringRes("action_save", "Save")) }

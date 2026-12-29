@@ -1,8 +1,10 @@
 package com.animetail.desktop.player
 
+import animetail.feature.mpvfiles.MpvConfig
 import com.animetail.desktop.core.DebandMode
 import com.animetail.desktop.core.DecoderMode
 import com.animetail.desktop.core.PlayerAspectMode
+import com.animetail.desktop.data.CustomButtonItem
 import com.animetail.desktop.i18n.LocaleManager
 import com.sun.jna.Pointer
 import eu.kanade.tachiyomi.animesource.model.Video
@@ -158,6 +160,7 @@ class EmbeddedMpvEngine {
         subBlackBars: Boolean = false,
         smoothSeek: Boolean = true,
         userFilesDir: String = "",
+        customButtons: List<CustomButtonItem> = emptyList(),
     ): Result<Unit> = runCatching {
         rwLock.write {
             if (handle != null && !destroyed.get()) return@runCatching
@@ -241,11 +244,22 @@ class EmbeddedMpvEngine {
 
             // Load user scripts, shaders, and fonts from `playerMpvUserFilesDir`
             val userFiles = MpvConfigManager.discoverUserFiles(userFilesDir)
-            if (userFiles.scripts.isNotEmpty()) {
+            val scriptFiles = userFiles.scripts.toMutableList()
+            if (configDir != null && customButtons.isNotEmpty()) {
+                val mpvRoot = if (configDir.name.equals(MpvConfig.MPV_DIR, ignoreCase = true)) {
+                    configDir.parentFile ?: configDir
+                } else {
+                    configDir
+                }
+                runCatching {
+                    MpvConfig(mpvRoot).setupCustomButtons(customButtons)
+                }.getOrNull()?.let { scriptFiles.add(it) }
+            }
+            if (scriptFiles.isNotEmpty()) {
                 mpv.mpv_set_option_string(
                     ctx,
                     "scripts",
-                    userFiles.scripts.joinToString(File.pathSeparator) { it.absolutePath },
+                    scriptFiles.joinToString(File.pathSeparator) { it.absolutePath },
                 )
             }
             if (userFiles.shaders.isNotEmpty()) {
