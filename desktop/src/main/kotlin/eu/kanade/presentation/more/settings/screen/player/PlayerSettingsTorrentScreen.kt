@@ -1,8 +1,20 @@
 package eu.kanade.presentation.more.settings.screen.player
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
 import com.animetail.desktop.core.AppSettings
 import com.animetail.desktop.core.TorrentProxyMode
 import com.animetail.desktop.i18n.stringRes
@@ -35,6 +47,39 @@ internal fun playerSettingsTorrentItems(
     settings: AppSettings,
 ): List<Preference> {
     val enabled = settings.torrentServerEnabled
+    val shownNoticePref = remember(appState) {
+        appState.preferenceStore.getBoolean("torrserver_shown_notice", false)
+    }
+    var isNoticeShown by rememberSaveable { mutableStateOf(false) }
+
+    if (isNoticeShown) {
+        AlertDialog(
+            onDismissRequest = { isNoticeShown = false },
+            title = { Text(stringRes("pref_player_torrents_notice", "Notice")) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Text(
+                        stringRes(
+                            "pref_player_torrents_notice_text",
+                            "Streaming torrents downloads and shares pieces peer-to-peer. Ensure you have permission to access the content you stream.",
+                        ),
+                    )
+                    Text(
+                        stringRes(
+                            "pref_player_torrents_notice_footer",
+                            "You are responsible for complying with local laws.",
+                        ),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { isNoticeShown = false }) {
+                    Text(text = stringRes("action_ok", "OK"))
+                }
+            },
+        )
+    }
+
     val proxyEntries = mapOf(
         TorrentProxyMode.NONE to stringRes("pref_player_torrents_proxy_mode_none", "None"),
         TorrentProxyMode.TRACKER to stringRes("pref_player_torrents_proxy_mode_tracker", "Tracker"),
@@ -47,6 +92,10 @@ internal fun playerSettingsTorrentItems(
             checked = enabled,
             title = stringRes("pref_player_torrents_enable", "Enable torrent server"),
             onSet = { v ->
+                if (v && !shownNoticePref.get()) {
+                    isNoticeShown = true
+                    shownNoticePref.set(true)
+                }
                 appState.settingsStore.update {
                     it.copy(playerExtra = it.playerExtra.copy(torrentServerEnabled = v))
                 }

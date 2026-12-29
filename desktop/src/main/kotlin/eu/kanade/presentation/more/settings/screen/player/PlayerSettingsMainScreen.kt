@@ -36,7 +36,10 @@ import com.animetail.desktop.data.CustomButtonItem
 import eu.kanade.presentation.more.settings.screen.player.custombutton.CustomButtonEntry
 import eu.kanade.presentation.more.settings.screen.player.custombutton.PlayerSettingsCustomButtonScreen
 import eu.kanade.presentation.more.settings.screen.player.custombutton.PlayerSettingsCustomButtonScreenModel
+import eu.kanade.presentation.more.settings.screen.player.editor.PlayerEditorScreenState
 import eu.kanade.presentation.more.settings.screen.player.editor.PlayerSettingsEditorScreenModel
+import eu.kanade.presentation.more.settings.screen.player.editor.components.EditorCreateFileDialog
+import eu.kanade.presentation.more.settings.screen.player.editor.components.EditorDeleteFileDialog
 import eu.kanade.presentation.more.settings.screen.player.editor.components.EditorScreen
 import eu.kanade.presentation.more.settings.widget.TextPreferenceWidget
 import tachiyomi.presentation.core.icons.CustomIcons
@@ -143,26 +146,29 @@ internal fun PlayerSettingsDetailPane(
     onBack: () -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
-        TopAppBar(
-            title = {
-                Text(
-                    text = stringRes(section.titleKey, section.titleFallback),
-                    style = MaterialTheme.typography.titleLarge,
-                )
-            },
-            navigationIcon = {
-                IconButton(onClick = onBack) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                        contentDescription = stringRes("action_cancel", "Back"),
+        val hasOwnTopBar = section == PlayerSettingsSection.CUSTOM_BUTTON || section == PlayerSettingsSection.EDITOR
+        if (!hasOwnTopBar) {
+            TopAppBar(
+                title = {
+                    Text(
+                        text = stringRes(section.titleKey, section.titleFallback),
+                        style = MaterialTheme.typography.titleLarge,
                     )
-                }
-            },
-            colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = MaterialTheme.colorScheme.surface,
-                titleContentColor = MaterialTheme.colorScheme.onSurface,
-            ),
-        )
+                },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                            contentDescription = stringRes("action_cancel", "Back"),
+                        )
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    titleContentColor = MaterialTheme.colorScheme.onSurface,
+                ),
+            )
+        }
         when (section) {
             PlayerSettingsSection.INTERNAL -> {
                 PreferenceScreen(
@@ -251,6 +257,26 @@ internal fun PlayerSettingsDetailPane(
                     onClickDelete = { item -> editorVm.setDeleteTarget(item) },
                     navigateUp = onBack,
                 )
+                val successState = editorState as? PlayerEditorScreenState.Success
+                if (successState?.showCreateDialog == true) {
+                    EditorCreateFileDialog(
+                        onDismissRequest = { editorVm.setCreateDialogVisible(false) },
+                        onConfirm = { name ->
+                            editorVm.createFile(name, successState.selectedType)
+                            editorVm.setCreateDialogVisible(false)
+                        },
+                    )
+                }
+                successState?.deleteTarget?.let { target ->
+                    EditorDeleteFileDialog(
+                        fileName = target.file.name,
+                        onDismissRequest = { editorVm.setDeleteTarget(null) },
+                        onDelete = {
+                            editorVm.deleteFile(target)
+                            editorVm.setDeleteTarget(null)
+                        },
+                    )
+                }
             }
             PlayerSettingsSection.TORRENTS -> {
                 PreferenceScreen(

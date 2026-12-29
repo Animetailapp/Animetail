@@ -105,9 +105,8 @@ internal fun playerSettingsAudioItems(
             },
         ),
         Preference.PreferenceItem.SliderPreference(
-            value = settings.playerVolumeMax.coerceIn(100, 200),
-            valueRange = 100..200,
-            steps = 9,
+            value = settings.playerVolumeMax.coerceIn(0, 200),
+            valueRange = 0..200,
             title = stringRes("pref_player_audio_boost_cap", "Volume boost cap"),
             subtitle = "${settings.playerVolumeMax}%",
             onValueChanged = { v ->

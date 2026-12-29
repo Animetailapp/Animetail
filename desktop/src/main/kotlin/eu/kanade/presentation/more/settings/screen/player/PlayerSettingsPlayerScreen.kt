@@ -72,6 +72,48 @@ internal fun playerSettingsPlayerItems(
     val totalHosterCacheBytes = remember(cacheRefresh) {
         appState.extensionManager.hosterCache.totalSizeBytes()
     }
+    val videoCacheDir = remember(appState.paths.rootDir) {
+        File(appState.paths.rootDir, "cache/video")
+    }
+    val videoCacheBytes = remember(cacheRefresh, videoCacheDir) {
+        if (videoCacheDir.exists()) {
+            videoCacheDir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+        } else {
+            0L
+        }
+    }
+
+    val prefs = appState.preferenceStore
+    val enableCastPref = remember(prefs) { prefs.getBoolean("pref_enable_cast", true) }
+    val enableDlnaPref = remember(prefs) { prefs.getBoolean("pref_enable_dlna_cast", true) }
+    val castControlsPref = remember(prefs) { prefs.getString("pref_cast_controls", "MINI_PLAYER") }
+    val customPickerPref = remember(prefs) { prefs.getBoolean("pref_google_cast_custom_picker", false) }
+    val castBackendPref = remember(prefs) { prefs.getString("pref_cast_backend", "AUTO") }
+    val allowGesturesInPanelsPref = remember(prefs) { prefs.getBoolean("pref_controls_allow_gestures_in_panels", true) }
+    val showLoadingPref = remember(prefs) { prefs.getBoolean("pref_controls_show_loading", true) }
+    val showChapterPref = remember(prefs) { prefs.getBoolean("pref_controls_show_chapter_indicator", true) }
+    val hosterListCachePref = remember(prefs) { prefs.getInt("pref_hoster_list_cache_duration", 24) }
+
+    var castEnabled by remember { mutableStateOf(enableCastPref.get()) }
+    var dlnaEnabled by remember { mutableStateOf(enableDlnaPref.get()) }
+    var castControlsMode by remember { mutableStateOf(castControlsPref.get()) }
+    var googleCastCustomPicker by remember { mutableStateOf(customPickerPref.get()) }
+    var castBackendMode by remember { mutableStateOf(castBackendPref.get()) }
+    var allowGesturesInPanels by remember { mutableStateOf(allowGesturesInPanelsPref.get()) }
+    var showLoadingCircle by remember { mutableStateOf(showLoadingPref.get()) }
+    var showChapterIndicator by remember { mutableStateOf(showChapterPref.get()) }
+    var hosterListCacheHours by remember { mutableIntStateOf(hosterListCachePref.get()) }
+
+    val castControlsEntries = mapOf(
+        "MINI_PLAYER" to stringRes("cast_controls_mini_player", "Mini player"),
+        "BUBBLE" to stringRes("cast_controls_bubble", "Floating bubble"),
+    )
+    val castBackendEntries = mapOf(
+        "AUTO" to stringRes("cast_backend_auto", "Automatic"),
+        "GOOGLE_CAST" to stringRes("cast_backend_google", "Google Cast"),
+        "DIRECT" to stringRes("cast_backend_direct", "Direct Cast"),
+    )
+    val videoCacheClearedMsg = stringRes("pref_video_cache_cleared", "Video cache cleared")
 
     val progressEntries = mapOf(
         100 to stringRes("pref_progress_100", "100%"),
@@ -117,12 +159,19 @@ internal fun playerSettingsPlayerItems(
         1024 to "1 GB",
         2048 to "2 GB",
     )
-    val hideDelayEntries = (1..10).associateWith { "${it}s" }
+    val hideDelayEntries = listOf(500, 1000, 1500, 2000, 2500, 3000, 3500, 4000, 4500, 5000).associateWith { ms ->
+        stringRes("pref_player_time_to_disappear_summary", "%d ms", ms)
+    }
     val countdownEntries = mapOf(5 to "5s", 6 to "6s", 7 to "7s", 8 to "8s", 9 to "9s", 10 to "10s")
     val castSendEntries = mapOf(
         CastSendMode.DIRECT_CAST to "Direct Cast",
         CastSendMode.DLNA to "DLNA / UPnP",
     )
+    val isIntroSkipEnabled = settings.openingSkipMode != SkipMode.OFF || settings.endingSkipMode != SkipMode.OFF
+    val usesCountdown = settings.openingSkipMode == SkipMode.COUNTDOWN ||
+        settings.endingSkipMode == SkipMode.COUNTDOWN ||
+        settings.endingSkipMode == SkipMode.PLAY_NEXT
+    val panelOpacityPercent = (settings.playerPanelOpacity * 100 / 255).coerceIn(0, 100)
 
     return listOf(
         Preference.PreferenceItem.ListPreference(
@@ -142,6 +191,137 @@ internal fun playerSettingsPlayerItems(
                 appState.settingsStore.update { it.copy(playerExtra = it.playerExtra.copy(preserveWatchingPosition = v)) }
             },
         ),
+        Preference.PreferenceGroup(
+            title = stringRes("pref_category_cast", "Cast"),
+            preferenceItems = listOf(
+                rememberSwitchPref(
+                    key = "pref_enable_cast",
+                    checked = castEnabled,
+                    title = stringRes("pref_enable_cast", "Enable cast"),
+                    onSet = { v ->
+                        castEnabled = v
+                        enableCastPref.set(v)
+                    },
+                ),
+                rememberSwitchPref(
+                    key = "pref_enable_dlna_cast",
+                    checked = dlnaEnabled,
+                    title = stringRes("pref_enable_dlna_cast", "Enable DLNA / UPnP"),
+                    subtitle = stringRes("pref_enable_dlna_cast_summary", "Discover and stream to DLNA devices on LAN"),
+                    enabled = castEnabled,
+                    onSet = { v ->
+                        dlnaEnabled = v
+                        enableDlnaPref.set(v)
+                    },
+                ),
+                rememberSwitchPref(
+                    key = "pref_dlna_autoplay_next",
+                    checked = settings.dlnaAutoplayNext,
+                    title = stringRes("pref_dlna_autoplay_next", "Auto-play next queued episode on DLNA"),
+                    enabled = castEnabled && dlnaEnabled,
+                    onSet = { v ->
+                        appState.settingsStore.update { it.copy(playerExtra = it.playerExtra.copy(dlnaAutoplayNext = v)) }
+                    },
+                ),
+                Preference.PreferenceItem.ListPreference(
+                    value = castControlsMode,
+                    entries = castControlsEntries,
+                    title = stringRes("pref_cast_controls", "Cast controls"),
+                    enabled = castEnabled,
+                    onValueChanged = { v ->
+                        castControlsMode = v
+                        castControlsPref.set(v)
+                        true
+                    },
+                ),
+                rememberSwitchPref(
+                    key = "pref_cast_tapped_episodes",
+                    checked = settings.castTappedEpisodes,
+                    title = stringRes("pref_cast_tapped_episodes", "Cast tapped episodes"),
+                    enabled = castEnabled,
+                    onSet = { v ->
+                        appState.settingsStore.update { it.copy(playerExtra = it.playerExtra.copy(castTappedEpisodes = v)) }
+                    },
+                ),
+                Preference.PreferenceItem.ListPreference(
+                    value = settings.castSendMode,
+                    entries = castSendEntries,
+                    title = stringRes("pref_cast_send_mode", "Cast send mode"),
+                    enabled = castEnabled,
+                    onValueChanged = { mode ->
+                        appState.settingsStore.update { it.copy(playerExtra = it.playerExtra.copy(castSendMode = mode)) }
+                        true
+                    },
+                ),
+                rememberSwitchPref(
+                    key = "pref_cast_skip_av1_videos",
+                    checked = settings.castSkipAv1Videos,
+                    title = stringRes("pref_cast_skip_av1_videos", "Avoid AV1 videos"),
+                    enabled = castEnabled,
+                    onSet = { v ->
+                        appState.settingsStore.update { it.copy(playerExtra = it.playerExtra.copy(castSkipAv1Videos = v)) }
+                    },
+                ),
+                rememberSwitchPref(
+                    key = "pref_cast_queue_autoplay",
+                    checked = settings.castQueueAutoplay,
+                    title = stringRes("pref_cast_queue_autoplay", "Auto-play cast queue"),
+                    enabled = castEnabled,
+                    onSet = { v ->
+                        appState.settingsStore.update { it.copy(playerExtra = it.playerExtra.copy(castQueueAutoplay = v)) }
+                    },
+                ),
+                rememberSwitchPref(
+                    key = "pref_cast_retry_other_server",
+                    checked = settings.castRetryOtherServer,
+                    title = stringRes("pref_cast_retry_other_server", "Retry episodes that fail"),
+                    enabled = castEnabled,
+                    onSet = { v ->
+                        appState.settingsStore.update { it.copy(playerExtra = it.playerExtra.copy(castRetryOtherServer = v)) }
+                    },
+                ),
+                rememberSwitchPref(
+                    key = "pref_cast_keep_queue_on_drop",
+                    checked = settings.castKeepQueueOnDrop,
+                    title = stringRes("pref_cast_keep_queue_on_drop", "Keep queue when connection drops"),
+                    enabled = castEnabled,
+                    onSet = { v ->
+                        appState.settingsStore.update { it.copy(playerExtra = it.playerExtra.copy(castKeepQueueOnDrop = v)) }
+                    },
+                ),
+                rememberSwitchPref(
+                    key = "pref_google_cast_custom_picker",
+                    checked = googleCastCustomPicker,
+                    title = stringRes("pref_google_cast_custom_picker", "Use custom cast picker"),
+                    enabled = castEnabled,
+                    onSet = { v ->
+                        googleCastCustomPicker = v
+                        customPickerPref.set(v)
+                    },
+                ),
+                rememberSwitchPref(
+                    key = "pref_cast_remember_speed",
+                    checked = settings.castRememberSpeed,
+                    title = stringRes("pref_cast_remember_speed", "Remember cast speed"),
+                    enabled = castEnabled,
+                    onSet = { v ->
+                        appState.settingsStore.update { it.copy(playerExtra = it.playerExtra.copy(castRememberSpeed = v)) }
+                    },
+                ),
+                Preference.PreferenceItem.ListPreference(
+                    value = castBackendMode,
+                    entries = castBackendEntries,
+                    title = stringRes("pref_cast_backend", "Cast backend"),
+                    subtitle = stringRes("pref_cast_backend_summary", "Preferred transport protocol for casting"),
+                    enabled = castEnabled,
+                    onValueChanged = { v ->
+                        castBackendMode = v
+                        castBackendPref.set(v)
+                        true
+                    },
+                ),
+            ),
+        ),
         Preference.PreferenceItem.ListPreference(
             value = settings.playerAspect,
             entries = aspectEntries,
@@ -154,6 +334,37 @@ internal fun playerSettingsPlayerItems(
         Preference.PreferenceGroup(
             title = stringRes("pref_category_controls", "Controls"),
             preferenceItems = listOf(
+                rememberSwitchPref(
+                    key = "pref_controls_allow_gestures_in_panels",
+                    checked = allowGesturesInPanels,
+                    title = stringRes("pref_controls_allow_gestures_in_panels", "Allow gestures in panels"),
+                    onSet = { v ->
+                        allowGesturesInPanels = v
+                        allowGesturesInPanelsPref.set(v)
+                    },
+                ),
+                rememberSwitchPref(
+                    key = "pref_controls_show_loading",
+                    checked = showLoadingCircle,
+                    title = stringRes("pref_controls_show_loading", "Show loading indicator"),
+                    onSet = { v ->
+                        showLoadingCircle = v
+                        showLoadingPref.set(v)
+                    },
+                ),
+                rememberSwitchPref(
+                    key = "pref_controls_show_chapter_indicator",
+                    checked = showChapterIndicator,
+                    title = stringRes("pref_controls_show_chapter_indicator", "Show current chapter indicator"),
+                    subtitle = stringRes(
+                        "pref_controls_show_chapter_indicator_info",
+                        "Display the active chapter name in the player bar",
+                    ),
+                    onSet = { v ->
+                        showChapterIndicator = v
+                        showChapterPref.set(v)
+                    },
+                ),
                 rememberSwitchPref(
                     key = "pref_remember_brightness",
                     checked = settings.rememberPlayerBrightness,
@@ -246,6 +457,16 @@ internal fun playerSettingsPlayerItems(
                     },
                 ),
                 Preference.PreferenceItem.ListPreference(
+                    value = hosterListCacheHours,
+                    entries = hosterCacheEntries,
+                    title = stringRes("pref_hoster_list_cache_duration", "Hoster list cache duration"),
+                    onValueChanged = { h ->
+                        hosterListCacheHours = h
+                        hosterListCachePref.set(h)
+                        true
+                    },
+                ),
+                Preference.PreferenceItem.ListPreference(
                     value = settings.hosterCacheDurationHours,
                     entries = hosterCacheEntries,
                     title = stringRes("pref_hoster_cache_duration", "Hoster link cache duration"),
@@ -322,8 +543,18 @@ internal fun playerSettingsPlayerItems(
                     key = "pref_prefetch_video_segments",
                     checked = settings.prefetchVideoSegments,
                     title = stringRes("pref_prefetch_video_segments", "Prefetch HLS video segments"),
+                    enabled = settings.videoCacheSizeMb > 0,
                     onSet = { v ->
                         appState.settingsStore.update { it.copy(playerExtra = it.playerExtra.copy(prefetchVideoSegments = v)) }
+                    },
+                ),
+                Preference.PreferenceItem.TextPreference(
+                    title = stringRes("pref_video_cache_clear", "Clear video cache"),
+                    subtitle = formatBytes(videoCacheBytes),
+                    onClick = {
+                        runCatching { videoCacheDir.deleteRecursively() }
+                        cacheRefresh++
+                        appState.showMessage(videoCacheClearedMsg)
                     },
                 ),
             ),
@@ -356,22 +587,24 @@ internal fun playerSettingsPlayerItems(
                     },
                 ),
                 Preference.PreferenceItem.ListPreference(
-                    value = settings.playerTimeToDisappearSec.coerceIn(1, 10),
+                    value = (settings.playerTimeToDisappearSec * 1000).coerceIn(500, 5000),
                     entries = hideDelayEntries,
                     title = stringRes("pref_player_time_to_disappear", "Hide controls delay"),
-                    onValueChanged = { s ->
-                        appState.settingsStore.update { it.copy(playerExtra = it.playerExtra.copy(playerTimeToDisappearSec = s)) }
+                    onValueChanged = { ms ->
+                        appState.settingsStore.update {
+                            it.copy(playerExtra = it.playerExtra.copy(playerTimeToDisappearSec = (ms / 1000).coerceAtLeast(1)))
+                        }
                         true
                     },
                 ),
                 Preference.PreferenceItem.SliderPreference(
-                    value = settings.playerPanelOpacity.coerceIn(40, 255),
-                    valueRange = 40..255,
-                    steps = 0,
+                    value = panelOpacityPercent,
+                    valueRange = 0..100,
                     title = stringRes("pref_panel_opacity", "Panel opacity"),
-                    subtitle = "${settings.playerPanelOpacity * 100 / 255}%",
-                    onValueChanged = { op ->
-                        appState.settingsStore.update { it.copy(playerExtra = it.playerExtra.copy(playerPanelOpacity = op)) }
+                    subtitle = "$panelOpacityPercent%",
+                    onValueChanged = { pct ->
+                        val alpha255 = (pct.coerceIn(0, 100) * 255 / 100)
+                        appState.settingsStore.update { it.copy(playerExtra = it.playerExtra.copy(playerPanelOpacity = alpha255)) }
                         true
                     },
                 ),
@@ -402,6 +635,7 @@ internal fun playerSettingsPlayerItems(
                     value = settings.skipCountdownSec.coerceIn(5, 10),
                     entries = countdownEntries,
                     title = stringRes("pref_chapter_skip_countdown_time", "Skip countdown"),
+                    enabled = usesCountdown,
                     onValueChanged = { s ->
                         appState.settingsStore.update { it.copy(playerExtra = it.playerExtra.copy(skipCountdownSec = s)) }
                         true
@@ -411,6 +645,7 @@ internal fun playerSettingsPlayerItems(
                     key = "pref_enable_aniskip",
                     checked = settings.aniSkipEnabled,
                     title = stringRes("pref_enable_aniskip", "Enable AniSkip"),
+                    enabled = isIntroSkipEnabled,
                     onSet = { v ->
                         appState.settingsStore.update { it.copy(playerExtra = it.playerExtra.copy(aniSkipEnabled = v)) }
                     },
@@ -419,79 +654,17 @@ internal fun playerSettingsPlayerItems(
                     key = "pref_disable_aniskip_chapter",
                     checked = settings.disableAniSkipWithChapters,
                     title = stringRes("pref_disable_aniskip_chapter", "Disable AniSkip if chapters exist"),
+                    enabled = isIntroSkipEnabled && settings.aniSkipEnabled,
                     onSet = { v ->
                         appState.settingsStore.update { it.copy(playerExtra = it.playerExtra.copy(disableAniSkipWithChapters = v)) }
                     },
                 ),
-            ),
-        ),
-        Preference.PreferenceGroup(
-            title = stringRes("pref_category_cast", "Cast"),
-            preferenceItems = listOf(
-                rememberSwitchPref(
-                    key = "pref_dlna_autoplay_next",
-                    checked = settings.dlnaAutoplayNext,
-                    title = stringRes("pref_dlna_autoplay_next", "Auto-play next queued episode on DLNA"),
-                    onSet = { v ->
-                        appState.settingsStore.update { it.copy(playerExtra = it.playerExtra.copy(dlnaAutoplayNext = v)) }
-                    },
-                ),
-                rememberSwitchPref(
-                    key = "pref_cast_tapped_episodes",
-                    checked = settings.castTappedEpisodes,
-                    title = stringRes("pref_cast_tapped_episodes", "Cast tapped episodes"),
-                    onSet = { v ->
-                        appState.settingsStore.update { it.copy(playerExtra = it.playerExtra.copy(castTappedEpisodes = v)) }
-                    },
-                ),
-                Preference.PreferenceItem.ListPreference(
-                    value = settings.castSendMode,
-                    entries = castSendEntries,
-                    title = stringRes("pref_cast_send_mode", "Cast send mode"),
-                    onValueChanged = { mode ->
-                        appState.settingsStore.update { it.copy(playerExtra = it.playerExtra.copy(castSendMode = mode)) }
-                        true
-                    },
-                ),
-                rememberSwitchPref(
-                    key = "pref_cast_skip_av1_videos",
-                    checked = settings.castSkipAv1Videos,
-                    title = stringRes("pref_cast_skip_av1_videos", "Avoid AV1 videos"),
-                    onSet = { v ->
-                        appState.settingsStore.update { it.copy(playerExtra = it.playerExtra.copy(castSkipAv1Videos = v)) }
-                    },
-                ),
-                rememberSwitchPref(
-                    key = "pref_cast_queue_autoplay",
-                    checked = settings.castQueueAutoplay,
-                    title = stringRes("pref_cast_queue_autoplay", "Auto-play cast queue"),
-                    onSet = { v ->
-                        appState.settingsStore.update { it.copy(playerExtra = it.playerExtra.copy(castQueueAutoplay = v)) }
-                    },
-                ),
-                rememberSwitchPref(
-                    key = "pref_cast_retry_other_server",
-                    checked = settings.castRetryOtherServer,
-                    title = stringRes("pref_cast_retry_other_server", "Retry episodes that fail"),
-                    onSet = { v ->
-                        appState.settingsStore.update { it.copy(playerExtra = it.playerExtra.copy(castRetryOtherServer = v)) }
-                    },
-                ),
-                rememberSwitchPref(
-                    key = "pref_cast_keep_queue_on_drop",
-                    checked = settings.castKeepQueueOnDrop,
-                    title = stringRes("pref_cast_keep_queue_on_drop", "Keep queue when connection drops"),
-                    onSet = { v ->
-                        appState.settingsStore.update { it.copy(playerExtra = it.playerExtra.copy(castKeepQueueOnDrop = v)) }
-                    },
-                ),
-                rememberSwitchPref(
-                    key = "pref_cast_remember_speed",
-                    checked = settings.castRememberSpeed,
-                    title = stringRes("pref_cast_remember_speed", "Remember cast speed"),
-                    onSet = { v ->
-                        appState.settingsStore.update { it.copy(playerExtra = it.playerExtra.copy(castRememberSpeed = v)) }
-                    },
+                Preference.PreferenceItem.InfoPreference(
+                    title = stringRes(
+                        "pref_category_player_aniskip_info",
+                        "AniSkip uses MyAnimeList IDs to fetch opening and ending timestamps.",
+                    ),
+                    enabled = isIntroSkipEnabled,
                 ),
             ),
         ),
@@ -510,6 +683,7 @@ internal fun playerSettingsPlayerItems(
                     key = "pref_always_play_on_cast",
                     checked = settings.alwaysPlayOnCast,
                     title = stringRes("pref_always_play_on_cast", "Always play on cast device"),
+                    enabled = castEnabled,
                     onSet = { v ->
                         appState.settingsStore.update { it.copy(appExtra = it.appExtra.copy(alwaysPlayOnCast = v)) }
                     },
