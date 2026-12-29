@@ -25,7 +25,7 @@ data class DirectCastItem(
     val contentId: String? = null,
     /** Where [loadRequest] starts the video. */
     val startSeconds: Double = 0.0,
-    /** Whether its session was lost, so the link has to be checked before it plays: the phone may no longer serve it. */
+    /** Whether the link has to be checked before it plays: it waited in the queue or its session was lost. */
     val linkUnchecked: Boolean = false,
 ) {
     companion object {
@@ -100,6 +100,12 @@ data class DirectCastQueue(
     fun remove(id: Int): DirectCastQueue {
         val item = items.firstOrNull { it.id == id }?.takeIf { id != currentId } ?: return this
         return copy(items = items - item, removed = (listOf(item) + removed).take(REMOVED_LIMIT))
+    }
+
+    /** Makes [item] the current video, adding it when it wasn't queued. */
+    fun playing(item: DirectCastItem): DirectCastQueue {
+        val queue = copy(failedIds = failedIds - item.id)
+        return if (items.any { it.id == item.id }) queue.jumpTo(item.id) else queue.playNow(item)
     }
 
     fun markFailed(id: Int): DirectCastQueue = copy(failedIds = failedIds + id)

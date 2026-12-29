@@ -54,6 +54,24 @@ class VideoCacheProxyTest {
     }
 
     @Test
+    fun `dropping a cast video deletes its playlist and the segments it lists`() {
+        val store = VideoCacheStore(dir, { Long.MAX_VALUE }, blockSize = 10)
+        val playlistUrl = "https://cdn.example/index.m3u8"
+        fun resource(url: String) = store.resource(url.toHttpUrl().storageKey())
+        resource(playlistUrl).writePlaylist(
+            CachedPlaylist(playlistUrl, null, "#EXTM3U\n#EXT-X-MAP:URI=\"init.mp4\"\n#EXTINF:10,\nseg-1.mp4\n"),
+        )
+        val stored = listOf("init.mp4", "seg-1.mp4", "other.mp4").map { resource("https://cdn.example/$it") }
+        stored.forEach { it.writeBlock(0, cachedContent.copyOfRange(0, 10), 10) }
+        val videoProxy = VideoCacheProxy(upstreamServing(newContent), store)
+
+        videoProxy.dropCached(videoProxy.proxyUrl(playlistUrl)!!)
+
+        assertEquals(null, resource(playlistUrl).readPlaylist())
+        assertEquals(listOf(false, false, true), stored.map { it.hasBlock(0, 10) })
+    }
+
+    @Test
     fun `reading goes on when the server answers a range with the whole file`() {
         val store = VideoCacheStore(dir, { Long.MAX_VALUE }, blockSize = 10)
         val url = "http://localhost:4000/segment.ts"
