@@ -34,6 +34,7 @@ import eu.kanade.core.util.addOrRemove
 import eu.kanade.core.util.insertSeparators
 import eu.kanade.domain.base.BasePreferences
 import eu.kanade.domain.entries.anime.interactor.GetAnimeAudioLanguage
+import eu.kanade.domain.entries.anime.interactor.SaveCustomAnimeInfo
 import eu.kanade.domain.entries.anime.interactor.SetAnimeAudioLanguage
 import eu.kanade.domain.entries.anime.interactor.SetAnimeAutoDownload
 import eu.kanade.domain.entries.anime.interactor.SetAnimeViewerFlags
@@ -130,7 +131,6 @@ import tachiyomi.domain.entries.anime.interactor.GetRelatedAnime
 import tachiyomi.domain.entries.anime.interactor.NetworkToLocalAnime
 import tachiyomi.domain.entries.anime.interactor.SetAnimeEpisodeFlags
 import tachiyomi.domain.entries.anime.interactor.SetAnimeSeasonFlags
-import tachiyomi.domain.entries.anime.interactor.SetCustomAnimeInfo
 import tachiyomi.domain.entries.anime.model.Anime
 import tachiyomi.domain.entries.anime.model.AnimeRelationGroup
 import tachiyomi.domain.entries.anime.model.AnimeUpdate
@@ -182,7 +182,7 @@ class AnimeViewModel(
     private val getAnimeAndEpisodesAndSeasons: GetAnimeWithEpisodesAndSeasons,
     // SY -->
     private val sourceManager: AnimeSourceManager,
-    private val setCustomAnimeInfo: SetCustomAnimeInfo,
+    private val saveCustomAnimeInfo: SaveCustomAnimeInfo,
     val networkToLocalAnime: NetworkToLocalAnime,
     private val getAnime: GetAnime,
     // SY <--
@@ -555,18 +555,17 @@ class AnimeViewModel(
             } else {
                 null
             }
-            setCustomAnimeInfo.set(
-                CustomAnimeInfo(
-                    state.anime.id,
-                    title?.trimOrNull(),
-                    author?.trimOrNull(),
-                    artist?.trimOrNull(),
-                    description?.trimOrNull(),
-                    genre,
-                    status.takeUnless { it == state.anime.ogStatus },
-                ),
+            val info = CustomAnimeInfo(
+                state.anime.id,
+                title?.trimOrNull(),
+                author?.trimOrNull(),
+                artist?.trimOrNull(),
+                description?.trimOrNull(),
+                genre,
+                status.takeUnless { it == state.anime.ogStatus },
             )
-            anime = anime.copy(lastUpdate = anime.lastUpdate + 1)
+            viewModelScope.launchNonCancellable { saveCustomAnimeInfo.await(state.anime, info) }
+            return
         }
 
         updateSuccessState { successState ->
