@@ -462,6 +462,46 @@ internal fun handleDeepLinkUri(rawUri: String, appState: DesktopAppState): Boole
     }
 }
 
+private val UNSUPPORTED_ANDROID_CLASS_PREFIXES = listOf(
+    "android/webkit/",
+    "android.webkit.",
+    "android/view/",
+    "android.view.",
+    "android/widget/",
+    "android.widget.",
+)
+
+private fun rootMissingClassMessage(throwable: Throwable): String {
+    var cur: Throwable? = throwable
+    var depth = 0
+    while (cur != null && depth < 8) {
+        if (cur is NoClassDefFoundError || cur is ClassNotFoundException) {
+            return cur.message?.trim().orEmpty().ifBlank { cur::class.java.simpleName }
+        }
+        cur = cur.cause
+        depth++
+    }
+    return throwable.message?.trim().orEmpty().ifBlank { throwable::class.java.simpleName }
+}
+
+private fun isNonFatalExtensionAndroidApiError(throwable: Throwable): Boolean {
+    val threadName = Thread.currentThread().name.orEmpty()
+    if (threadName.startsWith("AWT-EventQueue") || threadName == "main") return false
+    var cur: Throwable? = throwable
+    var depth = 0
+    while (cur != null && depth < 8) {
+        if (cur is NoClassDefFoundError || cur is ClassNotFoundException) {
+            val msg = cur.message.orEmpty()
+            if (UNSUPPORTED_ANDROID_CLASS_PREFIXES.any { msg.contains(it) }) {
+                return true
+            }
+        }
+        cur = cur.cause
+        depth++
+    }
+    return false
+}
+
 fun main(args: Array<String>) {
     val paths = AppPaths()
     paths.ensureDirectories()
@@ -471,6 +511,18 @@ fun main(args: Array<String>) {
     GlobalExceptionHandler.install(paths) { throwable ->
         val appState = activeAppState.get()
         if (appState != null) {
+            if (isNonFatalExtensionAndroidApiError(throwable)) {
+                runCatching {
+                    appState.showMessage(
+                        LocaleManager.trOrDefault(
+                            "desktop_ext_android_api_unsupported",
+                            "An extension tried to use an unavailable Android API (%s). See crash.log.",
+                            rootMissingClassMessage(throwable),
+                        ),
+                    )
+                }
+                return@install
+            }
             appState.reportCrash(throwable)
             runCatching {
                 appState.showMessage(

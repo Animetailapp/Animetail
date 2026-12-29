@@ -39,7 +39,7 @@ fun CrashScreen(
                 color = MaterialTheme.colorScheme.error,
             )
             Text(
-                text = stringResource(MR.strings.crash_screen_description),
+                text = stringResource(MR.strings.crash_screen_description, "Animetail"),
                 style = MaterialTheme.typography.bodyMedium,
             )
             Surface(
