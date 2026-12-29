@@ -244,7 +244,7 @@ fun GestureHandler(
                         startingPosition = viewModel.pos.value.toInt()
                         startingX = it.x
                         wasPlayerAlreadyPause = viewModel.paused.value
-                        viewModel.updateSeekPos(position)
+                        viewModel.updateSeekPos(viewModel.pos.value)
                         viewModel.updateIsSeeking(true)
                         if (swipeSeekLiveVideo) viewModel.pause()
                     },

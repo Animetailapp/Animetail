@@ -24,6 +24,7 @@ import tachiyomi.core.common.util.system.logcat
 import java.io.EOFException
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.LinkedBlockingQueue
@@ -301,7 +302,7 @@ class VideoCacheProxy(
             }
             if (length == null && start == 0L && range?.end == null && upstream.isWholeUnsizedBody()) {
                 val stream = unsizedStream(url, upstream, resource, onEndReached)
-                return newChunkedResponse(Response.Status.OK, contentType ?: DEFAULT_MIME_TYPE, tracked(stream))
+                return newChunkedResponse(Response.Status.OK, contentType ?: DEFAULT_MIME_TYPE, stream)
             }
             if (length == null) {
                 // Without a known length or range support the bytes can't be split into blocks.
