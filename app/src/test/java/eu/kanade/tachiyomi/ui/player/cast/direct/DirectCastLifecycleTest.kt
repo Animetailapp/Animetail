@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.ui.player.cast.direct
 
 import android.content.Context
+import eu.kanade.tachiyomi.ui.player.cast.direct.CastV2Protocol.PlayerState
 import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
 import io.mockk.mockk
 import kotlinx.coroutines.CancellationException
@@ -10,6 +11,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
@@ -195,6 +198,22 @@ class DirectCastLifecycleTest {
 
         assertEquals(1.5, receiver.speedChanges.last())
         assertEquals(1.5, receiver.actualSpeed)
+        session.disconnect()
+    }
+
+    @Test
+    fun `the answer to a command doesn't undo a newer status`() = withReceiver { receiver ->
+        val session = DirectCastSession.connect(LOCALHOST, receiver.port)
+        session.load("{}")
+
+        val pausing = launch(Dispatchers.Main) { session.pause() }
+        // Whoever paused is kept from reading the answer until the status after it is applied.
+        val busy = launch(Dispatchers.Main) {
+            runBlocking { session.state.first { it.media?.playerState == PlayerState.PAUSED } }
+        }
+        joinAll(pausing, busy)
+
+        assertEquals(PlayerState.PAUSED, session.state.value.media?.playerState)
         session.disconnect()
     }
 
