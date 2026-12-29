@@ -27,6 +27,7 @@ import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
 import android.media.AudioManager
 import android.net.Uri
+import android.os.SystemClock
 import android.provider.Settings
 import android.util.DisplayMetrics
 import android.view.inputmethod.InputMethodManager
@@ -100,6 +101,7 @@ import eu.kanade.tachiyomi.data.track.myanimelist.MyAnimeList
 import eu.kanade.tachiyomi.ui.player.cache.VideoCacheProxy
 import eu.kanade.tachiyomi.ui.player.cast.CastProgressSync
 import eu.kanade.tachiyomi.ui.player.cast.EpisodeProgressWrites
+import eu.kanade.tachiyomi.ui.player.controls.LIVE_SEEK_INTERVAL_MS
 import eu.kanade.tachiyomi.ui.player.controls.VideoZoom
 import eu.kanade.tachiyomi.ui.player.controls.components.IndexedSegment
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.HosterState
@@ -470,6 +472,15 @@ class PlayerViewModel(
 
     // Pair(startingPosition, seekAmount)
     val gestureSeekAmount = MutableStateFlow<Pair<Int, Int>?>(null)
+
+    @Volatile
+    private var isPreviewingSeekBar = false
+    private var resumeAfterSeekBarPreview = false
+    private var lastSeekBarPreviewAt = 0L
+
+    /** Whether a finger is moving through the video, by swiping or with the seek bar. */
+    private val isPreviewingVideo: Boolean
+        get() = gestureSeekAmount.value != null || isPreviewingSeekBar
 
     val sheetShown = MutableStateFlow(Sheets.None)
     val panelShown = MutableStateFlow(Panels.None)
@@ -962,8 +973,8 @@ class PlayerViewModel(
         // casting, the device's position is the one shown and saved.
         if (isCasting.value) return false
         if (!paused.value) forgetCastPosition()
-        // Swiping past the end isn't watching it: the episode would be marked as seen
-        if (gestureSeekAmount.value == null) onSecondReached(pos.toInt(), videoDuration.toInt())
+        // Moving past the end isn't watching it: the episode would be marked as seen
+        if (!isPreviewingVideo) onSecondReached(pos.toInt(), videoDuration.toInt())
         _pos.update { pos }
         return true
     }
@@ -1156,6 +1167,25 @@ class PlayerViewModel(
     fun previewSeek(position: Int) {
         val lastPosition = (duration.value.toInt() - PREVIEW_SEEK_END_MARGIN_SECONDS).coerceAtLeast(0)
         seekTo(position.coerceIn(0, lastPosition), precise = false)
+    }
+
+    /** Pauses the video and moves it along with the seek bar, until [endSeekBarPreview]. */
+    fun previewSeekBar(position: Float) {
+        if (!isPreviewingSeekBar) {
+            isPreviewingSeekBar = true
+            resumeAfterSeekBarPreview = !paused.value
+            pause()
+        }
+        val now = SystemClock.uptimeMillis()
+        if (now - lastSeekBarPreviewAt < LIVE_SEEK_INTERVAL_MS) return
+        lastSeekBarPreviewAt = now
+        previewSeek(position.toInt())
+    }
+
+    fun endSeekBarPreview() {
+        if (!isPreviewingSeekBar) return
+        isPreviewingSeekBar = false
+        if (resumeAfterSeekBarPreview) unpause()
     }
 
     fun changeBrightnessTo(
@@ -3482,8 +3512,8 @@ class PlayerViewModel(
         // Chapters and positions can still belong to the previous video while one is loading
         if (isLoadingEpisode.value) return
 
-        // Swiping through the opening or ending isn't watching it
-        if (gestureSeekAmount.value != null) return
+        // Moving through the opening or ending isn't watching it
+        if (isPreviewingVideo) return
 
         val action = chapterSkipPlanner.onPosition(
             episodeKey = currentEpisode.value?.id,
