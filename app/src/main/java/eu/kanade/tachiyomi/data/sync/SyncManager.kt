@@ -386,16 +386,12 @@ class SyncManager(
                     // Checks if the manga is in favorites and needs updating or adding
                     remoteManga.favorite -> {
                         if (localManga == null || isMangaDifferent(localManga, remoteManga)) {
-                            logcat(LogPriority.DEBUG, logTag) { "Adding to favorites: ${remoteManga.title}" }
                             favorites.add(remoteManga)
-                        } else {
-                            logcat(LogPriority.DEBUG, logTag) { "Already up-to-date favorite: ${remoteManga.title}" }
                         }
                     }
 
                     // Handle non-favorites
                     !remoteManga.favorite -> {
-                        logcat(LogPriority.DEBUG, logTag) { "Adding to non-favorites: ${remoteManga.title}" }
                         nonFavorites.add(remoteManga)
                     }
                 }
@@ -433,16 +429,12 @@ class SyncManager(
                     // Checks if the anime is in favorites and needs updating or adding
                     remoteAnime.favorite -> {
                         if (localAnime == null || isAnimeDifferent(localAnime, remoteAnime)) {
-                            logcat(LogPriority.DEBUG, logTag) { "Adding to favorites: ${remoteAnime.title}" }
                             favorites.add(remoteAnime)
-                        } else {
-                            logcat(LogPriority.DEBUG, logTag) { "Already up-to-date favorite: ${remoteAnime.title}" }
                         }
                     }
 
                     // Handle non-favorites
                     !remoteAnime.favorite -> {
-                        logcat(LogPriority.DEBUG, logTag) { "Adding to non-favorites: ${remoteAnime.title}" }
                         nonFavorites.add(remoteAnime)
                     }
                 }

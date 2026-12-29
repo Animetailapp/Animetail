@@ -66,7 +66,9 @@ fun WarningBanner(
  * Stacks the app state banners under the status bar. Only the topmost visible banner pads for the
  * status bar.
  *
- * @param libraryJobs running library updates, syncs, backups and restores; `null` hides their banner.
+ * @param progressBannerVisible whether the banner of the running library jobs shows.
+ * @param libraryJobs running library updates, syncs, backups and restores. Read only inside their banner, since
+ *   they report several times per second and the whole app lies below it.
  * @param onCancelLibraryJobs stops the running library updates and syncs.
  */
 @Composable
@@ -74,7 +76,8 @@ fun AppStateBanners(
     downloadedOnlyMode: Boolean,
     incognitoMode: Boolean,
     indexing: Boolean,
-    libraryJobs: LibraryJobState?,
+    progressBannerVisible: Boolean,
+    libraryJobs: () -> LibraryJobState,
     progressBannerStyle: ProgressBannerStyle,
     progressBannerExpanded: Boolean,
     onProgressBannerExpandedChange: (Boolean) -> Unit,
@@ -84,20 +87,16 @@ fun AppStateBanners(
     val density = LocalDensity.current
     val mainInsets = WindowInsets.statusBars
     val mainInsetsTop = mainInsets.getTop(density)
-    // The banner keeps the last running jobs while it slides away, instead of an empty state.
-    var lastRunningJobs by remember { mutableStateOf(LibraryJobState()) }
-    val runningJobs = libraryJobs?.takeUnless { it.isIdle }
-    LaunchedEffect(runningJobs) { runningJobs?.let { lastRunningJobs = it } }
 
     SubcomposeLayout(modifier = modifier) { constraints ->
         val progressPlaceable = subcompose(0) {
             AnimatedVisibility(
-                visible = runningJobs != null,
+                visible = progressBannerVisible,
                 enter = expandVertically(),
                 exit = shrinkVertically(),
             ) {
-                LibraryProgressBanner(
-                    state = runningJobs ?: lastRunningJobs,
+                RunningJobsBanner(
+                    libraryJobs = libraryJobs,
                     style = progressBannerStyle,
                     expanded = progressBannerExpanded,
                     onExpandedChange = onProgressBannerExpandedChange,
@@ -160,6 +159,29 @@ fun AppStateBanners(
             incognitoPlaceable.fastForEach { it.place(0, incognitoTop) }
         }
     }
+}
+
+/** Keeps the last running jobs while the banner slides away, instead of an empty state. */
+@Composable
+private fun RunningJobsBanner(
+    libraryJobs: () -> LibraryJobState,
+    style: ProgressBannerStyle,
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
+    onCancel: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val jobs = libraryJobs()
+    var lastRunningJobs by remember { mutableStateOf(jobs) }
+    LaunchedEffect(jobs) { if (!jobs.isIdle) lastRunningJobs = jobs }
+    LibraryProgressBanner(
+        state = if (jobs.isIdle) lastRunningJobs else jobs,
+        style = style,
+        expanded = expanded,
+        onExpandedChange = onExpandedChange,
+        onCancel = onCancel,
+        modifier = modifier,
+    )
 }
 
 @Composable

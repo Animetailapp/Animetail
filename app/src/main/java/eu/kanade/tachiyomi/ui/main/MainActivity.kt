@@ -50,6 +50,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -328,8 +329,9 @@ class MainActivity : BaseActivity() {
             val showProgressBanner by libraryPreferences.showProgressBanner.collectAsState()
             val progressBannerStyle by libraryPreferences.progressBannerStyle.collectAsState()
             val progressBannerExpanded by libraryPreferences.progressBannerExpanded.collectAsState()
-            val libraryJobs by libraryJobProgress.state.collectAsState()
-            val progressBannerVisible = showProgressBanner && !libraryJobs.isIdle
+            val libraryJobs = libraryJobProgress.state.collectAsState()
+            val libraryJobsRunning by remember { derivedStateOf { !libraryJobs.value.isIdle } }
+            val progressBannerVisible = showProgressBanner && libraryJobsRunning
 
             val isSystemInDarkTheme = isSystemInDarkTheme()
             val statusBarBackgroundColor = when {
@@ -393,7 +395,8 @@ class MainActivity : BaseActivity() {
                             downloadedOnlyMode = downloadOnly,
                             incognitoMode = incognito || incognitoAnime,
                             indexing = indexing || indexingAnime,
-                            libraryJobs = libraryJobs.takeIf { showProgressBanner },
+                            progressBannerVisible = progressBannerVisible,
+                            libraryJobs = libraryJobs::value,
                             progressBannerStyle = progressBannerStyle,
                             progressBannerExpanded = progressBannerExpanded,
                             onProgressBannerExpandedChange = libraryPreferences.progressBannerExpanded::set,
