@@ -55,6 +55,10 @@ class DirectCastSession private constructor(
     @Volatile
     private var lastRequestBeforeJoin = 0
 
+    /** The last request whose media status was applied in the order it arrived. */
+    @Volatile
+    private var lastAnsweredMediaRequest = 0
+
     private val transportId: String
         get() = _state.value.transportId ?: throw IllegalStateException("Cast receiver app not launched")
 
@@ -74,6 +78,7 @@ class DirectCastSession private constructor(
 
                 NS_MEDIA -> if (envelope.type == "MEDIA_STATUS") {
                     _state.update { it.onMediaStatus(CastV2Protocol.mediaStatuses(envelope.body), clock()) }
+                    envelope.requestId?.takeIf { it != 0 }?.let { lastAnsweredMediaRequest = it }
                 }
 
                 NS_CONNECTION -> if (envelope.type == "CLOSE" && message.sourceId == _state.value.transportId) {
@@ -96,6 +101,14 @@ class DirectCastSession private constructor(
 
     private fun CastV2Protocol.Envelope.predatesJoin(): Boolean = (requestId ?: 0) in 1..lastRequestBeforeJoin
 
+    // Whoever asked may wake up after newer statuses were applied, which its answer must not undo.
+    private fun applyMediaAnswer(answer: CastV2Protocol.Envelope) {
+        val statuses = CastV2Protocol.mediaStatuses(answer.body)
+        _state.update {
+            if ((answer.requestId ?: 0) <= lastAnsweredMediaRequest) it else it.onMediaStatus(statuses, clock())
+        }
+    }
+
     private fun release() {
         channel.close()
         scope.cancel()
@@ -116,9 +129,7 @@ class DirectCastSession private constructor(
 
         // Pick up media already playing when joining an existing session.
         val media = channel.request(app.transportId, NS_MEDIA) { CastV2Protocol.getMediaStatus(it) }
-        if (media.type == "MEDIA_STATUS") {
-            _state.update { it.onMediaStatus(CastV2Protocol.mediaStatuses(media.body), clock()) }
-        }
+        if (media.type == "MEDIA_STATUS") applyMediaAnswer(media)
         startStatusPolling()
     }
 
@@ -175,7 +186,7 @@ class DirectCastSession private constructor(
             CastV2Protocol.load(it, sessionId, loadRequest, playbackRate, startSeconds)
         }
         when (reply.type) {
-            "MEDIA_STATUS" -> _state.update { it.onMediaStatus(CastV2Protocol.mediaStatuses(reply.body), clock()) }
+            "MEDIA_STATUS" -> applyMediaAnswer(reply)
 
             else -> throw IOException(
                 "Cast receiver rejected the video (${reply.type}${reply.body["reason"]?.let { ": $it" } ?: ""})",
@@ -238,7 +249,7 @@ class DirectCastSession private constructor(
     private suspend fun mediaRequest(build: (Int) -> String) {
         val reply = channel.request(transportId, NS_MEDIA, build = build)
         if (reply.type == "MEDIA_STATUS") {
-            _state.update { it.onMediaStatus(CastV2Protocol.mediaStatuses(reply.body), clock()) }
+            applyMediaAnswer(reply)
         } else if (reply.type == "INVALID_REQUEST") {
             throw IOException("Cast receiver rejected the command: ${reply.body["reason"]}")
         }
