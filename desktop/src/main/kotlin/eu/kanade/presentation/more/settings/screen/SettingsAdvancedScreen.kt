@@ -37,6 +37,7 @@ import eu.kanade.presentation.more.settings.screen.debug.LogViewerScreen
 import eu.kanade.presentation.more.settings.screen.debug.WorkerInfoDialog
 import eu.kanade.presentation.more.settings.screen.debug.buildDebugInfoText
 import eu.kanade.presentation.more.settings.screen.player.rememberSwitchPref
+import eu.kanade.tachiyomi.util.CrashLogUtil
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -209,16 +210,16 @@ internal fun AdvancedSettingsPane(
             subtitle = stringRes("pref_dump_crash_logs_summary", "Saves error logs to a file"),
             icon = Icons.Default.BugReport,
             onClick = {
-                val info = buildDebugInfoText(appState)
-                val target = File(appState.paths.logsDir, "animetail-dump-${System.currentTimeMillis()}.log")
-                runCatching {
-                    target.parentFile?.mkdirs()
-                    val crash = if (crashLogFile.isFile) crashLogFile.readText(Charsets.UTF_8) else ""
-                    target.writeText(info + "\n\n" + crash, Charsets.UTF_8)
-                }.onSuccess {
-                    appState.showMessage(target.name)
-                }.onFailure { err ->
-                    appState.showMessage("Error: ${err.message}")
+                scope.launch {
+                    runCatching {
+                        withContext(Dispatchers.IO) {
+                            CrashLogUtil(appState.paths.logsDir).dumpLogs()
+                        }
+                    }.onSuccess { target ->
+                        appState.showMessage(target.name)
+                    }.onFailure { err ->
+                        appState.showMessage("Error: ${err.message}")
+                    }
                 }
             },
         ),
