@@ -382,6 +382,33 @@ class PlayerViewModel(
     val isLoadingTracks = MutableStateFlow(true)
     val isCasting = MutableStateFlow(false)
 
+    /** Drives the cast receiver; while casting, the playback controls go here instead of to mpv. */
+    interface CastRemote {
+        fun play()
+        fun pause()
+        fun seekTo(positionSeconds: Double)
+        fun seekBy(offsetSeconds: Int)
+
+        /** Turns the receiver up or down by [delta] of its full volume. */
+        fun stepVolume(delta: Float)
+    }
+
+    var castRemote: CastRemote? = null
+
+    private val activeCastRemote: CastRemote? get() = castRemote?.takeIf { isCasting.value }
+
+    /** Mirrors the receiver's play state so the play/pause button shows what the TV is doing. */
+    fun onCastPlayingChanged(playing: Boolean) {
+        _paused.update { !playing }
+    }
+
+    /**
+     * Hands playback back to the phone. The local player was held paused while casting and the
+     * button mirrored the receiver, so it stays paused at the receiver's position and the button
+     * shows that, instead of claiming to play over a paused player.
+     */
+    fun onCastEnded() = pause()
+
     private val _hosterList = MutableStateFlow<List<Hoster>>(emptyList())
     val hosterList = _hosterList.asStateFlow()
     private val _isLoadingHosters = MutableStateFlow(true)
@@ -1052,7 +1079,13 @@ class PlayerViewModel(
         }
     }
 
+    /** The user's play/pause toggle. Lifecycle pauses call [pause] directly and stay local. */
     fun pauseUnpause() {
+        activeCastRemote?.let {
+            if (paused.value) it.play() else it.pause()
+            _paused.update { paused -> !paused }
+            return
+        }
         if (paused.value) {
             unpause()
         } else {
@@ -1060,12 +1093,15 @@ class PlayerViewModel(
         }
     }
 
+    /** Pauses the phone; while casting the button keeps showing what the receiver does. */
     fun pause() {
         mpv.setPropertyBoolean("pause", true)
-        _paused.update { true }
+        if (!isCasting.value) _paused.update { true }
     }
 
+    /** Plays on the phone, which stays paused while casting, whatever asks for it: a closed dialog, a gesture. */
     fun unpause() {
+        if (isCasting.value) return
         mpv.setPropertyBoolean("pause", false)
         _paused.update { false }
     }
@@ -1151,26 +1187,37 @@ class PlayerViewModel(
     }
 
     fun seekBy(offset: Int, precise: Boolean = false) {
+        activeCastRemote?.let { return it.seekBy(offset) }
         forgetCastPosition()
         earlyEndDetector.onSeekRequested()
         mpv.command("seek", offset.toString(), if (precise) "relative+exact" else "relative")
     }
 
     fun seekTo(position: Int, precise: Boolean = true) {
+        activeCastRemote?.let { return it.seekTo(position.coerceAtLeast(0).toDouble()) }
+        seekLocally(position, precise)
+    }
+
+    private fun seekLocally(position: Int, precise: Boolean = true) {
         if (position !in 0..(mpv.getPropertyInt("duration") ?: 0)) return
         forgetCastPosition()
         earlyEndDetector.onSeekRequested()
         mpv.command("seek", position.toString(), if (precise) "absolute" else "absolute+keyframes")
     }
 
-    /** Shows the frame near [position] while the user is still swiping; reaching the end would start the next episode. */
+    /**
+     * Shows the frame near [position] while the user is still swiping; reaching the end would start the next episode.
+     * While casting only the final seek goes to the receiver, which can't follow one every few frames.
+     */
     fun previewSeek(position: Int) {
+        if (isCasting.value) return
         val lastPosition = (duration.value.toInt() - PREVIEW_SEEK_END_MARGIN_SECONDS).coerceAtLeast(0)
         seekTo(position.coerceIn(0, lastPosition), precise = false)
     }
 
     /** Pauses the video and moves it along with the seek bar, until [endSeekBarPreview]. */
     fun previewSeekBar(position: Float) {
+        if (isCasting.value) return
         if (!isPreviewingSeekBar) {
             isPreviewingSeekBar = true
             resumeAfterSeekBarPreview = !paused.value
@@ -1200,6 +1247,7 @@ class PlayerViewModel(
 
     val maxVolume: Int get() = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
     fun changeVolumeBy(change: Int) {
+        activeCastRemote?.let { return it.stepVolume(change.toFloat() / maxVolume) }
         val mpvVolume = mpv.getPropertyInt("volume") ?: 100
         if (volumeBoostCap > 0 && currentVolume.value == maxVolume) {
             if (mpvVolume == 100 && change < 0) changeVolumeTo(currentVolume.value + change)
@@ -1636,7 +1684,8 @@ class PlayerViewModel(
         logcat { "Reanudando el video local desde: $lastPosition segundos" }
 
         if (lastPosition > 0) {
-            seekTo(lastPosition.toInt()) // Mueve el reproductor local a la última posición
+            // The local player, not the receiver: the cast is ending while this runs.
+            seekLocally(lastPosition.toInt())
         }
     }
 

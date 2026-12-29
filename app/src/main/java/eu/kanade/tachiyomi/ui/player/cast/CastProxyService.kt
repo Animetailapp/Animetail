@@ -41,6 +41,8 @@ class CastProxyService : Service() {
 
         fun start(context: Context) {
             val appContext = context.applicationContext
+            // A direct session has CastSessionService, which does the same under its own notification.
+            if (appContext.appGraph.directCastController.session.value != null) return
             runCatching {
                 ContextCompat.startForegroundService(appContext, Intent(appContext, CastProxyService::class.java))
             }.onFailure { e ->

@@ -168,7 +168,8 @@ class DirectCastController(
                 }
                 _session.value = session
                 discovery.stop()
-                CastProxyService.start(appContext)
+                // CastSessionService keeps the app awake for this session, with its own notification.
+                CastProxyService.stop(appContext)
                 scope.launch {
                     val ended = session.awaitEnd()
                     logcat(LogPriority.INFO) { "Direct cast session ended: ${ended.endReason}" }

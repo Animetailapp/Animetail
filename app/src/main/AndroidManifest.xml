@@ -396,6 +396,11 @@
             android:foregroundServiceType="mediaPlayback" />
 
         <service
+            android:name=".ui.player.cast.CastSessionService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+
+        <service
             android:name=".ui.player.cast.CastProxyService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
