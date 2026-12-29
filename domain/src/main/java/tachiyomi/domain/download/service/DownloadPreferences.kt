@@ -149,6 +149,9 @@ class DownloadPreferences(
 
     val downloadSpeedLimit: Preference<Int> = preferenceStore.getInt("download_speed_limit", 0)
 
+    /** In KiB/s for all episode downloads together, 0 for no limit. */
+    val episodeDownloadSpeedLimit: Preference<Int> = preferenceStore.getInt("episode_download_speed_limit", 0)
+
     val parallelSourceLimit: Preference<Int> = preferenceStore.getInt("download_parallel_source_limit", 5)
     val parallelPageLimit: Preference<Int> = preferenceStore.getInt("download_parallel_page_limit", 5)
 

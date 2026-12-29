@@ -393,6 +393,7 @@
   <string name="pref_parallel_downloads_any_source">Descargar en paralelo de cualquier fuente</string>
   <string name="pref_download_retry_fresh_link">Reintentar descargas con un enlace nuevo</string>
   <string name="pref_download_retry_fresh_link_summary">Si el enlace de un servidor falla, por ejemplo porque venció, se pide uno nuevo al mismo servidor una vez antes de probar otro servidor</string>
+  <string name="pref_episode_download_speed_limit">Límite de velocidad de descarga de episodios</string>
   <string name="pref_download_read_ahead">Descargar por adelantado con varias conexiones</string>
   <string name="pref_download_read_ahead_summary">Baja las siguientes partes del episodio a la vez, lo que acelera los servidores que son lentos por conexión, como MP4Upload. Desactívalo si un servidor rechaza varias conexiones</string>
   <string name="pref_download_resume_interrupted">Reanudar descargas de episodios interrumpidas</string>

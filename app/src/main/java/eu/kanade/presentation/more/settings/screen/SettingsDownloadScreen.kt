@@ -49,6 +49,7 @@ import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
+import tachiyomi.core.common.preference.Preference as PreferenceData
 
 @Serializable
 data object SettingsDownloadScreen : SearchableSettings {
@@ -66,23 +67,7 @@ data object SettingsDownloadScreen : SearchableSettings {
         val allAnimeCategories by getAnimeCategories.subscribe().collectAsState(initial = emptyList())
         val downloadPreferences = remember { context.appGraph.downloadPreferences }
         val basePreferences = remember { context.appGraph.basePreferences }
-        val speedLimit by downloadPreferences.downloadSpeedLimit.collectAsState()
         val parallelAnySource by downloadPreferences.parallelDownloadsAnySource.collectAsState()
-        var currentSpeedLimit by remember { mutableIntStateOf(speedLimit) }
-        var showDownloadLimitDialog by rememberSaveable { mutableStateOf(false) }
-        if (showDownloadLimitDialog) {
-            DownloadLimitDialog(
-                initialValue = currentSpeedLimit,
-                onDismissRequest = { showDownloadLimitDialog = false },
-                onValueChanged = {
-                    currentSpeedLimit = it
-                },
-                onConfirm = {
-                    downloadPreferences.downloadSpeedLimit.set(currentSpeedLimit)
-                    showDownloadLimitDialog = false
-                },
-            )
-        }
         return listOf(
             Preference.PreferenceItem.SwitchPreference(
                 preference = downloadPreferences.downloadOnlyOverWifi,
@@ -93,14 +78,13 @@ data object SettingsDownloadScreen : SearchableSettings {
                     true
                 },
             ),
-            Preference.PreferenceItem.TextPreference(
+            getSpeedLimitPreference(
+                preference = downloadPreferences.downloadSpeedLimit,
                 title = stringResource(AYMR.strings.download_speed_limit),
-                subtitle = if (speedLimit == 0) {
-                    stringResource(MR.strings.off)
-                } else {
-                    "$speedLimit KiB/s"
-                },
-                onClick = { showDownloadLimitDialog = true },
+            ),
+            getSpeedLimitPreference(
+                preference = downloadPreferences.episodeDownloadSpeedLimit,
+                title = stringResource(TLMR.strings.pref_episode_download_speed_limit),
             ),
             Preference.PreferenceItem.SwitchPreference(
                 preference = downloadPreferences.saveChaptersAsCBZ,
@@ -542,7 +526,38 @@ data object SettingsDownloadScreen : SearchableSettings {
     }
 
     @Composable
+    private fun getSpeedLimitPreference(
+        preference: PreferenceData<Int>,
+        title: String,
+    ): Preference.PreferenceItem.TextPreference {
+        val speedLimit by preference.collectAsState()
+        var editedLimit by remember { mutableIntStateOf(speedLimit) }
+        var showDialog by rememberSaveable { mutableStateOf(false) }
+        if (showDialog) {
+            DownloadLimitDialog(
+                title = title,
+                initialValue = editedLimit,
+                onDismissRequest = { showDialog = false },
+                onValueChanged = { editedLimit = it },
+                onConfirm = {
+                    preference.set(editedLimit)
+                    showDialog = false
+                },
+            )
+        }
+        return Preference.PreferenceItem.TextPreference(
+            title = title,
+            subtitle = if (speedLimit == 0) stringResource(MR.strings.off) else "$speedLimit KiB/s",
+            onClick = {
+                editedLimit = speedLimit
+                showDialog = true
+            },
+        )
+    }
+
+    @Composable
     private fun DownloadLimitDialog(
+        title: String,
         initialValue: Int,
         onDismissRequest: () -> Unit,
         onValueChanged: (newValue: Int) -> Unit,
@@ -550,7 +565,7 @@ data object SettingsDownloadScreen : SearchableSettings {
     ) {
         AlertDialog(
             onDismissRequest = onDismissRequest,
-            title = { Text(stringResource(AYMR.strings.download_speed_limit)) },
+            title = { Text(title) },
             text = {
                 Column {
                     Row(
@@ -561,7 +576,7 @@ data object SettingsDownloadScreen : SearchableSettings {
                         horizontalArrangement = Arrangement.SpaceEvenly,
                     ) {
                         OutlinedNumericChooser(
-                            label = stringResource(AYMR.strings.download_speed_limit),
+                            label = title,
                             placeholder = "0",
                             suffix = "KiB/s",
                             value = initialValue,
