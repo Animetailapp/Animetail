@@ -791,6 +791,11 @@
     <string name="pref_library_progress_banner">Show progress banner</string>
     <string name="pref_library_progress_banner_summary">Shows library updates and syncs at the top of the app</string>
     <string name="pref_library_progress_banner_style">Progress banner style</string>
+    <string name="pref_delay_jobs_on_app_start">Prioritize app loading</string>
+    <string name="pref_delay_jobs_on_app_start_summary">Automatic updates, syncs and backups start once the app has finished loading</string>
+    <string name="pref_automatic_jobs_mode">Automatic task execution</string>
+    <string name="automatic_jobs_queued">Queued (one at a time)</string>
+    <string name="automatic_jobs_simultaneous">Simultaneous (all at once)</string>
     <string name="progress_banner_simple">Simple</string>
     <string name="progress_banner_detailed">Detailed</string>
     <string name="progress_banner_show_details">Show details</string>

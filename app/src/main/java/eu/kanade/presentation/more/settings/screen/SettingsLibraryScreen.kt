@@ -36,6 +36,7 @@ import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.library.anime.model.AnimeGroupLibraryMode
 import tachiyomi.domain.library.manga.model.MangaGroupLibraryMode
 import tachiyomi.domain.library.service.LibraryPreferences
+import tachiyomi.domain.library.service.LibraryPreferences.AutomaticJobsMode
 import tachiyomi.domain.library.service.LibraryPreferences.Companion.DEVICE_CHARGING
 import tachiyomi.domain.library.service.LibraryPreferences.Companion.DEVICE_NETWORK_NOT_METERED
 import tachiyomi.domain.library.service.LibraryPreferences.Companion.DEVICE_ONLY_ON_WIFI
@@ -382,6 +383,19 @@ data object SettingsLibraryScreen : SearchableSettings {
                     ),
                     title = stringResource(TLMR.strings.pref_library_progress_banner_style),
                     enabled = showProgressBanner,
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = libraryPreferences.delayJobsOnAppStart,
+                    title = stringResource(TLMR.strings.pref_delay_jobs_on_app_start),
+                    subtitle = stringResource(TLMR.strings.pref_delay_jobs_on_app_start_summary),
+                ),
+                Preference.PreferenceItem.ListPreference(
+                    preference = libraryPreferences.automaticJobsMode,
+                    entries = mapOf(
+                        AutomaticJobsMode.QUEUED to stringResource(TLMR.strings.automatic_jobs_queued),
+                        AutomaticJobsMode.SIMULTANEOUS to stringResource(TLMR.strings.automatic_jobs_simultaneous),
+                    ),
+                    title = stringResource(TLMR.strings.pref_automatic_jobs_mode),
                 ),
             ),
         )
