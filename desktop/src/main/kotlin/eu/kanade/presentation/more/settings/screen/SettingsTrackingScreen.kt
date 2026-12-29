@@ -23,6 +23,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.animetail.desktop.core.AppSettings
+import com.animetail.desktop.core.DesktopAutoTrackState
+import com.animetail.desktop.i18n.LocalStrings
 import com.animetail.desktop.i18n.stringRes
 import com.animetail.desktop.ui.DesktopAppState
 import eu.kanade.presentation.more.settings.Preference
@@ -31,7 +33,10 @@ import eu.kanade.presentation.more.settings.screen.player.rememberSwitchPref
 import eu.kanade.tachiyomi.data.track.Tracker
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.ui.setting.track.TrackLoginActivity
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.Request
 
 private sealed interface TrackerSettingsDialog {
     data class Credentials(val tracker: Tracker, val userLabel: String) : TrackerSettingsDialog
@@ -137,6 +142,9 @@ internal fun TrackersSettingsPane(
         ),
     )
 
+    val autoTrackEntries = DesktopAutoTrackState.entries.associateWith {
+        stringRes(it.stringKey, it.fallback)
+    }
     val items = listOf(
         rememberSwitchPref(
             key = "pref_auto_update_manga_sync",
@@ -156,11 +164,21 @@ internal fun TrackersSettingsPane(
             title = stringRes("pref_show_next_episode_airing_time", "Show next episode airing time"),
             onSet = { v -> appState.settingsStore.update { it.copy(libraryExtra = it.libraryExtra.copy(showNextEpisodeAiringTime = v)) } },
         ),
-        rememberSwitchPref(
-            key = "pref_auto_update_manga_on_mark_read",
-            checked = settings.autoUpdateMangaOnMarkRead,
+        Preference.PreferenceItem.ListPreference(
+            value = settings.autoUpdateTrackOnMarkReadState,
+            entries = autoTrackEntries,
             title = stringRes("pref_auto_update_manga_on_mark_read", "Update progress when marked read/watched"),
-            onSet = { v -> appState.settingsStore.update { it.copy(libraryExtra = it.libraryExtra.copy(autoUpdateMangaOnMarkRead = v)) } },
+            onValueChanged = { state ->
+                appState.settingsStore.update {
+                    it.copy(
+                        libraryExtra = it.libraryExtra.copy(
+                            autoUpdateTrackOnMarkReadState = state,
+                            autoUpdateMangaOnMarkRead = state == DesktopAutoTrackState.ALWAYS,
+                        ),
+                    )
+                }
+                true
+            },
         ),
         rememberSwitchPref(
             key = "pref_tracking_sync_enhanced",
@@ -356,8 +374,13 @@ private fun TmdbApiKeyDialog(
     currentKey: String,
     onDismiss: () -> Unit,
 ) {
+    val scope = rememberCoroutineScope()
+    val strings = LocalStrings.current
     var apiKey by remember { mutableStateOf(currentKey) }
+    var processing by remember { mutableStateOf(false) }
     val loginSuccessMsg = stringRes("login_success", "Logged in")
+    val loginErrorMsg = strings.getOrDefault("login_error", "Login failed")
+    val logoutSuccessMsg = stringRes("logout_success", "Logged out")
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringRes("login_title", "Log in to %s", tracker.name)) },
@@ -365,27 +388,67 @@ private fun TmdbApiKeyDialog(
             OutlinedTextField(
                 value = apiKey,
                 onValueChange = { apiKey = it },
-                label = { Text("TMDB API Key (v3)") },
+                label = { Text(stringRes("pref_sync_api_key", "TMDB API Key (v3)")) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
         },
         confirmButton = {
             Button(
-                enabled = apiKey.isNotBlank(),
+                enabled = !processing && apiKey.isNotBlank(),
                 onClick = {
                     val clean = apiKey.trim()
-                    appState.settingsStore.update {
-                        it.copy(appExtra = it.appExtra.copy(tmdbApiKey = clean), enableTmdb = clean.isNotBlank())
+                    scope.launch {
+                        processing = true
+                        val ok = runCatching {
+                            withContext(Dispatchers.IO) {
+                                val req = Request.Builder()
+                                    .url("https://api.themoviedb.org/3/configuration?api_key=$clean")
+                                    .get()
+                                    .build()
+                                appState.networkHelper.client.newCall(req).execute().use { resp ->
+                                    resp.isSuccessful && resp.body.string().contains("images")
+                                }
+                            }
+                        }.getOrDefault(false)
+                        if (ok) {
+                            appState.settingsStore.update {
+                                it.copy(appExtra = it.appExtra.copy(tmdbApiKey = clean), enableTmdb = true)
+                            }
+                            appState.refreshHomeTrends()
+                            appState.showMessage(loginSuccessMsg)
+                            onDismiss()
+                        } else {
+                            appState.showMessage(loginErrorMsg)
+                        }
+                        processing = false
                     }
-                    appState.refreshHomeTrends()
-                    appState.showMessage(loginSuccessMsg)
-                    onDismiss()
                 },
-            ) { Text(stringRes("action_save", "Save")) }
+            ) {
+                Text(stringRes(if (processing) "loading" else "action_save", if (processing) "Loading..." else "Save"))
+            }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringRes("action_cancel", "Cancel")) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (currentKey.isNotBlank()) {
+                    TextButton(
+                        onClick = {
+                            appState.settingsStore.update {
+                                it.copy(appExtra = it.appExtra.copy(tmdbApiKey = ""), enableTmdb = false)
+                            }
+                            tracker.logout()
+                            appState.showMessage(logoutSuccessMsg)
+                            onDismiss()
+                        },
+                    ) {
+                        Text(
+                            stringRes("action_delete", "Delete"),
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+                TextButton(onClick = onDismiss) { Text(stringRes("action_cancel", "Cancel")) }
+            }
         },
     )
 }
