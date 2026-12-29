@@ -971,8 +971,16 @@ fun EmbeddedPlayerScreen(
             )
             addMouseMotionListener(
                 object : MouseMotionAdapter() {
+                    private var lastScreenX = Int.MIN_VALUE
+                    private var lastScreenY = Int.MIN_VALUE
+
                     override fun mouseMoved(e: MouseEvent) {
-                        registerActivity()
+                        val moved = lastScreenX == Int.MIN_VALUE ||
+                            kotlin.math.abs(e.xOnScreen - lastScreenX) > 2 ||
+                            kotlin.math.abs(e.yOnScreen - lastScreenY) > 2
+                        lastScreenX = e.xOnScreen
+                        lastScreenY = e.yOnScreen
+                        if (moved) registerActivity()
                     }
                 },
             )
