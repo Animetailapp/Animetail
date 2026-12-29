@@ -39,6 +39,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.animetail.desktop.core.AppSettings
+import com.animetail.desktop.core.DesktopSyncServiceType
 import com.animetail.desktop.data.BackupManager
 import com.animetail.desktop.data.BackupOptions
 import com.animetail.desktop.data.BackupPreview
@@ -292,241 +293,352 @@ internal fun DataSettingsPane(
     val syncGdriveLabel = stringRes("desktop_sync_gdrive_now", "Sync with Google Drive")
     val purgeGdriveLabel = stringRes("pref_google_drive_purge_sync_data", "Clear Sync Data from Google Drive")
 
-    val items = listOf(
-        Preference.PreferenceItem.TextPreference(
-            title = stringRes("pref_storage_location", "Storage location"),
-            subtitle = appState.downloadManager.downloadRootDir().absolutePath,
-            onClick = {
-                pickDirectoryAsync("Downloads") { dir ->
-                    if (dir != null) {
-                        appState.settingsStore.update { it.copy(downloadDir = dir.absolutePath) }
+    val backupInfoText = stringRes(
+        "backup_info",
+        "You should keep copies of backups in other places as well. Backups may contain sensitive data including any stored passwords; be careful if sharing.",
+    )
+    val lastBackupTsText = if (settings.lastAutoBackupTimestamp > 0L) {
+        formatRelativeDateTime(settings.lastAutoBackupTimestamp, settings)
+    } else {
+        autoBackups.firstOrNull()?.let { formatRelativeDateTime(it.lastModified(), settings) }
+            ?: stringRes("none", "Never")
+    }
+    val lastBackupInfoText = stringRes("last_auto_backup_info", "Last automatically backed up: %s", lastBackupTsText)
+    val lastSyncTsText = if (settings.lastSyncTimestamp > 0L) {
+        formatRelativeDateTime(settings.lastSyncTimestamp, settings)
+    } else {
+        stringRes("none", "Never")
+    }
+    val syncServiceEntries = DesktopSyncServiceType.entries.associateWith {
+        stringRes(it.stringKey, it.fallback)
+    }
+    val activeSyncService = when {
+        settings.syncService != DesktopSyncServiceType.NONE -> settings.syncService
+        settings.syncYomiUrl.isNotBlank() && settings.syncYomiApiKey.isNotBlank() -> DesktopSyncServiceType.SYNCYOMI
+        settings.googleDriveToken.isNotBlank() -> DesktopSyncServiceType.GOOGLE_DRIVE
+        else -> DesktopSyncServiceType.NONE
+    }
+    val syncServiceItems = buildList<Preference.PreferenceItem<*>> {
+        add(
+            Preference.PreferenceItem.ListPreference(
+                value = activeSyncService,
+                entries = syncServiceEntries,
+                title = stringRes("pref_sync_service", "Service"),
+                onValueChanged = { service ->
+                    appState.settingsStore.update {
+                        it.copy(appExtra = it.appExtra.copy(syncService = service))
                     }
-                }
-            },
-        ),
-        Preference.PreferenceItem.InfoPreference(
-            stringRes(
-                "pref_storage_location_info",
-                "Used for automatic backups, chapter downloads, and local source.",
+                    true
+                },
             ),
-        ),
-        Preference.PreferenceGroup(
-            title = stringRes("label_backup", "Backup and restore"),
-            preferenceItems = backupItems,
-        ),
-        Preference.PreferenceGroup(
-            title = stringRes("export", "Export"),
-            preferenceItems = exportGroupItems,
-        ),
-        Preference.PreferenceGroup(
-            title = stringRes("pref_sync_service_category", "SyncYomi"),
-            preferenceItems = listOf(
-                Preference.PreferenceItem.EditTextPreference(
-                    value = settings.syncYomiUrl,
-                    title = stringRes("pref_sync_host", "Host URL"),
-                    subtitle = settings.syncYomiUrl.ifBlank { "http://localhost:8282" },
-                    canBeBlank = true,
-                    onValueChanged = { v ->
-                        appState.settingsStore.update {
-                            it.copy(appExtra = it.appExtra.copy(syncYomiUrl = v.trim().trimEnd('/')))
-                        }
-                        true
-                    },
-                ),
-                Preference.PreferenceItem.EditTextPreference(
-                    value = settings.syncYomiApiKey,
-                    title = stringRes("pref_sync_api_key", "API Key"),
-                    subtitle = if (settings.syncYomiApiKey.isNotBlank()) "••••••" else "",
-                    canBeBlank = true,
-                    onValueChanged = { v ->
-                        appState.settingsStore.update {
-                            it.copy(appExtra = it.appExtra.copy(syncYomiApiKey = v.trim()))
-                        }
-                        true
-                    },
-                ),
-                Preference.PreferenceItem.EditTextPreference(
-                    value = settings.syncDeviceName,
-                    title = stringRes("desktop_sync_device_name", "Device name"),
-                    subtitle = settings.syncDeviceName.ifBlank { "Animetail Desktop" },
-                    canBeBlank = true,
-                    onValueChanged = { v ->
-                        appState.settingsStore.update {
-                            it.copy(
-                                appExtra = it.appExtra.copy(
-                                    syncDeviceName = v.trim().ifBlank { "Animetail Desktop" },
-                                ),
-                            )
-                        }
-                        true
-                    },
-                ),
-                Preference.PreferenceItem.ListPreference(
-                    value = settings.syncIntervalMinutes,
-                    entries = syncIntervalEntries,
-                    title = stringRes("pref_sync_interval", "Sync interval"),
-                    onValueChanged = { m ->
-                        appState.settingsStore.update {
-                            it.copy(appExtra = it.appExtra.copy(syncIntervalMinutes = m))
-                        }
-                        true
-                    },
-                ),
-                Preference.PreferenceItem.TextPreference(
-                    title = stringRes("pref_sync_options", "Sync trigger options"),
-                    subtitle = "$enabledTriggerCount / 7",
-                    onClick = { showSyncTriggersDialog = true },
-                ),
-                Preference.PreferenceItem.TextPreference(
-                    title = stringRes("pref_sync_now", "Sync now"),
-                    subtitle = stringRes("pref_sync_now_subtitle", "Trigger SyncYomi synchronization immediately"),
-                    icon = Icons.Default.Sync,
-                    onClick = { appState.launchSyncYomiNow() },
-                ),
-            ),
-        ),
-        Preference.PreferenceGroup(
-            title = "Google Drive Sync",
-            preferenceItems = listOf(
-                Preference.PreferenceItem.CustomPreference(
-                    title = "gdrive_sync",
-                    content = {
-                        Column(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            var gdriveTokenInput by remember { mutableStateOf("") }
-                            TrackerStatusRow(
-                                settings.googleDriveEmail.ifBlank {
-                                    if (settings.googleDriveToken.isNotBlank()) "Google Drive" else null
-                                },
-                            ) {
-                                appState.settingsStore.update {
-                                    it.copy(appExtra = it.appExtra.copy(googleDriveToken = "", googleDriveEmail = ""))
-                                }
+        )
+        when (activeSyncService) {
+            DesktopSyncServiceType.NONE -> Unit
+            DesktopSyncServiceType.SYNCYOMI -> {
+                add(
+                    Preference.PreferenceItem.EditTextPreference(
+                        value = settings.syncYomiUrl,
+                        title = stringRes("pref_sync_host", "Host URL"),
+                        subtitle = stringRes("pref_sync_host_summ", settings.syncYomiUrl.ifBlank { "http://localhost:8282" }),
+                        canBeBlank = true,
+                        onValueChanged = { v ->
+                            appState.settingsStore.update {
+                                it.copy(appExtra = it.appExtra.copy(syncYomiUrl = v.trim().trimEnd('/')))
                             }
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                OutlinedTextField(
-                                    value = gdriveTokenInput,
-                                    onValueChange = { gdriveTokenInput = it },
-                                    label = { Text("Google Drive $oauthLabel ($apiKeyLabel)") },
-                                    singleLine = true,
-                                    visualTransformation = PasswordVisualTransformation(),
-                                    modifier = Modifier.weight(1f),
-                                )
-                                Button(
-                                    enabled = gdriveTokenInput.isNotBlank(),
-                                    onClick = {
-                                        val tok = gdriveTokenInput.trim()
-                                        gdriveTokenInput = ""
-                                        appState.settingsStore.update {
-                                            it.copy(appExtra = it.appExtra.copy(googleDriveToken = tok))
-                                        }
-                                        scope.launch {
-                                            appState.gdriveSyncService.fetchAccountEmail(tok)
-                                                .onSuccess { email ->
-                                                    appState.settingsStore.update {
-                                                        it.copy(appExtra = it.appExtra.copy(googleDriveEmail = email))
-                                                    }
-                                                    appState.showMessage("Google Drive: $email")
-                                                }
-                                                .onFailure {
-                                                    appState.showMessage(savedMsg)
-                                                }
-                                        }
-                                    },
-                                ) { Text(stringRes("action_save", "Save")) }
+                            true
+                        },
+                    ),
+                )
+                add(
+                    Preference.PreferenceItem.EditTextPreference(
+                        value = settings.syncYomiApiKey,
+                        title = stringRes("pref_sync_api_key", "API Key"),
+                        subtitle = if (settings.syncYomiApiKey.isNotBlank()) "••••••" else stringRes("pref_sync_api_key_summ", ""),
+                        canBeBlank = true,
+                        onValueChanged = { v ->
+                            appState.settingsStore.update {
+                                it.copy(appExtra = it.appExtra.copy(syncYomiApiKey = v.trim()))
                             }
-                            Button(
-                                onClick = { appState.launchGoogleDriveSyncNow() },
-                                enabled = settings.googleDriveToken.isNotBlank(),
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Icon(Icons.Default.Sync, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Text(syncGdriveLabel)
-                            }
-                            if (settings.googleDriveToken.isNotBlank()) {
-                                OutlinedButton(
-                                    onClick = { showPurgeGDriveDialog = true },
-                                    colors = ButtonDefaults.outlinedButtonColors(
-                                        contentColor = MaterialTheme.colorScheme.error,
+                            true
+                        },
+                    ),
+                )
+                add(
+                    Preference.PreferenceItem.EditTextPreference(
+                        value = settings.syncDeviceName,
+                        title = stringRes("desktop_sync_device_name", "Device name"),
+                        subtitle = settings.syncDeviceName.ifBlank { "Animetail Desktop" },
+                        canBeBlank = true,
+                        onValueChanged = { v ->
+                            appState.settingsStore.update {
+                                it.copy(
+                                    appExtra = it.appExtra.copy(
+                                        syncDeviceName = v.trim().ifBlank { "Animetail Desktop" },
                                     ),
+                                )
+                            }
+                            true
+                        },
+                    ),
+                )
+            }
+            DesktopSyncServiceType.GOOGLE_DRIVE -> {
+                add(
+                    Preference.PreferenceItem.CustomPreference(
+                        title = "gdrive_sync",
+                        content = {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                var gdriveTokenInput by remember { mutableStateOf("") }
+                                TrackerStatusRow(
+                                    settings.googleDriveEmail.ifBlank {
+                                        if (settings.googleDriveToken.isNotBlank()) "Google Drive" else null
+                                    },
+                                ) {
+                                    appState.settingsStore.update {
+                                        it.copy(appExtra = it.appExtra.copy(googleDriveToken = "", googleDriveEmail = ""))
+                                    }
+                                }
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    OutlinedTextField(
+                                        value = gdriveTokenInput,
+                                        onValueChange = { gdriveTokenInput = it },
+                                        label = { Text("Google Drive $oauthLabel ($apiKeyLabel)") },
+                                        singleLine = true,
+                                        visualTransformation = PasswordVisualTransformation(),
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Button(
+                                        enabled = gdriveTokenInput.isNotBlank(),
+                                        onClick = {
+                                            val tok = gdriveTokenInput.trim()
+                                            gdriveTokenInput = ""
+                                            appState.settingsStore.update {
+                                                it.copy(appExtra = it.appExtra.copy(googleDriveToken = tok))
+                                            }
+                                            scope.launch {
+                                                appState.gdriveSyncService.fetchAccountEmail(tok)
+                                                    .onSuccess { email ->
+                                                        appState.settingsStore.update {
+                                                            it.copy(appExtra = it.appExtra.copy(googleDriveEmail = email))
+                                                        }
+                                                        appState.showMessage("Google Drive: $email")
+                                                    }
+                                                    .onFailure {
+                                                        appState.showMessage(savedMsg)
+                                                    }
+                                            }
+                                        },
+                                    ) { Text(stringRes("action_save", "Save")) }
+                                }
+                                Button(
+                                    onClick = { appState.launchGoogleDriveSyncNow() },
+                                    enabled = settings.googleDriveToken.isNotBlank(),
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
-                                    Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Default.Sync, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(8.dp))
-                                    Text(purgeGdriveLabel)
+                                    Text(syncGdriveLabel)
+                                }
+                                if (settings.googleDriveToken.isNotBlank()) {
+                                    OutlinedButton(
+                                        onClick = { showPurgeGDriveDialog = true },
+                                        colors = ButtonDefaults.outlinedButtonColors(
+                                            contentColor = MaterialTheme.colorScheme.error,
+                                        ),
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(purgeGdriveLabel)
+                                    }
                                 }
                             }
-                        }
-                    },
-                ),
-            ),
-        ),
-        Preference.PreferenceGroup(
-            title = stringRes("label_storage", "Storage"),
-            preferenceItems = listOf(
-                Preference.PreferenceItem.CustomPreference(
-                    title = "storage_info",
-                    content = { StorageInfo(path = appState.paths.rootDir.absolutePath) },
-                ),
-                Preference.PreferenceItem.TextPreference(
-                    title = stringRes("label_storage", "Storage usage"),
-                    subtitle = "${formatBytes(storageBytes)} • ${appState.paths.rootDir.absolutePath}",
-                    onClick = { appState.push(DesktopRoute.Storage) },
-                ),
-                Preference.PreferenceItem.TextPreference(
-                    title = stringRes("label_downloaded", "Manage downloads"),
-                    onClick = { appState.push(DesktopRoute.DownloadsLibrary) },
-                ),
-                rememberSwitchPref(
-                    key = "pref_show_downloaded_episode_file_size",
-                    checked = settings.showDownloadedEpisodeFileSize,
-                    title = stringRes("pref_show_downloaded_episode_file_size", "Show downloaded episode file size"),
-                    onSet = { v ->
-                        appState.settingsStore.update {
-                            it.copy(appExtra = it.appExtra.copy(showDownloadedEpisodeFileSize = v))
-                        }
-                    },
-                ),
-                Preference.PreferenceItem.TextPreference(
-                    title = stringRes("pref_invalidate_download_cache", "Reindex downloads"),
-                    subtitle = stringRes(
-                        "pref_invalidate_download_cache_summary",
-                        "Force app to recheck downloaded chapters and episodes",
+                        },
                     ),
-                    icon = Icons.Default.Refresh,
-                    onClick = {
-                        appState.downloadManager.invalidateDownloadCache()
-                        appState.showMessage(reindexedMsg)
-                    },
-                ),
-                Preference.PreferenceItem.TextPreference(
-                    title = if (refreshingCovers) {
-                        stringRes("loading", "Refreshing…")
-                    } else {
-                        stringRes("desktop_refresh_covers", "Refresh all library covers")
-                    },
-                    enabled = !refreshingCovers,
-                    icon = Icons.Default.Refresh,
-                    onClick = {
-                        scope.launch {
-                            refreshingCovers = true
-                            val count = appState.refreshAllLibraryCovers()
-                            refreshingCovers = false
-                            appState.showMessage(
-                                strings.getOrDefault("desktop_covers_refreshed", "Covers refreshed: %d", count),
-                            )
+                )
+            }
+        }
+    }
+    val clearedMsg = strings.getOrDefault("desktop_clear", "Cleared")
+
+    val items = buildList<Preference> {
+        add(
+            Preference.PreferenceItem.TextPreference(
+                title = stringRes("pref_storage_location", "Storage location"),
+                subtitle = appState.downloadManager.downloadRootDir().absolutePath,
+                onClick = {
+                    pickDirectoryAsync("Downloads") { dir ->
+                        if (dir != null) {
+                            appState.settingsStore.update { it.copy(downloadDir = dir.absolutePath) }
                         }
-                    },
+                    }
+                },
+            ),
+        )
+        add(
+            Preference.PreferenceItem.InfoPreference(
+                stringRes(
+                    "pref_storage_location_info",
+                    "Used for automatic backups, chapter downloads, and local source.",
                 ),
             ),
-        ),
-    )
+        )
+        add(
+            Preference.PreferenceGroup(
+                title = stringRes("label_backup", "Backup and restore"),
+                preferenceItems = backupItems + Preference.PreferenceItem.InfoPreference(
+                    "$backupInfoText\n\n$lastBackupInfoText",
+                ),
+            ),
+        )
+        add(
+            Preference.PreferenceGroup(
+                title = stringRes("pref_storage_usage", "Storage usage"),
+                preferenceItems = listOf(
+                    Preference.PreferenceItem.CustomPreference(
+                        title = "storage_info",
+                        content = { StorageInfo(path = appState.paths.rootDir.absolutePath) },
+                    ),
+                    rememberSwitchPref(
+                        key = "pref_show_downloaded_episode_file_size",
+                        checked = settings.showDownloadedEpisodeFileSize,
+                        title = stringRes("pref_show_downloaded_episode_file_size", "Show downloaded episode file size"),
+                        onSet = { v ->
+                            appState.settingsStore.update {
+                                it.copy(appExtra = it.appExtra.copy(showDownloadedEpisodeFileSize = v))
+                            }
+                        },
+                    ),
+                    Preference.PreferenceItem.TextPreference(
+                        title = stringRes("label_storage", "Storage"),
+                        subtitle = "${formatBytes(storageBytes)} • ${appState.paths.rootDir.absolutePath}",
+                        onClick = { appState.push(DesktopRoute.Storage) },
+                    ),
+                    Preference.PreferenceItem.TextPreference(
+                        title = stringRes("pref_clear_chapter_cache", "Clear chapter cache"),
+                        subtitle = "${stringRes("pref_category_cache", "Cache")} (DEX / HTTP)",
+                        icon = Icons.Default.Refresh,
+                        onClick = {
+                            scope.launch {
+                                val freed = withContext(Dispatchers.IO) { appState.clearDiskCachesInternal() }
+                                appState.showMessage("$clearedMsg: ${formatBytes(freed)}")
+                            }
+                        },
+                    ),
+                    rememberSwitchPref(
+                        key = "pref_auto_clear_chapter_cache",
+                        checked = settings.autoClearChapterCache,
+                        title = stringRes("pref_auto_clear_chapter_cache", "Clear cache on app launch"),
+                        onSet = { v ->
+                            appState.settingsStore.update {
+                                it.copy(appExtra = it.appExtra.copy(autoClearChapterCache = v))
+                            }
+                        },
+                    ),
+                    Preference.PreferenceItem.TextPreference(
+                        title = stringRes("label_downloaded", "Manage downloads"),
+                        onClick = { appState.push(DesktopRoute.DownloadsLibrary) },
+                    ),
+                    Preference.PreferenceItem.TextPreference(
+                        title = stringRes("pref_invalidate_download_cache", "Reindex downloads"),
+                        subtitle = stringRes(
+                            "pref_invalidate_download_cache_summary",
+                            "Force app to recheck downloaded chapters and episodes",
+                        ),
+                        icon = Icons.Default.Refresh,
+                        onClick = {
+                            appState.downloadManager.invalidateDownloadCache()
+                            appState.showMessage(reindexedMsg)
+                        },
+                    ),
+                    Preference.PreferenceItem.TextPreference(
+                        title = if (refreshingCovers) {
+                            stringRes("loading", "Refreshing…")
+                        } else {
+                            stringRes("desktop_refresh_covers", "Refresh all library covers")
+                        },
+                        enabled = !refreshingCovers,
+                        icon = Icons.Default.Refresh,
+                        onClick = {
+                            scope.launch {
+                                refreshingCovers = true
+                                val count = appState.refreshAllLibraryCovers()
+                                refreshingCovers = false
+                                appState.showMessage(
+                                    strings.getOrDefault("desktop_covers_refreshed", "Covers refreshed: %d", count),
+                                )
+                            }
+                        },
+                    ),
+                ),
+            ),
+        )
+        add(
+            Preference.PreferenceGroup(
+                title = stringRes("export", "Export"),
+                preferenceItems = exportGroupItems,
+            ),
+        )
+        add(
+            Preference.PreferenceGroup(
+                title = stringRes("pref_sync_service_category", "Sync"),
+                preferenceItems = syncServiceItems,
+            ),
+        )
+        if (activeSyncService != DesktopSyncServiceType.NONE) {
+            add(
+                Preference.PreferenceGroup(
+                    title = stringRes("pref_sync_now_group_title", "Synchronize"),
+                    preferenceItems = listOf(
+                        Preference.PreferenceItem.TextPreference(
+                            title = stringRes("pref_sync_options", "Sync trigger options"),
+                            subtitle = stringRes("pref_sync_options_summ", "$enabledTriggerCount / 7"),
+                            onClick = { showSyncTriggersDialog = true },
+                        ),
+                        Preference.PreferenceItem.TextPreference(
+                            title = stringRes("pref_sync_now", "Sync now"),
+                            subtitle = stringRes("pref_sync_now_subtitle", "Trigger synchronization immediately"),
+                            icon = Icons.Default.Sync,
+                            onClick = {
+                                when (activeSyncService) {
+                                    DesktopSyncServiceType.SYNCYOMI -> appState.launchSyncYomiNow()
+                                    DesktopSyncServiceType.GOOGLE_DRIVE -> appState.launchGoogleDriveSyncNow()
+                                    DesktopSyncServiceType.NONE -> Unit
+                                }
+                            },
+                        ),
+                    ),
+                ),
+            )
+            add(
+                Preference.PreferenceGroup(
+                    title = stringRes("pref_sync_automatic_category", "Automatic sync"),
+                    preferenceItems = listOf(
+                        Preference.PreferenceItem.ListPreference(
+                            value = settings.syncIntervalMinutes,
+                            entries = syncIntervalEntries,
+                            title = stringRes("pref_sync_interval", "Sync interval"),
+                            onValueChanged = { m ->
+                                appState.settingsStore.update {
+                                    it.copy(appExtra = it.appExtra.copy(syncIntervalMinutes = m))
+                                }
+                                true
+                            },
+                        ),
+                        Preference.PreferenceItem.InfoPreference(
+                            stringRes("last_synchronization", "Last sync: %s", lastSyncTsText),
+                        ),
+                    ),
+                ),
+            )
+        }
+    }
 
     PreferenceScreen(items = items)
 
