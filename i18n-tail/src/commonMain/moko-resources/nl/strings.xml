@@ -189,12 +189,6 @@
   <string name="pref_discord_show_progress_summary">Toon de huidige aflevering/hoofdstuk voortgang</string>
   <string name="pref_discord_show_timestamp">Toon tijd</string>
   <string name="pref_discord_show_timestamp_summary">Verlengde/resterende tijd weergeven</string>
-  <string name="pref_discord_show_buttons">Knoppen weergeven</string>
-  <string name="pref_discord_show_buttons_summary">Toon knoppen om de app te downloaden of toe te treden tot de Discord server</string>
-  <string name="pref_discord_show_download_button">Downloadknop weergeven</string>
-  <string name="pref_discord_show_download_button_summary">Toont een knop om de app te downloaden</string>
-  <string name="pref_discord_show_discord_button">Toon Discord knop</string>
-  <string name="pref_discord_show_discord_button_summary">Toont een knop om toe te treden tot de Discord server</string>
   <string name="cast_queue_title">Wachtrij afspelen</string>
   <string name="action_clear_queue">Wachtrij wissen</string>
   <string name="cast_remove_from_queue">Verwijderen uit wachtrij</string>
