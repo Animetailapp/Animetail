@@ -35,7 +35,7 @@ internal object DesktopExtraStrings {
         }
     }
 
-    private fun buildEn(): Map<String, String> = buildMap(385) {
+    private fun buildEn(): Map<String, String> = buildMap(386) {
         put("desktop_app_title", "Animetail Desktop")
         put("desktop_clear", "Clear")
         put("desktop_apply", "Apply")
@@ -421,9 +421,10 @@ internal object DesktopExtraStrings {
         put("desktop_window_minimize", "Minimize")
         put("desktop_window_maximize", "Maximize")
         put("desktop_window_restore", "Restore")
+        put("desktop_cast_status_disconnected", "Disconnected")
     }
 
-    private fun buildEs(): Map<String, String> = buildMap(449) {
+    private fun buildEs(): Map<String, String> = buildMap(450) {
         put("desktop_app_title", "Animetail Desktop")
         put("desktop_clear", "Limpiar")
         put("desktop_apply", "Aplicar")
@@ -901,6 +902,7 @@ internal object DesktopExtraStrings {
             "pref_detect_op_ed_summary",
             "Detecta el opening y el ending de los episodios descargados a partir del audio que comparten con los demás episodios descargados de la serie para poder omitirlos. Requiere al menos 2 episodios descargados y solo se usa cuando la fuente y AniSkip no tienen opening ni ending para el episodio.",
         )
+        put("desktop_cast_status_disconnected", "Desconectado")
     }
 
     private fun buildPtBr(): Map<String, String> = buildMap(385) {

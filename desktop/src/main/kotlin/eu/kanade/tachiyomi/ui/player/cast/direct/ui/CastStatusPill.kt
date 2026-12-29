@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.animetail.desktop.i18n.stringRes
 import com.animetail.desktop.player.CastPlaybackStatus
 
 @Composable
@@ -17,15 +18,15 @@ fun CastStatusPill(
     modifier: Modifier = Modifier,
 ) {
     val label = when (status) {
-        CastPlaybackStatus.DISCONNECTED -> "Disconnected"
-        CastPlaybackStatus.CONNECTING -> "Connecting"
-        CastPlaybackStatus.NOTHING_LOADED -> "Idle"
-        CastPlaybackStatus.LOADING -> "Loading"
-        CastPlaybackStatus.PLAYING -> "Playing"
-        CastPlaybackStatus.PAUSED -> "Paused"
-        CastPlaybackStatus.BUFFERING -> "Buffering"
-        CastPlaybackStatus.FINISHED -> "Finished"
-        CastPlaybackStatus.FAILED -> "Failed"
+        CastPlaybackStatus.DISCONNECTED -> stringRes("desktop_cast_status_disconnected", "Disconnected")
+        CastPlaybackStatus.CONNECTING -> stringRes("cast_status_connecting", "Connecting…")
+        CastPlaybackStatus.NOTHING_LOADED -> stringRes("cast_status_nothing_loaded", "Nothing is playing")
+        CastPlaybackStatus.LOADING -> stringRes("cast_status_loading", "Loading the video…")
+        CastPlaybackStatus.PLAYING -> stringRes("cast_status_playing", "Playing")
+        CastPlaybackStatus.PAUSED -> stringRes("cast_status_paused", "Paused")
+        CastPlaybackStatus.BUFFERING -> stringRes("cast_status_buffering", "Buffering…")
+        CastPlaybackStatus.FINISHED -> stringRes("cast_status_finished", "Finished")
+        CastPlaybackStatus.FAILED -> stringRes("cast_status_failed", "The TV couldn't play this video")
     }
     Surface(
         modifier = modifier,
