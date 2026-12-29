@@ -73,6 +73,7 @@ import eu.kanade.tachiyomi.data.download.anime.model.episodeProgress
 import eu.kanade.tachiyomi.data.torrent.service.TorrentServerService
 import eu.kanade.tachiyomi.data.track.EnhancedAnimeTracker
 import eu.kanade.tachiyomi.data.track.TrackerManager
+import eu.kanade.tachiyomi.data.track.canTrack
 import eu.kanade.tachiyomi.extension.anime.AnimeExtensionManager
 import eu.kanade.tachiyomi.network.HttpException
 import eu.kanade.tachiyomi.source.anime.isSourceForTorrents
@@ -1902,9 +1903,7 @@ class AnimeViewModel(
                 trackerManager.loggedInTrackersFlow(),
             ) { animeTracks, loggedInTrackers ->
                 // Show only if the service supports this manga's source
-                val supportedTrackers = loggedInTrackers.filter {
-                    (it as? EnhancedAnimeTracker)?.accept(source!!) ?: true
-                }
+                val supportedTrackers = loggedInTrackers.filter { it.canTrack(source!!) }
                     // AM -->
                     // For now, only enhanced trackers supports season tracking to sync the seasons.
                     // This could probably be fleshed out later.
@@ -1982,9 +1981,13 @@ class AnimeViewModel(
         updateSuccessState { it.copy(dialog = null) }
     }
 
-    fun showRemoveFromLibraryDialog() {
-        if (successState?.anime?.favorite == true) {
+    /** Removes the anime from the library, asking first unless the user turned the confirmation off. */
+    fun requestRemoval() {
+        if (successState?.anime?.favorite != true) return
+        if (libraryPreferences.confirmLibraryRemoval.get()) {
             updateSuccessState { it.copy(dialog = Dialog.RemoveFromLibrary) }
+        } else {
+            toggleFavorite()
         }
     }
 

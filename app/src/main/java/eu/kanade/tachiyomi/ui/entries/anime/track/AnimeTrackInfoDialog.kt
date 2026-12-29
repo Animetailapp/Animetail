@@ -71,6 +71,7 @@ import eu.kanade.tachiyomi.data.track.DeletableAnimeTracker
 import eu.kanade.tachiyomi.data.track.EnhancedAnimeTracker
 import eu.kanade.tachiyomi.data.track.Tracker
 import eu.kanade.tachiyomi.data.track.TrackerManager
+import eu.kanade.tachiyomi.data.track.canTrack
 import eu.kanade.tachiyomi.data.track.model.AnimeTrackSearch
 import eu.kanade.tachiyomi.data.track.trakt.Trakt
 import eu.kanade.tachiyomi.util.lang.convertEpochMillisZone
@@ -278,7 +279,10 @@ class AnimeTrackInfoDialogHomeViewModel(
 
         viewModelScope.launch {
             getTracks.subscribe(animeId)
-                .catch { logcat(LogPriority.ERROR, it) }
+                .catch {
+                    logcat(LogPriority.ERROR, it)
+                    emit(emptyList())
+                }
                 .distinctUntilChanged()
                 .map { it.mapToTrackItem() }
                 .collectLatest { trackItems ->
@@ -338,20 +342,16 @@ class AnimeTrackInfoDialogHomeViewModel(
     }
 
     private fun List<AnimeTrack>.mapToTrackItem(): List<AnimeTrackItem> {
-        val loggedInTrackers = trackerManager.trackers
-            .filter { (it as? Tracker)?.isAvailableForUse() == true }
-            .filter {
-                it is AnimeTracker
-            }
         val source = sourceManager.getOrStub(sourceId)
-        return loggedInTrackers
+        return trackerManager.trackers
+            .filter { it.isAvailableForUse() && it.canTrack(source) }
             .map { service -> AnimeTrackItem(find { it.trackerId == service.id }, service) }
-            .filter { (it.tracker as? EnhancedAnimeTracker)?.accept(source) ?: true }
     }
 
     @Immutable
     data class State(
-        val trackItems: List<AnimeTrackItem> = emptyList(),
+        /** Null until they are loaded. */
+        val trackItems: List<AnimeTrackItem>? = null,
     )
 }
 

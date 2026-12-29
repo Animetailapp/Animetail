@@ -12,6 +12,7 @@ import eu.kanade.tachiyomi.data.track.EnhancedMangaTracker
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import kotlinx.coroutines.CancellationException
 import logcat.LogPriority
+import mihon.domain.migration.manga.migratedChapterProgress
 import mihon.domain.migration.models.MigrationFlag
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.category.manga.interactor.GetMangaCategories
@@ -20,7 +21,6 @@ import tachiyomi.domain.entries.manga.model.Manga
 import tachiyomi.domain.entries.manga.model.MangaUpdate
 import tachiyomi.domain.items.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.items.chapter.interactor.UpdateChapter
-import tachiyomi.domain.items.chapter.model.ChapterUpdate
 import tachiyomi.domain.source.manga.service.MangaSourceManager
 import tachiyomi.domain.track.manga.interactor.GetMangaTracks
 import tachiyomi.domain.track.manga.interactor.UpsertMangaTrack
@@ -73,33 +73,12 @@ class MigrateMangaUseCase(
 
             // Update chapters read, bookmark and dateFetch
             if (MigrationFlag.CHAPTER in flags) {
-                val prevMangaChapters = getChaptersByMangaId.await(current.id)
-                val mangaChapters = getChaptersByMangaId.await(target.id)
-
-                val maxChapterRead = prevMangaChapters
-                    .filter { it.read }
-                    .maxOfOrNull { it.chapterNumber }
-
-                val chapterUpdates = mangaChapters
-                    .filter { it.isRecognizedNumber }
-                    .map { mangaChapter ->
-                        val prevChapter = prevMangaChapters
-                            .find { it.isRecognizedNumber && it.chapterNumber == mangaChapter.chapterNumber }
-
-                        ChapterUpdate(mangaChapter.id) {
-                            if (prevChapter != null) {
-                                dateFetch = prevChapter.dateFetch
-                                bookmark = prevChapter.bookmark
-                                lastPageRead = prevChapter.lastPageRead
-                            }
-
-                            if (prevChapter?.read == true ||
-                                (maxChapterRead != null && mangaChapter.chapterNumber <= maxChapterRead)
-                            ) {
-                                read = true
-                            }
-                        }
-                    }
+                val chapterUpdates = migratedChapterProgress(
+                    currentTitle = current.title,
+                    currentChapters = getChaptersByMangaId.await(current.id),
+                    targetTitle = target.title,
+                    targetChapters = getChaptersByMangaId.await(target.id),
+                )
                 updateChapter.awaitAll(chapterUpdates)
             }
 

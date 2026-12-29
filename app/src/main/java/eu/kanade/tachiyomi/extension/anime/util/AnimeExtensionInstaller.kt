@@ -12,9 +12,13 @@ import eu.kanade.domain.base.BasePreferences
 import eu.kanade.tachiyomi.extension.InstallStep
 import eu.kanade.tachiyomi.extension.anime.installer.InstallerAnime
 import eu.kanade.tachiyomi.extension.anime.model.AnimeExtension
+import eu.kanade.tachiyomi.extension.downloadCurrentListing
+import eu.kanade.tachiyomi.network.GET
 import eu.kanade.tachiyomi.network.NetworkHelper
+import eu.kanade.tachiyomi.network.awaitSuccess
 import eu.kanade.tachiyomi.util.storage.getUriCompat
 import eu.kanade.tachiyomi.util.system.isPackageInstalled
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -26,7 +30,6 @@ import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.launch
 import logcat.LogPriority
 import okhttp3.OkHttpClient
-import okhttp3.Request
 import tachiyomi.core.common.util.system.logcat
 import java.io.File
 
@@ -54,10 +57,12 @@ class AnimeExtensionInstaller(
      *
      * @param extension The listing to install, whose apk must be signed with its store's key.
      * @param isUpdateForPrivatelyInstalled If this is an update for a privately installed extension
+     * @param findReplacement Looks for the current listing of an extension whose apk is gone from its store.
      */
     fun downloadAndInstall(
         extension: AnimeExtension.Available,
         isUpdateForPrivatelyInstalled: Boolean = false,
+        findReplacement: suspend (AnimeExtension.Available) -> AnimeExtension.Available?,
     ): Flow<InstallStep> {
         val downloadId = extension.pkgName.hashCode().toLong()
         cancelInstall(extension.pkgName)
@@ -69,29 +74,20 @@ class AnimeExtensionInstaller(
             val tmpFile = File(context.cacheDir, "extension_${extension.pkgName}.apk")
             try {
                 step.value = InstallStep.Downloading
-                val request = Request.Builder().url(extension.apkUrl).build()
-                val response = httpClient.newCall(request).execute()
-
-                if (!response.isSuccessful) {
-                    throw Exception("Failed to download extension")
-                }
-
-                response.body.byteStream().use { input ->
-                    tmpFile.outputStream().use { output ->
-                        input.copyTo(output)
-                    }
-                }
+                val listing = downloadCurrentListing(extension, findReplacement) { download(it, tmpFile) }
 
                 // The store's index names the apk, but nothing ties what's served there to the store's key
                 val packageInfo = AnimeExtensionLoader.getArchivePackageInfo(context, tmpFile)
-                    ?.takeIf { extension.store.signingKey in AnimeExtensionLoader.getSignatures(it).orEmpty() }
+                    ?.takeIf { listing.store.signingKey in AnimeExtensionLoader.getSignatures(it).orEmpty() }
                 if (packageInfo == null) {
                     tmpFile.delete()
-                    throw Exception("Extension isn't signed with the key of ${extension.store.name}")
+                    throw Exception("Extension isn't signed with the key of ${listing.store.name}")
                 }
 
                 step.value = InstallStep.Installing
                 installApk(downloadId, tmpFile, packageInfo, isUpdateForPrivatelyInstalled)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 if (e is InterruptedException) {
                     // Canceled
@@ -110,6 +106,12 @@ class AnimeExtensionInstaller(
                 activeSteps.remove(downloadId)
                 job.cancel()
             }
+    }
+
+    private suspend fun download(extension: AnimeExtension.Available, target: File) {
+        httpClient.newCall(GET(extension.apkUrl)).awaitSuccess().use { response ->
+            target.outputStream().use { response.body.byteStream().copyTo(it) }
+        }
     }
 
     /**

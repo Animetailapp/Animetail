@@ -271,6 +271,15 @@ class BrowseMangaSourceViewModel(
         }
     }
 
+    /** Removes [manga] from the library, asking first unless the user turned the confirmation off. */
+    fun requestRemoval(manga: Manga) {
+        if (libraryPreferences.confirmLibraryRemoval.get()) {
+            setDialog(Dialog.RemoveManga(manga))
+        } else {
+            changeMangaFavorite(manga)
+        }
+    }
+
     fun addFavorite(manga: Manga) {
         viewModelScope.launch {
             val categories = getCategories()

@@ -8,6 +8,7 @@ import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import dev.icerock.moko.resources.StringResource
 import eu.kanade.presentation.browse.GlobalSearchErrorResultItem
@@ -19,6 +20,7 @@ import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.components.AppBarTitle
 import eu.kanade.presentation.components.SearchToolbar
+import eu.kanade.presentation.util.formattedMessage
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import mihon.icons.materialsymbols.MaterialSymbols
@@ -30,6 +32,7 @@ import tachiyomi.i18n.MR
 import tachiyomi.i18n.tail.TLMR
 import tachiyomi.presentation.core.apple.LocalAppleColors
 import tachiyomi.presentation.core.components.ScrollbarLazyColumn
+import tachiyomi.presentation.core.components.material.PullRefresh
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.components.material.topSmallPaddingValues
 import tachiyomi.presentation.core.i18n.stringResource
@@ -84,7 +87,10 @@ sealed class SourceFeedUI {
 fun SourceFeedScreen(
     name: String,
     isLoading: Boolean,
+    isRefreshing: Boolean,
+    onRefresh: () -> Unit,
     items: ImmutableList<SourceFeedUI>,
+    errors: Map<Long, Throwable>,
     hasFilters: Boolean,
     onFabClick: () -> Unit,
     onClickBrowse: () -> Unit,
@@ -120,6 +126,7 @@ fun SourceFeedScreen(
                 onClickSearch = onClickSearch,
                 // KMK -->
                 navigateUp = navigateUp,
+                onRefreshClick = onRefresh,
                 onWebViewClick = onWebViewClick,
                 onSourceSettingClick = onSourceSettingClick,
                 onSortFeedClick = onSortFeedClick,
@@ -138,20 +145,28 @@ fun SourceFeedScreen(
                 true -> LoadingScreen(Modifier.padding(paddingValues))
 
                 false -> {
-                    SourceFeedList(
-                        items = items,
-                        paddingValues = paddingValues,
-                        getMangaState = getMangaState,
-                        onClickBrowse = onClickBrowse,
-                        onClickLatest = onClickLatest,
-                        onClickSavedSearch = onClickSavedSearch,
-                        // KMK -->
-                        // onClickDelete = onClickDelete,
-                        onLongClickFeed = onLongClickFeed,
-                        // KMK <--
-                        onClickManga = onClickManga,
-                        onLongClickManga = onLongClickManga,
-                    )
+                    PullRefresh(
+                        refreshing = isRefreshing,
+                        enabled = true,
+                        onRefresh = onRefresh,
+                        indicatorPadding = paddingValues,
+                    ) {
+                        SourceFeedList(
+                            items = items,
+                            errors = errors,
+                            paddingValues = paddingValues,
+                            getMangaState = getMangaState,
+                            onClickBrowse = onClickBrowse,
+                            onClickLatest = onClickLatest,
+                            onClickSavedSearch = onClickSavedSearch,
+                            // KMK -->
+                            // onClickDelete = onClickDelete,
+                            onLongClickFeed = onLongClickFeed,
+                            // KMK <--
+                            onClickManga = onClickManga,
+                            onLongClickManga = onLongClickManga,
+                        )
+                    }
                 }
             }
         }
@@ -161,6 +176,7 @@ fun SourceFeedScreen(
 @Composable
 fun SourceFeedList(
     items: ImmutableList<SourceFeedUI>,
+    errors: Map<Long, Throwable>,
     paddingValues: PaddingValues,
     getMangaState: @Composable ((Anime) -> State<Anime>),
     onClickBrowse: () -> Unit,
@@ -212,6 +228,7 @@ fun SourceFeedList(
             ) {
                 SourceFeedItem(
                     item = item,
+                    error = errors[item.id],
                     getMangaState = { getMangaState(it) },
                     onClickManga = onClickManga,
                     onLongClickManga = onLongClickManga,
@@ -224,6 +241,7 @@ fun SourceFeedList(
 @Composable
 fun SourceFeedItem(
     item: SourceFeedUI,
+    error: Throwable?,
     getMangaState: @Composable ((Anime) -> State<Anime>),
     onClickManga: (Anime) -> Unit,
     onLongClickManga: (Anime) -> Unit = {},
@@ -232,6 +250,10 @@ fun SourceFeedItem(
     when {
         results == null -> {
             GlobalSearchLoadingResultItem()
+        }
+
+        error != null -> {
+            GlobalSearchErrorResultItem(message = with(LocalContext.current) { error.formattedMessage })
         }
 
         results.isEmpty() -> {
@@ -259,6 +281,7 @@ fun SourceFeedToolbar(
     onClickSearch: (String) -> Unit,
     // KMK -->
     navigateUp: () -> Unit,
+    onRefreshClick: () -> Unit,
     onWebViewClick: (() -> Unit)?,
     onSourceSettingClick: (() -> Unit?)?,
     onSortFeedClick: (() -> Unit)?,
@@ -289,6 +312,13 @@ fun SourceFeedToolbar(
                                 ),
                             )
                         }
+
+                        add(
+                            AppBar.OverflowAction(
+                                title = stringResource(MR.strings.action_webview_refresh),
+                                onClick = onRefreshClick,
+                            ),
+                        )
 
                         onSortFeedClick?.let {
                             add(

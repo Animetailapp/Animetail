@@ -28,6 +28,7 @@ import eu.kanade.domain.ui.model.currentNavigationStyle
 import eu.kanade.presentation.category.components.ChangeCategoryDialog
 import eu.kanade.presentation.entries.components.LibraryBottomActionMenu
 import eu.kanade.presentation.library.DeleteLibraryEntryDialog
+import eu.kanade.presentation.library.DeleteRemovedDownloadsDialog
 import eu.kanade.presentation.library.components.LibraryToolbar
 import eu.kanade.presentation.library.manga.MangaLibraryContent
 import eu.kanade.presentation.library.manga.MangaLibrarySettingsDialog
@@ -137,6 +138,11 @@ fun MangaLibraryTab() {
                     )
                 },
                 onClickFilter = viewModel::showSettingsDialog,
+                onClickReshuffle = if (state.isRandomSortActive(viewModel.activeCategoryIndex)) {
+                    viewModel::reshuffle
+                } else {
+                    null
+                },
                 onClickRefresh = {
                     onClickRefresh(
                         state.categories[viewModel.activeCategoryIndex],
@@ -309,6 +315,16 @@ fun MangaLibraryTab() {
                 onConfirm = { include, exclude ->
                     viewModel.clearSelection()
                     viewModel.setMangaCategories(dialog.manga, include, exclude)
+                },
+            )
+        }
+
+        is MangaLibraryViewModel.Dialog.DeleteDownloads -> {
+            DeleteRemovedDownloadsDialog(
+                onDismissRequest = onDismissRequest,
+                onConfirm = { deleteDownloads ->
+                    viewModel.removeMangas(dialog.manga, deleteFromLibrary = true, deleteChapters = deleteDownloads)
+                    viewModel.clearSelection()
                 },
             )
         }
