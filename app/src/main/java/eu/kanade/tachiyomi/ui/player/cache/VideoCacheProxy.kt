@@ -1151,6 +1151,26 @@ class VideoCacheProxy(
             )
         }
 
+        @Volatile
+        private var previewInstance: VideoCacheProxy? = null
+
+        /**
+         * Proxy for the frames shown while seeking; null when the video cache is turned off. It shares
+         * the player's store, but not its requests: a frame from elsewhere in the video would cancel
+         * what is being downloaded to play, or start downloading ahead from there.
+         */
+        fun previews(context: Context): VideoCacheProxy? {
+            val shared = shared(context) ?: return null
+            return previewInstance ?: synchronized(this) {
+                previewInstance ?: VideoCacheProxy(
+                    client = shared.client,
+                    store = shared.store,
+                    prefetchEnabled = { false },
+                    cachingEnabled = shared.cachingEnabled,
+                ).also { previewInstance = it }
+            }
+        }
+
         private fun instance(context: Context): VideoCacheProxy {
             return sharedInstance ?: synchronized(this) {
                 sharedInstance ?: create(context.applicationContext).also { sharedInstance = it }

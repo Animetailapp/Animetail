@@ -369,4 +369,4 @@ private const val DISK_CACHE_SECONDS = 10 * 60
 
 // Some hosts name their HLS segments after fonts or images. The proxy renames them, but without it
 // FFmpeg refuses any segment whose extension doesn't match its format.
-private const val HLS_SEGMENT_NAMES = "extension_picky=0"
+internal const val HLS_SEGMENT_NAMES = "extension_picky=0"

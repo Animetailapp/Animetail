@@ -76,6 +76,16 @@ enum class HorizontalSwipeGesture(val stringRes: StringResource) {
 }
 
 /**
+ * Which videos show a frame above the seek bar while seeking.
+ */
+enum class SeekFramePreview(val stringRes: StringResource) {
+    Off(stringRes = MR.strings.disabled),
+    Downloaded(stringRes = TLMR.strings.seek_frame_preview_downloaded),
+    OnlineOnWifi(stringRes = TLMR.strings.seek_frame_preview_online_wifi),
+    Always(stringRes = TLMR.strings.seek_frame_preview_always),
+}
+
+/**
  * What a long press on the player does.
  */
 enum class LongPressGesture(val stringRes: StringResource) {

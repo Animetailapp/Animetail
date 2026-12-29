@@ -20,6 +20,7 @@ import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.screen.SearchableSettings
 import eu.kanade.tachiyomi.ui.player.HorizontalSwipeGesture
 import eu.kanade.tachiyomi.ui.player.LongPressGesture
+import eu.kanade.tachiyomi.ui.player.SeekFramePreview
 import eu.kanade.tachiyomi.ui.player.SingleActionGesture
 import eu.kanade.tachiyomi.ui.player.settings.GesturePreferences
 import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
@@ -114,6 +115,13 @@ data object PlayerSettingsGesturesScreen : SearchableSettings {
                     title = stringResource(TLMR.strings.pref_swipe_seek_live_video),
                     subtitle = stringResource(TLMR.strings.pref_swipe_seek_live_video_summary),
                     enabled = currentHorizontalSwipe == HorizontalSwipeGesture.Seek,
+                ),
+                Preference.PreferenceItem.ListPreference(
+                    preference = gesturePreferences.seekFramePreview(),
+                    entries = SeekFramePreview.entries
+                        .associateWith { stringResource(it.stringRes) }
+                        .toPersistentMap(),
+                    title = stringResource(TLMR.strings.pref_seek_frame_preview),
                 ),
                 Preference.PreferenceItem.SwitchPreference(
                     preference = gesturePreferences.seekBarLiveVideo(),
