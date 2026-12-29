@@ -33,6 +33,8 @@ import eu.kanade.tachiyomi.data.cache.AnimeBackgroundCache
 import eu.kanade.tachiyomi.data.cache.AnimeCoverCache
 import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadCache
 import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadManager
+import eu.kanade.tachiyomi.data.library.LibraryJobProgress
+import eu.kanade.tachiyomi.data.library.pacedDuring
 import eu.kanade.tachiyomi.data.track.TrackStatus
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.ui.library.SecretCategoryFilter
@@ -128,6 +130,7 @@ class AnimeLibraryViewModel(
     private val downloadManager: AnimeDownloadManager,
     private val downloadCache: AnimeDownloadCache,
     private val trackerManager: TrackerManager,
+    private val libraryJobProgress: LibraryJobProgress,
     // SY -->
     private val getTracks: GetAnimeTracks,
     // SY <--
@@ -497,7 +500,7 @@ class AnimeLibraryViewModel(
      */
     private fun getLibraryFlow(): Flow<AnimeLibraryMap> {
         val animelibAnimesFlow = combine(
-            getLibraryAnime.subscribe(),
+            getLibraryAnime.subscribe().pacedDuring(libraryJobProgress.state),
             getAnimelibItemPreferencesFlow(),
             downloadCache.changes,
             sourceManager.sources,

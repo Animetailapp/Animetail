@@ -29,6 +29,8 @@ import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.cache.MangaCoverCache
 import eu.kanade.tachiyomi.data.download.manga.MangaDownloadCache
 import eu.kanade.tachiyomi.data.download.manga.MangaDownloadManager
+import eu.kanade.tachiyomi.data.library.LibraryJobProgress
+import eu.kanade.tachiyomi.data.library.pacedDuring
 import eu.kanade.tachiyomi.data.track.TrackStatus
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.source.model.SManga
@@ -120,6 +122,7 @@ class MangaLibraryViewModel(
     private val downloadManager: MangaDownloadManager,
     private val downloadCache: MangaDownloadCache,
     private val trackerManager: TrackerManager,
+    private val libraryJobProgress: LibraryJobProgress,
     // SY -->
     private val getTracks: GetMangaTracks,
     // SY <--
@@ -467,7 +470,7 @@ class MangaLibraryViewModel(
      */
     private fun getLibraryFlow(): Flow<MangaLibraryMap> {
         val libraryMangasFlow = combine(
-            getLibraryManga.subscribe(),
+            getLibraryManga.subscribe().pacedDuring(libraryJobProgress.state),
             getLibraryItemPreferencesFlow(),
             downloadCache.changes,
         ) { libraryMangaList, prefs, _ ->

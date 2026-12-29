@@ -161,19 +161,11 @@ abstract class SyncService(
                 local != null && remote != null -> {
                     // Compare versions to decide which manga to keep
                     if (local.version >= remote.version) {
-                        logcat(
-                            LogPriority.DEBUG,
-                            logTag,
-                        ) { "Keeping local version of ${local.title} with merged chapters." }
                         updateCategories(
                             local.copy(chapters = mergeChapters(local.chapters, remote.chapters)),
                             localCategoriesMapByOrder,
                         )
                     } else {
-                        logcat(
-                            LogPriority.DEBUG,
-                            logTag,
-                        ) { "Keeping remote version of ${remote.title} with merged chapters." }
                         updateCategories(
                             remote.copy(chapters = mergeChapters(local.chapters, remote.chapters)),
                             remoteCategoriesMapByOrder,
@@ -251,19 +243,11 @@ abstract class SyncService(
                 local != null && remote != null -> {
                     // Compare versions to decide which manga to keep
                     if (local.version >= remote.version) {
-                        logcat(
-                            LogPriority.DEBUG,
-                            logTag,
-                        ) { "Keeping local version of ${local.title} with merged episodes." }
                         updateCategories(
                             local.copy(episodes = mergeEpisodes(local.episodes, remote.episodes)),
                             localCategoriesMapByOrder,
                         )
                     } else {
-                        logcat(
-                            LogPriority.DEBUG,
-                            logTag,
-                        ) { "Keeping remote version of ${remote.title} with merged episodes." }
                         updateCategories(
                             remote.copy(episodes = mergeEpisodes(local.episodes, remote.episodes)),
                             remoteCategoriesMapByOrder,
@@ -294,8 +278,6 @@ abstract class SyncService(
         localChapters: List<BackupChapter>,
         remoteChapters: List<BackupChapter>,
     ): List<BackupChapter> {
-        val logTag = "MergeChapters"
-
         fun chapterCompositeKey(chapter: BackupChapter): String {
             return "${chapter.url}|${chapter.name}|${chapter.chapterNumber}"
         }
@@ -303,30 +285,15 @@ abstract class SyncService(
         val localChapterMap = localChapters.associateBy { chapterCompositeKey(it) }
         val remoteChapterMap = remoteChapters.associateBy { chapterCompositeKey(it) }
 
-        logcat(LogPriority.DEBUG, logTag) {
-            "Starting chapter merge. Local chapters: ${localChapters.size}, Remote chapters: ${remoteChapters.size}"
-        }
-
         // Merge both chapter maps based on version numbers
         val mergedChapters = (localChapterMap.keys + remoteChapterMap.keys).distinct().mapNotNull { compositeKey ->
             val localChapter = localChapterMap[compositeKey]
             val remoteChapter = remoteChapterMap[compositeKey]
 
-            logcat(LogPriority.DEBUG, logTag) {
-                "Processing chapter key: $compositeKey. Local chapter: ${localChapter != null}, " +
-                    "Remote chapter: ${remoteChapter != null}"
-            }
-
             when {
-                localChapter != null && remoteChapter == null -> {
-                    logcat(LogPriority.DEBUG, logTag) { "Keeping local chapter: ${localChapter.name}." }
-                    localChapter
-                }
+                localChapter != null && remoteChapter == null -> localChapter
 
-                localChapter == null && remoteChapter != null -> {
-                    logcat(LogPriority.DEBUG, logTag) { "Taking remote chapter: ${remoteChapter.name}." }
-                    remoteChapter
-                }
+                localChapter == null && remoteChapter != null -> remoteChapter
 
                 localChapter != null && remoteChapter != null -> {
                     if (localChapter.version == 0L && remoteChapter.version == 0L) {
@@ -345,26 +312,12 @@ abstract class SyncService(
                     }
 
                     // Use version number to decide which chapter to keep
-                    val chosenChapter =
-                        if (localChapter.version >= remoteChapter.version) localChapter else remoteChapter
-                    logcat(LogPriority.DEBUG, logTag) {
-                        "Merging chapter: ${chosenChapter.name}. Chosen version from: ${
-                            if (localChapter.version >= remoteChapter.version) "Local" else "Remote"
-                        }, Local version: ${localChapter.version}, Remote version: ${remoteChapter.version}."
-                    }
-                    chosenChapter
+                    if (localChapter.version >= remoteChapter.version) localChapter else remoteChapter
                 }
 
-                else -> {
-                    logcat(LogPriority.DEBUG, logTag) {
-                        "No chapter found for composite key: $compositeKey. Skipping."
-                    }
-                    null
-                }
+                else -> null
             }
         }
-
-        logcat(LogPriority.DEBUG, logTag) { "Chapter merge completed. Total merged chapters: ${mergedChapters.size}" }
 
         return mergedChapters
     }
@@ -373,8 +326,6 @@ abstract class SyncService(
         localEpisodes: List<BackupEpisode>,
         remoteEpisodes: List<BackupEpisode>,
     ): List<BackupEpisode> {
-        val logTag = "MergeEpisodes"
-
         fun episodeCompositeKey(episode: BackupEpisode): String {
             return "${episode.url}|${episode.name}|${episode.episodeNumber}"
         }
@@ -382,53 +333,24 @@ abstract class SyncService(
         val localEpisodeMap = localEpisodes.associateBy { episodeCompositeKey(it) }
         val remoteEpisdodeMap = remoteEpisodes.associateBy { episodeCompositeKey(it) }
 
-        logcat(LogPriority.DEBUG, logTag) {
-            "Starting episode merge. Local episodes: ${localEpisodes.size}, Remote episodes: ${remoteEpisodes.size}"
-        }
-
         // Merge both chapter maps based on version numbers
         val mergedEpisodes = (localEpisodeMap.keys + remoteEpisdodeMap.keys).distinct().mapNotNull { compositeKey ->
             val localEpisode = localEpisodeMap[compositeKey]
             val remoteEpisode = remoteEpisdodeMap[compositeKey]
 
-            logcat(LogPriority.DEBUG, logTag) {
-                "Processing episode key: $compositeKey. Local episode: ${localEpisode != null}, " +
-                    "Remote episode: ${remoteEpisode != null}"
-            }
-
             when {
-                localEpisode != null && remoteEpisode == null -> {
-                    logcat(LogPriority.DEBUG, logTag) { "Keeping local episode: ${localEpisode.name}." }
-                    localEpisode
-                }
+                localEpisode != null && remoteEpisode == null -> localEpisode
 
-                localEpisode == null && remoteEpisode != null -> {
-                    logcat(LogPriority.DEBUG, logTag) { "Taking remote episode: ${remoteEpisode.name}." }
-                    remoteEpisode
-                }
+                localEpisode == null && remoteEpisode != null -> remoteEpisode
 
                 localEpisode != null && remoteEpisode != null -> {
                     // Use version number to decide which episode to keep
-                    val chosenChapter =
-                        if (localEpisode.version >= remoteEpisode.version) localEpisode else remoteEpisode
-                    logcat(LogPriority.DEBUG, logTag) {
-                        "Merging episode: ${chosenChapter.name}. Chosen version from: ${
-                            if (localEpisode.version >= remoteEpisode.version) "Local" else "Remote"
-                        }, Local version: ${localEpisode.version}, Remote version: ${remoteEpisode.version}."
-                    }
-                    chosenChapter
+                    if (localEpisode.version >= remoteEpisode.version) localEpisode else remoteEpisode
                 }
 
-                else -> {
-                    logcat(LogPriority.DEBUG, logTag) {
-                        "No chapter found for composite key: $compositeKey. Skipping."
-                    }
-                    null
-                }
+                else -> null
             }
         }
-
-        logcat(LogPriority.DEBUG, logTag) { "Episode merge completed. Total merged chapters: ${mergedEpisodes.size}" }
 
         return mergedEpisodes
     }
@@ -497,26 +419,10 @@ abstract class SyncService(
             val localSource = localSourceMap[sourceId]
             val remoteSource = remoteSourceMap[sourceId]
 
-            logcat(LogPriority.DEBUG, logTag) {
-                "Processing source ID: $sourceId. Local source: ${localSource != null}, " +
-                    "Remote source: ${remoteSource != null}"
-            }
-
             when {
-                localSource != null && remoteSource == null -> {
-                    logcat(LogPriority.DEBUG, logTag) { "Using local source: ${localSource.name}." }
-                    localSource
-                }
-
-                remoteSource != null && localSource == null -> {
-                    logcat(LogPriority.DEBUG, logTag) { "Using remote source: ${remoteSource.name}." }
-                    remoteSource
-                }
-
-                else -> {
-                    logcat(LogPriority.DEBUG, logTag) { "Remote and local is not empty: $sourceId. Skipping." }
-                    null
-                }
+                localSource != null && remoteSource == null -> localSource
+                remoteSource != null && localSource == null -> remoteSource
+                else -> null
             }
         }
 
@@ -544,26 +450,10 @@ abstract class SyncService(
             val localSource = localSourceMap[sourceId]
             val remoteSource = remoteSourceMap[sourceId]
 
-            logcat(LogPriority.DEBUG, logTag) {
-                "Processing source ID: $sourceId. Local source: ${localSource != null}, " +
-                    "Remote source: ${remoteSource != null}"
-            }
-
             when {
-                localSource != null && remoteSource == null -> {
-                    logcat(LogPriority.DEBUG, logTag) { "Using local source: ${localSource.name}." }
-                    localSource
-                }
-
-                remoteSource != null && localSource == null -> {
-                    logcat(LogPriority.DEBUG, logTag) { "Using remote source: ${remoteSource.name}." }
-                    remoteSource
-                }
-
-                else -> {
-                    logcat(LogPriority.DEBUG, logTag) { "Remote and local is not empty: $sourceId. Skipping." }
-                    null
-                }
+                localSource != null && remoteSource == null -> localSource
+                remoteSource != null && localSource == null -> remoteSource
+                else -> null
             }
         }
 
@@ -592,26 +482,10 @@ abstract class SyncService(
             val localPreference = localPreferencesMap[key]
             val remotePreference = remotePreferencesMap[key]
 
-            logcat(LogPriority.DEBUG, logTag) {
-                "Processing preference key: $key. Local preference: ${localPreference != null}, " +
-                    "Remote preference: ${remotePreference != null}"
-            }
-
             when {
-                localPreference != null && remotePreference == null -> {
-                    logcat(LogPriority.DEBUG, logTag) { "Using local preference: ${localPreference.key}." }
-                    localPreference
-                }
-
-                remotePreference != null && localPreference == null -> {
-                    logcat(LogPriority.DEBUG, logTag) { "Using remote preference: ${remotePreference.key}." }
-                    remotePreference
-                }
-
-                else -> {
-                    logcat(LogPriority.DEBUG, logTag) { "Both remote and local have keys. Skipping: $key" }
-                    null
-                }
+                localPreference != null && remotePreference == null -> localPreference
+                remotePreference != null && localPreference == null -> remotePreference
+                else -> null
             }
         }
 
@@ -643,26 +517,10 @@ abstract class SyncService(
                 val localSourcePreference = localPreferencesMap[sourceKey]
                 val remoteSourcePreference = remotePreferencesMap[sourceKey]
 
-                logcat(LogPriority.DEBUG, logTag) {
-                    "Processing source preference key: $sourceKey. " +
-                        "Local source preference: ${localSourcePreference != null}, " +
-                        "Remote source preference: ${remoteSourcePreference != null}"
-                }
-
                 when {
-                    localSourcePreference != null && remoteSourcePreference == null -> {
-                        logcat(LogPriority.DEBUG, logTag) {
-                            "Using local source preference: ${localSourcePreference.sourceKey}."
-                        }
-                        localSourcePreference
-                    }
+                    localSourcePreference != null && remoteSourcePreference == null -> localSourcePreference
 
-                    remoteSourcePreference != null && localSourcePreference == null -> {
-                        logcat(LogPriority.DEBUG, logTag) {
-                            "Using remote source preference: ${remoteSourcePreference.sourceKey}."
-                        }
-                        remoteSourcePreference
-                    }
+                    remoteSourcePreference != null && localSourcePreference == null -> remoteSourcePreference
 
                     localSourcePreference != null && remoteSourcePreference != null -> {
                         // Merge the individual preferences within the source preferences

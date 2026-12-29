@@ -12,6 +12,8 @@ import eu.kanade.domain.track.service.TrackPreferences
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.presentation.home.HomeItemData
 import eu.kanade.presentation.home.MediaType
+import eu.kanade.tachiyomi.data.library.LibraryJobProgress
+import eu.kanade.tachiyomi.data.library.pacedDuring
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.ui.library.SecretCategoryFilter
 import kotlinx.coroutines.Dispatchers
@@ -21,6 +23,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onEach
@@ -83,6 +86,7 @@ class HomeFeedScreenModel(
     private val uiPreferences: UiPreferences,
     private val sourceManager: AnimeSourceManager,
     private val trackPreferences: TrackPreferences,
+    private val libraryJobProgress: LibraryJobProgress,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(State())
@@ -171,44 +175,36 @@ class HomeFeedScreenModel(
 
             "popular_series" -> uiPreferences.homeShowPopularSeries.set(!uiPreferences.homeShowPopularSeries.get())
         }
-        updateStateWithData()
     }
 
     fun setMediaFilter(filter: HomeMediaFilter) {
         uiPreferences.homeMediaFilter.set(filter.ordinal)
-        updateStateWithData()
     }
 
     fun toggleAutoScrollHero() {
         uiPreferences.homeAutoScrollHero.set(!uiPreferences.homeAutoScrollHero.get())
-        updateStateWithData()
     }
 
     fun setHeroSource(source: HeroSource) {
         uiPreferences.homeHeroSource.set(source.ordinal)
-        updateStateWithData()
         fetchRemoteTrendsAsync()
     }
 
     fun setItemsPerSection(count: Int) {
         uiPreferences.homeItemsPerSection.set(count)
-        updateStateWithData()
     }
 
     fun toggleHideCompletedInRecommended() {
         uiPreferences.homeHideCompleted.set(!uiPreferences.homeHideCompleted.get())
-        updateStateWithData()
     }
 
     fun toggleEnableTmdb() {
         uiPreferences.homeEnableTmdb.set(!uiPreferences.homeEnableTmdb.get())
-        updateStateWithData()
         fetchRemoteTrendsAsync()
     }
 
     fun toggleEnableAnilist() {
         uiPreferences.homeEnableAnilist.set(!uiPreferences.homeEnableAnilist.get())
-        updateStateWithData()
         fetchRemoteTrendsAsync()
     }
 
@@ -353,7 +349,7 @@ class HomeFeedScreenModel(
         _state.update { it.copy(isLoading = false) }
 
         // Observe uiPreferences changes so UI state updates instantly in real time
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.Default) {
             try {
                 merge(
                     uiPreferences.homeShowFeatured.changes(),
@@ -372,6 +368,8 @@ class HomeFeedScreenModel(
                     uiPreferences.homeEnableTmdb.changes(),
                     uiPreferences.homeEnableAnilist.changes(),
                 )
+                    // Every preference emits its value on start
+                    .conflate()
                     .catch { e -> android.util.Log.e("HomeFeedDebug", "Error observing uiPreferences", e) }
                     .collect {
                         android.util.Log.d("HomeFeedDebug", "uiPreferences changed, updating state")
@@ -383,7 +381,7 @@ class HomeFeedScreenModel(
         }
 
         // Observe TMDB API key changes to auto-refetch trends when key is configured
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.Default) {
             try {
                 trackPreferences.trackApiKey(trackerManager.tmdb as eu.kanade.tachiyomi.data.track.Tracker).changes()
                     .catch { e -> android.util.Log.e("HomeFeedDebug", "Error observing TMDB API key", e) }
@@ -397,9 +395,12 @@ class HomeFeedScreenModel(
         }
 
         // Observe library anime
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.Default) {
             try {
-                combine(getLibraryAnime.subscribe(), getAnimeCategories.subscribe()) { libraryAnime, categories ->
+                combine(
+                    getLibraryAnime.subscribe().pacedDuring(libraryJobProgress.state),
+                    getAnimeCategories.subscribe(),
+                ) { libraryAnime, categories ->
                     SecretCategoryFilter.withoutSecretEntries(
                         allCategories = categories,
                         rows = libraryAnime,
@@ -418,9 +419,12 @@ class HomeFeedScreenModel(
         }
 
         // Observe library manga
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.Default) {
             try {
-                combine(getLibraryManga.subscribe(), getMangaCategories.subscribe()) { libraryManga, categories ->
+                combine(
+                    getLibraryManga.subscribe().pacedDuring(libraryJobProgress.state),
+                    getMangaCategories.subscribe(),
+                ) { libraryManga, categories ->
                     SecretCategoryFilter.withoutSecretEntries(
                         allCategories = categories,
                         rows = libraryManga,
@@ -439,7 +443,7 @@ class HomeFeedScreenModel(
         }
 
         // Observe anime history
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.Default) {
             try {
                 getAnimeHistory.subscribe("")
                     .catch { e -> android.util.Log.e("HomeFeedDebug", "Error observing anime history", e) }
@@ -453,7 +457,7 @@ class HomeFeedScreenModel(
         }
 
         // Observe manga history
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.Default) {
             try {
                 getMangaHistory.subscribe("")
                     .catch { e -> android.util.Log.e("HomeFeedDebug", "Error observing manga history", e) }
@@ -467,7 +471,7 @@ class HomeFeedScreenModel(
         }
 
         // Observe remote anime
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.Default) {
             try {
                 remoteAnimeState.collect { items ->
                     android.util.Log.d("HomeFeedDebug", "remoteAnimeState collected: size=${items.size}")
@@ -479,7 +483,7 @@ class HomeFeedScreenModel(
         }
 
         // Observe remote manga
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.Default) {
             try {
                 remoteMangaState.collect { items ->
                     android.util.Log.d("HomeFeedDebug", "remoteMangaState collected: size=${items.size}")
@@ -491,7 +495,7 @@ class HomeFeedScreenModel(
         }
 
         // Observe remote movies and series
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.Default) {
             try {
                 remoteMovieSeriesState.collect { items ->
                     android.util.Log.d("HomeFeedDebug", "remoteMovieSeriesState collected: size=${items.size}")
