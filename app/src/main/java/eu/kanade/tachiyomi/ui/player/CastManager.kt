@@ -96,7 +96,7 @@ private var autoSentSessionId: String? = null
 class CastManager(
     val activity: ComponentActivity,
     val preferenceStore: PreferenceStore,
-) {
+) : PlayerViewModel.CastRemote {
     enum class CastState {
         CONNECTED,
         DISCONNECTED,
@@ -228,6 +228,12 @@ class CastManager(
      */
     val backend: CastBackend
 
+    /** Whether the receiver already plays [episodeId], so reopening the player must not reload it. */
+    fun isCastingEpisode(episodeId: Long?): Boolean =
+        episodeId != null && hasRemoteMedia() && remoteEpisodeId() == episodeId
+
+    private var playerJob: Job? = null
+
     private val directController: DirectCastController? by lazy {
         if (backend == CastBackend.DIRECT) context.appGraph.directCastController else null
     }
@@ -264,6 +270,21 @@ class CastManager(
         backend = resolved
         logcat(LogPriority.INFO) { "Cast backend: $backend (preference $preferredBackend)" }
         if (backend == CastBackend.DIRECT) observeDirectSession()
+        viewModel?.let { vm ->
+            vm.castRemote = this
+            playerJob = activity.lifecycleScope.launch { followPlayer(vm) }
+        }
+    }
+
+    private suspend fun followPlayer(vm: PlayerViewModel) {
+        // Every path that changes the cast state goes through _castState, so mirror it here.
+        castState.collect { updatePlayerCasting(vm, casting = it == CastState.CONNECTED) }
+    }
+
+    private fun updatePlayerCasting(vm: PlayerViewModel, casting: Boolean) {
+        val ended = vm.isCasting.value && !casting
+        vm.isCasting.value = casting
+        if (ended) vm.onCastEnded()
     }
 
     private fun initializeCast(): Boolean {
@@ -328,9 +349,13 @@ class CastManager(
     fun release() {
         if (_castState.value != CastState.DISCONNECTED) onSessionEnded()
         cleanup()
+        // Not left to followPlayer, which cleanup just ended.
+        viewModel?.let { updatePlayerCasting(it, casting = false) }
     }
 
     fun cleanup() {
+        if (viewModel?.castRemote === this) viewModel?.castRemote = null
+        playerJob?.cancel()
         directController?.stopDiscovery()
         directSessionJob?.cancel()
         discoveryRetryJob?.cancel()
@@ -506,10 +531,13 @@ class CastManager(
 
     /**
      * Sends [video] to the cast device, or the video playing on the phone when it's null.
+     *
+     * @param openControls opens the cast controls once it plays; false when the player goes on to
+     * another episode by itself.
      */
     @SuppressLint("SuspiciousIndentation")
-    fun loadRemoteMedia(video: Video? = null) {
-        if (backend == CastBackend.DIRECT) return loadDirectMedia(video)
+    fun loadRemoteMedia(video: Video? = null, openControls: Boolean = true) {
+        if (backend == CastBackend.DIRECT) return loadDirectMedia(video, openControls)
         if (!isCastApiAvailable || isLoadingMedia) return
         val remoteMediaClient = castSession?.remoteMediaClient ?: return
         if (mediaBuilder == null || viewModel == null) return
@@ -546,7 +574,7 @@ class CastManager(
                         .setCurrentTime(castStartPositionMs())
                         .setPlaybackRate(playerPreferences.castPlaybackSpeed().get().toDouble())
                         .build(),
-                ).setResultCallback(::onLoadResult)
+                ).setResultCallback { onLoadResult(it, openControls) }
                 updateQueueItems()
                 _castState.value = CastState.CONNECTED
             } catch (e: Exception) {
@@ -575,7 +603,7 @@ class CastManager(
 
     // The device answers asynchronously; without this a rejected video failed silently and the
     // receiver kept showing that no media was selected.
-    private fun onLoadResult(result: RemoteMediaClient.MediaChannelResult) {
+    private fun onLoadResult(result: RemoteMediaClient.MediaChannelResult, openControls: Boolean) {
         if (!result.status.isSuccess) {
             logcat(LogPriority.ERROR) { "Cast device couldn't load the video: ${result.status}" }
             showLoadErrorToast()
@@ -583,7 +611,7 @@ class CastManager(
         }
         GoogleCastStoppedQueue.clear()
         // The phone's player is paused while casting, so the cast controls take its place.
-        activity.startActivity(Intent(activity, ExpandedControlsActivity::class.java))
+        if (openControls) activity.startActivity(Intent(activity, ExpandedControlsActivity::class.java))
     }
 
     private fun showLoadErrorToast() {
@@ -609,10 +637,39 @@ class CastManager(
                     _durationSeconds.value = getCastDuration() / 1000.0
                     reportCastPosition(currentPosition)
                 }
+                viewModel?.onCastPlayingChanged(isRemotePlaying())
                 delay(500)
             }
         }
     }
+
+    private fun isRemotePlaying(): Boolean = when (backend) {
+        CastBackend.DIRECT -> directController?.state?.value?.isPlaying == true
+        else -> castSession?.remoteMediaClient?.isPlaying == true
+    }
+
+    // region CastRemote: the player's own controls while casting
+
+    override fun play() {
+        if (backend == CastBackend.DIRECT) {
+            return directCommand {
+                // A stopped video has nothing to play on the receiver any more; it's loaded again.
+                if (directController?.stoppedAtSeconds?.value != null) directController?.resumeStopped() else it.play()
+            }
+        }
+        castSession?.remoteMediaClient?.play()
+    }
+
+    override fun pause() {
+        if (backend == CastBackend.DIRECT) return directCommand { it.pause() }
+        castSession?.remoteMediaClient?.pause()
+    }
+
+    override fun seekBy(offsetSeconds: Int) = seekRelative(offsetSeconds)
+
+    override fun stepVolume(delta: Float) = setVolume(_volume.value + delta)
+
+    // endregion
 
     /**
      * Where a video sent from the player starts. The phone stays paused where casting began, so
@@ -624,7 +681,9 @@ class CastManager(
         val episodeId = viewModel?.currentEpisode?.value?.id
         episodeId?.let { CastProgressSync.livePositionMs(context, it) }?.let { return it }
         episodeId?.let { CastProgressSync.lastSeenPositionMs(it) }?.let { return it }
-        return viewModel?.pos?.value?.let { (it * 1000).toLong() } ?: 0L
+        // The seek bar still shows the previous episode's position on the device when a new one loads.
+        mpv?.getPropertyInt("time-pos")?.takeIf { it > 0 }?.let { return it * 1000L }
+        return viewModel?.takeIf { !it.isCasting.value }?.pos?.value?.let { (it * 1000).toLong() } ?: 0L
     }
 
     private fun reportCastPosition(positionMs: Long) {
@@ -1025,7 +1084,7 @@ class CastManager(
         castSession?.remoteMediaClient?.let { client -> if (client.isPlaying) client.pause() else client.play() }
     }
 
-    fun seekTo(positionSeconds: Double) {
+    override fun seekTo(positionSeconds: Double) {
         if (backend == CastBackend.DIRECT) {
             directCommand { it.seek(positionSeconds) }
             return
@@ -1357,7 +1416,7 @@ class CastManager(
     suspend fun addDeviceByIp(host: String): Boolean = directController?.addDeviceByIp(host) != null
 
     /** [loadRemoteMedia] for the direct backend: the same media, sent over our own CastV2 session. */
-    private fun loadDirectMedia(video: Video?) {
+    private fun loadDirectMedia(video: Video?, openControls: Boolean) {
         val controller = directController?.takeIf { it.session.value != null } ?: return
         val builder = mediaBuilder ?: return
         val viewModel = viewModel ?: return
@@ -1386,7 +1445,7 @@ class CastManager(
                     .build()
                 controller.play(loadRequest.toJson().toString())
                 // The phone's player is paused while casting, so the cast controls take its place.
-                DirectCastActivity.open(activity)
+                if (openControls) DirectCastActivity.open(activity)
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 logcat(LogPriority.ERROR, e) { "Direct cast: load failed" }

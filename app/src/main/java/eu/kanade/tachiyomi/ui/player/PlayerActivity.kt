@@ -46,7 +46,6 @@ import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -123,7 +122,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
@@ -525,15 +523,10 @@ class PlayerActivity : BaseActivity() {
             .drop(1)
             .onEach {
                 castManager.release()
-                viewModel.isCasting.value = false
                 castManagerState.value = CastManager(this, preferenceStore)
             }
             .launchIn(lifecycleScope)
 
-        snapshotFlow { castManager }
-            .flatMapLatest { it.castState }
-            .onEach { viewModel.isCasting.value = it == CastManager.CastState.CONNECTED }
-            .launchIn(lifecycleScope)
         // <-- Cast
 
         binding.controls.setContent {
@@ -939,7 +932,8 @@ class PlayerActivity : BaseActivity() {
         when (property) {
             "time-pos" -> {
                 // A jump mpv made by itself must not reach the chapter skipper either: in the
-                // ending it would play the next episode.
+                // ending it would play the next episode. Neither does the paused phone while casting,
+                // when the receiver's position drives the seek bar (see CastManager).
                 if (viewModel.updatePlayBackPos(value.toFloat())) viewModel.setChapter(value.toFloat())
             }
 
@@ -975,6 +969,11 @@ class PlayerActivity : BaseActivity() {
         if (player.isExiting) return
         when (property) {
             "pause" -> {
+                // While casting the local player stays paused and the button mirrors the receiver.
+                if (viewModel.isCasting.value) {
+                    if (!value) mpv.setPropertyBoolean("pause", true)
+                    return
+                }
                 if (value) {
                     viewModel.pause()
                     window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -1241,16 +1240,30 @@ class PlayerActivity : BaseActivity() {
         return isNearSquare(bounds.width(), bounds.height())
     }
 
-    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+    /** mpv handles the play and pause keys itself, but while casting they are for the receiver. */
+    private fun handledByCastDevice(keyCode: Int): Boolean {
+        if (!viewModel.isCasting.value) return false
         when (keyCode) {
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK -> viewModel.pauseUnpause()
+            KeyEvent.KEYCODE_MEDIA_PLAY -> if (viewModel.paused.value) viewModel.pauseUnpause()
+            KeyEvent.KEYCODE_MEDIA_PAUSE -> if (!viewModel.paused.value) viewModel.pauseUnpause()
+            else -> return false
+        }
+        return true
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (handledByCastDevice(keyCode)) return true
+        when (keyCode) {
+            // While casting these step the TV's volume, so the phone's slider would be misleading.
             KeyEvent.KEYCODE_VOLUME_UP -> {
                 viewModel.changeVolumeBy(1)
-                viewModel.displayVolumeSlider()
+                if (!viewModel.isCasting.value) viewModel.displayVolumeSlider()
             }
 
             KeyEvent.KEYCODE_VOLUME_DOWN -> {
                 viewModel.changeVolumeBy(-1)
-                viewModel.displayVolumeSlider()
+                if (!viewModel.isCasting.value) viewModel.displayVolumeSlider()
             }
 
             KeyEvent.KEYCODE_DPAD_LEFT -> viewModel.handleLeftDoubleTap()
@@ -1750,6 +1763,17 @@ class PlayerActivity : BaseActivity() {
         // A downloaded file has none of the source's timestamps; use the ones saved at download
         setupDownloadSegments(EpisodeSegment.Source.Source)
         setupTracks()
+
+        // A new episode while casting goes to the receiver; the local player stays paused. Reopening
+        // the player on the episode the receiver already plays leaves it be.
+        if (viewModel.isCasting.value) {
+            runOnUiThread {
+                mpv.setPropertyBoolean("pause", true)
+                if (!castManager.isCastingEpisode(viewModel.currentEpisode.value?.id)) {
+                    castManager.loadRemoteMedia(openControls = false)
+                }
+            }
+        }
 
         // aniSkip stuff
         if (
