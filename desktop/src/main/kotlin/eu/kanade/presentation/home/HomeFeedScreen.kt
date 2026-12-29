@@ -408,7 +408,7 @@ fun HomeFeedScreen(appState: DesktopAppState) {
         if (item.libraryEntry != null) {
             appState.push(DesktopRoute.Detail(item.libraryEntry))
         } else {
-            appState.push(DesktopRoute.Browse(initialQuery = item.title, initialTab = 1))
+            appState.push(DesktopRoute.Browse(initialQuery = item.title, initialTab = 2))
         }
     }
 
@@ -520,79 +520,13 @@ fun HomeFeedScreen(appState: DesktopAppState) {
                     }
                 }
 
-                if (settings.showHomeRecentUpdates && recentUpdates.isNotEmpty()) {
-                    item {
-                        HomeSectionHeader(stringRes("label_recent_updates", "Updates")) {
-                            OutlinedButton(onClick = { appState.navigateRoot(DesktopRoute.Updates) }) {
-                                Text(stringRes("label_recent_updates", "Updates"))
-                            }
-                        }
-                        DesktopHorizontalCarousel(scrollStepPx = 420f) {
-                            items(recentUpdates, key = { "upd_${it.mediaType}_${it.itemId}" }) { upd ->
-                                HomeUpdateCard(
-                                    item = upd,
-                                    onClick = {
-                                        val entry = libraryById[upd.entryId] ?: appState.db.getEntryById(upd.entryId)
-                                            ?: return@HomeUpdateCard
-                                        if (upd.mediaType == MediaType.ANIME) {
-                                            val eps = appState.db.getEpisodes(entry.id)
-                                            val ep = eps.firstOrNull { it.id == upd.itemId }
-                                            if (ep != null) {
-                                                appState.openPlayer(entry, ep, eps)
-                                            } else {
-                                                appState.push(DesktopRoute.Detail(entry))
-                                            }
-                                        } else {
-                                            val chs = appState.db.getChapters(entry.id)
-                                            val ch = chs.firstOrNull { it.id == upd.itemId }
-                                            if (ch != null) {
-                                                appState.push(DesktopRoute.Reader(entry, ch, chs))
-                                            } else {
-                                                appState.push(DesktopRoute.Detail(entry))
-                                            }
-                                        }
-                                    },
-                                )
-                            }
-                        }
-                    }
-                }
-
-                if (settings.showHomeUpcoming && upcomingSoon.isNotEmpty()) {
-                    item {
-                        HomeSectionHeader(stringRes("label_upcoming", "Upcoming")) {
-                            OutlinedButton(onClick = { appState.navigateRoot(DesktopRoute.Updates) }) {
-                                Icon(
-                                    Icons.Default.CalendarMonth,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                Text(stringRes("upcoming_guide", "Upcoming Guide"))
-                            }
-                        }
-                        DesktopHorizontalCarousel(scrollStepPx = 420f) {
-                            items(upcomingSoon, key = { "air_${it.entry.id}_${it.releaseDate}" }) { up ->
-                                HomeUpcomingCard(
-                                    item = up,
-                                    strings = strings,
-                                    settings = settings,
-                                    onClick = { appState.push(DesktopRoute.Detail(up.entry)) },
-                                )
-                            }
-                        }
-                    }
-                }
-
                 if (settings.showBecauseYouWatched && becauseAnchor != null && becauseItems.isNotEmpty()) {
-                    val bywKey = if (becauseAnchor.mediaType == MediaType.ANIME) {
-                        "because_you_watched"
-                    } else {
-                        "because_you_read"
-                    }
+                    val isAnimeAnchor = becauseAnchor.mediaType == MediaType.ANIME
+                    val bywKey = if (isAnimeAnchor) "because_you_watched" else "because_you_read"
+                    val bywFallback = if (isAnimeAnchor) "Because you watched %s" else "Because you read %s"
                     item {
                         HomeSectionHeader(
-                            stringRes(bywKey, "Because you watched %s", becauseAnchor.effectiveTitle),
+                            stringRes(bywKey, bywFallback, becauseAnchor.effectiveTitle),
                         )
                         DesktopHorizontalCarousel {
                             items(becauseItems, key = { "byw_${it.key}" }) { rec ->
@@ -711,6 +645,70 @@ fun HomeFeedScreen(appState: DesktopAppState) {
                                     onClick = {
                                         appState.push(DesktopRoute.Browse(initialQuery = item.title, initialTab = 2))
                                     },
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (settings.showHomeRecentUpdates && recentUpdates.isNotEmpty()) {
+                    item {
+                        HomeSectionHeader(stringRes("label_recent_updates", "Updates")) {
+                            OutlinedButton(onClick = { appState.navigateRoot(DesktopRoute.Updates) }) {
+                                Text(stringRes("label_recent_updates", "Updates"))
+                            }
+                        }
+                        DesktopHorizontalCarousel(scrollStepPx = 420f) {
+                            items(recentUpdates, key = { "upd_${it.mediaType}_${it.itemId}" }) { upd ->
+                                HomeUpdateCard(
+                                    item = upd,
+                                    onClick = {
+                                        val entry = libraryById[upd.entryId] ?: appState.db.getEntryById(upd.entryId)
+                                            ?: return@HomeUpdateCard
+                                        if (upd.mediaType == MediaType.ANIME) {
+                                            val eps = appState.db.getEpisodes(entry.id)
+                                            val ep = eps.firstOrNull { it.id == upd.itemId }
+                                            if (ep != null) {
+                                                appState.openPlayer(entry, ep, eps)
+                                            } else {
+                                                appState.push(DesktopRoute.Detail(entry))
+                                            }
+                                        } else {
+                                            val chs = appState.db.getChapters(entry.id)
+                                            val ch = chs.firstOrNull { it.id == upd.itemId }
+                                            if (ch != null) {
+                                                appState.push(DesktopRoute.Reader(entry, ch, chs))
+                                            } else {
+                                                appState.push(DesktopRoute.Detail(entry))
+                                            }
+                                        }
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (settings.showHomeUpcoming && upcomingSoon.isNotEmpty()) {
+                    item {
+                        HomeSectionHeader(stringRes("label_upcoming", "Upcoming")) {
+                            OutlinedButton(onClick = { appState.navigateRoot(DesktopRoute.Updates) }) {
+                                Icon(
+                                    Icons.Default.CalendarMonth,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(stringRes("upcoming_guide", "Upcoming Guide"))
+                            }
+                        }
+                        DesktopHorizontalCarousel(scrollStepPx = 420f) {
+                            items(upcomingSoon, key = { "air_${it.entry.id}_${it.releaseDate}" }) { up ->
+                                HomeUpcomingCard(
+                                    item = up,
+                                    strings = strings,
+                                    settings = settings,
+                                    onClick = { appState.push(DesktopRoute.Detail(up.entry)) },
                                 )
                             }
                         }
