@@ -64,7 +64,10 @@ object CastProgressSync {
     }
 
     fun episodeId(client: RemoteMediaClient): Long? =
-        client.mediaInfo?.customData?.optLong(EPISODE_ID, -1L)?.takeIf { it > 0 }
+        episodeId(client.mediaInfo?.customData)
+
+    fun episodeId(customData: JSONObject?): Long? =
+        customData?.optLong(EPISODE_ID, -1L)?.takeIf { it > 0 }
 
     /** [episodeId] from the custom data a direct cast receiver reports. */
     fun episodeId(customData: JsonObject?): Long? = customData.long(EPISODE_ID)?.takeIf { it > 0 }

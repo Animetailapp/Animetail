@@ -1807,7 +1807,6 @@ class PlayerActivity : BaseActivity() {
         } else {
             subtitleTracks.orEmpty()
         }
-        val playbackId = viewModel.playbackId
         viewModel.suspendStallWatchdog()
         try {
             audioTracks?.forEach { audio ->
