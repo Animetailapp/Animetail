@@ -170,6 +170,13 @@ class LibraryPreferences(
     val progressBannerExpanded: Preference<Boolean> =
         preferenceStore.getBoolean("library_progress_banner_expanded", true)
 
+    val delayJobsOnAppStart: Preference<Boolean> = preferenceStore.getBoolean("library_delay_jobs_on_app_start", true)
+
+    val automaticJobsMode: Preference<AutomaticJobsMode> = preferenceStore.getEnum(
+        "library_automatic_jobs_mode",
+        AutomaticJobsMode.QUEUED,
+    )
+
     // Common Cache
 
     val autoClearItemCache = preferenceStore.getBoolean("auto_clear_chapter_cache", false)
@@ -496,6 +503,11 @@ class LibraryPreferences(
     val markDuplicateSeenEpisodeAsSeen = preferenceStore.getStringSet("mark_duplicate_seen_episode_seen", emptySet())
 
     // endregion
+
+    enum class AutomaticJobsMode {
+        QUEUED,
+        SIMULTANEOUS,
+    }
 
     enum class ProgressBannerStyle {
         SIMPLE,

@@ -29,6 +29,7 @@ import eu.kanade.domain.items.chapter.model.toSChapter
 import eu.kanade.domain.sync.SyncPreferences
 import eu.kanade.tachiyomi.data.cache.MangaCoverCache
 import eu.kanade.tachiyomi.data.download.manga.MangaDownloadManager
+import eu.kanade.tachiyomi.data.library.AutomaticJobTurns
 import eu.kanade.tachiyomi.data.library.LibraryJobProgress
 import eu.kanade.tachiyomi.data.library.LibraryUpdateError
 import eu.kanade.tachiyomi.data.library.LibraryUpdateErrorLog
@@ -142,6 +143,8 @@ class MangaLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
 
     @Inject private lateinit var libraryJobProgress: LibraryJobProgress
 
+    @Inject private lateinit var jobTurns: AutomaticJobTurns
+
     @Inject private lateinit var updateErrorLog: LibraryUpdateErrorLog
 
     private var mangaToUpdate: List<LibraryManga> = mutableListOf()
@@ -149,12 +152,15 @@ class MangaLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
     private val skippedUpdates = mutableListOf<Pair<Manga, String?>>()
     private var skippedByReleasePeriod = 0
 
-    private val startedAt = System.currentTimeMillis()
+    private var startedAt = 0L
 
     override suspend fun doWork(): Result {
         graph.inject(this)
 
-        if (tags.contains(WORK_NAME_AUTO)) {
+        val automatic = tags.contains(WORK_NAME_AUTO)
+        jobTurns.awaitAppLoaded(automatic)
+
+        if (automatic) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
                 val restrictions = libraryPreferences.autoUpdateDeviceRestrictions.get()
                 if ((DEVICE_ONLY_ON_WIFI in restrictions) && !context.isConnectedToWifi()) {
@@ -174,6 +180,11 @@ class MangaLibraryUpdateJob(private val context: Context, workerParams: WorkerPa
             logcat(LogPriority.ERROR, e) { "Not allowed to set foreground job" }
         }
 
+        return jobTurns.run(automatic) { updateLibrary() }
+    }
+
+    private suspend fun updateLibrary(): Result {
+        startedAt = System.currentTimeMillis()
         libraryPreferences.lastUpdatedTimestamp.set(Clock.System.now().toEpochMilliseconds())
 
         val categoryId = inputData.getLong(KEY_CATEGORY, -1L)
