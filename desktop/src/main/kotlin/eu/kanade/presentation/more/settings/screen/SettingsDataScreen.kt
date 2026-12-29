@@ -208,7 +208,7 @@ internal fun DataSettingsPane(
         )
         add(
             Preference.PreferenceItem.TextPreference(
-                title = stringRes("pref_backup_interval", "Run automatic backup now"),
+                title = createBackupLabel,
                 subtitle = "$backupsLabel: ${autoBackups.size}",
                 onClick = {
                     scope.launch {

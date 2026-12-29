@@ -277,6 +277,13 @@ internal fun AdvancedSettingsPane(
                         }
                     },
                 ),
+                Preference.PreferenceItem.TextPreference(
+                    title = stringRes("ext_revoke_trust", "Revoke trusted unknown extensions"),
+                    onClick = {
+                        val revoked = appState.extensionManager.revokeAllExtensionTrust()
+                        appState.showMessage("$clearedMsg: $revoked")
+                    },
+                ),
             ),
         ),
         Preference.PreferenceGroup(
@@ -376,6 +383,16 @@ internal fun AdvancedSettingsPane(
                         }
                         appState.showMessage(savedMsg)
                         true
+                    },
+                ),
+                Preference.PreferenceItem.TextPreference(
+                    title = stringRes("pref_reset_user_agent_string", "Reset default user agent string"),
+                    enabled = settings.customUserAgent.isNotBlank(),
+                    onClick = {
+                        appState.settingsStore.update {
+                            it.copy(appExtra = it.appExtra.copy(customUserAgent = ""))
+                        }
+                        appState.showMessage(resetMsg)
                     },
                 ),
                 rememberSwitchPref(

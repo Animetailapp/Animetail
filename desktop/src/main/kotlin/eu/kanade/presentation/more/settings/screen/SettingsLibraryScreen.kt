@@ -71,6 +71,7 @@ internal fun LibrarySettingsPane(
         12 to stringRes("update_12hour", "Every 12 hours"),
         24 to stringRes("update_24hour", "Daily"),
         48 to stringRes("update_48hour", "Every 2 days"),
+        72 to stringRes("update_72hour", "Every 3 days"),
         168 to stringRes("update_weekly", "Weekly"),
     )
     val animeCatEntries = buildMap {
@@ -328,6 +329,11 @@ internal fun LibrarySettingsPane(
                         true
                     },
                 ),
+            ),
+        ),
+        Preference.PreferenceGroup(
+            title = stringRes("pref_library_season", "Season"),
+            preferenceItems = listOf(
                 rememberSwitchPref(
                     key = "pref_update_seasons_refresh",
                     checked = settings.updateSeasonsOnRefresh,
@@ -346,6 +352,90 @@ internal fun LibrarySettingsPane(
                         appState.settingsStore.update {
                             it.copy(libraryExtra = it.libraryExtra.copy(updateSeasonsOnUpdate = v))
                         }
+                    },
+                ),
+            ),
+        ),
+        Preference.PreferenceGroup(
+            title = stringRes("pref_behavior", "Behavior"),
+            preferenceItems = listOf(
+                rememberSwitchPref(
+                    key = "pref_mark_duplicate_read_chapter_read",
+                    checked = settings.markDuplicateReadChapterRead,
+                    title = stringRes("pref_mark_duplicate_read_chapter_read", "Mark duplicate read chapter as read"),
+                    onSet = { v ->
+                        appState.settingsStore.update {
+                            it.copy(libraryExtra = it.libraryExtra.copy(markDuplicateReadChapterRead = v))
+                        }
+                    },
+                ),
+                rememberSwitchPref(
+                    key = "pref_hide_missing_chapter_indicators",
+                    checked = settings.hideMissingChapterIndicators,
+                    title = stringRes("pref_hide_missing_chapter_indicators", "Hide missing chapter indicators"),
+                    onSet = { v ->
+                        appState.settingsStore.update {
+                            it.copy(libraryExtra = it.libraryExtra.copy(hideMissingChapterIndicators = v))
+                        }
+                    },
+                ),
+                Preference.PreferenceItem.ListPreference(
+                    value = settings.chapterSwipeStart,
+                    entries = swipeEntries,
+                    title = stringRes("pref_chapter_swipe_start", "Chapter swipe left"),
+                    onValueChanged = { act ->
+                        appState.settingsStore.update {
+                            it.copy(libraryExtra = it.libraryExtra.copy(chapterSwipeStart = act))
+                        }
+                        true
+                    },
+                ),
+                Preference.PreferenceItem.ListPreference(
+                    value = settings.chapterSwipeEnd,
+                    entries = swipeEntries,
+                    title = stringRes("pref_chapter_swipe_end", "Chapter swipe right"),
+                    onValueChanged = { act ->
+                        appState.settingsStore.update {
+                            it.copy(libraryExtra = it.libraryExtra.copy(chapterSwipeEnd = act))
+                        }
+                        true
+                    },
+                ),
+            ),
+        ),
+        Preference.PreferenceGroup(
+            title = stringRes("pref_behavior_episode", "Episode behavior"),
+            preferenceItems = listOf(
+                rememberSwitchPref(
+                    key = "pref_mark_duplicate_seen_episode_seen",
+                    checked = settings.markDuplicateSeenEpisodeSeen,
+                    title = stringRes("pref_mark_duplicate_seen_episode_seen", "Mark duplicate seen episode as seen"),
+                    onSet = { v ->
+                        appState.settingsStore.update {
+                            it.copy(libraryExtra = it.libraryExtra.copy(markDuplicateSeenEpisodeSeen = v))
+                        }
+                    },
+                ),
+                Preference.PreferenceItem.ListPreference(
+                    value = settings.episodeSwipeStart,
+                    entries = swipeEntries,
+                    title = stringRes("pref_episode_swipe_start", "Episode swipe left"),
+                    onValueChanged = { act ->
+                        appState.settingsStore.update {
+                            it.copy(libraryExtra = it.libraryExtra.copy(episodeSwipeStart = act))
+                        }
+                        true
+                    },
+                ),
+                Preference.PreferenceItem.ListPreference(
+                    value = settings.episodeSwipeEnd,
+                    entries = swipeEntries,
+                    title = stringRes("pref_episode_swipe_end", "Episode swipe right"),
+                    onValueChanged = { act ->
+                        appState.settingsStore.update {
+                            it.copy(libraryExtra = it.libraryExtra.copy(episodeSwipeEnd = act))
+                        }
+                        true
                     },
                 ),
             ),
@@ -423,85 +513,6 @@ internal fun LibrarySettingsPane(
                     checked = settings.showCategoryCounts,
                     title = stringRes("action_sort_count", "Show number of items in categories"),
                     onSet = { v -> appState.settingsStore.update { it.copy(showCategoryCounts = v) } },
-                ),
-            ),
-        ),
-        Preference.PreferenceGroup(
-            title = stringRes("pref_behavior", "Behavior"),
-            preferenceItems = listOf(
-                rememberSwitchPref(
-                    key = "pref_mark_duplicate_seen_episode_seen",
-                    checked = settings.markDuplicateSeenEpisodeSeen,
-                    title = stringRes("pref_mark_duplicate_seen_episode_seen", "Mark duplicate seen episode as seen"),
-                    onSet = { v ->
-                        appState.settingsStore.update {
-                            it.copy(libraryExtra = it.libraryExtra.copy(markDuplicateSeenEpisodeSeen = v))
-                        }
-                    },
-                ),
-                rememberSwitchPref(
-                    key = "pref_mark_duplicate_read_chapter_read",
-                    checked = settings.markDuplicateReadChapterRead,
-                    title = stringRes("pref_mark_duplicate_read_chapter_read", "Mark duplicate read chapter as read"),
-                    onSet = { v ->
-                        appState.settingsStore.update {
-                            it.copy(libraryExtra = it.libraryExtra.copy(markDuplicateReadChapterRead = v))
-                        }
-                    },
-                ),
-                rememberSwitchPref(
-                    key = "pref_hide_missing_chapter_indicators",
-                    checked = settings.hideMissingChapterIndicators,
-                    title = stringRes("pref_hide_missing_chapter_indicators", "Hide missing chapter indicators"),
-                    onSet = { v ->
-                        appState.settingsStore.update {
-                            it.copy(libraryExtra = it.libraryExtra.copy(hideMissingChapterIndicators = v))
-                        }
-                    },
-                ),
-                Preference.PreferenceItem.ListPreference(
-                    value = settings.episodeSwipeStart,
-                    entries = swipeEntries,
-                    title = stringRes("pref_episode_swipe_start", "Episode swipe left"),
-                    onValueChanged = { act ->
-                        appState.settingsStore.update {
-                            it.copy(libraryExtra = it.libraryExtra.copy(episodeSwipeStart = act))
-                        }
-                        true
-                    },
-                ),
-                Preference.PreferenceItem.ListPreference(
-                    value = settings.episodeSwipeEnd,
-                    entries = swipeEntries,
-                    title = stringRes("pref_episode_swipe_end", "Episode swipe right"),
-                    onValueChanged = { act ->
-                        appState.settingsStore.update {
-                            it.copy(libraryExtra = it.libraryExtra.copy(episodeSwipeEnd = act))
-                        }
-                        true
-                    },
-                ),
-                Preference.PreferenceItem.ListPreference(
-                    value = settings.chapterSwipeStart,
-                    entries = swipeEntries,
-                    title = stringRes("pref_chapter_swipe_start", "Chapter swipe left"),
-                    onValueChanged = { act ->
-                        appState.settingsStore.update {
-                            it.copy(libraryExtra = it.libraryExtra.copy(chapterSwipeStart = act))
-                        }
-                        true
-                    },
-                ),
-                Preference.PreferenceItem.ListPreference(
-                    value = settings.chapterSwipeEnd,
-                    entries = swipeEntries,
-                    title = stringRes("pref_chapter_swipe_end", "Chapter swipe right"),
-                    onValueChanged = { act ->
-                        appState.settingsStore.update {
-                            it.copy(libraryExtra = it.libraryExtra.copy(chapterSwipeEnd = act))
-                        }
-                        true
-                    },
                 ),
             ),
         ),
