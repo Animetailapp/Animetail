@@ -98,6 +98,7 @@ import eu.kanade.tachiyomi.ui.player.CastManager
 import eu.kanade.tachiyomi.ui.player.cast.CastPlaybackSpeed
 import eu.kanade.tachiyomi.ui.player.cast.canPickCastDevice
 import eu.kanade.tachiyomi.ui.player.cast.castWhenConnected
+import eu.kanade.tachiyomi.ui.player.cast.shownSpeed
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import logcat.LogPriority
@@ -160,7 +161,7 @@ fun ExpandedControllerScreen(
                     title = safeClient.mediaInfo?.metadata?.getString("title").orEmpty()
                     subtitle = safeClient.mediaInfo?.metadata?.getString("subtitle").orEmpty()
                     mediaStatus = safeClient.mediaStatus
-                    safeClient.mediaStatus?.playbackRate?.takeIf { it > 0 }?.let { currentSpeed = it.toFloat() }
+                    currentSpeed = shownSpeed(safeClient.mediaStatus?.playbackRate?.toFloat(), castSpeed.current)
                 }
             }
         }
