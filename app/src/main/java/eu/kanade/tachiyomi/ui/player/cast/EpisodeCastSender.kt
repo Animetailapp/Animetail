@@ -64,6 +64,7 @@ class EpisodeCastSender(private val context: Context, private val opensControls:
      * Waits for the device's answer, so episodes sent one after another keep their order.
      *
      * @param quiet leaves the success and failure messages to the caller, as when sending several.
+     * @param stillWanted asked once the video is found, which can take a while; false drops it.
      * @return whether the device took the episode.
      */
     suspend fun send(
@@ -72,6 +73,7 @@ class EpisodeCastSender(private val context: Context, private val opensControls:
         mode: CastSendMode,
         video: Video? = null,
         quiet: Boolean = false,
+        stillWanted: () -> Boolean = { true },
     ): Boolean {
         CastTriedServers.forget(episode.id)
         video?.let { CastTriedServers.add(episode.id, CastTriedServers.serverOf(it)) }
@@ -92,6 +94,7 @@ class EpisodeCastSender(private val context: Context, private val opensControls:
         if (skipsAv1 && codecProbe.isAv1(castVideo)) context.toast(TLMR.strings.cast_av1_warning)
         val mediaInfo = CastMediaBuilder(context).buildMediaInfo(castVideo, castEpisodeInfo(anime, episode))
         val startMs = livePositionMs ?: startPositionMs(episode)
+        if (!withUIContext { stillWanted() }) return false
         if (usesDirectCast(context)) return withUIContext { sendToDirectCast(mediaInfo, startMs, mode, quiet) }
         val session = withUIContext { if (opensControls) awaitSession() else connectedSession() } ?: return false
         return sendToGoogleCastWithRetries(session, episode.id, loadRequest(mediaInfo, startMs), mode, quiet)

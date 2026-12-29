@@ -1687,6 +1687,19 @@ class PlayerViewModel(
         onSecondReached(position.toInt(), castDuration.toInt().takeIf { it > 0 } ?: duration.value.toInt())
     }
 
+    /**
+     * The receiver played the episode to its end, which [CastProgressSync] saves. It counts as
+     * completed here too, so playing on past the threshold doesn't update trackers again. With
+     * [advance], goes on to the next episode, which [CastManager] then sends to the receiver.
+     */
+    fun onCastFinished(advance: Boolean) {
+        currentEpisode.value?.takeUnless { incognitoMode }?.let {
+            it.seen = true
+            episodeCompletion.complete(it.id)
+        }
+        if (advance && hasNextEpisode.value) changeEpisode(previous = false, autoPlay = true)
+    }
+
     fun resumeFromCast() {
         val lastPosition = _pos.value
 
@@ -1750,6 +1763,13 @@ class PlayerViewModel(
             !previous && currentPlaylist.value.lastIndex == getCurrentEpisodeIndex() -> -1L
             else -> currentPlaylist.value.getOrNull(newIndex)?.id ?: -1L
         }
+    }
+
+    /** The episode that follows this one, in the queue of downloads if one is being played. */
+    fun nextEpisodeId(): Long? {
+        val queueIndex = playbackQueue.indexOfFirst { it.second == currentEpisode.value?.id }
+        if (queueIndex >= 0) return playbackQueue.getOrNull(queueIndex + 1)?.second
+        return getAdjacentEpisodeId(previous = false).takeIf { it != -1L }
     }
 
     fun updateEpisodeNavigation() {
