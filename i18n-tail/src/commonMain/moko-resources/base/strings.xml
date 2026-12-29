@@ -664,6 +664,8 @@
     <string name="player_link_still_fails">%s: the link still fails</string>
     <string name="pref_swipe_seek_live_video">Move the video while swiping to seek</string>
     <string name="pref_swipe_seek_live_video_summary">Pauses and seeks the video itself instead of showing a small preview above the seekbar. Online videos may take a moment to catch up</string>
+    <string name="pref_seek_bar_live_video">Move the video while dragging the seekbar</string>
+    <string name="pref_seek_bar_live_video_summary">Pauses the video and moves it as you drag the seekbar, instead of waiting until you let go. Online videos may take a moment to catch up</string>
     <string name="pref_category_download_conversion">Conversion</string>
     <string name="pref_convert_downloads">Convert downloaded episodes</string>
     <string name="pref_convert_downloads_summary">Converts each episode once downloaded, for players or devices that can\'t play the format the server sends</string>

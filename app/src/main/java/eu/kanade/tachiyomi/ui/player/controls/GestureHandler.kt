@@ -478,8 +478,8 @@ fun calculateNewHorizontalGestureValue(originalValue: Float, startingX: Float, n
     return originalValue + ((newX - startingX) * sensitivity)
 }
 
-/** Wait between seeks of the video itself while swiping, so slow streams can keep up. */
-private const val LIVE_SEEK_INTERVAL_MS = 150L
+/** Wait between seeks of the video itself while the finger moves, so slow streams can keep up. */
+internal const val LIVE_SEEK_INTERVAL_MS = 150L
 
 /** Goes to the position the swipe ended at, which doesn't count as watched. */
 internal fun PlayerViewModel.finishSwipeSeek(duration: Float, precise: Boolean) {

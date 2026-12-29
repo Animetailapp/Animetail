@@ -155,6 +155,12 @@ fun PlayerControls(
     val paused by viewModel.paused.collectAsState()
     val gestureSeekAmount by viewModel.gestureSeekAmount.collectAsState()
     val swipeSeekLiveVideo by gesturePreferences.swipeSeekLiveVideo().collectAsState()
+    val seekBarLiveVideo by gesturePreferences.seekBarLiveVideo().collectAsState()
+    val isPreviewingSeekBar = seekBarLiveVideo && isSeeking && gestureSeekAmount == null
+    // Moving the video pauses it and loads every position, which would make the middle controls blink.
+    val isLoadingShown = isLoading && !isPreviewingSeekBar
+    var isPausedShown by remember { mutableStateOf(paused) }
+    if (!isPreviewingSeekBar) isPausedShown = paused
     val doubleTapSeekAmount by viewModel.doubleTapSeekAmount.collectAsState()
     val showDoubleTapOvals by playerPreferences.showDoubleTapOvals().collectAsState()
     val showSeekIcon by playerPreferences.showSeekIcon().collectAsState()
@@ -440,7 +446,7 @@ fun PlayerControls(
                 AnimatedVisibility(
                     visible =
                     ((controlsShown && !areControlsLocked) || gestureSeekAmount != null) ||
-                        isLoading ||
+                        isLoadingShown ||
                         isLoadingEpisode,
                     enter = fadeIn(controlsFadeInSpec),
                     exit = fadeOut(playerControlsExitAnimationSpec(reduceMotion)),
@@ -457,12 +463,12 @@ fun PlayerControls(
                         onSkipPrevious = { viewModel.changeEpisode(true) },
                         hasNext = hasNextEpisode,
                         onSkipNext = { viewModel.changeEpisode(false) },
-                        isLoading = isLoading,
+                        isLoading = isLoadingShown,
                         isLoadingEpisode = isLoadingEpisode,
                         controlsShown = controlsShown,
                         areControlsLocked = areControlsLocked,
                         showLoadingCircle = showLoadingCircle,
-                        paused = paused,
+                        paused = isPausedShown,
                         gestureSeekAmount = gestureSeekAmount,
                         onPlayPauseClick = viewModel::pauseUnpause,
                         enter = fadeIn(playerControlsEnterAnimationSpec(reduceMotion)),
@@ -495,6 +501,7 @@ fun PlayerControls(
                         isGestureSeeking = gestureSeekAmount != null,
                         isSeeking = isSeeking,
                         duration = duration,
+                        seekBarLiveVideo = seekBarLiveVideo,
                         chapters = chapters,
                     )
                 }
@@ -654,7 +661,7 @@ fun PlayerControls(
                 val thumbnailImage by viewModel.thumbnailImage.collectAsState()
                 PlayerThumbnailPreview(
                     viewModel = viewModel,
-                    visible = isSeeking && !(swipeSeekLiveVideo && gestureSeekAmount != null),
+                    visible = isSeeking && !isPreviewingSeekBar && !(swipeSeekLiveVideo && gestureSeekAmount != null),
                     image = thumbnailImage,
                     durationS = duration.toLong(),
                     chapters = chapters,
@@ -810,6 +817,7 @@ private fun PlayerSeekbarWithTimers(
     isGestureSeeking: Boolean,
     isSeeking: Boolean,
     duration: Float,
+    seekBarLiveVideo: Boolean,
     chapters: ImmutableList<Segment>,
 ) {
     val invertDuration by playerPreferences.invertDuration().collectAsState()
@@ -827,10 +835,12 @@ private fun PlayerSeekbarWithTimers(
         onValueChange = {
             viewModel.updateSeekPos(it)
             viewModel.updateIsSeeking(true)
+            if (seekBarLiveVideo) viewModel.previewSeekBar(it)
         },
         onValueChangeFinished = {
             viewModel.seekTo(it.toInt(), preciseSeeking)
             viewModel.updatePlayBackPos(it)
+            viewModel.endSeekBarPreview()
             viewModel.updateIsSeeking(false)
         },
         timersInverted = Pair(false, invertDuration),
