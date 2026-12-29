@@ -573,7 +573,45 @@ data class ReaderExtraSettings(
     val readerDoubleTapZoom: Boolean = true,
     val readerWebtoonDisableZoomOut: Boolean = false,
     val readerTapInvertMode: TappingInvertMode = TappingInvertMode.NONE,
+    val readerShowReadingMode: Boolean = true,
+    val readerShowNavigationOverlayOnStart: Boolean = false,
+    val readerFullscreen: Boolean = true,
+    val readerKeepScreenOn: Boolean = false,
+    val readerFlashOnPageChange: Boolean = false,
+    val readerFlashDurationMillis: Int = 1000,
+    val readerFlashPageInterval: Int = 1,
+    val readerFlashColor: String = "BLACK",
+    val readerNavigateToPan: Boolean = true,
+    val readerDualPageRotateToFit: Boolean = false,
+    val readerDualPageRotateToFitInvert: Boolean = false,
+    val readerWebtoonTapZoneMode: String = "L_SHAPED",
+    val readerWebtoonTapInvertMode: TappingInvertMode = TappingInvertMode.NONE,
+    val readerHideThreshold: String = "LOW",
+    val readerCropBordersWebtoon: Boolean = false,
+    val readerDualPageSplitWebtoon: Boolean = false,
+    val readerDualPageInvertWebtoon: Boolean = false,
+    val readerDualPageRotateToFitWebtoon: Boolean = false,
+    val readerDualPageRotateToFitInvertWebtoon: Boolean = false,
+    val readerVerticalNavigatorModes: Set<String> = emptySet(),
+    val readerVerticalNavigatorHeight: Int = 65,
+    val readerReadWithLongTap: Boolean = true,
+    val readerBottomButtons: Set<String> = setOf("rm", "rot", "cro", "pl"),
+    val readerInvertDoublePages: Boolean = false,
 )
+
+@Serializable
+enum class DesktopAutoTrackState(val stringKey: String, val fallback: String) {
+    ALWAYS("lock_always", "Always"),
+    ASK("default_category_summary", "Always ask"),
+    NEVER("lock_never", "Never"),
+}
+
+@Serializable
+enum class DesktopSyncServiceType(val stringKey: String, val fallback: String) {
+    NONE("off", "Off"),
+    SYNCYOMI("syncyomi", "SyncYomi"),
+    GOOGLE_DRIVE("google_drive", "Google Drive"),
+}
 
 @Serializable
 data class LibraryExtraSettings(
@@ -622,6 +660,7 @@ data class LibraryExtraSettings(
     val trackOnAddLibrary: Boolean = false,
     val showNextEpisodeAiringTime: Boolean = true,
     val autoUpdateMangaOnMarkRead: Boolean = false,
+    val autoUpdateTrackOnMarkReadState: DesktopAutoTrackState = DesktopAutoTrackState.NEVER,
     val trackingSyncEnhanced: Boolean = true,
     val smartSyncTracker: Boolean = false,
     val showCastRow: Boolean = true,
@@ -773,6 +812,19 @@ data class AppExtraSettings(
     val redactSensitiveHeaders: Boolean = true,
     val disallowNonAsciiFilenames: Boolean = false,
     val enableChapterNameHash: Boolean = false,
+    val downloadReadAhead: Boolean = true,
+    val removeAfterReadSlots: Int = -1,
+    val autoDownloadNewEpisodes: Boolean = false,
+    val autoDownloadNewChapters: Boolean = false,
+    val autoDownloadAnimeIncludedCategories: Set<Long> = emptySet(),
+    val autoDownloadAnimeExcludedCategories: Set<Long> = emptySet(),
+    val autoDownloadMangaIncludedCategories: Set<Long> = emptySet(),
+    val autoDownloadMangaExcludedCategories: Set<Long> = emptySet(),
+    val syncService: DesktopSyncServiceType = DesktopSyncServiceType.NONE,
+    val lastSyncTimestamp: Long = 0L,
+    val lastAutoBackupTimestamp: Long = 0L,
+    val updateLibraryMangaTitles: Boolean = false,
+    val highQualityRenderer: Boolean = true,
 )
 
 @Serializable
@@ -978,6 +1030,30 @@ data class AppSettings(
     val readerDoubleTapZoom: Boolean get() = readerExtra.readerDoubleTapZoom
     val readerWebtoonDisableZoomOut: Boolean get() = readerExtra.readerWebtoonDisableZoomOut
     val readerTapInvertMode: TappingInvertMode get() = readerExtra.readerTapInvertMode
+    val readerShowReadingMode: Boolean get() = readerExtra.readerShowReadingMode
+    val readerShowNavigationOverlayOnStart: Boolean get() = readerExtra.readerShowNavigationOverlayOnStart
+    val readerFullscreen: Boolean get() = readerExtra.readerFullscreen
+    val readerKeepScreenOn: Boolean get() = readerExtra.readerKeepScreenOn
+    val readerFlashOnPageChange: Boolean get() = readerExtra.readerFlashOnPageChange
+    val readerFlashDurationMillis: Int get() = readerExtra.readerFlashDurationMillis
+    val readerFlashPageInterval: Int get() = readerExtra.readerFlashPageInterval
+    val readerFlashColor: String get() = readerExtra.readerFlashColor
+    val readerNavigateToPan: Boolean get() = readerExtra.readerNavigateToPan
+    val readerDualPageRotateToFit: Boolean get() = readerExtra.readerDualPageRotateToFit
+    val readerDualPageRotateToFitInvert: Boolean get() = readerExtra.readerDualPageRotateToFitInvert
+    val readerWebtoonTapZoneMode: String get() = readerExtra.readerWebtoonTapZoneMode
+    val readerWebtoonTapInvertMode: TappingInvertMode get() = readerExtra.readerWebtoonTapInvertMode
+    val readerHideThreshold: String get() = readerExtra.readerHideThreshold
+    val readerCropBordersWebtoon: Boolean get() = readerExtra.readerCropBordersWebtoon
+    val readerDualPageSplitWebtoon: Boolean get() = readerExtra.readerDualPageSplitWebtoon
+    val readerDualPageInvertWebtoon: Boolean get() = readerExtra.readerDualPageInvertWebtoon
+    val readerDualPageRotateToFitWebtoon: Boolean get() = readerExtra.readerDualPageRotateToFitWebtoon
+    val readerDualPageRotateToFitInvertWebtoon: Boolean get() = readerExtra.readerDualPageRotateToFitInvertWebtoon
+    val readerVerticalNavigatorModes: Set<String> get() = readerExtra.readerVerticalNavigatorModes
+    val readerVerticalNavigatorHeight: Int get() = readerExtra.readerVerticalNavigatorHeight
+    val readerReadWithLongTap: Boolean get() = readerExtra.readerReadWithLongTap
+    val readerBottomButtons: Set<String> get() = readerExtra.readerBottomButtons
+    val readerInvertDoublePages: Boolean get() = readerExtra.readerInvertDoublePages
     val customThemeColorHex: Long get() = libraryExtra.customThemeColorHex
     val customThemeStyle: ThemeStyle get() = libraryExtra.customThemeStyle
     val coverBasedTheme: Boolean get() = libraryExtra.coverBasedTheme
@@ -1023,6 +1099,7 @@ data class AppSettings(
     val trackOnAddLibrary: Boolean get() = libraryExtra.trackOnAddLibrary
     val showNextEpisodeAiringTime: Boolean get() = libraryExtra.showNextEpisodeAiringTime
     val autoUpdateMangaOnMarkRead: Boolean get() = libraryExtra.autoUpdateMangaOnMarkRead
+    val autoUpdateTrackOnMarkReadState: DesktopAutoTrackState get() = libraryExtra.autoUpdateTrackOnMarkReadState
     val trackingSyncEnhanced: Boolean get() = libraryExtra.trackingSyncEnhanced
     val smartSyncTracker: Boolean get() = libraryExtra.smartSyncTracker
     val showCastRow: Boolean get() = libraryExtra.showCastRow
@@ -1170,6 +1247,19 @@ data class AppSettings(
     val redactSensitiveHeaders: Boolean get() = appExtra.redactSensitiveHeaders
     val disallowNonAsciiFilenames: Boolean get() = appExtra.disallowNonAsciiFilenames
     val enableChapterNameHash: Boolean get() = appExtra.enableChapterNameHash
+    val downloadReadAhead: Boolean get() = appExtra.downloadReadAhead
+    val removeAfterReadSlots: Int get() = appExtra.removeAfterReadSlots
+    val autoDownloadNewEpisodes: Boolean get() = appExtra.autoDownloadNewEpisodes
+    val autoDownloadNewChapters: Boolean get() = appExtra.autoDownloadNewChapters
+    val autoDownloadAnimeIncludedCategories: Set<Long> get() = appExtra.autoDownloadAnimeIncludedCategories
+    val autoDownloadAnimeExcludedCategories: Set<Long> get() = appExtra.autoDownloadAnimeExcludedCategories
+    val autoDownloadMangaIncludedCategories: Set<Long> get() = appExtra.autoDownloadMangaIncludedCategories
+    val autoDownloadMangaExcludedCategories: Set<Long> get() = appExtra.autoDownloadMangaExcludedCategories
+    val syncService: DesktopSyncServiceType get() = appExtra.syncService
+    val lastSyncTimestamp: Long get() = appExtra.lastSyncTimestamp
+    val lastAutoBackupTimestamp: Long get() = appExtra.lastAutoBackupTimestamp
+    val updateLibraryMangaTitles: Boolean get() = appExtra.updateLibraryMangaTitles
+    val highQualityRenderer: Boolean get() = appExtra.highQualityRenderer
 }
 
 class SettingsStore(

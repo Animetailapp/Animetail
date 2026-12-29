@@ -423,7 +423,7 @@ internal object DesktopExtraStrings {
         put("desktop_window_restore", "Restore")
     }
 
-    private fun buildEs(): Map<String, String> = buildMap(385) {
+    private fun buildEs(): Map<String, String> = buildMap(444) {
         put("desktop_app_title", "Animetail Desktop")
         put("desktop_clear", "Limpiar")
         put("desktop_apply", "Aplicar")
@@ -809,6 +809,80 @@ internal object DesktopExtraStrings {
         put("desktop_window_minimize", "Minimizar")
         put("desktop_window_maximize", "Maximizar")
         put("desktop_window_restore", "Restaurar")
+        // Spanish fallbacks for Android base keys missing from values-es/strings.xml
+        put("pref_anime_info", "Tema de la ficha")
+        put("pref_theme_cover_based", "Tema basado en la portada")
+        put("pref_theme_cover_based_style", "Estilo del tema basado en la portada")
+        put("pref_custom_theme_style", "Estilo de tema personalizado")
+        put("pref_panorama_cover", "Portada panorámica")
+        put("pref_panorama_cover_summary", "Mostrar portadas anchas completas sin recortar")
+        put("pref_top_align_cover", "Alinear portada arriba")
+        put("pref_top_align_cover_summary", "Alinear la imagen de portada arriba en lugar de centrada")
+        put("pref_time_format", "Formato de hora")
+        put("pref_secret_categories_require_auth", "Desbloquear categorías secretas con bloqueo de pantalla")
+        put(
+            "pref_secret_categories_require_auth_summary",
+            "Pedir tu huella, rostro o PIN del dispositivo tras el gesto de desbloqueo",
+        )
+        put("pref_detect_webtoons", "Detectar webtoons automáticamente")
+        put(
+            "pref_detect_webtoons_summary",
+            "Abrir series etiquetadas como webtoon, manhwa o manhua, o con páginas muy altas, en tira larga sin huecos. El modo de lectura fijado en una serie siempre prevalece.",
+        )
+        put("pref_vertical_navigator", "Usar navegador vertical de capítulos en")
+        put("pref_vertical_navigator_height", "Altura del navegador vertical")
+        put("pref_webtoon_vertical_navigator_on_left", "Colocar navegador vertical en el lado izquierdo")
+        put("pref_enable_chapter_name_hash", "Activar sufijo hash en nombres de capítulo")
+        put("pref_redact_sensitive_headers", "Ocultar encabezados sensibles")
+        put("pref_player_torrents", "Torrent")
+        put("pref_player_torrents_summary", "Opciones de TorrServer")
+        // Additional Spanish fallbacks from Library (#452) and Player (#451) audits
+        put(
+            "secret_categories_info",
+            "Marca una categoría como secreta con el botón de candado en Editar categorías. Sus entradas permanecen fuera de la biblioteca, novedades e historial. Toca el título de la biblioteca 5 veces seguidas para mostrarlas hasta salir de la biblioteca o de la app.",
+        )
+        put("pref_player_torrents_enable", "Activar TorrServer")
+        put("pref_player_torrents_notice", "Aviso legal")
+        put("pref_player_torrents_port", "Puerto de TorrServer")
+        put("pref_player_torrents_port_error", "El puerto debe ser un número entre 0 y 65535")
+        put("pref_player_torrents_port_summary", "Introduce 0 para que el sistema elija un puerto")
+        put("pref_player_torrents_proxy_mode", "Modo de proxy")
+        put("pref_player_torrents_proxy_mode_full", "Completo")
+        put("pref_player_torrents_proxy_mode_none", "Ninguno")
+        put("pref_player_torrents_proxy_mode_peers", "Pares")
+        put("pref_player_torrents_proxy_mode_tracker", "Tracker")
+        put("pref_player_torrents_proxy_url", "URL del proxy")
+        put("pref_player_torrents_proxy_url_invalid_protocol", "Protocolo no compatible: \"%s\"")
+        put("pref_player_torrents_proxy_url_invalid_uri", "URI no válida")
+        put("pref_player_torrents_trackers", "Trackers de torrent")
+        put("pref_player_torrents_trackers_reset", "Restablecer lista predeterminada de trackers")
+        put("pref_chapter_skip_countdown_time", "Duración de la cuenta atrás")
+        put("pref_detect_op_ed", "Detectar openings/endings en descargas (experimental)")
+        put("pref_ending_skip_mode", "Endings")
+        put("pref_opening_skip_mode", "Openings y resúmenes")
+        put("pref_horizontal_swipe_gesture", "Deslizamiento horizontal")
+        put("pref_player_audio_default_language", "Idioma de audio predeterminado")
+        put(
+            "pref_player_audio_default_language_summary",
+            "El idioma original usa el idioma en que se creó la serie según la extensión, el tracker o el título. La lista de idiomas preferidos abajo se usa como respaldo cuando no está disponible o se desconoce.",
+        )
+        put("pref_player_subtitle_black_bars", "Renderizar en las barras negras")
+        put("pref_progress_70", "70%")
+        put("pref_progress_75", "75%")
+        put("pref_progress_80", "80%")
+        put("pref_progress_85", "85%")
+        put("pref_progress_90", "90%")
+        put("pref_progress_95", "95%")
+        put("pref_progress_100", "100%")
+        put("pref_skip_3", "3s")
+        put("pref_skip_5", "5s")
+        put("pref_skip_10", "10s")
+        put("pref_skip_20", "20s")
+        put("pref_skip_30", "30s")
+        // Additional Spanish fallbacks from Advanced (#454)
+        put("pref_high_quality_renderer", "Usar renderizador de alta calidad")
+        put("pref_log_viewer", "Visor de registros")
+        put("pref_log_viewer_summary", "Leer el registro de la app sin salir de ella")
     }
 
     private fun buildPtBr(): Map<String, String> = buildMap(385) {
