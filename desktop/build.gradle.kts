@@ -94,25 +94,27 @@ dependencies {
 }
 
 val generatedI18nDir = layout.buildDirectory.dir("generated/i18n").get().asFile
-val mokoI18nBaseDir = layout.projectDirectory.dir("../i18n/src/commonMain/moko-resources").asFile
-val mokoI18nAniyomiDir = layout.projectDirectory.dir("../i18n-aniyomi/src/commonMain/moko-resources").asFile
-val mokoI18nTailDir = layout.projectDirectory.dir("../i18n-tail/src/commonMain/moko-resources").asFile
 
 val syncMokoI18nResources = tasks.register("syncMokoI18nResources") {
-    inputs.dir(mokoI18nBaseDir).withPathSensitivity(PathSensitivity.RELATIVE)
-    inputs.dir(mokoI18nAniyomiDir).withPathSensitivity(PathSensitivity.RELATIVE)
-    inputs.dir(mokoI18nTailDir).withPathSensitivity(PathSensitivity.RELATIVE)
-    outputs.dir(generatedI18nDir)
+    val outputDir = layout.buildDirectory.dir("generated/i18n").get().asFile
+    val baseDir = layout.projectDirectory.dir("../i18n/src/commonMain/moko-resources").asFile
+    val aniyomiDir = layout.projectDirectory.dir("../i18n-aniyomi/src/commonMain/moko-resources").asFile
+    val tailDir = layout.projectDirectory.dir("../i18n-tail/src/commonMain/moko-resources").asFile
+
+    inputs.dir(baseDir).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir(aniyomiDir).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir(tailDir).withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.dir(outputDir)
 
     doLast {
-        val outRoot = generatedI18nDir.resolve("i18n")
+        val outRoot = outputDir.resolve("i18n")
         if (outRoot.exists()) outRoot.deleteRecursively()
         outRoot.mkdirs()
 
         val sources = listOf(
-            "moko" to mokoI18nBaseDir,
-            "aniyomi" to mokoI18nAniyomiDir,
-            "tail" to mokoI18nTailDir,
+            "moko" to baseDir,
+            "aniyomi" to aniyomiDir,
+            "tail" to tailDir,
         )
         val discoveredLocales = sortedSetOf<String>()
 
