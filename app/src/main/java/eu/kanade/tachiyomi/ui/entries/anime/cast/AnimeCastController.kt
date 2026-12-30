@@ -15,6 +15,7 @@ import androidx.compose.ui.platform.LocalContext
 import eu.kanade.presentation.entries.anime.components.cast.CastEpisode
 import eu.kanade.presentation.entries.anime.components.cast.CastSendState
 import eu.kanade.presentation.entries.anime.components.cast.rememberCastSendState
+import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.ui.player.CastManager
 import eu.kanade.tachiyomi.ui.player.cast.CastBackend
 import eu.kanade.tachiyomi.ui.player.cast.CastControls
@@ -85,23 +86,29 @@ class AnimeCastController internal constructor(
         dlnaLoad = DlnaLoad.NONE
     }
 
+    /** Sends [episode] with [video], which the user picked for it. */
+    fun send(anime: Anime, episode: Episode, video: Video, onDispatched: () -> Unit) =
+        send(listOf(CastEpisode(anime, episode)), video = video, onDispatched = onDispatched)
+
     /** Sends [episodes], asking play now or queue even when a choice was saved if [ask]. */
     fun send(anime: Anime, episodes: List<Episode>, ask: Boolean = false) =
-        send(episodes.map { CastEpisode(anime, it) }, ask)
+        send(episodes.map { CastEpisode(anime, it) }, ask = ask)
 
     /**
      * Sends [episodes], which may belong to different anime, connecting to a device first if needed.
      *
+     * @param video the one to send of a single episode, or null to look for the best one.
      * @param onDispatched runs once the episodes are actually sent, not when the device picker,
      * the cast sheet or Google's own, is dismissed.
      */
     fun send(
         episodes: List<CastEpisode>,
+        video: Video? = null,
         ask: Boolean = false,
         toQueue: Boolean = false,
         onDispatched: () -> Unit = {},
     ) {
-        val sendAll = { sendState.send(episodes, ask = ask, toQueue = toQueue, onDispatched = onDispatched) }
+        val sendAll = { sendState.send(episodes, video, ask, toQueue, onDispatched) }
         when {
             isConnected -> sendAll()
 
