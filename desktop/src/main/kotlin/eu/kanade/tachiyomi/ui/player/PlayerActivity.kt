@@ -424,6 +424,7 @@ fun EmbeddedPlayerScreen(
     val skipPlanner = remember { ChapterSkipPlanner() }
     val earlyEndDetector = remember { PlaybackEarlyEndDetector() }
     val stallDetector = remember { PlaybackStallDetector(timeoutSeconds = 20) }
+    var stallRestartRecorded by remember { mutableStateOf(false) }
     val completionTracker = remember { EpisodeCompletionTracker() }
     val progressSaver = remember(appState.sqlDelight) {
         EpisodeProgressSaver { update ->
@@ -1351,6 +1352,7 @@ fun EmbeddedPlayerScreen(
         earlyEndDetector.start()
         earlyEndDetector.onStartPosition(resumeAt.toFloat())
         stallDetector.start()
+        stallRestartRecorded = false
         completionTracker.onEpisodeLoaded(currentEpisode.id)
         val effectiveAudioLang = entry.audioLanguage
             .ifBlank { settings.playerAudioDefaultLanguage }
@@ -1491,8 +1493,9 @@ fun EmbeddedPlayerScreen(
             tick++
             val pos = snap.positionSeconds.toLong()
             val dur = snap.durationSeconds.toLong()
-            if (snap.fileLoaded && !snap.isBuffering && stallDetector.isActive) {
+            if (snap.fileLoaded && !snap.isBuffering && stallDetector.isActive && !stallRestartRecorded) {
                 stallDetector.onPlaybackRestart(snap.positionSeconds.toFloat())
+                stallRestartRecorded = true
             }
             if (snap.fileLoaded) {
                 stallDetector.onPosition(snap.positionSeconds.toFloat())
