@@ -93,10 +93,10 @@ dependencies {
     testRuntimeOnly(libs.junit.platform.launcher)
 }
 
-val generatedI18nDir = layout.buildDirectory.dir("generated/i18n")
-val mokoI18nBaseDir = layout.projectDirectory.dir("../i18n/src/commonMain/moko-resources")
-val mokoI18nAniyomiDir = layout.projectDirectory.dir("../i18n-aniyomi/src/commonMain/moko-resources")
-val mokoI18nTailDir = layout.projectDirectory.dir("../i18n-tail/src/commonMain/moko-resources")
+val generatedI18nDir = layout.buildDirectory.dir("generated/i18n").get().asFile
+val mokoI18nBaseDir = layout.projectDirectory.dir("../i18n/src/commonMain/moko-resources").asFile
+val mokoI18nAniyomiDir = layout.projectDirectory.dir("../i18n-aniyomi/src/commonMain/moko-resources").asFile
+val mokoI18nTailDir = layout.projectDirectory.dir("../i18n-tail/src/commonMain/moko-resources").asFile
 
 val syncMokoI18nResources = tasks.register("syncMokoI18nResources") {
     inputs.dir(mokoI18nBaseDir).withPathSensitivity(PathSensitivity.RELATIVE)
@@ -105,14 +105,14 @@ val syncMokoI18nResources = tasks.register("syncMokoI18nResources") {
     outputs.dir(generatedI18nDir)
 
     doLast {
-        val outRoot = generatedI18nDir.get().asFile.resolve("i18n")
+        val outRoot = generatedI18nDir.resolve("i18n")
         if (outRoot.exists()) outRoot.deleteRecursively()
         outRoot.mkdirs()
 
         val sources = listOf(
-            "moko" to mokoI18nBaseDir.asFile,
-            "aniyomi" to mokoI18nAniyomiDir.asFile,
-            "tail" to mokoI18nTailDir.asFile,
+            "moko" to mokoI18nBaseDir,
+            "aniyomi" to mokoI18nAniyomiDir,
+            "tail" to mokoI18nTailDir,
         )
         val discoveredLocales = sortedSetOf<String>()
 
