@@ -59,7 +59,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
-import eu.kanade.presentation.components.SwipeableSnackbar
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -94,19 +93,16 @@ import com.animetail.desktop.i18n.LocalStrings
 import com.animetail.desktop.i18n.stringRes
 import com.animetail.desktop.ui.components.AnimetailLogoVector
 import com.animetail.desktop.ui.components.DesktopVerticalScrollbar
-import eu.kanade.tachiyomi.ui.browse.BrowseTab
-import eu.kanade.tachiyomi.ui.browse.anime.source.browse.BrowseAnimeSourceScreen
-import eu.kanade.tachiyomi.ui.browse.anime.source.feed.SourceFeedScreen
-import eu.kanade.tachiyomi.ui.browse.manga.source.browse.BrowseMangaSourceScreen
 import eu.kanade.presentation.category.CategoriesManagerScreen
+import eu.kanade.presentation.components.AppStateBanners
+import eu.kanade.presentation.components.SwipeableSnackbar
+import eu.kanade.presentation.components.libraryprogress.LibraryProgressBanner
 import eu.kanade.presentation.download.library.DownloadQueueScreen
 import eu.kanade.presentation.download.library.DownloadsLibraryScreen
-import eu.kanade.tachiyomi.ui.entries.anime.AnimeScreen as AnimeMediaDetailScreen
-import eu.kanade.tachiyomi.ui.entries.manga.MangaScreen as MangaMediaDetailScreen
+import eu.kanade.presentation.history.anime.HistoryScreen
 import eu.kanade.presentation.home.HomeFeedScreen
+import eu.kanade.presentation.library.anime.LibraryScreen
 import eu.kanade.presentation.libraryupdateerror.LibraryUpdateErrorsScreen
-import eu.kanade.presentation.components.AppStateBanners
-import eu.kanade.presentation.components.libraryprogress.LibraryProgressBanner
 import eu.kanade.presentation.more.onboarding.OnboardingScreen
 import eu.kanade.presentation.more.settings.screen.SettingsScreen
 import eu.kanade.presentation.more.settings.screen.browse.ExtensionStoresScreen
@@ -121,25 +117,29 @@ import eu.kanade.presentation.more.settings.screen.player.editor.codeeditor.Code
 import eu.kanade.presentation.more.settings.screen.player.editor.components.EditorCreateFileDialog
 import eu.kanade.presentation.more.settings.screen.player.editor.components.EditorDeleteFileDialog
 import eu.kanade.presentation.more.settings.screen.player.editor.components.EditorScreen
+import eu.kanade.presentation.updates.anime.UpdatesScreen
+import eu.kanade.tachiyomi.ui.browse.BrowseTab
+import eu.kanade.tachiyomi.ui.browse.anime.source.browse.BrowseAnimeSourceScreen
+import eu.kanade.tachiyomi.ui.browse.anime.source.feed.SourceFeedScreen
+import eu.kanade.tachiyomi.ui.browse.manga.source.browse.BrowseMangaSourceScreen
 import eu.kanade.tachiyomi.ui.deeplink.DeepLinkScreenType
 import eu.kanade.tachiyomi.ui.deeplink.anime.DeepLinkAnimeScreen
 import eu.kanade.tachiyomi.ui.deeplink.manga.DeepLinkMangaScreen
 import eu.kanade.tachiyomi.ui.more.MoreTab
 import eu.kanade.tachiyomi.ui.more.NetworkStreamScreen
 import eu.kanade.tachiyomi.ui.more.NewUpdateScreen
-import eu.kanade.tachiyomi.ui.stats.StatsTab
-import eu.kanade.tachiyomi.ui.storage.StorageTab
-import tachiyomi.domain.library.service.LibraryPreferences.ProgressBannerStyle
 import eu.kanade.tachiyomi.ui.player.EmbeddedPlayerScreen
 import eu.kanade.tachiyomi.ui.player.controls.PlayerOverlayDialog
 import eu.kanade.tachiyomi.ui.reader.MangaReaderScreen
+import eu.kanade.tachiyomi.ui.stats.StatsTab
+import eu.kanade.tachiyomi.ui.storage.StorageTab
 import mihon.feature.migration.list.MigrationScreen
-import eu.kanade.presentation.history.anime.HistoryScreen
-import eu.kanade.presentation.library.anime.LibraryScreen
-import eu.kanade.presentation.updates.anime.UpdatesScreen
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Explore
 import mihon.icons.materialsymbols.rounded.NewReleases
+import tachiyomi.domain.library.service.LibraryPreferences.ProgressBannerStyle
+import eu.kanade.tachiyomi.ui.entries.anime.AnimeScreen as AnimeMediaDetailScreen
+import eu.kanade.tachiyomi.ui.entries.manga.MangaScreen as MangaMediaDetailScreen
 
 internal fun routeDisplayLabel(route: DesktopRoute, strings: DesktopStrings): String = when (route) {
     is DesktopRoute.Home -> strings.getOrDefault("label_home", "Home")
@@ -525,6 +525,7 @@ fun AppShell(appState: DesktopAppState) {
                                         appState.navigateRoot(DesktopRoute.Browse(initialQuery = q, initialTab = 0))
                                     },
                                 )
+
                                 DeepLinkScreenType.MANGA -> DeepLinkMangaScreen(
                                     query = r.query,
                                     appState = appState,

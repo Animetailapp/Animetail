@@ -6,6 +6,22 @@ import com.animetail.desktop.data.TrackerIds
 import com.animetail.desktop.i18n.LocaleManager
 import eu.kanade.tachiyomi.animesource.model.ChapterType
 import eu.kanade.tachiyomi.animesource.model.TimeStamp
+import eu.kanade.tachiyomi.data.track.anilist.AniListTracker
+import eu.kanade.tachiyomi.data.track.bangumi.BangumiTracker
+import eu.kanade.tachiyomi.data.track.comick.ComickTracker
+import eu.kanade.tachiyomi.data.track.hikka.HikkaTracker
+import eu.kanade.tachiyomi.data.track.jellyfin.JellyfinTracker
+import eu.kanade.tachiyomi.data.track.kavita.KavitaTracker
+import eu.kanade.tachiyomi.data.track.kitsu.KitsuTracker
+import eu.kanade.tachiyomi.data.track.komga.KomgaTracker
+import eu.kanade.tachiyomi.data.track.mangabaka.MangaBakaTracker
+import eu.kanade.tachiyomi.data.track.mangaupdates.MangaUpdatesTracker
+import eu.kanade.tachiyomi.data.track.myanimelist.MyAnimeListTracker
+import eu.kanade.tachiyomi.data.track.shikimori.ShikimoriTracker
+import eu.kanade.tachiyomi.data.track.simkl.SimklTracker
+import eu.kanade.tachiyomi.data.track.suwayomi.SuwayomiTracker
+import eu.kanade.tachiyomi.data.track.tmdb.TmdbTracker
+import eu.kanade.tachiyomi.data.track.trakt.TraktTracker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Credentials
@@ -20,22 +36,6 @@ import org.json.JSONObject
 import java.net.URLEncoder
 import java.util.Base64
 import kotlin.math.floor
-import eu.kanade.tachiyomi.data.track.anilist.AniListTracker
-import eu.kanade.tachiyomi.data.track.myanimelist.MyAnimeListTracker
-import eu.kanade.tachiyomi.data.track.kitsu.KitsuTracker
-import eu.kanade.tachiyomi.data.track.shikimori.ShikimoriTracker
-import eu.kanade.tachiyomi.data.track.bangumi.BangumiTracker
-import eu.kanade.tachiyomi.data.track.mangaupdates.MangaUpdatesTracker
-import eu.kanade.tachiyomi.data.track.simkl.SimklTracker
-import eu.kanade.tachiyomi.data.track.trakt.TraktTracker
-import eu.kanade.tachiyomi.data.track.hikka.HikkaTracker
-import eu.kanade.tachiyomi.data.track.tmdb.TmdbTracker
-import eu.kanade.tachiyomi.data.track.comick.ComickTracker
-import eu.kanade.tachiyomi.data.track.mangabaka.MangaBakaTracker
-import eu.kanade.tachiyomi.data.track.komga.KomgaTracker
-import eu.kanade.tachiyomi.data.track.kavita.KavitaTracker
-import eu.kanade.tachiyomi.data.track.suwayomi.SuwayomiTracker
-import eu.kanade.tachiyomi.data.track.jellyfin.JellyfinTracker
 
 data class CastMember(
     val name: String,
@@ -472,7 +472,6 @@ class UnifiedTrackerManager(
             5L to plan,
         )
     }
-
 
     companion object {
         const val DESKTOP_USER_AGENT = "Animetail-Desktop/0.21.2"

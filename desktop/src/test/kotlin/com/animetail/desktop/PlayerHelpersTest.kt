@@ -10,8 +10,6 @@ import com.animetail.desktop.player.CastStatusJoinGuard
 import com.animetail.desktop.player.ChapterSkipPlanner
 import com.animetail.desktop.player.DlnaCastService
 import com.animetail.desktop.player.LanStreamRelay
-import eu.kanade.tachiyomi.ui.player.cast.dlna.DlnaAutoAdvance
-import eu.kanade.tachiyomi.ui.player.cast.dlna.DlnaContentFeatures
 import com.animetail.desktop.player.LastVideoMemory
 import com.animetail.desktop.player.MpvConfigManager
 import com.animetail.desktop.player.MpvPreset
@@ -36,6 +34,8 @@ import eu.kanade.tachiyomi.ui.player.cast.direct.DirectCastEndTracker
 import eu.kanade.tachiyomi.ui.player.cast.direct.DirectCastItem
 import eu.kanade.tachiyomi.ui.player.cast.direct.DirectCastQueue
 import eu.kanade.tachiyomi.ui.player.cast.direct.DirectCastState
+import eu.kanade.tachiyomi.ui.player.cast.dlna.DlnaAutoAdvance
+import eu.kanade.tachiyomi.ui.player.cast.dlna.DlnaContentFeatures
 import eu.kanade.tachiyomi.ui.player.utils.AudioLanguageTarget
 import eu.kanade.tachiyomi.ui.player.utils.EpisodeCompletionTracker
 import eu.kanade.tachiyomi.ui.player.utils.EpisodeProgressSaver
@@ -432,9 +432,18 @@ class PlayerHelpersTest {
 
         // MpvConfigManager user files discovery
         val userDir = File(tempDir.toFile(), "mpv-user")
-        File(userDir, "scripts").apply { mkdirs(); File(this, "stats.lua").writeText("") }
-        File(userDir, "shaders").apply { mkdirs(); File(this, "Anime4K.glsl").writeText("") }
-        File(userDir, "fonts").apply { mkdirs(); File(this, "font.ttf").writeText("") }
+        File(userDir, "scripts").apply {
+            mkdirs()
+            File(this, "stats.lua").writeText("")
+        }
+        File(userDir, "shaders").apply {
+            mkdirs()
+            File(this, "Anime4K.glsl").writeText("")
+        }
+        File(userDir, "fonts").apply {
+            mkdirs()
+            File(this, "font.ttf").writeText("")
+        }
         val discovered = MpvConfigManager.discoverUserFiles(userDir.absolutePath)
         discovered.scripts.size shouldBe 1
         discovered.shaders.size shouldBe 1

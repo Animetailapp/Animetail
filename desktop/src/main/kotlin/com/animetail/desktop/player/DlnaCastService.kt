@@ -1335,7 +1335,10 @@ fun CastPickerAndQueueDialog(
                             modifier = Modifier.fillMaxWidth().heightIn(max = 200.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            itemsIndexed(castState.directCastDevices, key = { _, d -> "cast_${d.id}" }) { _, castDev ->
+                            itemsIndexed(
+                                castState.directCastDevices,
+                                key = { _, d -> "cast_${d.id}" },
+                            ) { _, castDev ->
                                 val isConnected = connectedDirect?.id == castDev.id
                                 Surface(
                                     color = if (isConnected) {
