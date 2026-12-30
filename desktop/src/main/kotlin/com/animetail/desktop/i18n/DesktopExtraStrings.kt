@@ -436,7 +436,7 @@ internal object DesktopExtraStrings {
         put("desktop_cast_status_disconnected", "Disconnected")
     }
 
-    private fun buildEs(): Map<String, String> = buildMap(450) {
+    private fun buildEs(): Map<String, String> = buildMap(460) {
         put("desktop_app_title", "Animetail Desktop")
         put("desktop_clear", "Limpiar")
         put("desktop_apply", "Aplicar")
@@ -828,6 +828,15 @@ internal object DesktopExtraStrings {
         put("pref_theme_cover_based", "Tema basado en la portada")
         put("pref_theme_cover_based_style", "Estilo del tema basado en la portada")
         put("pref_custom_theme_style", "Estilo de tema personalizado")
+        put("pref_theme_cover_based_style_tonalspot", "Punto tonal")
+        put("pref_theme_cover_based_style_neutral", "Neutro")
+        put("pref_theme_cover_based_style_vibrant", "Vibrante")
+        put("pref_theme_cover_based_style_expressive", "Expresivo")
+        put("pref_theme_cover_based_style_rainbow", "Arcoíris")
+        put("pref_theme_cover_based_style_fruitsalad", "Ensalada de frutas")
+        put("pref_theme_cover_based_style_monochrome", "Monocromo")
+        put("pref_theme_cover_based_style_fidelity", "Fidelidad")
+        put("pref_theme_cover_based_style_content", "Contenido")
         put("pref_panorama_cover", "Portada panorámica")
         put("pref_panorama_cover_summary", "Mostrar portadas anchas completas sin recortar")
         put("pref_top_align_cover", "Alinear portada arriba")

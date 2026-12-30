@@ -296,6 +296,32 @@ class DesktopI18nTest {
     }
 
     @Test
+    fun `spanish theme style fallbacks never leak the English base labels`() {
+        val en = LocaleManager.forLanguage("en")
+        val es = LocaleManager.forLanguage("es")
+        val styleKeys = listOf(
+            "pref_theme_cover_based_style_tonalspot",
+            "pref_theme_cover_based_style_neutral",
+            "pref_theme_cover_based_style_vibrant",
+            "pref_theme_cover_based_style_expressive",
+            "pref_theme_cover_based_style_rainbow",
+            "pref_theme_cover_based_style_fruitsalad",
+            "pref_theme_cover_based_style_monochrome",
+            "pref_theme_cover_based_style_fidelity",
+            "pref_theme_cover_based_style_content",
+        )
+
+        styleKeys.forEach { key ->
+            es.get(key) shouldNotBe en.get(key)
+        }
+        es.get("pref_theme_cover_based_style_tonalspot") shouldBe "Punto tonal"
+        es.get("pref_panorama_cover") shouldBe "Portada panorámica"
+        es.get("pref_top_align_cover") shouldBe "Alinear portada arriba"
+        es.get("pref_player_subtitle_black_bars_summary") shouldBe
+            "Mostrar los subtítulos en las barras negras cuando sea posible"
+    }
+
+    @Test
     fun `DesktopSettings enum localized labels adapt to active locale`() {
         val en = LocaleManager.forLanguage("en")
         val es = LocaleManager.forLanguage("es")
