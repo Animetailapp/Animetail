@@ -11,6 +11,16 @@ plugins {
     alias(mihonx.plugins.spotless)
 }
 
+spotless {
+    kotlin {
+        // Reused Android and generated sources are formatted in their original modules.
+        target(
+            "src/main/kotlin/com/animetail/desktop/**/*.kt",
+            "src/test/kotlin/com/animetail/desktop/**/*.kt",
+        )
+    }
+}
+
 sqldelight {
     databases {
         create("Database") {

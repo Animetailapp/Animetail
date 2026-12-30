@@ -304,6 +304,8 @@ private interface EnumChildProc : StdCallLibrary.StdCallCallback {
     fun callback(hWnd: Pointer, lParam: WinPtrInt): Boolean
 }
 
+// JNA method names must match the Windows API exports.
+// ktlint-disable function-naming
 private interface User32Api : StdCallLibrary {
     fun SetWindowLongPtrW(hWnd: Pointer, nIndex: Int, dwNewLong: WinWndProc): WinPtrInt
     fun SetWindowLongPtrW(hWnd: Pointer, nIndex: Int, dwNewLong: Pointer): WinPtrInt
@@ -356,6 +358,7 @@ private interface DwmApi : StdCallLibrary {
         pMarInset: DwmMargins,
     ): Int
 }
+// ktlint-enable function-naming
 
 private val isWindowsOs: Boolean by lazy {
     System.getProperty("os.name").orEmpty().lowercase().contains("win")

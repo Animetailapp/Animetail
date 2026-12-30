@@ -185,7 +185,9 @@ class EmbeddedMpvEngine {
             currentHwDec = hwDec
             currentDebandMode = deband
 
-            if (configDir != null && (mpvConfEnabled && mpvConfContent.isNotBlank() || mpvInputConfContent.isNotBlank())) {
+            val hasMpvConfig = mpvConfEnabled && mpvConfContent.isNotBlank()
+            val hasInputConfig = mpvInputConfContent.isNotBlank()
+            if (configDir != null && (hasMpvConfig || hasInputConfig)) {
                 runCatching {
                     configDir.mkdirs()
                     if (mpvConfEnabled && mpvConfContent.isNotBlank()) {
