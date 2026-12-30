@@ -76,7 +76,6 @@ import com.animetail.desktop.ui.components.formatDuration
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.ui.player.cast.CastTriedServers
 import eu.kanade.tachiyomi.ui.player.cast.components.queue.CastQueueEntry
-import eu.kanade.tachiyomi.ui.player.cast.components.queue.CastQueueSnapshot as UiCastQueueSnapshot
 import eu.kanade.tachiyomi.ui.player.cast.components.queue.toSummary
 import eu.kanade.tachiyomi.ui.player.cast.direct.CastDeviceDiscovery
 import eu.kanade.tachiyomi.ui.player.cast.direct.DirectCastController
@@ -125,6 +124,7 @@ import javax.xml.XMLConstants
 import javax.xml.parsers.DocumentBuilderFactory
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import eu.kanade.tachiyomi.ui.player.cast.components.queue.CastQueueSnapshot as UiCastQueueSnapshot
 
 data class DlnaServiceEndpoint(
     val endpoint: String,
@@ -1331,108 +1331,108 @@ fun CastPickerAndQueueDialog(
                                 modifier = Modifier.fillMaxWidth().heightIn(max = 200.dp),
                             )
                         } else {
-                        LazyColumn(
-                            modifier = Modifier.fillMaxWidth().heightIn(max = 200.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            itemsIndexed(
-                                castState.directCastDevices,
-                                key = { _, d -> "cast_${d.id}" },
-                            ) { _, castDev ->
-                                val isConnected = connectedDirect?.id == castDev.id
-                                Surface(
-                                    color = if (isConnected) {
-                                        MaterialTheme.colorScheme.primaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.surfaceContainerHigh
-                                    },
-                                    shape = RoundedCornerShape(10.dp),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable {
-                                            if (isConnected) {
-                                                CastSessionManager.directCastController.disconnect()
-                                            } else {
-                                                CastSessionManager.directCastController.connect(castDev)
-                                                activeTab = 1
-                                            }
+                            LazyColumn(
+                                modifier = Modifier.fillMaxWidth().heightIn(max = 200.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                itemsIndexed(
+                                    castState.directCastDevices,
+                                    key = { _, d -> "cast_${d.id}" },
+                                ) { _, castDev ->
+                                    val isConnected = connectedDirect?.id == castDev.id
+                                    Surface(
+                                        color = if (isConnected) {
+                                            MaterialTheme.colorScheme.primaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.surfaceContainerHigh
                                         },
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(12.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                if (isConnected) {
+                                                    CastSessionManager.directCastController.disconnect()
+                                                } else {
+                                                    CastSessionManager.directCastController.connect(castDev)
+                                                    activeTab = 1
+                                                }
+                                            },
                                     ) {
-                                        Icon(Icons.Default.Cast, contentDescription = null)
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(castDev.name, fontWeight = FontWeight.SemiBold)
-                                            val meta = listOf("Cast V2", castDev.model)
-                                                .filter { it.isNotBlank() }
-                                                .joinToString(" · ")
-                                            Text(
-                                                meta,
-                                                fontSize = 11.sp,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                        }
-                                        if (isConnected) {
-                                            TextButton(
-                                                onClick = { CastSessionManager.directCastController.disconnect() },
-                                            ) {
-                                                Text(stringRes("desktop_cast_disconnect", "Disconnect"))
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            itemsIndexed(castState.devices, key = { _, d -> d.endpoint }) { _, device ->
-                                val isConnected = castState.connectedDevice?.endpoint == device.endpoint
-                                Surface(
-                                    color = if (isConnected) {
-                                        MaterialTheme.colorScheme.primaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.surfaceContainerHigh
-                                    },
-                                    shape = RoundedCornerShape(10.dp),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable {
-                                            if (isConnected) {
-                                                CastSessionManager.disconnect()
-                                            } else {
-                                                CastSessionManager.connect(device)
-                                                activeTab = 1
-                                            }
-                                        },
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(12.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    ) {
-                                        Icon(Icons.Default.Tv, contentDescription = null)
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(device.name, fontWeight = FontWeight.SemiBold)
-                                            val meta = listOf(device.manufacturer, device.model)
-                                                .filter { it.isNotBlank() }
-                                                .joinToString(" · ")
-                                            if (meta.isNotBlank()) {
+                                        Row(
+                                            modifier = Modifier.padding(12.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        ) {
+                                            Icon(Icons.Default.Cast, contentDescription = null)
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(castDev.name, fontWeight = FontWeight.SemiBold)
+                                                val meta = listOf("Cast V2", castDev.model)
+                                                    .filter { it.isNotBlank() }
+                                                    .joinToString(" · ")
                                                 Text(
                                                     meta,
                                                     fontSize = 11.sp,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 )
                                             }
+                                            if (isConnected) {
+                                                TextButton(
+                                                    onClick = { CastSessionManager.directCastController.disconnect() },
+                                                ) {
+                                                    Text(stringRes("desktop_cast_disconnect", "Disconnect"))
+                                                }
+                                            }
                                         }
-                                        if (isConnected) {
-                                            TextButton(onClick = { CastSessionManager.disconnect() }) {
-                                                Text(stringRes("desktop_cast_disconnect", "Disconnect"))
+                                    }
+                                }
+                                itemsIndexed(castState.devices, key = { _, d -> d.endpoint }) { _, device ->
+                                    val isConnected = castState.connectedDevice?.endpoint == device.endpoint
+                                    Surface(
+                                        color = if (isConnected) {
+                                            MaterialTheme.colorScheme.primaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.surfaceContainerHigh
+                                        },
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                if (isConnected) {
+                                                    CastSessionManager.disconnect()
+                                                } else {
+                                                    CastSessionManager.connect(device)
+                                                    activeTab = 1
+                                                }
+                                            },
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(12.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        ) {
+                                            Icon(Icons.Default.Tv, contentDescription = null)
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(device.name, fontWeight = FontWeight.SemiBold)
+                                                val meta = listOf(device.manufacturer, device.model)
+                                                    .filter { it.isNotBlank() }
+                                                    .joinToString(" · ")
+                                                if (meta.isNotBlank()) {
+                                                    Text(
+                                                        meta,
+                                                        fontSize = 11.sp,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    )
+                                                }
+                                            }
+                                            if (isConnected) {
+                                                TextButton(onClick = { CastSessionManager.disconnect() }) {
+                                                    Text(stringRes("desktop_cast_disconnect", "Disconnect"))
+                                                }
                                             }
                                         }
                                     }
                                 }
                             }
-                        }
                         }
                     }
 
