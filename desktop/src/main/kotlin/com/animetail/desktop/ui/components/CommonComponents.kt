@@ -106,6 +106,8 @@ import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.ArrowBack
 import mihon.icons.materialsymbols.rounded.Close
 import mihon.icons.materialsymbols.rounded.Search
+import tachiyomi.presentation.core.components.CombinedCircularProgressIndicator
+import tachiyomi.presentation.core.components.ListGroupHeader as AndroidListGroupHeader
 
 @Composable
 fun MediaPosterCard(
@@ -344,7 +346,7 @@ fun LoadingState(message: String? = null, modifier: Modifier = Modifier) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        CircularProgressIndicator()
+        CombinedCircularProgressIndicator(progress = { 0f })
         Spacer(Modifier.height(12.dp))
         Text(
             text = resolvedMessage,
@@ -888,12 +890,9 @@ fun ListGroupHeader(
     text: String,
     modifier: Modifier = Modifier,
 ) {
-    Text(
+    AndroidListGroupHeader(
         text = text,
-        style = MaterialTheme.typography.bodyMedium,
-        fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        modifier = modifier.fillMaxWidth(),
     )
 }
 

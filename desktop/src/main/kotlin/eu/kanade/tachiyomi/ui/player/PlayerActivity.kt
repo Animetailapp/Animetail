@@ -169,6 +169,8 @@ import com.animetail.desktop.player.SubtitleStyleSettings
 import com.animetail.desktop.player.SubtitleTrackFilter
 import com.animetail.desktop.player.TorrentServerConfig
 import com.animetail.desktop.player.TorrentStreamService
+import com.animetail.desktop.sources.LocalTorrentHandler
+import eu.kanade.presentation.util.formattedMessage
 import com.animetail.desktop.player.VideoCacheManager
 import com.animetail.desktop.player.VideoFilterSettings
 import eu.kanade.presentation.player.components.CustomButtonsFlowRow
@@ -1306,16 +1308,30 @@ fun EmbeddedPlayerScreen(
     LaunchedEffect(engineReady, currentEpisode.id, selectedVideoIdx, videos, reloadNonce) {
         val rawVideo = videos.getOrNull(selectedVideoIdx) ?: return@LaunchedEffect
         if (!engineReady) return@LaunchedEffect
-        val video = if (TorrentStreamService.isTorrentUrl(rawVideo.videoUrl)) {
+        val video = if (LocalTorrentHandler.isLocalTorrentFile(rawVideo.videoUrl)) {
+            val cfg = TorrentServerConfig.fromSettings(settings)
+            val resolved = LocalTorrentHandler.resolveVideo(cfg, rawVideo)
+            resolved.getOrElse { err ->
+                videoError = err.formattedMessage.ifBlank {
+                    LocaleManager.currentStrings.value.getOrDefault(
+                        "desktop_torrent_resolve_fail",
+                        "Failed to resolve torrent stream",
+                    )
+                }
+                return@LaunchedEffect
+            }
+        } else if (TorrentStreamService.isTorrentUrl(rawVideo.videoUrl)) {
             val cfg = TorrentServerConfig.fromSettings(settings)
             val resolved = withContext(Dispatchers.IO) {
                 torrentService.resolveVideo(cfg, rawVideo)
             }
             resolved.getOrElse { err ->
-                videoError = err.message ?: LocaleManager.currentStrings.value.getOrDefault(
-                    "desktop_torrent_resolve_fail",
-                    "Failed to resolve torrent stream",
-                )
+                videoError = err.formattedMessage.ifBlank {
+                    LocaleManager.currentStrings.value.getOrDefault(
+                        "desktop_torrent_resolve_fail",
+                        "Failed to resolve torrent stream",
+                    )
+                }
                 return@LaunchedEffect
             }
         } else {

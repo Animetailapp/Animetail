@@ -16,12 +16,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import com.animetail.desktop.i18n.stringRes
 import eu.kanade.presentation.more.formatWatchDuration
 import eu.kanade.presentation.more.stats.components.StatsItem
 import eu.kanade.presentation.more.stats.components.StatsOverviewItem
 import eu.kanade.presentation.more.stats.data.StatsData
+import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.components.SectionCard
 import tachiyomi.presentation.core.components.material.padding
+import tachiyomi.presentation.core.util.plus
 import java.util.Locale
 
 @Composable
@@ -31,7 +35,7 @@ fun MangaStatsScreenContent(
     totalPagesRead: Long? = null,
 ) {
     LazyColumn(
-        contentPadding = paddingValues,
+        contentPadding = paddingValues + PaddingValues(vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
     ) {
         item {
@@ -68,7 +72,7 @@ private fun LazyItemScope.MangaOverviewSection(
     } else {
         stringRes("label_read_duration", "Read duration")
     }
-    StatsSectionCard(stringRes("label_overview_section", "Overview")) {
+    SectionCard(MR.strings.label_overview_section) {
         Row(
             modifier = Modifier.height(IntrinsicSize.Min),
         ) {
@@ -95,7 +99,7 @@ private fun LazyItemScope.MangaOverviewSection(
 private fun LazyItemScope.MangaTitlesStats(
     data: StatsData.MangaTitles,
 ) {
-    StatsSectionCard(stringRes("label_titles_section", "Titles")) {
+    SectionCard(MR.strings.label_titles_section) {
         Row {
             StatsItem(
                 data.globalUpdateItemCount.toString(),
@@ -117,7 +121,7 @@ private fun LazyItemScope.MangaTitlesStats(
 private fun LazyItemScope.ChapterStats(
     data: StatsData.Chapters,
 ) {
-    StatsSectionCard(stringRes("chapters", "Chapters")) {
+    SectionCard(MR.strings.chapters) {
         Row {
             StatsItem(
                 data.totalChapterCount.toString(),
@@ -147,7 +151,7 @@ private fun LazyItemScope.MangaTrackerStats(
             notApplicable
         }
     }
-    StatsSectionCard(stringRes("label_tracker_section", "Trackers")) {
+    SectionCard(MR.strings.label_tracker_section) {
         Row {
             StatsItem(
                 data.trackedTitleCount.toString(),

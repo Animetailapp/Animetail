@@ -5,6 +5,7 @@ import com.animetail.desktop.data.EpisodeItem
 import com.animetail.desktop.data.MediaEntry
 import com.animetail.desktop.data.MediaType
 import com.animetail.desktop.i18n.LocaleManager
+import com.hippo.unifile.UniFile
 import org.json.JSONArray
 import org.json.JSONObject
 import tachiyomi.core.metadata.comicinfo.COMIC_INFO_FILE
@@ -14,8 +15,11 @@ import tachiyomi.source.local.image.anime.LocalAnimeBackgroundManager
 import tachiyomi.source.local.image.anime.LocalAnimeCoverManager
 import tachiyomi.source.local.image.anime.LocalEpisodeThumbnailManager
 import tachiyomi.source.local.image.manga.LocalMangaCoverManager
+import tachiyomi.source.local.io.ArchiveManga
+import tachiyomi.source.local.io.Format
 import tachiyomi.source.local.io.anime.LocalAnimeSourceFileSystem
 import tachiyomi.source.local.io.manga.LocalMangaSourceFileSystem
+import java.io.ByteArrayInputStream
 import java.io.File
 import java.util.Locale
 import java.util.zip.ZipFile
@@ -25,11 +29,11 @@ object LocalSources {
     const val LOCAL_MANGA_SOURCE_ID = 0L
 
     // libmpv natively plays m3u/m3u8 playlists in addition to local video containers.
-    // `.torrent` files remain excluded because LocalAnimeSource passes raw file paths directly to libmpv without TorrServer resolution.
-    private val VIDEO_EXTENSIONS = setOf("mp4", "mkv", "avi", "webm", "mov", "m4v", "wmv", "ts", "flv", "m3u", "m3u8")
+    // `.torrent` files are resolved via LocalTorrentHandler (TorrServer) inside PlayerActivity.
+    private val VIDEO_EXTENSIONS = setOf("mp4", "mkv", "avi", "webm", "mov", "m4v", "wmv", "ts", "flv", "m3u", "m3u8", "torrent")
     private val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp")
-    // Desktop reads archives via java.util.zip.ZipFile (pure JVM); rar/cbr/7z/cb7/tar/cbt require native or external extractors.
-    private val ARCHIVE_EXTENSIONS = setOf("cbz", "zip", "epub")
+    // All Android manga archive formats supported via LocalMangaArchiveReader (ZIP/CBZ/EPUB, 7Z/CB7, TAR/CBT, RAR/CBR).
+    private val ARCHIVE_EXTENSIONS = setOf("cbz", "zip", "epub", "cbr", "rar", "7z", "cb7", "tar", "cbt")
 
     private val naturalComparator = Comparator<String> { a, b ->
         val tokenRegex = Regex("""(\d+|\D+)""")
@@ -106,7 +110,7 @@ object LocalSources {
     }
 
     /**
-     * Reads `ComicInfo.xml` either directly inside [dir] or inside the first `.cbz`/`.zip` archive in [dir].
+     * Reads `ComicInfo.xml` either directly inside [dir] or inside the first supported manga archive in [dir].
      */
     fun readComicInfo(dir: File): ComicInfo? {
         val direct = File(dir, COMIC_INFO_FILE)
@@ -114,16 +118,12 @@ object LocalSources {
             return runCatching { ComicInfo.parseXml(direct.readBytes()) }.getOrNull()
         }
         val firstArchive = dir.listFiles()
-            ?.filter { it.isFile && it.extension.lowercase(Locale.ROOT) in ARCHIVE_EXTENSIONS && it.extension.lowercase(Locale.ROOT) != "epub" }
+            ?.filter { it.isFile && ArchiveManga.isSupported(UniFile(it)) }
             ?.sortedWith { a, b -> naturalComparator.compare(a.name, b.name) }
             ?.firstOrNull() ?: return null
         return runCatching {
-            ZipFile(firstArchive).use { zip ->
-                val entry = zip.entries().asSequence().firstOrNull {
-                    !it.isDirectory && it.name.substringAfterLast('/').equals(COMIC_INFO_FILE, ignoreCase = true)
-                } ?: return@use null
-                zip.getInputStream(entry).use { ComicInfo.parseXml(it.readBytes()) }
-            }
+            val xmlBytes = LocalMangaArchiveReader.readComicInfoXml(firstArchive) ?: return@runCatching null
+            ComicInfo.parseXml(xmlBytes)
         }.getOrNull()
     }
 
@@ -174,7 +174,8 @@ object LocalSources {
                 ) {
                     return@mapNotNull null
                 }
-                val cover = coverManager.find(dir.absolutePath)?.backingFile ?: findFallbackImage(dir)
+                val cover = coverManager.find(dir.absolutePath)?.backingFile
+                    ?: findFallbackImage(dir)
                 val background = backgroundManager.find(dir.absolutePath)?.uri?.toString()
                 MediaEntry(
                     mediaType = MediaType.ANIME,
@@ -244,7 +245,9 @@ object LocalSources {
                 ) {
                     return@mapNotNull null
                 }
-                val cover = coverManager.find(dir.absolutePath)?.backingFile ?: findFallbackImage(dir)
+                val cover = coverManager.find(dir.absolutePath)?.backingFile
+                    ?: findFallbackImage(dir)
+                    ?: extractArchiveCoverToManager(dir, coverManager)
                 MediaEntry(
                     mediaType = MediaType.MANGA,
                     sourceId = LOCAL_MANGA_SOURCE_ID,
@@ -270,9 +273,12 @@ object LocalSources {
         if (!dir.exists() || !dir.isDirectory) return emptyList()
         val overrides = parseItemOverrides(File(dir, "chapters.json"), isEpisode = false)
         val items = dir.listFiles()
-            ?.filter {
-                (it.isFile && it.extension.lowercase(Locale.ROOT) in ARCHIVE_EXTENSIONS) ||
-                    (it.isDirectory && hasImages(it))
+            ?.filter { file ->
+                when (runCatching { Format.valueOf(UniFile(file)) }.getOrNull()) {
+                    is Format.Archive, is Format.Epub -> true
+                    is Format.Directory -> hasImages(file)
+                    null -> false
+                }
             }
             .orEmpty()
             .sortedWith { a, b -> naturalComparator.compare(a.name, b.name) }
@@ -296,9 +302,8 @@ object LocalSources {
     fun readLocalChapterPages(chapterPath: String): List<LocalMangaPage> {
         val target = File(chapterPath)
         if (!target.exists()) return emptyList()
-        val ext = target.extension.lowercase(Locale.ROOT)
-        return when {
-            target.isDirectory -> {
+        return when (runCatching { Format.valueOf(UniFile(target)) }.getOrNull()) {
+            is Format.Directory -> {
                 target.listFiles()
                     ?.filter { it.isFile && it.extension.lowercase(Locale.ROOT) in IMAGE_EXTENSIONS }
                     .orEmpty()
@@ -306,26 +311,33 @@ object LocalSources {
                     .mapIndexed { idx, f -> LocalMangaPage.FilePage(idx, f) }
             }
 
-            ext == "epub" -> readEpubPages(target)
+            is Format.Epub -> readEpubPages(target)
 
-            ext in ARCHIVE_EXTENSIONS -> {
-                ZipFile(target).use { zip ->
-                    val entries = zip.entries().asSequence()
-                        .filter { entry ->
-                            !entry.isDirectory &&
-                                !entry.name.startsWith("__MACOSX/") &&
-                                entry.name.substringAfterLast('.').lowercase(Locale.ROOT) in IMAGE_EXTENSIONS
+            is Format.Archive -> {
+                runCatching {
+                    LocalMangaArchiveReader.listImageEntries(target, naturalComparator)
+                        .mapIndexed { idx, entryName ->
+                            LocalMangaPage.ZipPage(idx, target, entryName)
                         }
-                        .sortedWith { a, b -> naturalComparator.compare(a.name, b.name) }
-                        .toList()
-                    entries.mapIndexed { idx, entry ->
-                        LocalMangaPage.ZipPage(idx, target, entry.name)
-                    }
-                }
+                }.getOrDefault(emptyList())
             }
 
-            else -> emptyList()
+            null -> emptyList()
         }
+    }
+
+    fun readLocalArchiveEntryBytes(archiveFile: File, entryName: String): ByteArray? =
+        runCatching { LocalMangaArchiveReader.readEntryBytes(archiveFile, entryName) }.getOrNull()
+
+    private fun extractArchiveCoverToManager(dir: File, coverManager: LocalMangaCoverManager): File? {
+        val firstArchive = dir.listFiles()
+            ?.filter { it.isFile && ArchiveManga.isSupported(UniFile(it)) }
+            ?.sortedWith { a, b -> naturalComparator.compare(a.name, b.name) }
+            ?.firstOrNull() ?: return null
+        val (_, bytes) = LocalMangaArchiveReader.extractCoverImage(firstArchive, naturalComparator) ?: return null
+        return runCatching {
+            coverManager.update(dir.absolutePath, ByteArrayInputStream(bytes))?.backingFile
+        }.getOrNull()
     }
 
     private fun readEpubPages(epubFile: File): List<LocalMangaPage> = runCatching {

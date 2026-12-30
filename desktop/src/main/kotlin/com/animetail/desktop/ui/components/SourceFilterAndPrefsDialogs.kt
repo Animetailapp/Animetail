@@ -23,7 +23,6 @@ import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -36,8 +35,10 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TriStateCheckbox
+import tachiyomi.presentation.core.components.CollapsibleBox
+import tachiyomi.presentation.core.components.material.Button
+import tachiyomi.presentation.core.components.material.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -414,46 +415,23 @@ private fun RenderAnimeFilter(
         }
 
         is AnimeFilter.Group<*> -> {
-            val isExpanded = expandedGroups[pathKey] ?: false
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { expandedGroups[pathKey] = !isExpanded },
+            CollapsibleBox(
+                heading = filter.name,
+                startExpanded = expandedGroups[pathKey] ?: false,
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(start = 14.dp, top = 6.dp, bottom = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = filter.name,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Icon(
-                            imageVector = if (isExpanded) MaterialSymbols.Rounded.ExpandLess else Icons.Default.ExpandMore,
-                            contentDescription = null,
-                        )
-                    }
-                }
-                AnimatedVisibility(visible = isExpanded) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(start = 14.dp, top = 6.dp, bottom = 4.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        filter.state.forEachIndexed { childIndex, child ->
-                            if (child is AnimeFilter<*>) {
-                                RenderAnimeFilter(
-                                    filter = child,
-                                    pathKey = "${pathKey}_$childIndex",
-                                    version = version,
-                                    expandedGroups = expandedGroups,
-                                    onChanged = onChanged,
-                                )
-                            }
+                    filter.state.forEachIndexed { childIndex, child ->
+                        if (child is AnimeFilter<*>) {
+                            RenderAnimeFilter(
+                                filter = child,
+                                pathKey = "${pathKey}_$childIndex",
+                                version = version,
+                                expandedGroups = expandedGroups,
+                                onChanged = onChanged,
+                            )
                         }
                     }
                 }
@@ -577,46 +555,23 @@ private fun RenderMangaFilter(
         }
 
         is Filter.Group<*> -> {
-            val isExpanded = expandedGroups[pathKey] ?: false
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { expandedGroups[pathKey] = !isExpanded },
+            CollapsibleBox(
+                heading = filter.name,
+                startExpanded = expandedGroups[pathKey] ?: false,
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(start = 14.dp, top = 6.dp, bottom = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = filter.name,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Icon(
-                            imageVector = if (isExpanded) MaterialSymbols.Rounded.ExpandLess else Icons.Default.ExpandMore,
-                            contentDescription = null,
-                        )
-                    }
-                }
-                AnimatedVisibility(visible = isExpanded) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(start = 14.dp, top = 6.dp, bottom = 4.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        filter.state.forEachIndexed { childIndex, child ->
-                            if (child is Filter<*>) {
-                                RenderMangaFilter(
-                                    filter = child,
-                                    pathKey = "${pathKey}_$childIndex",
-                                    version = version,
-                                    expandedGroups = expandedGroups,
-                                    onChanged = onChanged,
-                                )
-                            }
+                    filter.state.forEachIndexed { childIndex, child ->
+                        if (child is Filter<*>) {
+                            RenderMangaFilter(
+                                filter = child,
+                                pathKey = "${pathKey}_$childIndex",
+                                version = version,
+                                expandedGroups = expandedGroups,
+                                onChanged = onChanged,
+                            )
                         }
                     }
                 }

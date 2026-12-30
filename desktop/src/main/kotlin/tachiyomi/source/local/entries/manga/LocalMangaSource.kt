@@ -3,6 +3,7 @@ package tachiyomi.source.local.entries.manga
 import com.animetail.desktop.extensions.LocalMangaPage
 import com.animetail.desktop.extensions.LocalSources
 import com.animetail.desktop.i18n.LocaleManager
+import com.hippo.unifile.UniFile
 import eu.kanade.tachiyomi.source.CatalogueSource
 import eu.kanade.tachiyomi.source.UnmeteredSource
 import eu.kanade.tachiyomi.source.model.FilterList
@@ -13,6 +14,7 @@ import eu.kanade.tachiyomi.source.model.SManga
 import mihon.core.archive.ArchiveReader
 import mihon.core.archive.EpubReader
 import tachiyomi.source.local.filter.manga.MangaOrderBy
+import tachiyomi.source.local.io.Format
 import tachiyomi.source.local.io.manga.LocalMangaSourceFileSystem
 import tachiyomi.source.local.metadata.fillMetadata
 import java.io.File
@@ -71,7 +73,7 @@ class LocalMangaSource(
                 date_upload = ch.dateUpload
 
                 val file = File(ch.url)
-                if (file.isFile && file.extension.equals("epub", ignoreCase = true)) {
+                if (file.isFile && runCatching { Format.valueOf(UniFile(file)) }.getOrNull() is Format.Epub) {
                     val hadCustomName = ch.name != file.nameWithoutExtension
                     val existingScanlator = ch.scanlator
                     val existingDate = ch.dateUpload

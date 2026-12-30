@@ -199,6 +199,7 @@ import eu.kanade.presentation.entries.components.*
 import eu.kanade.tachiyomi.ui.entries.anime.*
 import eu.kanade.tachiyomi.ui.entries.anime.track.*
 import eu.kanade.tachiyomi.ui.browse.anime.extension.details.*
+import eu.kanade.presentation.util.formatEpisodeNumber
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.roundedfilled.Bookmark
 import mihon.icons.materialsymbols.rounded.RemoveDone
@@ -241,7 +242,7 @@ fun EpisodeRow(
             strings.getOrDefault(
                 "display_mode_episode",
                 "Episode %s",
-                formatItemNumber(episode.episodeNumber),
+                formatEpisodeNumber(episode.episodeNumber),
             )
         } else {
             episode.name

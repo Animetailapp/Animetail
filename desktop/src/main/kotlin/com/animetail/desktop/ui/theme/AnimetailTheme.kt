@@ -2,7 +2,6 @@ package com.animetail.desktop.ui.theme
 
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -13,8 +12,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import com.animetail.desktop.core.DesktopColorTheme
 import com.animetail.desktop.core.DesktopThemeMode
 import com.animetail.desktop.core.ThemeStyle
@@ -58,9 +55,6 @@ fun ColorScheme.palerSurface(): Color {
     val delta = if (background.luminance() < 0.5f) -0.05f else 0.02f
     return hslToColor(hsl[0], hsl[1], (hsl[2] + delta).coerceIn(0f, 1f))
 }
-
-val Typography.header: TextStyle
-    get() = bodyMedium.copy(fontWeight = FontWeight.SemiBold)
 
 private fun applyAmoled(scheme: ColorScheme): ColorScheme = scheme.copy(
     background = Color.Black,

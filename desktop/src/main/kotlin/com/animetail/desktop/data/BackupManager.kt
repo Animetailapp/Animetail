@@ -3,40 +3,156 @@ package com.animetail.desktop.data
 import com.animetail.desktop.core.AppSettings
 import com.animetail.desktop.core.SettingsStore
 import eu.kanade.tachiyomi.animesource.model.AnimeUpdateStrategy
+import eu.kanade.tachiyomi.animesource.model.FetchType
+import eu.kanade.tachiyomi.data.backup.models.Backup
+import eu.kanade.tachiyomi.data.backup.models.BackupAnime
+import eu.kanade.tachiyomi.data.backup.models.BackupAnimeHistory
+import eu.kanade.tachiyomi.data.backup.models.BackupAnimeSource
+import eu.kanade.tachiyomi.data.backup.models.BackupAnimeTracking
+import eu.kanade.tachiyomi.data.backup.models.BackupCategory
+import eu.kanade.tachiyomi.data.backup.models.BackupChapter
+import eu.kanade.tachiyomi.data.backup.models.BackupCustomButtons
+import eu.kanade.tachiyomi.data.backup.models.BackupEpisode
+import eu.kanade.tachiyomi.data.backup.models.BackupExtension
+import eu.kanade.tachiyomi.data.backup.models.BackupExtensionStore
+import eu.kanade.tachiyomi.data.backup.models.BackupHistory
+import eu.kanade.tachiyomi.data.backup.models.BackupManga
+import eu.kanade.tachiyomi.data.backup.models.BackupPreference
+import eu.kanade.tachiyomi.data.backup.models.BackupSource
+import eu.kanade.tachiyomi.data.backup.models.BackupSourcePreferences
+import eu.kanade.tachiyomi.data.backup.models.BackupTracking
+import eu.kanade.tachiyomi.data.backup.models.BooleanPreferenceValue
+import eu.kanade.tachiyomi.data.backup.models.FloatPreferenceValue
+import eu.kanade.tachiyomi.data.backup.models.IntPreferenceValue
+import eu.kanade.tachiyomi.data.backup.models.LegacyBackup
+import eu.kanade.tachiyomi.data.backup.models.LongPreferenceValue
+import eu.kanade.tachiyomi.data.backup.models.PreferenceValue
+import eu.kanade.tachiyomi.data.backup.models.StringPreferenceValue
+import eu.kanade.tachiyomi.data.backup.models.StringSetPreferenceValue
+import eu.kanade.tachiyomi.source.model.UpdateStrategy
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.decodeFromByteArray
 import kotlinx.serialization.encodeToByteArray
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.protobuf.ProtoBuf
+import kotlinx.serialization.protobuf.ProtoNumber
+import org.json.JSONArray
 import org.json.JSONObject
+import tachiyomi.core.common.preference.Preference
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
+import eu.kanade.tachiyomi.data.backup.create.BackupOptions as AndroidBackupOptions
+import eu.kanade.tachiyomi.data.backup.restore.RestoreOptions as AndroidRestoreOptions
 
+/**
+ * Desktop-compatible wrapper matching Android's 12-field [AndroidBackupOptions] defaults 1:1,
+ * while preserving named parameter compatibility (`episodesAndChapters`, `extensionRepos`,
+ * `customButtons`, `sourcePreferences`) for legacy call sites.
+ */
 data class BackupOptions(
     val libraryEntries: Boolean = true,
     val categories: Boolean = true,
-    val episodesAndChapters: Boolean = true,
+    val chapters: Boolean = true,
     val tracking: Boolean = true,
     val history: Boolean = true,
-    val extensionRepos: Boolean = true,
-    val customButtons: Boolean = true,
-    val appSettings: Boolean = false,
-    val sourcePreferences: Boolean = true,
-)
+    val readEntries: Boolean = true,
+    val appSettings: Boolean = true,
+    val extensionStores: Boolean = true,
+    val customButton: Boolean = true,
+    val sourceSettings: Boolean = true,
+    val privateSettings: Boolean = false,
+    val extensions: Boolean = false,
+    val episodesAndChapters: Boolean = chapters,
+    val extensionRepos: Boolean = extensionStores,
+    val customButtons: Boolean = customButton,
+    val sourcePreferences: Boolean = sourceSettings,
+) {
+    fun toAndroid(): AndroidBackupOptions = AndroidBackupOptions(
+        libraryEntries = libraryEntries,
+        categories = categories,
+        chapters = episodesAndChapters,
+        tracking = tracking,
+        history = history,
+        readEntries = readEntries,
+        appSettings = appSettings,
+        extensionStores = extensionRepos,
+        customButton = customButtons,
+        sourceSettings = sourcePreferences,
+        privateSettings = privateSettings,
+        extensions = extensions,
+    )
 
+    fun asBooleanArray(): BooleanArray = toAndroid().asBooleanArray()
+
+    fun canCreate(): Boolean = toAndroid().canCreate()
+
+    companion object {
+        fun fromAndroid(android: AndroidBackupOptions): BackupOptions = BackupOptions(
+            libraryEntries = android.libraryEntries,
+            categories = android.categories,
+            chapters = android.chapters,
+            tracking = android.tracking,
+            history = android.history,
+            readEntries = android.readEntries,
+            appSettings = android.appSettings,
+            extensionStores = android.extensionStores,
+            customButton = android.customButton,
+            sourceSettings = android.sourceSettings,
+            privateSettings = android.privateSettings,
+            extensions = android.extensions,
+        )
+    }
+}
+
+/**
+ * Desktop-compatible wrapper matching Android's 7-field [AndroidRestoreOptions] defaults 1:1,
+ * while preserving granular named parameter compatibility (`episodesAndChapters`, `tracking`,
+ * `history`, `extensionRepos`, `sourcePreferences`) for legacy call sites.
+ */
 data class RestoreOptions(
     val libraryEntries: Boolean = true,
     val categories: Boolean = true,
-    val episodesAndChapters: Boolean = true,
-    val tracking: Boolean = true,
-    val history: Boolean = true,
-    val extensionRepos: Boolean = true,
+    val appSettings: Boolean = true,
+    val extensionStores: Boolean = true,
     val customButtons: Boolean = true,
-    val appSettings: Boolean = false,
-    val sourcePreferences: Boolean = true,
-)
+    val sourceSettings: Boolean = true,
+    val extensions: Boolean = false,
+    val episodesAndChapters: Boolean = libraryEntries,
+    val tracking: Boolean = libraryEntries,
+    val history: Boolean = libraryEntries,
+    val extensionRepos: Boolean = extensionStores,
+    val sourcePreferences: Boolean = sourceSettings,
+) {
+    fun toAndroid(): AndroidRestoreOptions = AndroidRestoreOptions(
+        libraryEntries = libraryEntries,
+        categories = categories,
+        appSettings = appSettings,
+        extensionStores = extensionRepos,
+        customButtons = customButtons,
+        sourceSettings = sourcePreferences,
+        extensions = extensions,
+    )
+
+    fun asBooleanArray(): BooleanArray = toAndroid().asBooleanArray()
+
+    fun canRestore(): Boolean = toAndroid().canRestore()
+
+    companion object {
+        fun fromAndroid(android: AndroidRestoreOptions): RestoreOptions = RestoreOptions(
+            libraryEntries = android.libraryEntries,
+            categories = android.categories,
+            appSettings = android.appSettings,
+            extensionStores = android.extensionStores,
+            customButtons = android.customButtons,
+            sourceSettings = android.sourceSettings,
+            extensions = android.extensions,
+        )
+    }
+}
 
 data class BackupPreview(
     val animeCount: Int,
@@ -63,6 +179,7 @@ data class BackupImportSummary(
     val customButtonsImported: Int = 0,
     val settingsRestored: Boolean = false,
     val sourcePreferencesImported: Int = 0,
+    val extensionsImported: Int = 0,
 )
 
 data class BackupExportSummary(
@@ -74,7 +191,63 @@ data class BackupExportSummary(
     val customButtonsExported: Int = 0,
     val settingsExported: Boolean = false,
     val sourcePreferencesExported: Int = 0,
+    val extensionsExported: Int = 0,
 )
+
+/**
+ * Fallback wire models solely for decoding pre-migration desktop `.tachibk` files that wrote
+ * field 2 of `BackupPreference` as a plain UTF-8 string instead of Android's sealed
+ * [PreferenceValue] message. New exports ALWAYS write Android's exact [Backup] schema.
+ */
+@Serializable
+private data class LegacyDesktopStringPreference(
+    @ProtoNumber(1) val key: String = "",
+    @ProtoNumber(2) val value: String = "",
+)
+
+@Serializable
+private data class LegacyDesktopStringSourcePreferences(
+    @ProtoNumber(1) val sourceKey: String = "",
+    @ProtoNumber(2) val prefs: List<LegacyDesktopStringPreference> = emptyList(),
+)
+
+@Serializable
+private data class LegacyDesktopStringBackup(
+    @ProtoNumber(1) val backupManga: List<BackupManga> = emptyList(),
+    @ProtoNumber(2) val backupCategories: List<BackupCategory> = emptyList(),
+    @ProtoNumber(101) val backupSources: List<BackupSource> = emptyList(),
+    @ProtoNumber(104) val backupPreferences: List<LegacyDesktopStringPreference> = emptyList(),
+    @ProtoNumber(105) val backupSourcePreferences: List<LegacyDesktopStringSourcePreferences> = emptyList(),
+    @ProtoNumber(106) val backupMangaExtensionStore: List<BackupExtensionStore> = emptyList(),
+    @ProtoNumber(500) val isLegacy: Boolean = true,
+    @ProtoNumber(501) val backupAnime: List<BackupAnime> = emptyList(),
+    @ProtoNumber(502) val backupAnimeCategories: List<BackupCategory> = emptyList(),
+    @ProtoNumber(503) val backupAnimeSources: List<BackupAnimeSource> = emptyList(),
+    @ProtoNumber(504) val backupExtensions: List<BackupExtension> = emptyList(),
+    @ProtoNumber(505) val backupAnimeExtensionStore: List<BackupExtensionStore> = emptyList(),
+    @ProtoNumber(506) val backupCustomButton: List<BackupCustomButtons> = emptyList(),
+) {
+    fun toAndroidBackup(): Backup = Backup(
+        backupManga = backupManga,
+        backupCategories = backupCategories,
+        backupSources = backupSources,
+        backupPreferences = backupPreferences.map { BackupPreference(it.key, StringPreferenceValue(it.value)) },
+        backupSourcePreferences = backupSourcePreferences.map { sp ->
+            BackupSourcePreferences(
+                sourceKey = sp.sourceKey,
+                prefs = sp.prefs.map { BackupPreference(it.key, StringPreferenceValue(it.value)) },
+            )
+        },
+        backupMangaExtensionStore = backupMangaExtensionStore,
+        isLegacy = isLegacy,
+        backupAnime = backupAnime,
+        backupAnimeCategories = backupAnimeCategories,
+        backupAnimeSources = backupAnimeSources,
+        backupExtensions = backupExtensions,
+        backupAnimeExtensionStore = backupAnimeExtensionStore,
+        backupCustomButton = backupCustomButton,
+    )
+}
 
 object BackupManager {
 
@@ -91,17 +264,33 @@ object BackupManager {
         coerceInputValues = true
     }
 
-    fun decodeBackupBytes(rawBytes: ByteArray): BackupPayload {
+    /**
+     * Decodes a `.tachibk` / `.proto.gz` payload directly into Android's original [Backup] model,
+     * supporting modern Android backups, legacy Aniyomi/Mihon backups (`isLegacy == true`), and
+     * pre-migration desktop backups that wrote plain-string field 2 preferences.
+     */
+    fun decodeBackupBytes(rawBytes: ByteArray): Backup {
         val unzipped = if (rawBytes.size >= 2 && rawBytes[0] == 0x1f.toByte() && rawBytes[1] == 0x8b.toByte()) {
             GZIPInputStream(ByteArrayInputStream(rawBytes)).use { it.readBytes() }
         } else {
             rawBytes
         }
-        val modern = protoBuf.decodeFromByteArray<BackupPayload>(unzipped)
-        return if (modern.isLegacy) {
-            protoBuf.decodeFromByteArray<LegacyBackupPayload>(unzipped).toBackupPayload()
-        } else {
-            modern
+        return try {
+            val modern = protoBuf.decodeFromByteArray<Backup>(unzipped)
+            if (modern.isLegacy) {
+                protoBuf.decodeFromByteArray<LegacyBackup>(unzipped).toBackup()
+            } else {
+                modern
+            }
+        } catch (primaryError: Exception) {
+            if (primaryError !is SerializationException && primaryError !is IllegalArgumentException) {
+                throw primaryError
+            }
+            runCatching {
+                protoBuf.decodeFromByteArray<LegacyDesktopStringBackup>(unzipped).toAndroidBackup()
+            }.getOrElse {
+                throw primaryError
+            }
         }
     }
 
@@ -117,11 +306,32 @@ object BackupManager {
                 payload.backupManga.sumOf { it.history.size },
             reposCount = payload.backupAnimeExtensionStore.size + payload.backupMangaExtensionStore.size,
             customButtonsCount = payload.backupCustomButton.size,
-            hasAppSettings = payload.backupPreferences.any { it.key == DESKTOP_APP_SETTINGS_KEY },
+            hasAppSettings = payload.backupPreferences.isNotEmpty(),
             sourcePreferencesCount = payload.backupSourcePreferences.size,
             extensionsCount = payload.backupExtensions.size,
         )
     }
+
+    /**
+     * Canonical Android 1:1 restore overload accepting [AndroidRestoreOptions] (7 flags).
+     */
+    fun importBackup(
+        file: File,
+        sqlDelight: AndroidSqlDelightStore,
+        extrasStore: DesktopExtrasStore? = null,
+        options: AndroidRestoreOptions,
+        settingsStore: SettingsStore? = null,
+        extensionPrefsDir: File? = null,
+        extensionsDir: File? = null,
+    ): BackupImportSummary = importBackup(
+        file = file,
+        sqlDelight = sqlDelight,
+        extrasStore = extrasStore,
+        options = RestoreOptions.fromAndroid(options),
+        settingsStore = settingsStore,
+        extensionPrefsDir = extensionPrefsDir,
+        extensionsDir = extensionsDir,
+    )
 
     fun importBackup(
         file: File,
@@ -130,6 +340,7 @@ object BackupManager {
         options: RestoreOptions = RestoreOptions(),
         settingsStore: SettingsStore? = null,
         extensionPrefsDir: File? = null,
+        extensionsDir: File? = null,
     ): BackupImportSummary {
         val payload = decodeBackupBytes(file.readBytes())
 
@@ -167,7 +378,7 @@ object BackupManager {
             val pendingParentLinks = mutableListOf<Pair<Long, Long>>()
             payload.backupAnime.forEach { backupAnime ->
                 animeCount++
-                val mappedFetchType = if (backupAnime.fetchType == 0) "SEASONS" else "EPISODES"
+                val mappedFetchType = if (backupAnime.fetchType == FetchType.Seasons) "SEASONS" else "EPISODES"
                 val entryId = sqlDelight.upsertEntry(
                     MediaEntry(
                         mediaType = MediaType.ANIME,
@@ -193,13 +404,11 @@ object BackupManager {
                 )
                 backupAnime.id?.takeIf { it != 0L }?.let { backupAnimeIdMap[it] = entryId }
                 backupAnime.parentId?.takeIf { it != 0L }?.let { pendingParentLinks += entryId to it }
-                if (backupAnime.viewer_flags != 0 || backupAnime.updateStrategy != 0) {
+                if (backupAnime.viewer_flags != 0 || backupAnime.updateStrategy != AnimeUpdateStrategy.ALWAYS_UPDATE) {
                     sqlDelight.updateAnimeRowById(
                         animeId = entryId,
                         viewerFlags = backupAnime.viewer_flags.takeIf { it != 0 }?.toLong(),
-                        updateStrategy = backupAnime.updateStrategy.takeIf { it != 0 }?.let { ord ->
-                            AnimeUpdateStrategy.entries.getOrElse(ord) { AnimeUpdateStrategy.ALWAYS_UPDATE }
-                        },
+                        updateStrategy = backupAnime.updateStrategy.takeIf { it != AnimeUpdateStrategy.ALWAYS_UPDATE },
                     )
                 }
 
@@ -236,6 +445,7 @@ object BackupManager {
                 }
 
                 if (options.tracking) {
+                    @Suppress("DEPRECATION")
                     backupAnime.tracking.forEach { tr ->
                         val remoteId = if (tr.mediaId != 0L) tr.mediaId else tr.mediaIdInt.toLong()
                         sqlDelight.upsertAnimeTrackByEntryId(
@@ -251,8 +461,8 @@ object BackupManager {
                                 status = tr.status.toLong(),
                                 score = tr.score.toDouble(),
                                 remoteUrl = tr.trackingUrl,
-                                startDate = tr.startedReadingDate,
-                                finishDate = tr.finishedReadingDate,
+                                startDate = tr.startedWatchingDate,
+                                finishDate = tr.finishedWatchingDate,
                                 isPrivate = tr.private,
                             ),
                         )
@@ -306,13 +516,16 @@ object BackupManager {
                         userReaderFlags = resolvedMangaViewerFlags.toLong(),
                     )
                 }
-                if (backupManga.updateStrategy != 0) {
+                if (backupManga.updateStrategy != UpdateStrategy.ALWAYS_UPDATE) {
                     sqlDelight.updateEntryUpdateStrategy(
                         MediaType.MANGA,
                         backupManga.source,
                         backupManga.url,
-                        backupManga.updateStrategy,
+                        backupManga.updateStrategy.ordinal,
                     )
+                }
+                if (backupManga.excludedScanlators.isNotEmpty()) {
+                    sqlDelight.setExcludedScanlators(entryId, backupManga.excludedScanlators.toSet())
                 }
 
                 if (options.categories) {
@@ -344,6 +557,7 @@ object BackupManager {
                 }
 
                 if (options.tracking) {
+                    @Suppress("DEPRECATION")
                     backupManga.tracking.forEach { tr ->
                         val remoteId = if (tr.mediaId != 0L) tr.mediaId else tr.mediaIdInt.toLong()
                         sqlDelight.upsertMangaTrackByEntryId(
@@ -372,7 +586,7 @@ object BackupManager {
                     backupManga.history.forEach { hist ->
                         val ch = sqlDelight.getChapterByUrlAndMangaId(hist.url, entryId)
                         if (ch != null) {
-                            sqlDelight.upsertMangaHistoryByChapterId(ch.id, hist.lastRead)
+                            sqlDelight.upsertMangaHistoryByChapterId(ch.id, hist.lastRead, hist.readDuration)
                             historyCount++
                         }
                     }
@@ -435,9 +649,10 @@ object BackupManager {
 
         var settingsRestored = false
         if (options.appSettings && settingsStore != null) {
-            val raw = payload.backupPreferences
+            val rawPref = payload.backupPreferences
                 .firstOrNull { it.key == DESKTOP_APP_SETTINGS_KEY }
                 ?.value
+            val raw = (rawPref as? StringPreferenceValue)?.value
             if (!raw.isNullOrBlank()) {
                 runCatching {
                     val decoded = settingsJson.decodeFromString<AppSettings>(raw)
@@ -450,6 +665,20 @@ object BackupManager {
         var sourcePrefsImported = 0
         if (options.sourcePreferences && extensionPrefsDir != null && payload.backupSourcePreferences.isNotEmpty()) {
             sourcePrefsImported = restoreSourcePreferences(payload.backupSourcePreferences, extensionPrefsDir)
+        }
+
+        var extensionsImported = 0
+        if (options.extensions && extensionsDir != null && payload.backupExtensions.isNotEmpty()) {
+            extensionsDir.mkdirs()
+            payload.backupExtensions.forEach { ext ->
+                val pkg = ext.pkgName.trim()
+                if (pkg.isNotEmpty() && !pkg.contains("..") && !pkg.contains('/') && !pkg.contains('\\') && ext.apk.isNotEmpty()) {
+                    runCatching {
+                        File(extensionsDir, "$pkg.apk").writeBytes(ext.apk)
+                        extensionsImported++
+                    }
+                }
+            }
         }
 
         sqlDelight.triggerRefresh()
@@ -465,8 +694,28 @@ object BackupManager {
             customButtonsImported = buttonsCount,
             settingsRestored = settingsRestored,
             sourcePreferencesImported = sourcePrefsImported,
+            extensionsImported = extensionsImported,
         )
     }
+
+    /**
+     * Canonical Android 1:1 export overload accepting [AndroidBackupOptions] (12 flags).
+     */
+    fun exportBackup(
+        targetFile: File,
+        sqlDelight: AndroidSqlDelightStore,
+        extrasStore: DesktopExtrasStore? = null,
+        options: AndroidBackupOptions,
+        settingsStore: SettingsStore? = null,
+        extensionPrefsDir: File? = null,
+    ): BackupExportSummary = exportBackup(
+        targetFile = targetFile,
+        sqlDelight = sqlDelight,
+        extrasStore = extrasStore,
+        options = BackupOptions.fromAndroid(options),
+        settingsStore = settingsStore,
+        extensionPrefsDir = extensionPrefsDir,
+    )
 
     fun exportBackup(
         targetFile: File,
@@ -487,12 +736,30 @@ object BackupManager {
             emptyList()
         }
         val animeList = if (options.libraryEntries) {
-            sqlDelight.getLibraryEntries(MediaType.ANIME, extrasStore)
+            val lib = sqlDelight.getLibraryEntries(MediaType.ANIME, extrasStore)
+            if (options.readEntries) {
+                val libIds = lib.mapTo(hashSetOf()) { it.id }
+                val nonLibWatched = sqlDelight.getWatchedAnimeNotInLibrary()
+                    .filter { it._id !in libIds }
+                    .mapNotNull { sqlDelight.getEntryById(it._id, MediaType.ANIME, extrasStore) }
+                lib + nonLibWatched
+            } else {
+                lib
+            }
         } else {
             emptyList()
         }
         val mangaList = if (options.libraryEntries) {
-            sqlDelight.getLibraryEntries(MediaType.MANGA, extrasStore)
+            val lib = sqlDelight.getLibraryEntries(MediaType.MANGA, extrasStore)
+            if (options.readEntries) {
+                val libIds = lib.mapTo(hashSetOf()) { it.id }
+                val nonLibRead = sqlDelight.getReadMangaNotInLibrary()
+                    .filter { it.id !in libIds }
+                    .mapNotNull { sqlDelight.getEntryById(it.id, MediaType.MANGA, extrasStore) }
+                lib + nonLibRead
+            } else {
+                lib
+            }
         } else {
             emptyList()
         }
@@ -510,10 +777,8 @@ object BackupManager {
 
         val animeCatOrderById = animeCategories.associate { it.id to it.order }
         val mangaCatOrderById = mangaCategories.associate { it.id to it.order }
-        val animeViewerFlags = sqlDelight.getFavoriteAnimeRows().associate { it._id to it.viewer.toInt() }
-        val mangaViewerFlags = sqlDelight.getFavoriteMangaRows().associate { it.id to it.user_reader_flags.toInt() }
-        val animeUpdateStrategies = sqlDelight.getEntryUpdateStrategies(MediaType.ANIME)
-        val mangaUpdateStrategies = sqlDelight.getEntryUpdateStrategies(MediaType.MANGA)
+        val animeRowsById = sqlDelight.getAllAnimeRows().associateBy { it._id }
+        val mangaRowsById = sqlDelight.getAllMangaRows().associateBy { it.id }
 
         val historyByEntry = if (options.history) {
             sqlDelight.getHistory(null, limit = 5000, extrasStore = extrasStore).groupBy { it.mediaType to it.entryId }
@@ -522,10 +787,15 @@ object BackupManager {
         }
 
         val exportedPreferences = if (options.appSettings && settingsStore != null) {
+            val sanitizedSettings = if (options.privateSettings) {
+                settingsStore.current
+            } else {
+                scrubPrivateSettings(settingsStore.current)
+            }
             listOf(
-                BackupPreferenceItem(
+                BackupPreference(
                     key = DESKTOP_APP_SETTINGS_KEY,
-                    value = settingsJson.encodeToString(settingsStore.current),
+                    value = StringPreferenceValue(settingsJson.encodeToString(sanitizedSettings)),
                 ),
             )
         } else {
@@ -533,37 +803,59 @@ object BackupManager {
         }
 
         val exportedSourcePrefs = if (options.sourcePreferences && extensionPrefsDir != null) {
-            collectSourcePreferences(extensionPrefsDir)
+            collectSourcePreferences(extensionPrefsDir, includePrivate = options.privateSettings)
         } else {
             emptyList()
         }
 
-        val payload = BackupPayload(
+        val exportedExtensions = if (options.extensions && extrasStore != null) {
+            extrasStore.getInstalledExtensions().mapNotNull { ext ->
+                val apkFile = File(ext.apkPath)
+                if (apkFile.isFile) {
+                    runCatching { BackupExtension(pkgName = ext.pkgName, apk = apkFile.readBytes()) }.getOrNull()
+                } else {
+                    null
+                }
+            }
+        } else {
+            emptyList()
+        }
+
+        val payload = Backup(
             isLegacy = false,
             backupPreferences = exportedPreferences,
             backupSourcePreferences = exportedSourcePrefs,
+            backupExtensions = exportedExtensions,
             backupAnimeCategories = animeCategories.map {
-                BackupCategoryItem(name = it.name, order = it.order, id = it.id, flags = it.flags)
+                BackupCategory(name = it.name, order = it.order, id = it.id, flags = it.flags)
             },
             backupCategories = mangaCategories.map {
-                BackupCategoryItem(name = it.name, order = it.order, id = it.id, flags = it.flags)
+                BackupCategory(name = it.name, order = it.order, id = it.id, flags = it.flags)
             },
             backupAnimeExtensionStore = animeRepos.map {
-                BackupExtensionStoreItem(
+                BackupExtensionStore(
                     indexUrl = it.indexUrl,
                     name = it.name,
+                    badgeLabel = null,
+                    signingKey = "",
                     contactWebsite = it.baseUrl,
+                    contactDiscord = null,
+                    isLegacy = true,
                 )
             },
             backupMangaExtensionStore = mangaRepos.map {
-                BackupExtensionStoreItem(
+                BackupExtensionStore(
                     indexUrl = it.indexUrl,
                     name = it.name,
+                    badgeLabel = null,
+                    signingKey = "",
                     contactWebsite = it.baseUrl,
+                    contactDiscord = null,
+                    isLegacy = true,
                 )
             },
             backupCustomButton = customButtons.map {
-                BackupCustomButtonItem(
+                BackupCustomButtons(
                     name = it.name,
                     isFavorite = it.isFavorite,
                     sortIndex = it.sortIndex,
@@ -573,6 +865,7 @@ object BackupManager {
                 )
             },
             backupAnime = animeList.map { anime ->
+                val row = animeRowsById[anime.id]
                 val eps = if (options.episodesAndChapters || options.history) {
                     sqlDelight.getEpisodesByAnimeId(anime.id)
                 } else {
@@ -585,7 +878,7 @@ object BackupManager {
                 }
                 val hist = historyByEntry[MediaType.ANIME to anime.id].orEmpty()
                 val epUrlById = eps.associate { it._id to it.url }
-                BackupAnimeItem(
+                BackupAnime(
                     source = anime.sourceId,
                     url = anime.url,
                     title = anime.title,
@@ -599,24 +892,26 @@ object BackupManager {
                     dateAdded = anime.dateAdded,
                     lastModifiedAt = anime.lastModifiedAt,
                     favorite = anime.favorite,
-                    viewer_flags = animeViewerFlags[anime.id] ?: 0,
-                    updateStrategy = animeUpdateStrategies[anime.id] ?: 0,
+                    viewer_flags = row?.viewer?.toInt() ?: 0,
+                    updateStrategy = row?.update_strategy ?: AnimeUpdateStrategy.ALWAYS_UPDATE,
                     notes = anime.notes,
                     parentId = anime.parentId,
                     id = anime.id,
                     seasonNumber = anime.seasonNumber,
-                    fetchType = if (anime.fetchType.equals("SEASONS", ignoreCase = true)) 0 else 1,
+                    fetchType = if (anime.fetchType.equals("SEASONS", ignoreCase = true)) {
+                        FetchType.Seasons
+                    } else {
+                        FetchType.Episodes
+                    },
                     audioLanguage = anime.audioLanguage,
                     categories = if (options.categories) {
-                        anime.categoryIds.mapNotNull {
-                            animeCatOrderById[it]
-                        }
+                        anime.categoryIds.mapNotNull { animeCatOrderById[it] }
                     } else {
                         emptyList()
                     },
                     episodes = if (options.episodesAndChapters) {
                         eps.map { ep ->
-                            BackupEpisodeItem(
+                            BackupEpisode(
                                 url = ep.url,
                                 name = ep.name,
                                 scanlator = ep.scanlator,
@@ -638,7 +933,7 @@ object BackupManager {
                         emptyList()
                     },
                     tracking = tracks.map { tr ->
-                        BackupAnimeTrackItem(
+                        BackupAnimeTracking(
                             syncId = tr.trackerId.toInt(),
                             libraryId = tr.libraryId ?: 0L,
                             mediaId = tr.remoteId,
@@ -648,18 +943,19 @@ object BackupManager {
                             totalEpisodes = tr.totalCount.toInt(),
                             score = tr.score.toFloat(),
                             status = tr.status.toInt(),
-                            startedReadingDate = tr.startDate,
-                            finishedReadingDate = tr.finishDate,
+                            startedWatchingDate = tr.startDate,
+                            finishedWatchingDate = tr.finishDate,
                             private = tr.isPrivate,
                         )
                     },
                     history = hist.mapNotNull { h ->
                         val url = epUrlById[h.itemId] ?: return@mapNotNull null
-                        BackupHistoryItem(url = url, lastRead = h.lastReadAt)
+                        BackupAnimeHistory(url = url, lastRead = h.lastReadAt)
                     },
                 )
             },
             backupManga = mangaList.map { manga ->
+                val row = mangaRowsById[manga.id]
                 val chs = if (options.episodesAndChapters || options.history) {
                     sqlDelight.getChaptersByMangaId(manga.id)
                 } else {
@@ -672,7 +968,8 @@ object BackupManager {
                 }
                 val hist = historyByEntry[MediaType.MANGA to manga.id].orEmpty()
                 val chUrlById = chs.associate { it.id to it.remote_url }
-                BackupMangaItem(
+                val excludedScanlators = sqlDelight.getExcludedScanlators(manga.id).sorted()
+                BackupManga(
                     source = manga.sourceId,
                     url = manga.url,
                     title = manga.title,
@@ -685,20 +982,19 @@ object BackupManager {
                     dateAdded = manga.dateAdded,
                     lastModifiedAt = manga.lastModifiedAt,
                     favorite = manga.favorite,
-                    viewer_flags = mangaViewerFlags[manga.id]?.takeIf { it != 0 },
-                    updateStrategy = mangaUpdateStrategies[manga.id] ?: 0,
+                    viewer_flags = row?.user_reader_flags?.toInt()?.takeIf { it != 0 },
+                    updateStrategy = row?.remote_update_strategy ?: UpdateStrategy.ALWAYS_UPDATE,
+                    excludedScanlators = excludedScanlators,
                     initialized = manga.initialized,
                     notes = manga.notes,
                     categories = if (options.categories) {
-                        manga.categoryIds.mapNotNull {
-                            mangaCatOrderById[it]
-                        }
+                        manga.categoryIds.mapNotNull { mangaCatOrderById[it] }
                     } else {
                         emptyList()
                     },
                     chapters = if (options.episodesAndChapters) {
                         chs.map { ch ->
-                            BackupChapterItem(
+                            BackupChapter(
                                 url = ch.remote_url,
                                 name = ch.remote_name,
                                 scanlator = ch.remote_scanlator,
@@ -716,7 +1012,7 @@ object BackupManager {
                         emptyList()
                     },
                     tracking = tracks.map { tr ->
-                        BackupMangaTrackItem(
+                        BackupTracking(
                             syncId = tr.trackerId.toInt(),
                             libraryId = tr.libraryId ?: 0L,
                             mediaId = tr.remoteId,
@@ -733,7 +1029,7 @@ object BackupManager {
                     },
                     history = hist.mapNotNull { h ->
                         val url = chUrlById[h.itemId] ?: return@mapNotNull null
-                        BackupHistoryItem(url = url, lastRead = h.lastReadAt)
+                        BackupHistory(url = url, lastRead = h.lastReadAt)
                     },
                 )
             },
@@ -753,10 +1049,69 @@ object BackupManager {
             customButtonsExported = customButtons.size,
             settingsExported = exportedPreferences.isNotEmpty(),
             sourcePreferencesExported = exportedSourcePrefs.size,
+            extensionsExported = exportedExtensions.size,
         )
     }
 
-    private fun collectSourcePreferences(extensionPrefsDir: File): List<BackupSourcePreferencesItem> {
+    private fun scrubPrivateSettings(settings: AppSettings): AppSettings = settings.copy(
+        playerExtra = settings.playerExtra.copy(
+            torrentServerPassword = "",
+        ),
+        appExtra = settings.appExtra.copy(
+            tmdbApiKey = "",
+            appLockPinHash = "",
+            syncYomiApiKey = "",
+            googleDriveToken = "",
+            discordAccounts = emptyList(),
+            anilistToken = "",
+            malAccessToken = "",
+            malRefreshToken = "",
+            kitsuToken = "",
+            shikimoriToken = "",
+            bangumiToken = "",
+            mangaUpdatesToken = "",
+            simklToken = "",
+            traktToken = "",
+            hikkaToken = "",
+            comickToken = "",
+            mangaBakaToken = "",
+            komgaPassword = "",
+            kavitaApiKey = "",
+            suwayomiPassword = "",
+            jellyfinApiKey = "",
+        ),
+    )
+
+    private fun toPreferenceValue(raw: Any?): PreferenceValue = when (raw) {
+        is Boolean -> BooleanPreferenceValue(raw)
+        is Int -> IntPreferenceValue(raw)
+        is Long -> LongPreferenceValue(raw)
+        is Float -> FloatPreferenceValue(raw)
+        is Double -> FloatPreferenceValue(raw.toFloat())
+        is JSONArray -> {
+            val set = buildSet {
+                for (i in 0 until raw.length()) {
+                    add(raw.optString(i))
+                }
+            }
+            StringSetPreferenceValue(set)
+        }
+        else -> StringPreferenceValue(raw?.toString().orEmpty())
+    }
+
+    private fun fromPreferenceValue(value: PreferenceValue): Any = when (value) {
+        is IntPreferenceValue -> value.value
+        is LongPreferenceValue -> value.value
+        is FloatPreferenceValue -> value.value
+        is StringPreferenceValue -> value.value
+        is BooleanPreferenceValue -> value.value
+        is StringSetPreferenceValue -> JSONArray(value.value.toList())
+    }
+
+    private fun collectSourcePreferences(
+        extensionPrefsDir: File,
+        includePrivate: Boolean,
+    ): List<BackupSourcePreferences> {
         if (!extensionPrefsDir.isDirectory) return emptyList()
         val files = extensionPrefsDir.listFiles { file ->
             file.isFile &&
@@ -774,22 +1129,23 @@ object BackupManager {
                             val keys = obj.keys()
                             while (keys.hasNext()) {
                                 val k = keys.next()
-                                add(BackupPreferenceItem(key = k, value = obj.opt(k)?.toString().orEmpty()))
+                                if (!includePrivate && Preference.isPrivate(k)) continue
+                                add(BackupPreference(key = k, value = toPreferenceValue(obj.opt(k))))
                             }
                         }
                     }.getOrElse {
-                        listOf(BackupPreferenceItem(key = RAW_SOURCE_PREF_KEY, value = raw))
+                        listOf(BackupPreference(key = RAW_SOURCE_PREF_KEY, value = StringPreferenceValue(raw)))
                     }
                 } else {
-                    listOf(BackupPreferenceItem(key = RAW_SOURCE_PREF_KEY, value = raw))
+                    listOf(BackupPreference(key = RAW_SOURCE_PREF_KEY, value = StringPreferenceValue(raw)))
                 }
-                BackupSourcePreferencesItem(sourceKey = file.name, prefs = prefs)
+                if (prefs.isEmpty()) null else BackupSourcePreferences(sourceKey = file.name, prefs = prefs)
             }.getOrNull()
         }
     }
 
     private fun restoreSourcePreferences(
-        items: List<BackupSourcePreferencesItem>,
+        items: List<BackupSourcePreferences>,
         extensionPrefsDir: File,
     ): Int {
         extensionPrefsDir.mkdirs()
@@ -804,12 +1160,12 @@ object BackupManager {
             val targetFile = File(extensionPrefsDir, targetName)
             runCatching {
                 val rawPref = item.prefs.singleOrNull { it.key == RAW_SOURCE_PREF_KEY }
-                if (rawPref != null) {
-                    targetFile.writeText(rawPref.value, Charsets.UTF_8)
+                if (rawPref != null && rawPref.value is StringPreferenceValue) {
+                    targetFile.writeText((rawPref.value as StringPreferenceValue).value, Charsets.UTF_8)
                 } else {
                     val obj = JSONObject()
                     item.prefs.forEach { pref ->
-                        if (pref.key.isNotBlank()) obj.put(pref.key, pref.value)
+                        if (pref.key.isNotBlank()) obj.put(pref.key, fromPreferenceValue(pref.value))
                     }
                     targetFile.writeText(obj.toString(2), Charsets.UTF_8)
                 }

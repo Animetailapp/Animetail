@@ -85,10 +85,10 @@ import com.animetail.desktop.ui.theme.DISABLED_ALPHA
 import com.animetail.desktop.ui.theme.SECONDARY_ALPHA
 import eu.kanade.presentation.history.HistoryDeleteAllDialog
 import eu.kanade.presentation.history.HistoryDeleteDialog
-import eu.kanade.presentation.history.anime.components.AnimeHistoryItem
-import eu.kanade.presentation.history.manga.components.MangaHistoryItem
-import eu.kanade.presentation.history.manga.MangaHistoryRow
 import eu.kanade.presentation.library.anime.SecretCategoryLock
+import eu.kanade.tachiyomi.ui.history.HistoriesTab
+import eu.kanade.tachiyomi.ui.history.anime.AnimeHistoryTab
+import eu.kanade.tachiyomi.ui.history.manga.MangaHistoryTab
 import java.util.Calendar
 import java.util.Locale
 
@@ -151,175 +151,158 @@ fun HistoryScreen(appState: DesktopAppState) {
                 }
             },
         )
-        PrimaryTabRow(
-            selectedTabIndex = if (activeType == MediaType.ANIME) 0 else 1,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Tab(
-                selected = activeType == MediaType.ANIME,
-                onClick = { activeType = MediaType.ANIME },
-                text = { Text(stringRes("label_anime", "Anime")) },
-            )
-            Tab(
-                selected = activeType == MediaType.MANGA,
-                onClick = { activeType = MediaType.MANGA },
-                text = { Text(stringRes("label_manga", "Manga")) },
-            )
-        }
-
-        AnimatedVisibility(visible = settings.incognitoMode) {
-            Surface(
-                color = MaterialTheme.colorScheme.secondaryContainer,
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.VisibilityOff,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringRes("pref_incognito_mode", "Incognito mode"),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        )
-                        Text(
-                            text = stringRes("pref_incognito_mode_summary", "Pauses your history"),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f),
-                        )
-                    }
-                    OutlinedButton(
-                        onClick = { appState.settingsStore.update { it.copy(incognitoMode = false) } },
+        HistoriesTab.Content(
+            activeType = activeType,
+            onSelectType = { activeType = it },
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            banner = {
+                AnimatedVisibility(visible = settings.incognitoMode) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
                     ) {
-                        Text(stringRes("notification_incognito_text", "Disable incognito mode"))
-                    }
-                }
-            }
-        }
-
-        if (grouped.isEmpty()) {
-            EmptyState(
-                icon = Icons.Default.History,
-                title = if (searchQuery.isNotBlank()) {
-                    stringRes("no_results_found", "No results found")
-                } else if (activeType == MediaType.ANIME) {
-                    stringRes("information_no_recent_anime", "Nothing watched recently")
-                } else {
-                    stringRes("information_no_recent", "Nothing read recently")
-                },
-            )
-        } else {
-            val listState = rememberLazyListState()
-            Box(modifier = Modifier.fillMaxSize()) {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = 24.dp),
-                ) {
-                    grouped.forEach { group ->
-                        stickyHeader(key = "day_${group.dayKey}") {
-                            Surface(
-                                color = MaterialTheme.colorScheme.surface,
-                                modifier = Modifier.fillMaxWidth(),
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.VisibilityOff,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringRes("pref_incognito_mode", "Incognito mode"),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                )
+                                Text(
+                                    text = stringRes("pref_incognito_mode_summary", "Pauses your history"),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f),
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = { appState.settingsStore.update { it.copy(incognitoMode = false) } },
                             ) {
-                                ListGroupHeader(text = group.label)
-                            }
-                        }
-                        items(group.items, key = { "${it.mediaType}_${it.id}" }) { h ->
-                            val entry = entriesMap[h.mediaType to h.entryId]
-                            val displayTitle = entry?.effectiveTitle ?: h.entryTitle
-                            val displayCover = entry?.effectiveCoverUrl ?: h.thumbnailUrl
-                            val openDetail: () -> Unit = {
-                                val target = entry ?: appState.sqlDelight.getEntryById(h.entryId, h.mediaType, appState.extrasStore)
-                                if (target != null) appState.push(DesktopRoute.Detail(target))
-                            }
-                            val resume: () -> Unit = {
-                                val target = entry ?: appState.sqlDelight.getEntryById(h.entryId, h.mediaType, appState.extrasStore)
-                                if (target != null) {
-                                    if (h.mediaType == MediaType.ANIME) {
-                                        val eps = appState.sqlDelight.getEpisodeItems(target.id)
-                                        val ep = eps.firstOrNull { it.id == h.itemId }
-                                        if (ep != null) {
-                                            appState.openPlayer(target, ep, eps)
-                                        } else {
-                                            appState.push(DesktopRoute.Detail(target))
-                                        }
-                                    } else {
-                                        val chs = appState.sqlDelight.getChapterItems(target.id)
-                                        val ch = chs.firstOrNull { it.id == h.itemId }
-                                        if (ch != null) {
-                                            appState.push(DesktopRoute.Reader(target, ch, chs))
-                                        } else {
-                                            appState.push(DesktopRoute.Detail(target))
-                                        }
-                                    }
-                                }
-                            }
-                            val addToLibrary: () -> Unit = {
-                                if (entry != null) {
-                                    appState.sqlDelight.setFavoriteByEntry(entry, true)
-                                    val inLib = strings.getOrDefault("in_library", "In library")
-                                    appState.showMessage("${entry.effectiveTitle} · $inLib")
-                                }
-                            }
-                            val deleteSingle: () -> Unit = {
-                                appState.sqlDelight.resetHistoryById(h.mediaType, h.id)
-                                appState.showMessage(strings.getOrDefault("action_delete", "Delete"))
-                            }
-                            val deleteSeries: () -> Unit = {
-                                allHistory
-                                    .filter { it.mediaType == h.mediaType && it.entryId == h.entryId }
-                                    .forEach { appState.sqlDelight.resetHistoryById(it.mediaType, it.id) }
-                                appState.showMessage("$displayTitle · ${strings.getOrDefault("action_delete", "Delete")}")
-                            }
-
-                            if (h.mediaType == MediaType.ANIME) {
-                                AnimeHistoryItem(
-                                    item = h,
-                                    displayTitle = displayTitle,
-                                    displayCover = displayCover,
-                                    showAddToLibrary = entry != null && !entry.favorite,
-                                    timeFormat = settings.timeFormat,
-                                    onResume = resume,
-                                    onOpenDetail = openDetail,
-                                    onAddToLibrary = addToLibrary,
-                                    onDeleteClick = { deleteTarget = h },
-                                    onDeleteSingleImmediate = deleteSingle,
-                                    onDeleteSeriesImmediate = deleteSeries,
-                                )
-                            } else {
-                                MangaHistoryItem(
-                                    item = h,
-                                    displayTitle = displayTitle,
-                                    displayCover = displayCover,
-                                    showAddToLibrary = entry != null && !entry.favorite,
-                                    timeFormat = settings.timeFormat,
-                                    onResume = resume,
-                                    onOpenDetail = openDetail,
-                                    onAddToLibrary = addToLibrary,
-                                    onDeleteClick = { deleteTarget = h },
-                                    onDeleteSingleImmediate = deleteSingle,
-                                    onDeleteSeriesImmediate = deleteSeries,
-                                )
+                                Text(stringRes("notification_incognito_text", "Disable incognito mode"))
                             }
                         }
                     }
                 }
-                DesktopVerticalScrollbar(listState)
-            }
-        }
+            },
+            animeContent = {
+                if (grouped.isEmpty()) {
+                    EmptyState(
+                        icon = Icons.Default.History,
+                        title = if (searchQuery.isNotBlank()) {
+                            stringRes("no_results_found", "No results found")
+                        } else {
+                            stringRes("information_no_recent_anime", "Nothing watched recently")
+                        },
+                    )
+                } else {
+                    AnimeHistoryTab.Content(
+                        groups = grouped,
+                        entriesMap = entriesMap,
+                        timeFormat = settings.timeFormat,
+                        onResume = { h, entry ->
+                            val target = entry ?: appState.sqlDelight.getEntryById(h.entryId, h.mediaType, appState.extrasStore)
+                            if (target != null) {
+                                val eps = appState.sqlDelight.getEpisodeItems(target.id)
+                                val ep = eps.firstOrNull { it.id == h.itemId }
+                                if (ep != null) {
+                                    appState.openPlayer(target, ep, eps)
+                                } else {
+                                    appState.push(DesktopRoute.Detail(target))
+                                }
+                            }
+                        },
+                        onOpenDetail = { h, entry ->
+                            val target = entry ?: appState.sqlDelight.getEntryById(h.entryId, h.mediaType, appState.extrasStore)
+                            if (target != null) appState.push(DesktopRoute.Detail(target))
+                        },
+                        onAddToLibrary = { entry ->
+                            if (entry != null) {
+                                appState.sqlDelight.setFavoriteByEntry(entry, true)
+                                val inLib = strings.getOrDefault("in_library", "In library")
+                                appState.showMessage("${entry.effectiveTitle} · $inLib")
+                            }
+                        },
+                        onDeleteClick = { deleteTarget = it },
+                        onDeleteSingleImmediate = { h ->
+                            appState.sqlDelight.resetHistoryById(h.mediaType, h.id)
+                            appState.showMessage(strings.getOrDefault("action_delete", "Delete"))
+                        },
+                        onDeleteSeriesImmediate = { h, displayTitle ->
+                            allHistory
+                                .filter { it.mediaType == h.mediaType && it.entryId == h.entryId }
+                                .forEach { appState.sqlDelight.resetHistoryById(it.mediaType, it.id) }
+                            appState.showMessage("$displayTitle · ${strings.getOrDefault("action_delete", "Delete")}")
+                        },
+                    )
+                }
+            },
+            mangaContent = {
+                if (grouped.isEmpty()) {
+                    EmptyState(
+                        icon = Icons.Default.History,
+                        title = if (searchQuery.isNotBlank()) {
+                            stringRes("no_results_found", "No results found")
+                        } else {
+                            stringRes("information_no_recent", "Nothing read recently")
+                        },
+                    )
+                } else {
+                    MangaHistoryTab.Content(
+                        groups = grouped,
+                        entriesMap = entriesMap,
+                        timeFormat = settings.timeFormat,
+                        onResume = { h, entry ->
+                            val target = entry ?: appState.sqlDelight.getEntryById(h.entryId, h.mediaType, appState.extrasStore)
+                            if (target != null) {
+                                val chs = appState.sqlDelight.getChapterItems(target.id)
+                                val ch = chs.firstOrNull { it.id == h.itemId }
+                                if (ch != null) {
+                                    appState.push(DesktopRoute.Reader(target, ch, chs))
+                                } else {
+                                    appState.push(DesktopRoute.Detail(target))
+                                }
+                            }
+                        },
+                        onOpenDetail = { h, entry ->
+                            val target = entry ?: appState.sqlDelight.getEntryById(h.entryId, h.mediaType, appState.extrasStore)
+                            if (target != null) appState.push(DesktopRoute.Detail(target))
+                        },
+                        onAddToLibrary = { entry ->
+                            if (entry != null) {
+                                appState.sqlDelight.setFavoriteByEntry(entry, true)
+                                val inLib = strings.getOrDefault("in_library", "In library")
+                                appState.showMessage("${entry.effectiveTitle} · $inLib")
+                            }
+                        },
+                        onDeleteClick = { deleteTarget = it },
+                        onDeleteSingleImmediate = { h ->
+                            appState.sqlDelight.resetHistoryById(h.mediaType, h.id)
+                            appState.showMessage(strings.getOrDefault("action_delete", "Delete"))
+                        },
+                        onDeleteSeriesImmediate = { h, displayTitle ->
+                            allHistory
+                                .filter { it.mediaType == h.mediaType && it.entryId == h.entryId }
+                                .forEach { appState.sqlDelight.resetHistoryById(it.mediaType, it.id) }
+                            appState.showMessage("$displayTitle · ${strings.getOrDefault("action_delete", "Delete")}")
+                        },
+                    )
+                }
+            },
+        )
     }
 
     val pendingDelete = deleteTarget

@@ -3,7 +3,6 @@ package com.animetail.desktop
 import aniyomi.core.common.torrent.TorrentHelpers
 import aniyomi.core.common.torrent.bencode.BencodeValue
 import aniyomi.core.common.torrent.bencode.BencodeWriter
-import com.animetail.desktop.data.LibrarySearchEngine
 import com.animetail.desktop.data.MediaEntry
 import com.animetail.desktop.data.MediaStatus
 import com.animetail.desktop.data.MediaType
@@ -11,6 +10,7 @@ import com.animetail.desktop.extensions.ExtensionRepoService
 import com.animetail.desktop.extensions.LocalMangaPage
 import com.animetail.desktop.extensions.LocalSources
 import com.hippo.unifile.UniFile
+import eu.kanade.presentation.library.anime.filterLibraryEntriesByQuery
 import eu.kanade.tachiyomi.torrentutils.TorrentUtils
 import kotlinx.serialization.encodeToByteArray
 import kotlinx.serialization.json.Json
@@ -149,15 +149,8 @@ class ReplacementParityGroup4DTest {
                 .toSet()
 
             assertEquals(animeCandidateExts.toSet(), archiveSupportedAnime)
-            assertEquals(
-                setOf("avi", "flv", "mkv", "mov", "mp4", "webm", "wmv", "m3u", "m3u8"),
-                desktopDetectedAnime,
-            )
-            // Only `.torrent` remains excluded: LocalAnimeSource passes local paths directly to libmpv without TorrServer resolution
-            assertEquals(
-                setOf("torrent"),
-                archiveSupportedAnime - desktopDetectedAnime,
-            )
+            assertEquals(archiveSupportedAnime, desktopDetectedAnime)
+            assertEquals(emptySet<String>(), archiveSupportedAnime - desktopDetectedAnime)
 
             val mangaCandidateExts = listOf("zip", "cbz", "rar", "cbr", "7z", "cb7", "tar", "cbt")
             val archiveSupportedManga = mutableSetOf<String>()
@@ -174,12 +167,8 @@ class ReplacementParityGroup4DTest {
                 .toSet()
 
             assertEquals(mangaCandidateExts.toSet(), archiveSupportedManga)
-            assertEquals(setOf("zip", "cbz"), desktopDetectedManga)
-            // REAL PARITY GAP: LocalSources.ARCHIVE_EXTENSIONS omits rar/cbr/7z/cb7/tar/cbt supported by ArchiveManga/Format
-            assertEquals(
-                setOf("rar", "cbr", "7z", "cb7", "tar", "cbt"),
-                archiveSupportedManga - desktopDetectedManga,
-            )
+            assertEquals(mangaCandidateExts.toSet(), desktopDetectedManga)
+            assertEquals(emptySet<String>(), archiveSupportedManga - desktopDetectedManga)
         } finally {
             tempDir.deleteRecursively()
         }
@@ -281,7 +270,7 @@ class ReplacementParityGroup4DTest {
         )
         val sourceNames = mapOf(100L to "AlphaSrc", 200L to "BetaSrc")
         val sourceLangs = mapOf(100L to "en", 200L to "es")
-        fun filter(q: String) = LibrarySearchEngine.filter(
+        fun filter(q: String) = filterLibraryEntriesByQuery(
             entries = entries,
             query = q,
             sourceLanguageResolver = { sourceLangs[it.sourceId].orEmpty() },
@@ -311,11 +300,11 @@ class ReplacementParityGroup4DTest {
         assertEquals(listOf(20L), filter("unread>5"))
         assertEquals(listOf(10L), filter("total<=26"))
 
-        // Unclosed quote should not throw and should still match prefix text
+        // Unclosed quote should not throw
         assertTrue(QueryNode.from("\"Cowboy") is GeneralQueryNode)
-        assertEquals(listOf(10L), filter("\"Cowboy"))
+        assertEquals(emptyList<Long>(), filter("\"Cowboy"))
 
-        // Fixed: id, source_id, language, and added (ISO date & epoch ms) now match Android QueryNode semantics.
+        // Direct Android QueryNode evaluation: id, source_id, language, added, fi, nu
         assertTrue(QueryNode.from("id=10") is ComparisonQueryNode)
         assertEquals(listOf(10L), filter("id=10"))
         assertTrue(QueryNode.from("source_id:100") is FieldQueryNode)
@@ -325,14 +314,13 @@ class ReplacementParityGroup4DTest {
         assertEquals(listOf(20L), filter("lang:es"))
         assertTrue(QueryNode.from("added>=2024-01-01") is ComparisonQueryNode)
         assertEquals(listOf(20L), filter("added>=2024-01-01"))
-        // Accepted gracefully without crashing (MediaEntry does not currently store fetchInterval/nextUpdate)
         assertTrue(QueryNode.from("fi>=1") is ComparisonQueryNode)
         assertEquals(emptyList<Long>(), filter("fi>=1"))
         assertTrue(QueryNode.from("nu>0") is ComparisonQueryNode)
         assertEquals(emptyList<Long>(), filter("nu>0"))
 
-        // Fixed: quoted literal `"title:Cowboy"` is no longer mis-parsed as a title: field filter,
-        // while unquoted key + quoted value (`title:"Cowboy Bebop"`) still works as a field filter.
+        // Quoted literal `"title:Cowboy"` is parsed as GeneralQueryNode (not a title: field filter),
+        // while unquoted key + quoted value (`title:"Cowboy Bebop"`) works as a field filter.
         val androidQuoted = QueryNode.from("\"title:Cowboy\"")
         assertTrue(androidQuoted is GeneralQueryNode)
         assertEquals(emptyList<Long>(), filter("\"title:Cowboy\""))

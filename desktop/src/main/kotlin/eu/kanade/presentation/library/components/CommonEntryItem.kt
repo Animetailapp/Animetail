@@ -127,7 +127,6 @@ import com.animetail.desktop.core.LibraryDisplayMode
 import com.animetail.desktop.core.LibraryGroupMode
 import com.animetail.desktop.core.LibrarySortMode
 import com.animetail.desktop.data.CategoryItem
-import com.animetail.desktop.data.LibrarySearchEngine
 import com.animetail.desktop.data.MediaEntry
 import com.animetail.desktop.data.MediaStatus
 import com.animetail.desktop.data.MediaType

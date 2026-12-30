@@ -131,10 +131,18 @@ import com.animetail.desktop.core.LibraryDisplayMode
 import com.animetail.desktop.core.LibraryGroupMode
 import com.animetail.desktop.core.LibrarySortMode
 import com.animetail.desktop.data.CategoryItem
-import com.animetail.desktop.data.LibrarySearchEngine
 import com.animetail.desktop.data.MediaEntry
 import com.animetail.desktop.data.MediaStatus
 import com.animetail.desktop.data.MediaType
+import eu.kanade.tachiyomi.ui.library.anime.AnimeLibraryItem
+import eu.kanade.tachiyomi.ui.library.manga.MangaLibraryItem
+import mihon.domain.library.model.search.QueryNode
+import mihon.feature.library.matches
+import tachiyomi.domain.entries.anime.model.Anime
+import tachiyomi.domain.entries.manga.model.Manga
+import tachiyomi.domain.library.anime.LibraryAnime
+import tachiyomi.domain.library.manga.LibraryManga
+import tachiyomi.presentation.core.components.material.PullRefresh
 import com.animetail.desktop.data.getAllAiringTimesByEntryId
 import com.animetail.desktop.data.getChapterItems
 import com.animetail.desktop.data.getEpisodeItems
@@ -407,12 +415,12 @@ fun LibraryScreen(appState: DesktopAppState, mediaType: MediaType = MediaType.AN
         } else {
             visibleEntries
         }
-        val bySearch = LibrarySearchEngine.filter(
+        val bySearch = filterLibraryEntriesByQuery(
             entries = byCat,
             query = searchQuery,
             sourceNameResolver = { appState.resolveEntrySourceName(it) },
-            isTrackedResolver = { !tracksByEntry[it.id].isNullOrEmpty() },
-            isDownloadedResolver = { (downloadedCounts[it.id] ?: 0) > 0 },
+            sourceLanguageResolver = { sourceLangMap[it.sourceId].orEmpty() },
+            downloadCountResolver = { downloadedCounts[it.id] ?: 0 },
         )
         val effectiveDownloaded = if (settings.downloadedOnly) TriState.INCLUDE else filters.downloaded
         val byTri = bySearch.filter { entry ->
@@ -845,7 +853,13 @@ fun LibraryScreen(appState: DesktopAppState, mediaType: MediaType = MediaType.AN
             }
         }
 
-        Column(modifier = Modifier.weight(1f)) {
+        PullRefresh(
+            refreshing = updateProgress.isRunning,
+            enabled = !updateProgress.isRunning,
+            onRefresh = { appState.libraryUpdater.startGlobalUpdate(activeType) },
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+        ) {
+            Column(modifier = Modifier.fillMaxSize()) {
             if (filtered.isEmpty()) {
                 EmptyState(
                     icon = Icons.Default.CollectionsBookmark,
@@ -957,6 +971,7 @@ fun LibraryScreen(appState: DesktopAppState, mediaType: MediaType = MediaType.AN
                         onRemoveFromLibrary = onItemRemove,
                     )
                 }
+            }
             }
         }
 
@@ -1330,4 +1345,128 @@ fun LibraryScreen(appState: DesktopAppState, mediaType: MediaType = MediaType.AN
         )
     }
 }
+
+internal fun MediaEntry.toAnimeLibraryItem(
+    sourceName: String,
+    sourceLanguage: String = "",
+    downloadCount: Int = 0,
+): AnimeLibraryItem {
+    val seenCount = (totalCount - unreadOrUnseenCount).coerceAtLeast(0).toLong()
+    val unseen = unreadOrUnseenCount.coerceAtLeast(0).toLong()
+    val isLocal = sourceId == 0L
+    val anime = Anime.create().copy(
+        id = id,
+        source = sourceId,
+        favorite = favorite,
+        dateAdded = dateAdded,
+        url = url,
+        ogTitle = effectiveTitle,
+        ogArtist = effectiveArtist,
+        ogAuthor = effectiveAuthor,
+        ogDescription = effectiveDescription,
+        ogGenre = effectiveGenres,
+        ogStatus = status.toLong(),
+        thumbnailUrl = effectiveCoverUrl,
+        backgroundUrl = customBackgroundPath ?: backgroundUrl,
+        notes = notes,
+    )
+    return AnimeLibraryItem(
+        libraryAnime = LibraryAnime(
+            anime = anime,
+            category = categoryIds.firstOrNull() ?: 0L,
+            totalCount = totalCount.toLong(),
+            seenCount = seenCount,
+            bookmarkCount = if (hasBookmarked) 1L else 0L,
+            fillermarkCount = 0L,
+            latestUpload = latestItemDate,
+            episodeFetchedAt = lastUpdatedAt,
+            lastSeen = lastReadAt,
+        ),
+        downloadCount = downloadCount,
+        unseenCount = unseen,
+        isLocal = isLocal,
+        sourceName = sourceName,
+        sourceLanguage = sourceLanguage,
+        badges = AnimeLibraryItem.Badges(
+            downloadCount = downloadCount,
+            unseenCount = unseen,
+            isLocal = isLocal,
+            sourceLanguage = sourceLanguage,
+        ),
+    )
+}
+
+internal fun MediaEntry.toMangaLibraryItem(
+    sourceName: String,
+    sourceLanguage: String = "",
+    downloadCount: Int = 0,
+): MangaLibraryItem {
+    val readCount = (totalCount - unreadOrUnseenCount).coerceAtLeast(0).toLong()
+    val unread = unreadOrUnseenCount.coerceAtLeast(0).toLong()
+    val isLocal = sourceId == 0L
+    val manga = Manga.create().copy(
+        id = id,
+        source = sourceId,
+        favoriteAt = if (favorite) dateAdded else dateAdded.takeIf { it > 0L },
+        url = url,
+        ogTitle = effectiveTitle,
+        ogArtist = effectiveArtist,
+        ogAuthor = effectiveAuthor,
+        ogDescription = effectiveDescription,
+        ogGenre = effectiveGenres,
+        ogStatus = status.toLong(),
+        thumbnailUrl = effectiveCoverUrl,
+        notes = notes,
+    )
+    return MangaLibraryItem(
+        libraryManga = LibraryManga(
+            manga = manga,
+            category = categoryIds.firstOrNull() ?: 0L,
+            totalChapters = totalCount.toLong(),
+            readCount = readCount,
+            bookmarkCount = if (hasBookmarked) 1L else 0L,
+            latestUpload = latestItemDate,
+            chapterFetchedAt = lastUpdatedAt,
+            lastRead = lastReadAt,
+        ),
+        downloadCount = downloadCount,
+        unreadCount = unread,
+        isLocal = isLocal,
+        sourceName = sourceName,
+        sourceLanguage = sourceLanguage,
+        badges = MangaLibraryItem.Badges(
+            downloadCount = downloadCount,
+            unreadCount = unread,
+            isLocal = isLocal,
+            sourceLanguage = sourceLanguage,
+        ),
+    )
+}
+
+/**
+ * Evaluates library search queries using Android's original [QueryNode] AST/lexer/parser
+ * (`mihon.domain.library.model.search.*`) and `QueryNodeExtensions.matches`.
+ */
+internal fun filterLibraryEntriesByQuery(
+    entries: List<MediaEntry>,
+    query: String,
+    sourceLanguageResolver: (MediaEntry) -> String = { "" },
+    downloadCountResolver: (MediaEntry) -> Int = { 0 },
+    sourceNameResolver: (MediaEntry) -> String,
+): List<MediaEntry> {
+    val trimmed = query.trim()
+    if (trimmed.isEmpty()) return entries
+    val queryNode = QueryNode.from(trimmed)
+    return entries.filter { entry ->
+        val sourceName = sourceNameResolver(entry)
+        val sourceLanguage = sourceLanguageResolver(entry)
+        val dlCount = downloadCountResolver(entry)
+        if (entry.mediaType == MediaType.ANIME) {
+            queryNode.matches(entry.toAnimeLibraryItem(sourceName, sourceLanguage, dlCount))
+        } else {
+            queryNode.matches(entry.toMangaLibraryItem(sourceName, sourceLanguage, dlCount))
+        }
+    }
+}
+
 

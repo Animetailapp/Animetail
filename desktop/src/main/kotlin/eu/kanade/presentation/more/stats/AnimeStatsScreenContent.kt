@@ -1,14 +1,10 @@
 package eu.kanade.presentation.more.stats
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -17,18 +13,21 @@ import androidx.compose.material.icons.outlined.CollectionsBookmark
 import androidx.compose.material.icons.outlined.Schedule
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.LocalLibrary
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import com.animetail.desktop.i18n.stringRes
 import eu.kanade.presentation.more.formatWatchDuration
 import eu.kanade.presentation.more.stats.components.StatsItem
 import eu.kanade.presentation.more.stats.components.StatsOverviewItem
 import eu.kanade.presentation.more.stats.data.StatsData
+import tachiyomi.i18n.MR
+import tachiyomi.i18n.aniyomi.AYMR
+import tachiyomi.presentation.core.components.SectionCard
 import tachiyomi.presentation.core.components.material.padding
+import tachiyomi.presentation.core.util.plus
 import java.util.Locale
 
 @Composable
@@ -39,7 +38,7 @@ fun AnimeStatsScreenContent(
     val statListState = rememberLazyListState()
     LazyColumn(
         state = statListState,
-        contentPadding = paddingValues,
+        contentPadding = paddingValues + PaddingValues(vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
     ) {
         item {
@@ -58,31 +57,6 @@ fun AnimeStatsScreenContent(
 }
 
 @Composable
-internal fun LazyItemScope.StatsSectionCard(
-    title: String,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    Text(
-        modifier = Modifier.padding(horizontal = MaterialTheme.padding.extraLarge),
-        text = title,
-        style = MaterialTheme.typography.titleSmall,
-    )
-    ElevatedCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(
-                horizontal = MaterialTheme.padding.medium,
-                vertical = MaterialTheme.padding.small,
-            ),
-        shape = MaterialTheme.shapes.extraLarge,
-    ) {
-        Column(modifier = Modifier.padding(MaterialTheme.padding.medium)) {
-            content()
-        }
-    }
-}
-
-@Composable
 private fun LazyItemScope.AnimeOverviewSection(
     data: StatsData.AnimeOverview,
 ) {
@@ -94,7 +68,7 @@ private fun LazyItemScope.AnimeOverviewSection(
             formatWatchDuration(data.totalSeenDuration / 1000L)
         }
     }
-    StatsSectionCard(stringRes("label_overview_section", "Overview")) {
+    SectionCard(MR.strings.label_overview_section) {
         Row(
             modifier = Modifier.height(IntrinsicSize.Min),
         ) {
@@ -121,7 +95,7 @@ private fun LazyItemScope.AnimeOverviewSection(
 private fun LazyItemScope.AnimeTitlesStats(
     data: StatsData.AnimeTitles,
 ) {
-    StatsSectionCard(stringRes("label_titles_section", "Titles")) {
+    SectionCard(MR.strings.label_titles_section) {
         Row {
             StatsItem(
                 data.globalUpdateItemCount.toString(),
@@ -143,7 +117,7 @@ private fun LazyItemScope.AnimeTitlesStats(
 private fun LazyItemScope.EpisodeStats(
     data: StatsData.Episodes,
 ) {
-    StatsSectionCard(stringRes("episodes", "Episodes")) {
+    SectionCard(AYMR.strings.episodes) {
         Row {
             StatsItem(
                 data.totalEpisodeCount.toString(),
@@ -173,7 +147,7 @@ private fun LazyItemScope.AnimeTrackerStats(
             notApplicable
         }
     }
-    StatsSectionCard(stringRes("label_tracker_section", "Trackers")) {
+    SectionCard(MR.strings.label_tracker_section) {
         Row {
             StatsItem(
                 data.trackedTitleCount.toString(),

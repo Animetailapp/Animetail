@@ -89,7 +89,6 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -176,7 +175,12 @@ import com.animetail.desktop.ui.components.formatDuration
 import com.animetail.desktop.ui.components.formatRelativeDate
 import com.animetail.desktop.ui.components.openUrlInBrowser
 import com.animetail.desktop.ui.components.pickFileAsync
-import com.animetail.desktop.ui.theme.CoverBasedTheme
+import eu.kanade.presentation.components.EntryDownloadAction
+import eu.kanade.presentation.components.EntryDownloadDropdownMenu
+import eu.kanade.presentation.theme.CoverBasedTheme
+import tachiyomi.presentation.core.components.TwoPanelBox
+import tachiyomi.presentation.core.components.material.ExtendedFloatingActionButton
+import tachiyomi.presentation.core.util.shouldExpandFAB
 import com.animetail.desktop.ui.theme.DISABLED_ALPHA
 import com.animetail.desktop.ui.theme.SECONDARY_ALPHA
 import kotlinx.coroutines.Dispatchers
@@ -292,13 +296,6 @@ fun calculateItemGap(firstNumber: Double, secondNumber: Double): Int {
     val higher = maxOf(firstNumber, secondNumber)
     val lower = minOf(firstNumber, secondNumber)
     return (floor(higher).toInt() - floor(lower).toInt() - 1).coerceAtLeast(0)
-}
-
-
-fun formatItemNumber(number: Double): String {
-    if (number < 0.0) return ""
-    val asLong = number.toLong()
-    return if (number == asLong.toDouble()) asLong.toString() else number.toString()
 }
 
 
@@ -788,7 +785,7 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
     }
 
     CoverBasedTheme(
-        coverUrl = entry.effectiveCoverUrl,
+        thumbnailUrl = entry.effectiveCoverUrl,
         enabled = settings.coverBasedTheme,
         isDark = isDark,
         amoled = settings.amoledDark,
@@ -849,21 +846,28 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
                                             tint = MaterialTheme.colorScheme.onBackground,
                                         )
                                     }
-                                    DropdownMenu(
+                                    EntryDownloadDropdownMenu(
                                         expanded = showDownloadMenu,
                                         onDismissRequest = { showDownloadMenu = false },
-                                    ) {
-                                        val dlAmountKey = if (entry.mediaType == MediaType.ANIME) {
-                                            "download_amount_anime"
-                                        } else {
-                                            "download_amount"
-                                        }
-                                        val enqueueNext: (Int) -> Unit = { limit ->
+                                        isManga = entry.mediaType == MediaType.MANGA,
+                                        onDownloadClicked = { action ->
                                             showDownloadMenu = false
+                                            val limit = when (action) {
+                                                EntryDownloadAction.NEXT_1_ITEM -> 1
+                                                EntryDownloadAction.NEXT_5_ITEMS -> 5
+                                                EntryDownloadAction.NEXT_10_ITEMS -> 10
+                                                EntryDownloadAction.NEXT_25_ITEMS -> 25
+                                                EntryDownloadAction.UNVIEWED_ITEMS -> Int.MAX_VALUE
+                                                EntryDownloadAction.BOOKMARKED_ITEMS -> -1
+                                            }
                                             if (entry.mediaType == MediaType.ANIME) {
-                                                val list = episodes.sortedBy { it.episodeNumber }
-                                                    .filter { !it.seen }
-                                                    .take(limit)
+                                                val list = if (limit == -1) {
+                                                    episodes.filter { it.bookmark }
+                                                } else {
+                                                    episodes.sortedBy { it.episodeNumber }
+                                                        .filter { !it.seen }
+                                                        .take(limit)
+                                                }
                                                 if (list.isNotEmpty()) {
                                                     appState.downloadManager.enqueueEpisodes(entry, list)
                                                     appState.showMessage(
@@ -875,9 +879,13 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
                                                     )
                                                 }
                                             } else {
-                                                val list = chapters.sortedBy { it.chapterNumber }
-                                                    .filter { !it.read }
-                                                    .take(limit)
+                                                val list = if (limit == -1) {
+                                                    chapters.filter { it.bookmark }
+                                                } else {
+                                                    chapters.sortedBy { it.chapterNumber }
+                                                        .filter { !it.read }
+                                                        .take(limit)
+                                                }
                                                 if (list.isNotEmpty()) {
                                                     appState.downloadManager.enqueueChapters(entry, list)
                                                     appState.showMessage(
@@ -889,59 +897,8 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
                                                     )
                                                 }
                                             }
-                                        }
-                                        listOf(1, 5, 10, 25).forEach { count ->
-                                            DropdownMenuItem(
-                                                text = { Text(pluralRes(dlAmountKey, count, count)) },
-                                                onClick = { enqueueNext(count) },
-                                            )
-                                        }
-                                        DropdownMenuItem(
-                                            text = {
-                                                Text(
-                                                    if (entry.mediaType == MediaType.ANIME) {
-                                                        stringRes("download_unseen", "Unseen")
-                                                    } else {
-                                                        stringRes("download_unread", "Unread")
-                                                    },
-                                                )
-                                            },
-                                            onClick = { enqueueNext(Int.MAX_VALUE) },
-                                        )
-                                        DropdownMenuItem(
-                                            text = { Text(stringRes("all", "All")) },
-                                            onClick = {
-                                                showDownloadMenu = false
-                                                if (entry.mediaType == MediaType.ANIME) {
-                                                    appState.downloadManager.enqueueEpisodes(entry, episodes)
-                                                    appState.showMessage(
-                                                        strings.getOrDefault(
-                                                            "download_summary_queued",
-                                                            "%d queued",
-                                                            episodes.size,
-                                                        ),
-                                                    )
-                                                } else {
-                                                    appState.downloadManager.enqueueChapters(entry, chapters)
-                                                    appState.showMessage(
-                                                        strings.getOrDefault(
-                                                            "download_summary_queued",
-                                                            "%d queued",
-                                                            chapters.size,
-                                                        ),
-                                                    )
-                                                }
-                                            },
-                                        )
-                                        HorizontalDivider()
-                                        DropdownMenuItem(
-                                            text = { Text(tr("desktop_custom_amount")) },
-                                            onClick = {
-                                                showDownloadMenu = false
-                                                showCustomDownloadDialog = true
-                                            },
-                                        )
-                                    }
+                                        },
+                                    )
                                 }
                                 IconButton(
                                     onClick = { if (!isRefreshing) refreshFromSource() },
@@ -972,6 +929,16 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
                                         expanded = showOverflowMenu,
                                         onDismissRequest = { showOverflowMenu = false },
                                     ) {
+                                        DropdownMenuItem(
+                                            text = { Text(tr("desktop_custom_amount")) },
+                                            leadingIcon = {
+                                                Icon(Icons.Default.Download, contentDescription = null)
+                                            },
+                                            onClick = {
+                                                showOverflowMenu = false
+                                                showCustomDownloadDialog = true
+                                            },
+                                        )
                                         DropdownMenuItem(
                                             text = { Text(stringRes("action_edit_info", "Edit info")) },
                                             leadingIcon = {
@@ -1941,27 +1908,34 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
             val singleListState = rememberLazyListState()
 
             if (isTwoPane) {
-                Row(modifier = Modifier.fillMaxSize()) {
-                    Box(modifier = Modifier.width(leftPaneWidth).fillMaxHeight()) {
-                        LazyColumn(
-                            state = leftListState,
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(bottom = 32.dp),
-                            content = metadataContent,
-                        )
-                        DesktopVerticalScrollbar(leftListState)
-                    }
-                    VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                    Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                        LazyColumn(
-                            state = rightListState,
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(bottom = if (selectMode) 96.dp else 88.dp),
-                            content = itemsContent,
-                        )
-                        DesktopVerticalScrollbar(rightListState)
-                    }
-                }
+                TwoPanelBox(
+                    modifier = Modifier.fillMaxSize(),
+                    startContent = {
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            LazyColumn(
+                                state = leftListState,
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(bottom = 32.dp),
+                                content = metadataContent,
+                            )
+                            DesktopVerticalScrollbar(leftListState)
+                        }
+                    },
+                    endContent = {
+                        Row(modifier = Modifier.fillMaxSize()) {
+                            VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                            Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                                LazyColumn(
+                                    state = rightListState,
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentPadding = PaddingValues(bottom = if (selectMode) 96.dp else 88.dp),
+                                    content = itemsContent,
+                                )
+                                DesktopVerticalScrollbar(rightListState)
+                            }
+                        }
+                    },
+                )
             } else {
                 Box(modifier = Modifier.fillMaxSize()) {
                     LazyColumn(
@@ -1989,6 +1963,7 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
             }
             if (!selectMode && hasUnseen) {
                 ExtendedFloatingActionButton(
+                    expanded = if (isTwoPane) rightListState.shouldExpandFAB() else singleListState.shouldExpandFAB(),
                     onClick = {
                         if (entry.mediaType == MediaType.ANIME) {
                             val next = episodes.sortedBy { it.episodeNumber }.getNextUnseen(sortDescending = false)

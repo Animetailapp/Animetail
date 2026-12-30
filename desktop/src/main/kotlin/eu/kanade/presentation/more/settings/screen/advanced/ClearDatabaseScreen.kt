@@ -208,6 +208,7 @@ import eu.kanade.presentation.more.settings.screen.about.AboutSettingsPane
 import eu.kanade.presentation.more.settings.screen.debug.buildDebugInfoText
 import eu.kanade.presentation.more.settings.screen.debug.WorkerInfoDialog
 import eu.kanade.presentation.more.settings.screen.debug.WorkerStatusCard
+import tachiyomi.presentation.core.components.LazyColumnWithAction
 
 @Composable
 internal fun ClearDatabaseDialog(
@@ -283,9 +284,23 @@ internal fun ClearDatabaseDialog(
                         modifier = Modifier.padding(vertical = 12.dp),
                     )
                 } else {
-                    Box(modifier = Modifier.weight(1f, fill = false).fillMaxWidth()) {
-                        Column(modifier = Modifier.fillMaxWidth().verticalScroll(scrollState).padding(end = 10.dp)) {
-                            counts.forEach { item ->
+                    Box(modifier = Modifier.fillMaxWidth().height(260.dp)) {
+                        LazyColumnWithAction(
+                            contentPadding = PaddingValues(0.dp),
+                            actionLabel = stringRes("action_delete", "Delete"),
+                            actionEnabled = selected.isNotEmpty(),
+                            onClickAction = {
+                                val deleted = appState.sqlDelight.clearEntriesBySource(
+                                    mediaType = activeType,
+                                    sourceIds = selected.toList(),
+                                    excludeWithReadOrHistory = excludeWithReadOrHistory,
+                                )
+                                selected = emptySet()
+                                refreshTick++
+                                appState.showMessage("${strings.getOrDefault("action_delete", "Deleted")}: $deleted")
+                            },
+                        ) {
+                            items(counts, key = { it.sourceId }) { item ->
                                 val sourceName = appState.extensionManager.getSourceName(item.mediaType, item.sourceId)
                                 val checked = item.sourceId in selected
                                 Row(
@@ -316,28 +331,11 @@ internal fun ClearDatabaseDialog(
                                 }
                             }
                         }
-                        DesktopVerticalScrollbar(scrollState)
                     }
                 }
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringRes("action_close", "Close")) } },
-        confirmButton = {
-            Button(
-                enabled = selected.isNotEmpty(),
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                onClick = {
-                    val deleted = appState.sqlDelight.clearEntriesBySource(
-                        mediaType = activeType,
-                        sourceIds = selected.toList(),
-                        excludeWithReadOrHistory = excludeWithReadOrHistory,
-                    )
-                    selected = emptySet()
-                    refreshTick++
-                    appState.showMessage("${strings.getOrDefault("action_delete", "Deleted")}: $deleted")
-                },
-            ) { Text(stringRes("action_delete", "Delete")) }
-        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringRes("action_close", "Close")) } },
     )
 }
 

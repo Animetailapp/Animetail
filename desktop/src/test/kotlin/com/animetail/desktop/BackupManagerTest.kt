@@ -1,37 +1,98 @@
 package com.animetail.desktop
 
+import com.animetail.desktop.core.DesktopThemeMode
+import com.animetail.desktop.core.SettingsStore
 import com.animetail.desktop.data.AndroidSqlDelightStore
-import com.animetail.desktop.data.BackupAnimeItem
-import com.animetail.desktop.data.BackupCategoryItem
-import com.animetail.desktop.data.BackupChapterItem
-import com.animetail.desktop.data.BackupEpisodeItem
-import com.animetail.desktop.data.BackupExtensionItem
 import com.animetail.desktop.data.BackupManager
-import com.animetail.desktop.data.BackupMangaItem
 import com.animetail.desktop.data.BackupOptions
-import com.animetail.desktop.data.BackupPayload
 import com.animetail.desktop.data.ChapterItem
 import com.animetail.desktop.data.CustomButtonItem
 import com.animetail.desktop.data.DesktopExtrasStore
 import com.animetail.desktop.data.EntryExtrasRecord
 import com.animetail.desktop.data.EpisodeItem
-import com.animetail.desktop.data.getChapterItems
-import com.animetail.desktop.data.getEpisodeItems
 import com.animetail.desktop.data.ExtensionRepo
-import com.animetail.desktop.data.LegacyBackupPayload
+import com.animetail.desktop.data.InstalledExtensionRecord
 import com.animetail.desktop.data.MediaEntry
 import com.animetail.desktop.data.MediaType
 import com.animetail.desktop.data.RestoreOptions
+import com.animetail.desktop.data.getChapterItems
+import com.animetail.desktop.data.getEpisodeItems
+import eu.kanade.tachiyomi.animesource.model.AnimeUpdateStrategy
+import eu.kanade.tachiyomi.animesource.model.FetchType
+import eu.kanade.tachiyomi.data.backup.BackupDecoder
+import eu.kanade.tachiyomi.data.backup.create.BackupOptions as AndroidBackupOptions
+import eu.kanade.tachiyomi.data.backup.models.Backup
+import eu.kanade.tachiyomi.data.backup.models.BackupAnime
+import eu.kanade.tachiyomi.data.backup.models.BackupCategory
+import eu.kanade.tachiyomi.data.backup.models.BackupChapter
+import eu.kanade.tachiyomi.data.backup.models.BackupEpisode
+import eu.kanade.tachiyomi.data.backup.models.BackupExtension
+import eu.kanade.tachiyomi.data.backup.models.BackupManga
+import eu.kanade.tachiyomi.data.backup.models.BackupPreference
+import eu.kanade.tachiyomi.data.backup.models.BackupSourcePreferences
+import eu.kanade.tachiyomi.data.backup.models.BooleanPreferenceValue
+import eu.kanade.tachiyomi.data.backup.models.FloatPreferenceValue
+import eu.kanade.tachiyomi.data.backup.models.IntPreferenceValue
+import eu.kanade.tachiyomi.data.backup.models.LegacyBackup
+import eu.kanade.tachiyomi.data.backup.models.LongPreferenceValue
+import eu.kanade.tachiyomi.data.backup.models.StringPreferenceValue
+import eu.kanade.tachiyomi.data.backup.models.StringSetPreferenceValue
+import eu.kanade.tachiyomi.data.backup.restore.RestoreOptions as AndroidRestoreOptions
+import eu.kanade.tachiyomi.source.model.UpdateStrategy
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.decodeFromByteArray
 import kotlinx.serialization.encodeToByteArray
 import kotlinx.serialization.protobuf.ProtoBuf
+import kotlinx.serialization.protobuf.ProtoNumber
+import org.json.JSONObject
+import org.junit.jupiter.api.Assumptions
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import tachiyomi.core.common.preference.Preference
+import java.io.ByteArrayInputStream
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 
 class BackupManagerTest {
+
+    @Serializable
+    private data class PreMigrationDesktopPref(
+        @ProtoNumber(1) val key: String = "",
+        @ProtoNumber(2) val value: String = "",
+    )
+
+    @Serializable
+    private data class PreMigrationDesktopSourcePrefs(
+        @ProtoNumber(1) val sourceKey: String = "",
+        @ProtoNumber(2) val prefs: List<PreMigrationDesktopPref> = emptyList(),
+    )
+
+    @Serializable
+    private data class PreMigrationDesktopBackup(
+        @ProtoNumber(104) val backupPreferences: List<PreMigrationDesktopPref> = emptyList(),
+        @ProtoNumber(105) val backupSourcePreferences: List<PreMigrationDesktopSourcePrefs> = emptyList(),
+        @ProtoNumber(500) val isLegacy: Boolean = false,
+        @ProtoNumber(501) val backupAnime: List<BackupAnime> = emptyList(),
+    )
+
+    private val androidProto = ProtoBuf { encodeDefaults = false }
+
+    private fun gunzip(file: File): ByteArray {
+        val raw = file.readBytes()
+        return if (raw.size >= 2 && raw[0] == 0x1f.toByte() && raw[1] == 0x8b.toByte()) {
+            GZIPInputStream(ByteArrayInputStream(raw)).use { it.readBytes() }
+        } else {
+            raw
+        }
+    }
 
     @Test
     fun `round-trip export and import tachibk preserves library`(@TempDir tempDir: File) {
@@ -117,19 +178,19 @@ class BackupManagerTest {
 
     @Test
     fun `imports legacy backup format`(@TempDir tempDir: File) {
-        val legacy = LegacyBackupPayload(
-            backupAnimeCategories = listOf(BackupCategoryItem(name = "Viendo", order = 0)),
+        val legacy = LegacyBackup(
+            backupAnimeCategories = listOf(BackupCategory(name = "Viendo", order = 0L)),
             backupAnime = listOf(
-                BackupAnimeItem(
+                BackupAnime(
                     source = 42L,
                     url = "/anime/cowboy",
                     title = "Cowboy Bebop",
-                    categories = listOf(0),
-                    episodes = listOf(BackupEpisodeItem(url = "/ep/1", name = "Session 1", episodeNumber = 1f)),
+                    categories = listOf(0L),
+                    episodes = listOf(BackupEpisode(url = "/ep/1", name = "Session 1", episodeNumber = 1f)),
                 ),
             ),
         )
-        val encoded = ProtoBuf { encodeDefaults = false }.encodeToByteArray(legacy)
+        val encoded = androidProto.encodeToByteArray(legacy)
         val file = File(tempDir, "legacy.tachibk")
         GZIPOutputStream(file.outputStream()).use { it.write(encoded) }
 
@@ -372,6 +433,7 @@ class BackupManagerTest {
                 )
                 srcDb.updateEntryViewerFlags(MediaType.MANGA, 20L, "/manga/parity", 3L)
                 srcDb.updateEntryUpdateStrategy(MediaType.MANGA, 20L, "/manga/parity", 1)
+                srcDb.setExcludedScanlators(mangaId, setOf("ScanA", "ScanB"))
                 srcDb.upsertChaptersByMangaId(
                     mangaId,
                     listOf(
@@ -413,35 +475,35 @@ class BackupManagerTest {
                 val manga = dstDb.getLibraryEntries(MediaType.MANGA, dstParExtras).single()
                 dstDb.getMangaById(manga.id)?.user_reader_flags shouldBe 3L
                 dstDb.getEntryUpdateStrategies(MediaType.MANGA)[manga.id] shouldBe 1
+                dstDb.getExcludedScanlators(manga.id) shouldContainExactlyInAnyOrder setOf("ScanA", "ScanB")
                 dstDb.getChapterItems(manga.id).single().dateUploadOverride shouldBe 4000L
             }
         }
 
         // Verify Android wire payload fields decode cleanly (backupExtensions @504, memo, excludedScanlators, customStatus, autoDownload)
-        val proto = ProtoBuf { encodeDefaults = false }
-        val payload = BackupPayload(
+        val payload = Backup(
             isLegacy = false,
-            backupExtensions = listOf(BackupExtensionItem(pkgName = "eu.kanade.test", apk = byteArrayOf(1, 2, 3))),
+            backupExtensions = listOf(BackupExtension(pkgName = "eu.kanade.test", apk = byteArrayOf(1, 2, 3))),
             backupAnime = listOf(
-                BackupAnimeItem(
+                BackupAnime(
                     source = 1L,
                     url = "/a",
                     title = "A",
                     episodeFlags = 2,
                     viewer_flags = 4,
-                    updateStrategy = 1,
+                    updateStrategy = AnimeUpdateStrategy.ONLY_FETCH_ONCE,
                     favoriteModifiedAt = 123L,
                     version = 5L,
                     memo = byteArrayOf(9, 8),
                     seasonFlags = 3L,
                     seasonNumber = 1.5,
                     seasonSourceOrder = 2L,
-                    fetchType = 0,
+                    fetchType = FetchType.Seasons,
                     customStatus = 2,
                     audioLanguage = "en",
                     autoDownload = 1L,
                     episodes = listOf(
-                        BackupEpisodeItem(
+                        BackupEpisode(
                             url = "/e",
                             name = "E",
                             lastModifiedAt = 11L,
@@ -453,21 +515,21 @@ class BackupManagerTest {
                 ),
             ),
             backupManga = listOf(
-                BackupMangaItem(
+                BackupManga(
                     source = 2L,
                     url = "/m",
                     title = "M",
                     viewer = 1,
                     chapterFlags = 5,
                     viewer_flags = 6,
-                    updateStrategy = 1,
+                    updateStrategy = UpdateStrategy.ONLY_FETCH_ONCE,
                     favoriteModifiedAt = 456L,
                     excludedScanlators = listOf("ScanA", "ScanB"),
                     version = 7L,
                     memo = byteArrayOf(7),
                     customStatus = 4,
                     chapters = listOf(
-                        BackupChapterItem(
+                        BackupChapter(
                             url = "/c",
                             name = "C",
                             lastModifiedAt = 22L,
@@ -479,8 +541,387 @@ class BackupManagerTest {
                 ),
             ),
         )
-        val raw = proto.encodeToByteArray(payload)
+        val raw = androidProto.encodeToByteArray(payload)
         val decoded = BackupManager.decodeBackupBytes(raw)
-        decoded shouldBe payload
+        decoded.isLegacy shouldBe false
+        decoded.backupExtensions.single().pkgName shouldBe "eu.kanade.test"
+        decoded.backupExtensions.single().apk.contentEquals(byteArrayOf(1, 2, 3)) shouldBe true
+        decoded.backupAnime.single().fetchType shouldBe FetchType.Seasons
+        decoded.backupAnime.single().updateStrategy shouldBe AnimeUpdateStrategy.ONLY_FETCH_ONCE
+        decoded.backupAnime.single().memo.contentEquals(byteArrayOf(9, 8)) shouldBe true
+        decoded.backupManga.single().excludedScanlators shouldBe listOf("ScanA", "ScanB")
+        decoded.backupManga.single().updateStrategy shouldBe UpdateStrategy.ONLY_FETCH_ONCE
+    }
+
+    @Test
+    fun `bidirectional Android to Desktop and Desktop to Android sealed PreferenceValue wire parity`(@TempDir tempDir: File) = runBlocking {
+        // 1. Android -> Desktop: Android-created Backup with all 6 sealed PreferenceValue variants
+        val androidBackup = Backup(
+            isLegacy = false,
+            backupPreferences = listOf(
+                BackupPreference("android_str", StringPreferenceValue("hi")),
+                BackupPreference("android_int", IntPreferenceValue(7)),
+                BackupPreference("android_long", LongPreferenceValue(123_456_789_012L)),
+                BackupPreference("android_float", FloatPreferenceValue(2.5f)),
+                BackupPreference("android_bool", BooleanPreferenceValue(true)),
+                BackupPreference("android_set", StringSetPreferenceValue(setOf("one", "two"))),
+            ),
+            backupSourcePreferences = listOf(
+                BackupSourcePreferences(
+                    sourceKey = "source_4242.json",
+                    prefs = listOf(
+                        BackupPreference("quality", StringPreferenceValue("1080p")),
+                        BackupPreference("retries", IntPreferenceValue(3)),
+                        BackupPreference("timeout_ms", LongPreferenceValue(9_000_000_000L)),
+                        BackupPreference("rate_limit", FloatPreferenceValue(1.25f)),
+                        BackupPreference("use_hls", BooleanPreferenceValue(true)),
+                        BackupPreference("mirrors", StringSetPreferenceValue(setOf("m1", "m2"))),
+                    ),
+                ),
+            ),
+            backupAnime = listOf(
+                BackupAnime(source = 4242L, url = "/anime/wire", title = "Wire Parity Show"),
+            ),
+        )
+        val androidFile = File(tempDir, "from_android.tachibk")
+        GZIPOutputStream(androidFile.outputStream()).use { it.write(androidProto.encodeToByteArray(androidBackup)) }
+
+        val importDir = File(tempDir, "import_db").apply { mkdirs() }
+        val importExtras = DesktopExtrasStore(File(importDir, "desktop_extras.db"))
+        val importedPrefsDir = File(tempDir, "imported_source_prefs")
+        val settingsStore = SettingsStore(File(tempDir, "settings.json")).apply {
+            update { it.copy(themeMode = DesktopThemeMode.DARK, appLanguage = "es") }
+        }
+        val desktopExportFile = File(tempDir, "from_desktop.tachibk")
+
+        AndroidSqlDelightStore(importDir).use { db ->
+            importExtras.use {
+                val decoded = BackupManager.decodeBackupBytes(androidFile.readBytes())
+                decoded.backupPreferences shouldBe androidBackup.backupPreferences
+                decoded.backupSourcePreferences shouldBe androidBackup.backupSourcePreferences
+
+                val importSummary = BackupManager.importBackup(
+                    file = androidFile,
+                    sqlDelight = db,
+                    extrasStore = importExtras,
+                    options = AndroidRestoreOptions(),
+                    settingsStore = settingsStore,
+                    extensionPrefsDir = importedPrefsDir,
+                )
+                importSummary.animeImported shouldBe 1
+                importSummary.sourcePreferencesImported shouldBe 1
+
+                val restoredJson = JSONObject(File(importedPrefsDir, "source_4242.json").readText(Charsets.UTF_8))
+                restoredJson.getString("quality") shouldBe "1080p"
+                restoredJson.getInt("retries") shouldBe 3
+                restoredJson.getLong("timeout_ms") shouldBe 9_000_000_000L
+                restoredJson.getDouble("rate_limit") shouldBe 1.25
+                restoredJson.getBoolean("use_hls") shouldBe true
+                val restoredMirrors = restoredJson.getJSONArray("mirrors")
+                (0 until restoredMirrors.length()).map { restoredMirrors.getString(it) } shouldContainExactlyInAnyOrder listOf("m1", "m2")
+
+                // 2. Desktop -> Android: re-export and decode strictly using Android ProtoBuf & BackupDecoder
+                val exportSummary = BackupManager.exportBackup(
+                    targetFile = desktopExportFile,
+                    sqlDelight = db,
+                    extrasStore = importExtras,
+                    options = AndroidBackupOptions(),
+                    settingsStore = settingsStore,
+                    extensionPrefsDir = importedPrefsDir,
+                )
+                exportSummary.animeExported shouldBe 1
+                exportSummary.settingsExported shouldBe true
+                exportSummary.sourcePreferencesExported shouldBe 1
+            }
+        }
+
+        // Strict Android ProtoBuf decoding (no fallback)
+        val decodedByAndroid = androidProto.decodeFromByteArray<Backup>(gunzip(desktopExportFile))
+        decodedByAndroid.isLegacy shouldBe false
+        decodedByAndroid.backupAnime.single().title shouldBe "Wire Parity Show"
+        val appPref = decodedByAndroid.backupPreferences.single { it.key == "desktop_app_settings_json" }
+        (appPref.value is StringPreferenceValue) shouldBe true
+
+        val sourcePrefs = decodedByAndroid.backupSourcePreferences.single { it.sourceKey == "source_4242.json" }.prefs.associateBy { it.key }
+        sourcePrefs["quality"]?.value shouldBe StringPreferenceValue("1080p")
+        sourcePrefs["retries"]?.value shouldBe IntPreferenceValue(3)
+        sourcePrefs["timeout_ms"]?.value shouldBe LongPreferenceValue(9_000_000_000L)
+        sourcePrefs["rate_limit"]?.value shouldBe FloatPreferenceValue(1.25f)
+        sourcePrefs["use_hls"]?.value shouldBe BooleanPreferenceValue(true)
+        sourcePrefs["mirrors"]?.value shouldBe StringSetPreferenceValue(setOf("m1", "m2"))
+
+        // Android streaming BackupDecoder agrees 1:1
+        val decoder = BackupDecoder(androidProto)
+        val meta = decoder.decodeMetadata(desktopExportFile)
+        meta.animeCount shouldBe 1
+        meta.mangaCount shouldBe 0
+        decoder.decodeAnimeEntries(desktopExportFile).toList().single().title shouldBe "Wire Parity Show"
+    }
+
+    @Test
+    fun `decodes pre-migration desktop plain-string BackupPreference via legacy fallback`(@TempDir tempDir: File) {
+        val srcSettingsFile = File(tempDir, "src_settings.json")
+        SettingsStore(srcSettingsFile).update {
+            it.copy(themeMode = DesktopThemeMode.DARK, appLanguage = "fr")
+        }
+        val legacyDesktopPayload = PreMigrationDesktopBackup(
+            backupPreferences = listOf(
+                PreMigrationDesktopPref(
+                    key = "desktop_app_settings_json",
+                    value = srcSettingsFile.readText(Charsets.UTF_8),
+                ),
+            ),
+            backupSourcePreferences = listOf(
+                PreMigrationDesktopSourcePrefs(
+                    sourceKey = "source_77.json",
+                    prefs = listOf(PreMigrationDesktopPref(key = "server", value = "Mega,Fast")),
+                ),
+            ),
+            isLegacy = false,
+            backupAnime = listOf(BackupAnime(source = 77L, url = "/anime/old", title = "Old Desktop Entry")),
+        )
+        val legacyFile = File(tempDir, "pre_migration_desktop.tachibk")
+        GZIPOutputStream(legacyFile.outputStream()).use { it.write(androidProto.encodeToByteArray(legacyDesktopPayload)) }
+
+        val targetDir = File(tempDir, "target").apply { mkdirs() }
+        val targetExtras = DesktopExtrasStore(File(targetDir, "desktop_extras.db"))
+        val targetSettings = SettingsStore(File(tempDir, "target_settings.json"))
+        val targetPrefsDir = File(tempDir, "target_source_prefs")
+        AndroidSqlDelightStore(targetDir).use { db ->
+            targetExtras.use {
+                val summary = BackupManager.importBackup(
+                    file = legacyFile,
+                    sqlDelight = db,
+                    extrasStore = targetExtras,
+                    options = AndroidRestoreOptions(),
+                    settingsStore = targetSettings,
+                    extensionPrefsDir = targetPrefsDir,
+                )
+                summary.animeImported shouldBe 1
+                summary.settingsRestored shouldBe true
+                summary.sourcePreferencesImported shouldBe 1
+                db.getLibraryEntries(MediaType.ANIME, targetExtras).single().title shouldBe "Old Desktop Entry"
+                targetSettings.current.appLanguage shouldBe "fr"
+                targetSettings.current.themeMode shouldBe DesktopThemeMode.DARK
+                JSONObject(File(targetPrefsDir, "source_77.json").readText(Charsets.UTF_8)).getString("server") shouldBe "Mega,Fast"
+            }
+        }
+    }
+
+    @Test
+    fun `privateSettings readEntries and extensions flags honor Android BackupOptions and RestoreOptions`(@TempDir tempDir: File) {
+        val srcDir = File(tempDir, "src").apply { mkdirs() }
+        val srcExtras = DesktopExtrasStore(File(srcDir, "desktop_extras.db"))
+        val srcSettings = SettingsStore(File(tempDir, "src_settings.json")).apply {
+            update { s ->
+                s.copy(
+                    appLanguage = "ja",
+                    playerExtra = s.playerExtra.copy(torrentServerPassword = "secret-torrent-pass"),
+                    appExtra = s.appExtra.copy(
+                        anilistToken = "secret-anilist",
+                        googleDriveToken = "secret-gdrive",
+                        appLockPinHash = "secret-pin-hash",
+                    ),
+                )
+            }
+        }
+        val srcPrefsDir = File(tempDir, "src_prefs").apply { mkdirs() }
+        val privateKey = Preference.privateKey("source_token")
+        File(srcPrefsDir, "source_55.json").writeText(
+            JSONObject()
+                .put("preferred_quality", "720p")
+                .put(privateKey, "top-secret-source-token")
+                .toString(),
+            Charsets.UTF_8,
+        )
+        val fakeApk = File(tempDir, "ext_source.apk").apply { writeBytes(byteArrayOf(0x50, 0x4B, 0x03, 0x04, 1, 2, 3)) }
+
+        val defaultBackupFile = File(tempDir, "default_opts.tachibk")
+        val fullPrivateBackupFile = File(tempDir, "private_and_ext.tachibk")
+        val libraryOnlyBackupFile = File(tempDir, "no_read_entries.tachibk")
+
+        AndroidSqlDelightStore(srcDir).use { db ->
+            srcExtras.use {
+                // Library anime
+                db.upsertEntry(
+                    MediaEntry(mediaType = MediaType.ANIME, sourceId = 55L, url = "/a/fav", title = "Fav Anime", favorite = true),
+                )
+                // Non-library watched anime (for readEntries)
+                val nonLibAnimeId = db.upsertEntry(
+                    MediaEntry(mediaType = MediaType.ANIME, sourceId = 55L, url = "/a/nonlib", title = "Watched Non-Lib", favorite = false),
+                )
+                db.upsertEpisodesByAnimeId(
+                    nonLibAnimeId,
+                    listOf(EpisodeItem(animeId = nonLibAnimeId, url = "/ep/1", name = "Ep 1", seen = true)),
+                )
+                // Non-library read manga (for readEntries)
+                val nonLibMangaId = db.upsertEntry(
+                    MediaEntry(mediaType = MediaType.MANGA, sourceId = 56L, url = "/m/nonlib", title = "Read Non-Lib", favorite = false),
+                )
+                db.upsertChaptersByMangaId(
+                    nonLibMangaId,
+                    listOf(ChapterItem(mangaId = nonLibMangaId, url = "/ch/1", name = "Ch 1", read = true)),
+                )
+                // Installed extension APK
+                srcExtras.upsertInstalledExtension(
+                    InstalledExtensionRecord(
+                        mediaType = MediaType.ANIME,
+                        pkgName = "eu.kanade.tachiyomi.animeextension.en.sample",
+                        name = "Sample Ext",
+                        versionName = "1.0.0",
+                        versionCode = 1L,
+                        lang = "en",
+                        nsfw = false,
+                        apkPath = fakeApk.absolutePath,
+                    ),
+                )
+
+                // Default AndroidBackupOptions: readEntries=true, appSettings=true, sourceSettings=true, privateSettings=false, extensions=false
+                val defaultSummary = BackupManager.exportBackup(
+                    targetFile = defaultBackupFile,
+                    sqlDelight = db,
+                    extrasStore = srcExtras,
+                    options = AndroidBackupOptions(),
+                    settingsStore = srcSettings,
+                    extensionPrefsDir = srcPrefsDir,
+                )
+                defaultSummary.animeExported shouldBe 2
+                defaultSummary.mangaExported shouldBe 1
+                defaultSummary.extensionsExported shouldBe 0
+
+                // readEntries=false excludes non-library watched/read entries
+                val libOnlySummary = BackupManager.exportBackup(
+                    targetFile = libraryOnlyBackupFile,
+                    sqlDelight = db,
+                    extrasStore = srcExtras,
+                    options = AndroidBackupOptions(readEntries = false),
+                    settingsStore = srcSettings,
+                    extensionPrefsDir = srcPrefsDir,
+                )
+                libOnlySummary.animeExported shouldBe 1
+                libOnlySummary.mangaExported shouldBe 0
+
+                // privateSettings=true + extensions=true includes secrets & APK bytes
+                val privateSummary = BackupManager.exportBackup(
+                    targetFile = fullPrivateBackupFile,
+                    sqlDelight = db,
+                    extrasStore = srcExtras,
+                    options = AndroidBackupOptions(privateSettings = true, extensions = true),
+                    settingsStore = srcSettings,
+                    extensionPrefsDir = srcPrefsDir,
+                )
+                privateSummary.extensionsExported shouldBe 1
+            }
+        }
+
+        // Verify default backup scrubbed secrets & private source pref
+        val defaultPayload = androidProto.decodeFromByteArray<Backup>(gunzip(defaultBackupFile))
+        val defaultJson = (defaultPayload.backupPreferences.single { it.key == "desktop_app_settings_json" }.value as StringPreferenceValue).value
+        defaultJson.contains("secret-anilist") shouldBe false
+        defaultJson.contains("secret-gdrive") shouldBe false
+        defaultJson.contains("secret-torrent-pass") shouldBe false
+        defaultJson.contains("secret-pin-hash") shouldBe false
+        val defaultSourceKeys = defaultPayload.backupSourcePreferences.single().prefs.map { it.key }
+        defaultSourceKeys shouldBe listOf("preferred_quality")
+
+        // Verify private+extensions backup preserved secrets & restores APK bytes when RestoreOptions(extensions = true)
+        val privatePayload = androidProto.decodeFromByteArray<Backup>(gunzip(fullPrivateBackupFile))
+        val privateJson = (privatePayload.backupPreferences.single { it.key == "desktop_app_settings_json" }.value as StringPreferenceValue).value
+        privateJson.contains("secret-anilist") shouldBe true
+        privateJson.contains("secret-torrent-pass") shouldBe true
+        val privateSourceKeys = privatePayload.backupSourcePreferences.single().prefs.map { it.key }
+        privateSourceKeys shouldContainExactlyInAnyOrder listOf("preferred_quality", privateKey)
+        privatePayload.backupExtensions.single().pkgName shouldBe "eu.kanade.tachiyomi.animeextension.en.sample"
+
+        val dstDir = File(tempDir, "dst_ext").apply { mkdirs() }
+        val dstExtras = DesktopExtrasStore(File(dstDir, "desktop_extras.db"))
+        val dstExtensionsDir = File(tempDir, "restored_apks")
+        val dstSettings = SettingsStore(File(tempDir, "dst_settings.json"))
+        AndroidSqlDelightStore(dstDir).use { dstDb ->
+            dstExtras.use {
+                val res = BackupManager.importBackup(
+                    file = fullPrivateBackupFile,
+                    sqlDelight = dstDb,
+                    extrasStore = dstExtras,
+                    options = AndroidRestoreOptions(extensions = true),
+                    settingsStore = dstSettings,
+                    extensionsDir = dstExtensionsDir,
+                )
+                res.extensionsImported shouldBe 1
+                res.settingsRestored shouldBe true
+                dstSettings.current.appExtra.anilistToken shouldBe "secret-anilist"
+                val restoredApk = File(dstExtensionsDir, "eu.kanade.tachiyomi.animeextension.en.sample.apk")
+                restoredApk.isFile shouldBe true
+                restoredApk.readBytes().contentEquals(fakeApk.readBytes()) shouldBe true
+            }
+        }
+    }
+
+    @Test
+    fun `real local auto backup imports and re-exports bidirectionally on read-only copy`(@TempDir tempDir: File) = runBlocking {
+        val localAppData = System.getenv("LOCALAPPDATA")
+        Assumptions.assumeTrue(!localAppData.isNullOrBlank(), "LOCALAPPDATA not set")
+        val autoDir = File(localAppData, "Animetail/backups/auto")
+        val newestReal = autoDir.listFiles { f -> f.isFile && f.name.endsWith(".tachibk", ignoreCase = true) }
+            ?.maxByOrNull { it.lastModified() }
+        Assumptions.assumeTrue(newestReal != null && newestReal.length() > 0L, "No local auto .tachibk found")
+
+        val originalLength = newestReal!!.length()
+        val originalMtime = newestReal.lastModified()
+
+        // Always work on an isolated read-only copy in tempDir; NEVER modify the original!
+        val copyFile = File(tempDir, newestReal.name)
+        Files.copy(newestReal.toPath(), copyFile.toPath(), StandardCopyOption.REPLACE_EXISTING)
+
+        val decodedOriginal = BackupManager.decodeBackupBytes(copyFile.readBytes())
+        val preview = BackupManager.inspectBackup(copyFile)
+        preview.animeCount shouldBe decodedOriginal.backupAnime.size
+        preview.mangaCount shouldBe decodedOriginal.backupManga.size
+
+        val dbDir = File(tempDir, "real_restore_db").apply { mkdirs() }
+        val extras = DesktopExtrasStore(File(dbDir, "desktop_extras.db"))
+        val settingsStore = SettingsStore(File(tempDir, "real_settings.json"))
+        val prefsDir = File(tempDir, "real_source_prefs")
+        val reexportedFile = File(tempDir, "reexported_android_1to1.tachibk")
+
+        AndroidSqlDelightStore(dbDir).use { db ->
+            extras.use {
+                val imported = BackupManager.importBackup(
+                    file = copyFile,
+                    sqlDelight = db,
+                    extrasStore = extras,
+                    options = AndroidRestoreOptions(),
+                    settingsStore = settingsStore,
+                    extensionPrefsDir = prefsDir,
+                )
+                imported.animeImported shouldBe decodedOriginal.backupAnime.size
+                imported.mangaImported shouldBe decodedOriginal.backupManga.size
+
+                val exported = BackupManager.exportBackup(
+                    targetFile = reexportedFile,
+                    sqlDelight = db,
+                    extrasStore = extras,
+                    options = AndroidBackupOptions(),
+                    settingsStore = settingsStore,
+                    extensionPrefsDir = prefsDir,
+                )
+                exported.settingsExported shouldBe true
+            }
+        }
+
+        // Re-exported file MUST decode strictly with Android's ProtoBuf & BackupDecoder (sealed PreferenceValue, zero fallback)
+        val redecodedByAndroid = androidProto.decodeFromByteArray<Backup>(gunzip(reexportedFile))
+        redecodedByAndroid.isLegacy shouldBe false
+        val decoder = BackupDecoder(androidProto)
+        val redecodedMeta = decoder.decodeMetadata(reexportedFile)
+        redecodedMeta.animeCount shouldBe redecodedByAndroid.backupAnime.size
+        redecodedMeta.mangaCount shouldBe redecodedByAndroid.backupManga.size
+        redecodedByAndroid.backupPreferences.any {
+            it.key == "desktop_app_settings_json" && it.value is StringPreferenceValue
+        } shouldBe true
+
+        // Verify original real backup file was completely untouched
+        newestReal.length() shouldBe originalLength
+        newestReal.lastModified() shouldBe originalMtime
     }
 }

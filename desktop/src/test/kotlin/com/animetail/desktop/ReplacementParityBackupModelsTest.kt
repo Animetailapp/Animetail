@@ -2,7 +2,6 @@ package com.animetail.desktop
 
 import com.animetail.desktop.data.BackupManager
 import com.animetail.desktop.data.BackupOptions as DesktopBackupOptions
-import com.animetail.desktop.data.BackupPreferenceItem
 import com.animetail.desktop.data.ChapterItem
 import com.animetail.desktop.data.EpisodeItem
 import com.animetail.desktop.data.MediaEntry
@@ -21,8 +20,15 @@ import eu.kanade.tachiyomi.data.backup.models.BackupAnime
 import eu.kanade.tachiyomi.data.backup.models.BackupAnimeSource
 import eu.kanade.tachiyomi.data.backup.models.BackupCategory
 import eu.kanade.tachiyomi.data.backup.models.BackupManga
+import eu.kanade.tachiyomi.data.backup.models.BackupPreference as ModelsBackupPreference
 import eu.kanade.tachiyomi.data.backup.models.BackupSource
+import eu.kanade.tachiyomi.data.backup.models.BooleanPreferenceValue as ModelsBooleanPreferenceValue
+import eu.kanade.tachiyomi.data.backup.models.FloatPreferenceValue as ModelsFloatPreferenceValue
+import eu.kanade.tachiyomi.data.backup.models.IntPreferenceValue as ModelsIntPreferenceValue
 import eu.kanade.tachiyomi.data.backup.models.LegacyBackup
+import eu.kanade.tachiyomi.data.backup.models.LongPreferenceValue as ModelsLongPreferenceValue
+import eu.kanade.tachiyomi.data.backup.models.StringPreferenceValue as ModelsStringPreferenceValue
+import eu.kanade.tachiyomi.data.backup.models.StringSetPreferenceValue as ModelsStringSetPreferenceValue
 import eu.kanade.tachiyomi.data.backup.restore.RestoreOptions as AndroidRestoreOptions
 import eu.kanade.tachiyomi.data.coil.DeDupeConcurrentRequests
 import eu.kanade.tachiyomi.data.connections.discord.DiscordNativeActivity
@@ -142,25 +148,35 @@ class ReplacementParityBackupModelsTest {
     }
 
     @Test
-    fun backupPreferenceWireFormatDivergenceBetweenAndroidSealedValueAndDesktopString() {
-        val prefs = listOf(
+    fun backupPreferenceWireFormatMatchesAndroidSealedValueOneToOne() {
+        val legacyFullPrefs = listOf(
             AndroidBackupPreference("pref_str", StringPreferenceValue("hello")),
             AndroidBackupPreference("pref_int", IntPreferenceValue(42)),
             AndroidBackupPreference("pref_bool", BooleanPreferenceValue(true)),
             AndroidBackupPreference("pref_set", StringSetPreferenceValue(setOf("a", "b"))),
         )
-        val roundTripped = prefs.map { proto.decodeFromByteArray<AndroidBackupPreference>(proto.encodeToByteArray(it)) }
-        assertEquals(prefs, roundTripped)
+        val legacyRoundTripped = legacyFullPrefs.map {
+            proto.decodeFromByteArray<AndroidBackupPreference>(proto.encodeToByteArray(it))
+        }
+        assertEquals(legacyFullPrefs, legacyRoundTripped)
 
-        // Desktop BackupPreferenceItem uses plain String for field 2 (different wire type than sealed PreferenceValue)
-        val desktopPref = BackupPreferenceItem(key = "pref_str", value = "hello")
-        val desktopBytes = proto.encodeToByteArray(desktopPref)
-        val androidBytes = proto.encodeToByteArray(prefs.first())
-        assertFalse(desktopBytes.contentEquals(androidBytes))
+        // Desktop BackupManager now uses Android's exact sealed eu.kanade.tachiyomi.data.backup.models.BackupPreference
+        val canonicalPrefs = listOf(
+            ModelsBackupPreference("pref_str", ModelsStringPreferenceValue("hello")),
+            ModelsBackupPreference("pref_int", ModelsIntPreferenceValue(42)),
+            ModelsBackupPreference("pref_long", ModelsLongPreferenceValue(9_000_000_000L)),
+            ModelsBackupPreference("pref_float", ModelsFloatPreferenceValue(1.5f)),
+            ModelsBackupPreference("pref_bool", ModelsBooleanPreferenceValue(true)),
+            ModelsBackupPreference("pref_set", ModelsStringSetPreferenceValue(setOf("a", "b"))),
+        )
+        val backup = Backup(isLegacy = false, backupPreferences = canonicalPrefs)
+        val encoded = gzip(proto.encodeToByteArray(backup))
+        val decoded = BackupManager.decodeBackupBytes(encoded)
+        assertEquals(canonicalPrefs, decoded.backupPreferences)
     }
 
     @Test
-    fun backupOptionsAndRestoreOptionsParityAndKnownOptionGaps() {
+    fun backupOptionsAndRestoreOptionsParityMatchesAndroidDefaultsOneToOne() {
         // Android BackupOptions (12 flags) round-trips through boolean array
         val androidBackup = AndroidBackupOptions(
             libraryEntries = true,
@@ -206,12 +222,17 @@ class ReplacementParityBackupModelsTest {
         assertEquals(androidRestore, AndroidRestoreOptions.fromBooleanArray(restoreArr))
         assertTrue(androidRestore.canRestore())
 
-        // REAL PARITY GAP documented: Android defaults appSettings=true (and supports readEntries/privateSettings/extensions),
-        // whereas desktop BackupOptions/RestoreOptions default appSettings=false and omit readEntries/privateSettings/extensions.
-        assertTrue(AndroidBackupOptions().appSettings)
-        assertFalse(DesktopBackupOptions().appSettings)
-        assertTrue(AndroidRestoreOptions().appSettings)
-        assertFalse(DesktopRestoreOptions().appSettings)
+        // 1:1 parity achieved: Desktop BackupOptions/RestoreOptions match Android's 12/7 defaults and flags
+        assertEquals(AndroidBackupOptions(), DesktopBackupOptions().toAndroid())
+        assertTrue(AndroidBackupOptions().asBooleanArray().contentEquals(DesktopBackupOptions().asBooleanArray()))
+        assertEquals(AndroidRestoreOptions(), DesktopRestoreOptions().toAndroid())
+        assertTrue(AndroidRestoreOptions().asBooleanArray().contentEquals(DesktopRestoreOptions().asBooleanArray()))
+        assertTrue(DesktopBackupOptions().appSettings)
+        assertTrue(DesktopBackupOptions().readEntries)
+        assertFalse(DesktopBackupOptions().privateSettings)
+        assertFalse(DesktopBackupOptions().extensions)
+        assertTrue(DesktopRestoreOptions().appSettings)
+        assertFalse(DesktopRestoreOptions().extensions)
     }
 
     @Test

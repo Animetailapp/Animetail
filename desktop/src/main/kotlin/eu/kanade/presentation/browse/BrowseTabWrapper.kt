@@ -141,7 +141,6 @@ import com.animetail.desktop.ui.components.BadgeIconBox
 import com.animetail.desktop.ui.components.DesktopVerticalScrollbar
 import com.animetail.desktop.ui.components.EmptyState
 import com.animetail.desktop.ui.components.ItemCoverBook
-import com.animetail.desktop.ui.components.ListGroupHeader
 import com.animetail.desktop.ui.components.LoadingState
 import com.animetail.desktop.ui.components.MediaPosterCard
 import com.animetail.desktop.ui.components.SearchTopAppBar
@@ -152,7 +151,7 @@ import com.animetail.desktop.ui.components.openUrlInBrowser
 import com.animetail.desktop.ui.components.pickFileAsync
 import com.animetail.desktop.ui.theme.DISABLED_ALPHA
 import com.animetail.desktop.ui.theme.SECONDARY_ALPHA
-import com.animetail.desktop.ui.theme.active
+import tachiyomi.presentation.core.theme.active
 import eu.kanade.tachiyomi.animesource.model.AnimeFilterList
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.source.model.FilterList

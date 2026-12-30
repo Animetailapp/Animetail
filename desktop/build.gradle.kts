@@ -72,6 +72,9 @@ dependencies {
     implementation(libs.injekt)
     implementation(libs.re2j)
     implementation(libs.zip4j)
+    implementation(libs.junrar)
+    implementation("org.apache.commons:commons-compress:1.27.1")
+    implementation("org.tukaani:xz:1.10")
     implementation(libs.nanohttpd)
     implementation(libs.natural.comparator)
 

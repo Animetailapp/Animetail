@@ -190,6 +190,9 @@ import eu.kanade.presentation.more.settings.screen.AppearanceSettingsPane
 import mihon.feature.support.SupportUsScreen
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.VolunteerActivism
+import tachiyomi.presentation.core.components.LinkIcon
+import tachiyomi.presentation.core.components.material.Button as CoreButton
+import tachiyomi.presentation.core.components.material.TextButton as CoreTextButton
 import eu.kanade.presentation.more.settings.screen.about.OpenSourceLicensesDialog
 import eu.kanade.presentation.more.settings.screen.appearance.AppLanguagePickerDialog
 import eu.kanade.presentation.more.settings.screen.appearance.CustomThemeColorPickerDialog
@@ -346,21 +349,21 @@ internal fun AboutSettingsPane(appState: DesktopAppState, highlightedKey: String
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
                 ) {
-                    OutlinedButton(onClick = { openUrlInBrowser("https://akiled.org") }) {
-                        Icon(Icons.Default.Public, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringRes("desktop_website", "Website"))
-                    }
-                    OutlinedButton(onClick = { openUrlInBrowser("https://discord.gg/F32UjdJZrR") }) {
-                        Icon(SimpleIcons.Discord, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringRes("desktop_discord", "Discord"))
-                    }
-                    OutlinedButton(onClick = { openUrlInBrowser("https://github.com/Animetailapp/Animetail") }) {
-                        Icon(SimpleIcons.Github, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("GitHub")
-                    }
+                    LinkIcon(
+                        label = stringRes("desktop_website", "Website"),
+                        icon = Icons.Default.Public,
+                        url = "https://akiled.org",
+                    )
+                    LinkIcon(
+                        label = stringRes("desktop_discord", "Discord"),
+                        icon = SimpleIcons.Discord,
+                        url = "https://discord.gg/F32UjdJZrR",
+                    )
+                    LinkIcon(
+                        label = "GitHub",
+                        icon = SimpleIcons.Github,
+                        url = "https://github.com/Animetailapp/Animetail",
+                    )
                 }
             }
         }
@@ -386,10 +389,10 @@ internal fun AboutSettingsPane(appState: DesktopAppState, highlightedKey: String
                 }
             },
             dismissButton = {
-                TextButton(onClick = { availableRelease = null }) { Text(stringRes("action_cancel", "Later")) }
+                CoreTextButton(onClick = { availableRelease = null }) { Text(stringRes("action_cancel", "Later")) }
             },
             confirmButton = {
-                Button(
+                CoreButton(
                     onClick = {
                         openUrlInBrowser(rel.releaseUrl)
                         availableRelease = null

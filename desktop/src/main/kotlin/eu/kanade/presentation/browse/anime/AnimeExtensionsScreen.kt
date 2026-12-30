@@ -145,7 +145,7 @@ import com.animetail.desktop.ui.components.BadgeIconBox
 import com.animetail.desktop.ui.components.DesktopVerticalScrollbar
 import com.animetail.desktop.ui.components.EmptyState
 import com.animetail.desktop.ui.components.ItemCoverBook
-import com.animetail.desktop.ui.components.ListGroupHeader
+import tachiyomi.presentation.core.components.ListGroupHeader
 import com.animetail.desktop.ui.components.LoadingState
 import com.animetail.desktop.ui.components.MediaPosterCard
 import com.animetail.desktop.ui.components.SearchTopAppBar

@@ -199,6 +199,7 @@ import eu.kanade.presentation.entries.manga.components.*
 import eu.kanade.presentation.entries.components.*
 import eu.kanade.tachiyomi.ui.entries.anime.*
 import eu.kanade.tachiyomi.ui.entries.anime.track.*
+import eu.kanade.presentation.components.ItemDownloadStatusIndicator
 import eu.kanade.tachiyomi.ui.browse.anime.extension.details.*
 
 
@@ -208,37 +209,10 @@ fun DownloadStatusIcon(
     task: DownloadTask?,
     onClick: () -> Unit,
 ) {
-    Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-        IconButton(onClick = onClick) {
-            when {
-                isDownloaded -> Icon(
-                    Icons.Default.CheckCircle,
-                    contentDescription = stringRes("label_downloaded", "Downloaded"),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(22.dp),
-                )
-
-                task != null && task.status == DownloadStatus.DOWNLOADING -> Box(contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(
-                        progress = { task.progress.coerceIn(0f, 1f) },
-                        modifier = Modifier.size(22.dp),
-                        strokeWidth = 2.5.dp,
-                    )
-                }
-
-                task != null && task.status == DownloadStatus.QUEUED -> CircularProgressIndicator(
-                    modifier = Modifier.size(20.dp),
-                    strokeWidth = 2.dp,
-                )
-
-                else -> Icon(
-                    Icons.Default.Download,
-                    contentDescription = stringRes("action_download", "Download"),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = SECONDARY_ALPHA),
-                    modifier = Modifier.size(22.dp),
-                )
-            }
-        }
-    }
+    ItemDownloadStatusIndicator(
+        isDownloaded = isDownloaded,
+        task = task,
+        onClick = onClick,
+    )
 }
 

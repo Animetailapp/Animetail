@@ -199,6 +199,7 @@ import eu.kanade.presentation.entries.manga.components.*
 import eu.kanade.presentation.entries.components.*
 import eu.kanade.tachiyomi.ui.entries.anime.*
 import eu.kanade.tachiyomi.ui.entries.anime.track.*
+import eu.kanade.presentation.util.formatChapterNumber
 import eu.kanade.tachiyomi.ui.browse.anime.extension.details.*
 
 
@@ -234,7 +235,7 @@ fun ChapterRow(
             strings.getOrDefault(
                 "display_mode_chapter",
                 "Chapter %s",
-                formatItemNumber(chapter.chapterNumber),
+                formatChapterNumber(chapter.chapterNumber),
             )
         } else {
             chapter.name

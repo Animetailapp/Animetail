@@ -132,8 +132,10 @@ import java.util.Locale
 import eu.kanade.presentation.library.anime.SecretCategoryLock
 import eu.kanade.presentation.updates.UpdatesFilterDialog
 import eu.kanade.presentation.updates.UpdatesFilterState
+import eu.kanade.presentation.updates.manga.MangaUpdatesUiItem
 import mihon.feature.upcoming.anime.UpcomingAnimeScreen
 import mihon.feature.upcoming.manga.UpcomingMangaScreen
+import tachiyomi.presentation.core.components.material.PullRefresh
 import eu.kanade.presentation.updates.UpdatesSectionMode
 import eu.kanade.presentation.updates.UpdateTriState
 import eu.kanade.presentation.updates.matchesUpdateTriState
@@ -831,9 +833,13 @@ fun groupUpdatesByDay(
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
-fun UpdatesScreen(appState: DesktopAppState) {
+fun UpdatesScreen(
+    appState: DesktopAppState,
+    initialType: MediaType = MediaType.ANIME,
+    onSelectType: ((MediaType) -> Unit)? = null,
+) {
     val strings = LocalStrings.current
-    var activeType by remember { mutableStateOf(MediaType.ANIME) }
+    var activeType by remember(initialType) { mutableStateOf(initialType) }
     var sectionMode by remember { mutableStateOf(UpdatesSectionMode.RECENT) }
     var upcomingCalendarMode by remember { mutableStateOf(true) }
     var filterState by remember { mutableStateOf(UpdatesFilterState()) }
@@ -1237,6 +1243,7 @@ fun UpdatesScreen(appState: DesktopAppState) {
                     activeType = MediaType.ANIME
                     selectedItemIds = emptySet()
                     filterState = filterState.copy(includedCategoryIds = emptySet(), excludedCategoryIds = emptySet())
+                    onSelectType?.invoke(MediaType.ANIME)
                 },
                 text = { Text(stringRes("label_anime", "Anime")) },
             )
@@ -1246,6 +1253,7 @@ fun UpdatesScreen(appState: DesktopAppState) {
                     activeType = MediaType.MANGA
                     selectedItemIds = emptySet()
                     filterState = filterState.copy(includedCategoryIds = emptySet(), excludedCategoryIds = emptySet())
+                    onSelectType?.invoke(MediaType.MANGA)
                 },
                 text = { Text(stringRes("label_manga", "Manga")) },
             )
@@ -1506,6 +1514,12 @@ fun UpdatesScreen(appState: DesktopAppState) {
             )
         } else {
             val listState = rememberLazyListState()
+            PullRefresh(
+                refreshing = updateProgress.isRunning,
+                enabled = !updateProgress.isRunning,
+                onRefresh = { appState.libraryUpdater.startGlobalUpdate(activeType) },
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+            ) {
             Box(modifier = Modifier.fillMaxSize()) {
                 LazyColumn(
                     state = listState,
@@ -1525,125 +1539,142 @@ fun UpdatesScreen(appState: DesktopAppState) {
                             val meta = metaByItemId[item.itemId]
                             val task = queueByKey["${item.mediaType.name}_${item.entryId}_${item.itemId}"]
                             val isSelected = item.itemId in selectedItemIds
-
-                            UpdateEntryRow(
-                                item = item,
-                                meta = meta,
-                                downloadTask = task,
-                                selected = isSelected,
-                                selectionMode = isSelectionMode,
-                                onToggleSelect = {
-                                    selectedItemIds = if (isSelected) {
-                                        selectedItemIds - item.itemId
-                                    } else {
-                                        selectedItemIds + item.itemId
-                                    }
-                                },
-                                onOpenDetail = {
-                                    val entry = meta?.entry
-                                        ?: appState.sqlDelight.getEntryById(item.entryId, item.mediaType, appState.extrasStore)
-                                    if (entry != null) {
-                                        appState.push(DesktopRoute.Detail(entry))
-                                    }
-                                },
-                                onPlayOrRead = {
-                                    if (
-                                        item.mediaType == MediaType.ANIME &&
-                                        settings.castTappedEpisodes &&
-                                        CastSessionManager.state.value.connectedDevice != null
-                                    ) {
-                                        castUpdates(listOf(item))
-                                        return@UpdateEntryRow
-                                    }
-                                    val entry = meta?.entry
-                                        ?: appState.sqlDelight.getEntryById(item.entryId, item.mediaType, appState.extrasStore)
-                                    if (entry != null) {
-                                        if (item.mediaType == MediaType.ANIME) {
-                                            val eps = appState.sqlDelight.getEpisodeItems(entry.id)
-                                            val ep = eps.firstOrNull { it.id == item.itemId }
-                                            if (ep != null) {
-                                                appState.openPlayer(entry, ep, eps)
-                                            } else {
-                                                appState.push(DesktopRoute.Detail(entry))
-                                            }
+                            val onToggleSelect: () -> Unit = {
+                                selectedItemIds = if (isSelected) {
+                                    selectedItemIds - item.itemId
+                                } else {
+                                    selectedItemIds + item.itemId
+                                }
+                            }
+                            val onOpenDetail: () -> Unit = {
+                                val entry = meta?.entry
+                                    ?: appState.sqlDelight.getEntryById(item.entryId, item.mediaType, appState.extrasStore)
+                                if (entry != null) {
+                                    appState.push(DesktopRoute.Detail(entry))
+                                }
+                            }
+                            val onPlayOrRead: () -> Unit = onPlay@{
+                                if (
+                                    item.mediaType == MediaType.ANIME &&
+                                    settings.castTappedEpisodes &&
+                                    CastSessionManager.state.value.connectedDevice != null
+                                ) {
+                                    castUpdates(listOf(item))
+                                    return@onPlay
+                                }
+                                val entry = meta?.entry
+                                    ?: appState.sqlDelight.getEntryById(item.entryId, item.mediaType, appState.extrasStore)
+                                if (entry != null) {
+                                    if (item.mediaType == MediaType.ANIME) {
+                                        val eps = appState.sqlDelight.getEpisodeItems(entry.id)
+                                        val ep = eps.firstOrNull { it.id == item.itemId }
+                                        if (ep != null) {
+                                            appState.openPlayer(entry, ep, eps)
                                         } else {
-                                            val chs = appState.sqlDelight.getChapterItems(entry.id)
-                                            val ch = chs.firstOrNull { it.id == item.itemId }
-                                            if (ch != null) {
-                                                appState.push(DesktopRoute.Reader(entry, ch, chs))
-                                            } else {
-                                                appState.push(DesktopRoute.Detail(entry))
-                                            }
+                                            appState.push(DesktopRoute.Detail(entry))
+                                        }
+                                    } else {
+                                        val chs = appState.sqlDelight.getChapterItems(entry.id)
+                                        val ch = chs.firstOrNull { it.id == item.itemId }
+                                        if (ch != null) {
+                                            appState.push(DesktopRoute.Reader(entry, ch, chs))
+                                        } else {
+                                            appState.push(DesktopRoute.Detail(entry))
                                         }
                                     }
-                                },
-                                onToggleCompleted = {
-                                    if (item.mediaType == MediaType.ANIME) {
-                                        appState.sqlDelight.updateEpisodeById(item.itemId, seen = !item.completed)
+                                }
+                            }
+                            val onToggleCompleted: () -> Unit = {
+                                if (item.mediaType == MediaType.ANIME) {
+                                    appState.sqlDelight.updateEpisodeById(item.itemId, seen = !item.completed)
+                                } else {
+                                    appState.sqlDelight.updateChapterById(item.itemId, read = !item.completed)
+                                }
+                            }
+                            val onToggleBookmark: () -> Unit = {
+                                if (item.mediaType == MediaType.ANIME) {
+                                    appState.sqlDelight.updateEpisodeById(item.itemId, bookmark = !item.bookmark)
+                                } else {
+                                    appState.sqlDelight.updateChapterById(item.itemId, bookmark = !item.bookmark)
+                                }
+                            }
+                            val onDownloadClick: () -> Unit = onDl@{
+                                val entry = meta?.entry ?: return@onDl
+                                if (meta.isDownloaded) {
+                                    val deleted = if (item.mediaType == MediaType.ANIME) {
+                                        meta.episode?.let {
+                                            appState.downloadManager.deleteEpisodeDownload(entry, it)
+                                        } == true
                                     } else {
-                                        appState.sqlDelight.updateChapterById(item.itemId, read = !item.completed)
+                                        meta.chapter?.let {
+                                            appState.downloadManager.deleteChapterDownload(entry, it)
+                                        } == true
                                     }
-                                },
-                                onToggleBookmark = {
+                                    if (deleted) {
+                                        downloadRevision++
+                                        appState.showMessage(strings.getOrDefault("action_delete", "Delete"))
+                                    }
+                                } else if (task != null && task.status != DownloadStatus.ERROR) {
+                                    appState.downloadManager.cancelTask(task.id)
+                                    appState.showMessage(strings.getOrDefault("action_cancel", "Cancel"))
+                                } else {
                                     if (item.mediaType == MediaType.ANIME) {
-                                        appState.sqlDelight.updateEpisodeById(item.itemId, bookmark = !item.bookmark)
+                                        meta.episode?.let {
+                                            appState.downloadManager.enqueueEpisodes(entry, listOf(it))
+                                            val qLabel = strings.getOrDefault("download_state_queued", "Queued")
+                                            appState.showMessage("$qLabel: ${it.name}")
+                                        }
                                     } else {
-                                        appState.sqlDelight.updateChapterById(item.itemId, bookmark = !item.bookmark)
+                                        meta.chapter?.let {
+                                            appState.downloadManager.enqueueChapters(entry, listOf(it))
+                                            val qLabel = strings.getOrDefault("download_state_queued", "Queued")
+                                            appState.showMessage("$qLabel: ${it.name}")
+                                        }
                                     }
-                                },
-                                onToggleFiller = {
-                                    if (item.mediaType == MediaType.ANIME) {
+                                }
+                            }
+
+                            if (item.mediaType == MediaType.ANIME) {
+                                AnimeUpdatesUiItem(
+                                    item = item,
+                                    meta = meta,
+                                    downloadTask = task,
+                                    selected = isSelected,
+                                    selectionMode = isSelectionMode,
+                                    onToggleSelect = onToggleSelect,
+                                    onOpenDetail = onOpenDetail,
+                                    onPlayOrRead = onPlayOrRead,
+                                    onToggleCompleted = onToggleCompleted,
+                                    onToggleBookmark = onToggleBookmark,
+                                    onToggleFiller = {
                                         appState.sqlDelight.updateEpisodeById(
                                             item.itemId,
                                             fillermark = meta?.isFillermark != true,
                                         )
-                                    }
-                                },
-                                onCast = {
-                                    if (item.mediaType == MediaType.ANIME) {
-                                        castUpdates(listOf(item))
-                                    }
-                                },
-                                onDownloadClick = {
-                                    val entry = meta?.entry ?: return@UpdateEntryRow
-                                    if (meta.isDownloaded) {
-                                        val deleted = if (item.mediaType == MediaType.ANIME) {
-                                            meta.episode?.let {
-                                                appState.downloadManager.deleteEpisodeDownload(entry, it)
-                                            } == true
-                                        } else {
-                                            meta.chapter?.let {
-                                                appState.downloadManager.deleteChapterDownload(entry, it)
-                                            } == true
-                                        }
-                                        if (deleted) {
-                                            downloadRevision++
-                                            appState.showMessage(strings.getOrDefault("action_delete", "Delete"))
-                                        }
-                                    } else if (task != null && task.status != DownloadStatus.ERROR) {
-                                        appState.downloadManager.cancelTask(task.id)
-                                        appState.showMessage(strings.getOrDefault("action_cancel", "Cancel"))
-                                    } else {
-                                        if (item.mediaType == MediaType.ANIME) {
-                                            meta.episode?.let {
-                                                appState.downloadManager.enqueueEpisodes(entry, listOf(it))
-                                                val qLabel = strings.getOrDefault("download_state_queued", "Queued")
-                                                appState.showMessage("$qLabel: ${it.name}")
-                                            }
-                                        } else {
-                                            meta.chapter?.let {
-                                                appState.downloadManager.enqueueChapters(entry, listOf(it))
-                                                val qLabel = strings.getOrDefault("download_state_queued", "Queued")
-                                                appState.showMessage("$qLabel: ${it.name}")
-                                            }
-                                        }
-                                    }
-                                },
-                            )
+                                    },
+                                    onCast = { castUpdates(listOf(item)) },
+                                    onDownloadClick = onDownloadClick,
+                                )
+                            } else {
+                                MangaUpdatesUiItem(
+                                    item = item,
+                                    meta = meta,
+                                    downloadTask = task,
+                                    selected = isSelected,
+                                    selectionMode = isSelectionMode,
+                                    onToggleSelect = onToggleSelect,
+                                    onOpenDetail = onOpenDetail,
+                                    onPlayOrRead = onPlayOrRead,
+                                    onToggleCompleted = onToggleCompleted,
+                                    onToggleBookmark = onToggleBookmark,
+                                    onDownloadClick = onDownloadClick,
+                                )
+                            }
                         }
                     }
                 }
                 DesktopVerticalScrollbar(listState)
+            }
             }
         }
     }

@@ -448,10 +448,10 @@ fun readPageBytes(page: ReaderPageData, networkHelper: NetworkHelper?): ByteArra
     when (page) {
         is ReaderPageData.LocalFile -> page.file.readBytes()
 
-        is ReaderPageData.LocalZip -> ZipFile(page.zipFile).use { zip ->
-            val entry = zip.getEntry(page.entryName) ?: return null
-            zip.getInputStream(entry).use { it.readBytes() }
-        }
+        is ReaderPageData.LocalZip -> com.animetail.desktop.extensions.LocalSources.readLocalArchiveEntryBytes(
+            page.zipFile,
+            page.entryName,
+        )
 
         is ReaderPageData.Remote -> {
             val client = networkHelper?.client ?: return null

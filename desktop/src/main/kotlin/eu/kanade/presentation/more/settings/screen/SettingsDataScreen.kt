@@ -42,9 +42,9 @@ import androidx.compose.ui.unit.dp
 import com.animetail.desktop.core.AppSettings
 import com.animetail.desktop.core.DesktopSyncServiceType
 import com.animetail.desktop.data.BackupManager
-import com.animetail.desktop.data.BackupOptions
 import com.animetail.desktop.data.BackupPreview
-import com.animetail.desktop.data.RestoreOptions
+import eu.kanade.tachiyomi.data.backup.create.BackupOptions as AndroidBackupOptions
+import eu.kanade.tachiyomi.data.backup.restore.RestoreOptions as AndroidRestoreOptions
 import com.animetail.desktop.i18n.LocalStrings
 import com.animetail.desktop.i18n.stringRes
 import com.animetail.desktop.network.LibraryCsvExporter
@@ -715,21 +715,87 @@ internal fun DataSettingsPane(
     }
 
     if (showCreateBackupDialog) {
-        var opts by remember { mutableStateOf(BackupOptions()) }
+        var opts by remember { mutableStateOf(AndroidBackupOptions()) }
         AlertDialog(
             onDismissRequest = { showCreateBackupDialog = false },
             title = { Text(createBackupLabel) },
             text = {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                    BackupCheckRow(stringRes("label_library", "Library entries"), opts.libraryEntries) { opts = opts.copy(libraryEntries = it) }
-                    BackupCheckRow(stringRes("categories", "Categories"), opts.categories) { opts = opts.copy(categories = it) }
-                    BackupCheckRow("${stringRes("episodes", "Episodes")} / ${stringRes("chapters", "Chapters")}", opts.episodesAndChapters) { opts = opts.copy(episodesAndChapters = it) }
-                    BackupCheckRow(stringRes("track", "Tracking"), opts.tracking) { opts = opts.copy(tracking = it) }
-                    BackupCheckRow(stringRes("label_recent_manga", "History"), opts.history) { opts = opts.copy(history = it) }
-                    BackupCheckRow(stringRes("extensionStores", "Extension stores"), opts.extensionRepos) { opts = opts.copy(extensionRepos = it) }
-                    BackupCheckRow(stringRes("pref_player_custom_button", "Custom buttons"), opts.customButtons) { opts = opts.copy(customButtons = it) }
-                    BackupCheckRow(stringRes("app_settings", "App settings"), opts.appSettings) { opts = opts.copy(appSettings = it) }
-                    BackupCheckRow(stringRes("source_settings", "Source preferences"), opts.sourcePreferences) { opts = opts.copy(sourcePreferences = it) }
+                    Text(
+                        text = stringRes("label_library", "Library"),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = 4.dp, bottom = 2.dp),
+                    )
+                    BackupCheckRow(
+                        label = stringRes("entries", "Entries"),
+                        checked = opts.libraryEntries,
+                    ) { opts = opts.copy(libraryEntries = it) }
+                    BackupCheckRow(
+                        label = stringRes("chapters_episodes", "Chapters & Episodes"),
+                        checked = opts.chapters,
+                        enabled = opts.libraryEntries,
+                    ) { opts = opts.copy(chapters = it) }
+                    BackupCheckRow(
+                        label = stringRes("track", "Tracking"),
+                        checked = opts.tracking,
+                        enabled = opts.libraryEntries,
+                    ) { opts = opts.copy(tracking = it) }
+                    BackupCheckRow(
+                        label = stringRes("history", "History"),
+                        checked = opts.history,
+                        enabled = opts.libraryEntries,
+                    ) { opts = opts.copy(history = it) }
+                    BackupCheckRow(
+                        label = stringRes("categories", "Categories"),
+                        checked = opts.categories,
+                    ) { opts = opts.copy(categories = it) }
+                    BackupCheckRow(
+                        label = stringRes("non_library_settings", "Read/watched entries not in library"),
+                        checked = opts.readEntries,
+                        enabled = opts.libraryEntries,
+                    ) { opts = opts.copy(readEntries = it) }
+
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = stringRes("label_settings", "Settings"),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = 4.dp, bottom = 2.dp),
+                    )
+                    BackupCheckRow(
+                        label = stringRes("app_settings", "App settings"),
+                        checked = opts.appSettings,
+                    ) { opts = opts.copy(appSettings = it) }
+                    BackupCheckRow(
+                        label = stringRes("extensionStores", "Extension stores"),
+                        checked = opts.extensionStores,
+                    ) { opts = opts.copy(extensionStores = it) }
+                    BackupCheckRow(
+                        label = stringRes("custom_button_settings", "Custom buttons"),
+                        checked = opts.customButton,
+                    ) { opts = opts.copy(customButton = it) }
+                    BackupCheckRow(
+                        label = stringRes("source_settings", "Source settings"),
+                        checked = opts.sourceSettings,
+                    ) { opts = opts.copy(sourceSettings = it) }
+                    BackupCheckRow(
+                        label = stringRes("private_settings", "Private settings"),
+                        checked = opts.privateSettings,
+                        enabled = opts.appSettings || opts.sourceSettings,
+                    ) { opts = opts.copy(privateSettings = it) }
+
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = stringRes("label_extensions", "Extensions"),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = 4.dp, bottom = 2.dp),
+                    )
+                    BackupCheckRow(
+                        label = stringRes("label_extensions", "Extensions"),
+                        checked = opts.extensions,
+                    ) { opts = opts.copy(extensions = it) }
                 }
             },
             dismissButton = {
@@ -737,6 +803,7 @@ internal fun DataSettingsPane(
             },
             confirmButton = {
                 Button(
+                    enabled = opts.canCreate(),
                     onClick = {
                         val chosen = opts
                         showCreateBackupDialog = false
@@ -776,7 +843,7 @@ internal fun DataSettingsPane(
     }
 
     restoreTarget?.let { (file, preview) ->
-        var opts by remember(file) { mutableStateOf(RestoreOptions()) }
+        var opts by remember(file) { mutableStateOf(AndroidRestoreOptions()) }
         AlertDialog(
             onDismissRequest = { restoreTarget = null },
             title = { Text(restoreBackupLabel) },
@@ -790,15 +857,34 @@ internal fun DataSettingsPane(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Spacer(Modifier.height(8.dp))
-                    BackupCheckRow(stringRes("label_library", "Library entries"), opts.libraryEntries) { opts = opts.copy(libraryEntries = it) }
-                    BackupCheckRow(stringRes("categories", "Categories"), opts.categories) { opts = opts.copy(categories = it) }
-                    BackupCheckRow("${stringRes("episodes", "Episodes")} / ${stringRes("chapters", "Chapters")}", opts.episodesAndChapters) { opts = opts.copy(episodesAndChapters = it) }
-                    BackupCheckRow(stringRes("track", "Tracking"), opts.tracking) { opts = opts.copy(tracking = it) }
-                    BackupCheckRow(stringRes("label_recent_manga", "History"), opts.history) { opts = opts.copy(history = it) }
-                    BackupCheckRow(stringRes("extensionStores", "Extension stores"), opts.extensionRepos) { opts = opts.copy(extensionRepos = it) }
-                    BackupCheckRow(stringRes("pref_player_custom_button", "Custom buttons"), opts.customButtons) { opts = opts.copy(customButtons = it) }
-                    BackupCheckRow(stringRes("app_settings", "App settings"), opts.appSettings) { opts = opts.copy(appSettings = it) }
-                    BackupCheckRow(stringRes("source_settings", "Source preferences"), opts.sourcePreferences) { opts = opts.copy(sourcePreferences = it) }
+                    BackupCheckRow(
+                        label = stringRes("label_library", "Library"),
+                        checked = opts.libraryEntries,
+                    ) { opts = opts.copy(libraryEntries = it) }
+                    BackupCheckRow(
+                        label = stringRes("categories", "Categories"),
+                        checked = opts.categories,
+                    ) { opts = opts.copy(categories = it) }
+                    BackupCheckRow(
+                        label = stringRes("app_settings", "App settings"),
+                        checked = opts.appSettings,
+                    ) { opts = opts.copy(appSettings = it) }
+                    BackupCheckRow(
+                        label = stringRes("extensionStores", "Extension stores"),
+                        checked = opts.extensionStores,
+                    ) { opts = opts.copy(extensionStores = it) }
+                    BackupCheckRow(
+                        label = stringRes("custom_button_settings", "Custom buttons"),
+                        checked = opts.customButtons,
+                    ) { opts = opts.copy(customButtons = it) }
+                    BackupCheckRow(
+                        label = stringRes("source_settings", "Source settings"),
+                        checked = opts.sourceSettings,
+                    ) { opts = opts.copy(sourceSettings = it) }
+                    BackupCheckRow(
+                        label = stringRes("label_extensions", "Extensions"),
+                        checked = opts.extensions,
+                    ) { opts = opts.copy(extensions = it) }
                 }
             },
             dismissButton = {
@@ -806,6 +892,7 @@ internal fun DataSettingsPane(
             },
             confirmButton = {
                 Button(
+                    enabled = opts.canRestore(),
                     onClick = {
                         val chosen = opts
                         restoreTarget = null
@@ -820,6 +907,7 @@ internal fun DataSettingsPane(
                                         chosen,
                                         appState.settingsStore,
                                         appState.paths.extensionPrefsDir,
+                                        File(appState.paths.rootDir, "extensions"),
                                     )
                                 }
                             }.onSuccess { sum ->
@@ -838,15 +926,28 @@ internal fun DataSettingsPane(
 }
 
 @Composable
-internal fun BackupCheckRow(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+internal fun BackupCheckRow(
+    label: String,
+    checked: Boolean,
+    enabled: Boolean = true,
+    onCheckedChange: (Boolean) -> Unit,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onCheckedChange(!checked) }
+            .clickable(enabled = enabled) { onCheckedChange(!checked) }
             .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Checkbox(checked = checked, onCheckedChange = onCheckedChange)
-        Text(label, style = MaterialTheme.typography.bodyMedium)
+        Checkbox(checked = checked, enabled = enabled, onCheckedChange = onCheckedChange)
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (enabled) {
+                MaterialTheme.colorScheme.onSurface
+            } else {
+                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+            },
+        )
     }
 }

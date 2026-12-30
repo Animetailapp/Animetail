@@ -6,13 +6,13 @@ import com.animetail.desktop.core.LibraryDisplayMode
 import com.animetail.desktop.core.LibrarySortMode
 import com.animetail.desktop.data.ChapterItem
 import com.animetail.desktop.data.EpisodeItem
-import com.animetail.desktop.data.LibrarySearchEngine
 import com.animetail.desktop.data.MediaEntry
 import com.animetail.desktop.data.MediaStatus
 import com.animetail.desktop.data.MediaType
 import com.animetail.desktop.extensions.SmartUpdateSchedule
 import com.animetail.desktop.i18n.LocaleManager
 import eu.kanade.presentation.library.anime.SecretCategoryLock
+import eu.kanade.presentation.library.anime.filterLibraryEntriesByQuery
 import eu.kanade.presentation.updates.anime.computeUpcomingReleases
 import eu.kanade.presentation.updates.anime.groupUpcomingByDay
 import eu.kanade.presentation.library.anime.resolveCategoryDisplay
@@ -70,49 +70,52 @@ class LibrarySearchEngineTest {
 
     @Test
     fun `supports field prefixes, negation, boolean ops and numeric comparisons`() {
-        val byGenre = LibrarySearchEngine.filter(entries, "genre:drama") { srcNames[it.sourceId].orEmpty() }
+        val byGenre = filterLibraryEntriesByQuery(entries, "genre:drama") { srcNames[it.sourceId].orEmpty() }
         byGenre shouldHaveSize 2
 
-        val negated = LibrarySearchEngine.filter(entries, "genre:action -title:berserk") {
+        val negated = filterLibraryEntriesByQuery(entries, "genre:action -title:berserk") {
             srcNames[it.sourceId].orEmpty()
         }
         negated shouldHaveSize 1
         negated.first().title shouldBe "Dandadan"
 
-        val orQuery = LibrarySearchEngine.filter(entries, "title:frieren || source:mangadex") {
+        val orQuery = filterLibraryEntriesByQuery(entries, "title:frieren || source:mangadex") {
             srcNames[it.sourceId].orEmpty()
         }
         orQuery shouldHaveSize 2
 
-        val numeric = LibrarySearchEngine.filter(entries, "total>20 unseen>=5") {
+        val numeric = filterLibraryEntriesByQuery(entries, "total>20 unseen>=5") {
             srcNames[it.sourceId].orEmpty()
         }
         numeric shouldHaveSize 1
         numeric.first().title shouldBe "Berserk"
 
-        val notes = LibrarySearchEngine.filter(entries, "notes:masterpiece") { srcNames[it.sourceId].orEmpty() }
+        val notes = filterLibraryEntriesByQuery(entries, "notes:masterpiece") { srcNames[it.sourceId].orEmpty() }
         notes shouldHaveSize 1
         notes.first().id shouldBe 1L
     }
 
     @Test
-    fun `supports multilingual status aliases and media type filter`() {
-        val ongoingEs = LibrarySearchEngine.filter(entries, "status:\"en emisión\"") {
-            srcNames[it.sourceId].orEmpty()
-        }
-        ongoingEs shouldHaveSize 2
+    fun `supports Android field-only source_id, language, id and quoted literals`() {
+        val srcLangs = mapOf(1L to "en", 2L to "es", 3L to "ja")
+        val byLang = filterLibraryEntriesByQuery(
+            entries = entries,
+            query = "language:es",
+            sourceLanguageResolver = { srcLangs[it.sourceId].orEmpty() },
+        ) { srcNames[it.sourceId].orEmpty() }
+        byLang shouldHaveSize 1
+        byLang.first().title shouldBe "Dandadan"
 
-        val ongoingEn = LibrarySearchEngine.filter(entries, "status:airing type:anime") {
-            srcNames[it.sourceId].orEmpty()
-        }
-        ongoingEn shouldHaveSize 1
-        ongoingEn.first().title shouldBe "Dandadan"
+        val bySourceId = filterLibraryEntriesByQuery(entries, "source_id:3") { srcNames[it.sourceId].orEmpty() }
+        bySourceId shouldHaveSize 1
+        bySourceId.first().title shouldBe "Berserk"
 
-        val completed = LibrarySearchEngine.filter(entries, "status:completed") {
-            srcNames[it.sourceId].orEmpty()
-        }
-        completed shouldHaveSize 1
-        completed.first().id shouldBe 1L
+        val byId = filterLibraryEntriesByQuery(entries, "id=1") { srcNames[it.sourceId].orEmpty() }
+        byId shouldHaveSize 1
+        byId.first().id shouldBe 1L
+
+        val quotedLiteral = filterLibraryEntriesByQuery(entries, "\"title:Frieren\"") { srcNames[it.sourceId].orEmpty() }
+        quotedLiteral.shouldBeEmpty()
     }
 
     @Test
@@ -412,34 +415,24 @@ class LibrarySearchEngineTest {
     }
 
     @Test
-    fun `search engine supports tracked, downloaded, bookmarked and started predicates`() {
-        val flagged = listOf(
-            entries[0].copy(started = true, hasBookmarked = true),
-            entries[1].copy(started = false, hasBookmarked = false),
-            entries[2].copy(started = true, hasBookmarked = false),
-        )
-        val trackedSet = setOf(1L, 3L)
-        val downloadedSet = setOf(2L, 3L)
+    fun `search query evaluates Android AST grouped expressions and read-count comparisons`() {
+        val grouped = filterLibraryEntriesByQuery(
+            entries = entries,
+            query = "(genre:drama || genre:comedy) -title:berserk",
+        ) { srcNames[it.sourceId].orEmpty() }
+        grouped.map { it.id } shouldBe listOf(1L, 2L)
 
-        LibrarySearchEngine.filter(
-            entries = flagged,
-            query = "tracked:true downloaded:true",
-            sourceNameResolver = { srcNames[it.sourceId].orEmpty() },
-            isTrackedResolver = { it.id in trackedSet },
-            isDownloadedResolver = { it.id in downloadedSet },
-        ).map { it.id } shouldBe listOf(3L)
+        val byRead = filterLibraryEntriesByQuery(
+            entries = entries,
+            query = "read>=28",
+        ) { srcNames[it.sourceId].orEmpty() }
+        byRead.map { it.id } shouldBe listOf(1L, 3L)
 
-        LibrarySearchEngine.filter(
-            entries = flagged,
-            query = "bookmarked:true",
-            sourceNameResolver = { srcNames[it.sourceId].orEmpty() },
-        ).map { it.id } shouldBe listOf(1L)
-
-        LibrarySearchEngine.filter(
-            entries = flagged,
-            query = "started:false",
-            sourceNameResolver = { srcNames[it.sourceId].orEmpty() },
-        ).map { it.id } shouldBe listOf(2L)
+        val byAuthor = filterLibraryEntriesByQuery(
+            entries = entries,
+            query = "author:\"Kentaro Miura\"",
+        ) { srcNames[it.sourceId].orEmpty() }
+        byAuthor.map { it.id } shouldBe listOf(3L)
     }
 
     @Test

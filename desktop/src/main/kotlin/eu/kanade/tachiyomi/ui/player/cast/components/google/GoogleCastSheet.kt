@@ -16,15 +16,37 @@ import eu.kanade.tachiyomi.ui.player.cast.direct.DiscoveredCastDevice
 fun GoogleCastSheet(
     onSelectDevice: (DiscoveredCastDevice) -> Unit,
     onDismiss: () -> Unit,
+    onOpenControls: () -> Unit = onDismiss,
 ) {
     val state by CastSessionManager.state.collectAsState()
+    val connectedDirect by CastSessionManager.directCastController.connectedDevice.collectAsState()
+    val connected = connectedDirect != null || state.connectedDevice != null
     CastSheet(onDismiss = onDismiss) {
-        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            GoogleCastHero(
+                connected = connected,
+                searching = state.scanning,
+                onSearchAgain = { CastSessionManager.scanDevices() },
+            )
             state.directCastDevices.forEach { device ->
                 GoogleCastDeviceTile(
                     name = device.name,
                     subtitle = "${device.host}:${device.port}",
                     onClick = { onSelectDevice(device) },
+                )
+            }
+            if (connected) {
+                GoogleCastActions(
+                    onOpenControls = onOpenControls,
+                    onSendVideo = null,
+                    onChooseQuality = null,
+                    onDisconnect = {
+                        if (connectedDirect != null) {
+                            CastSessionManager.directCastController.disconnect()
+                        } else {
+                            CastSessionManager.disconnect()
+                        }
+                    },
                 )
             }
         }

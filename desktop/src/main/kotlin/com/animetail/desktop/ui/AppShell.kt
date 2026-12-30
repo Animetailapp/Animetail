@@ -59,6 +59,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
+import eu.kanade.presentation.components.SwipeableSnackbar
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -252,7 +253,11 @@ fun AppShell(appState: DesktopAppState) {
 
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
-            snackbarHost = { SnackbarHost(appState.snackbarHostState) },
+            snackbarHost = {
+                SnackbarHost(appState.snackbarHostState) { data ->
+                    SwipeableSnackbar(data)
+                }
+            },
             containerColor = MaterialTheme.colorScheme.background,
         ) { padding ->
             Row(modifier = Modifier.fillMaxSize().padding(padding)) {

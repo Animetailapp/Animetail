@@ -155,6 +155,8 @@ import eu.kanade.presentation.category.components.CategoryRenameDialog
 import eu.kanade.presentation.more.formatWatchDuration
 import eu.kanade.presentation.more.computeFolderBytes
 import eu.kanade.presentation.more.copyTextToClipboard
+import tachiyomi.presentation.core.components.material.TabText
+import tachiyomi.presentation.core.util.shouldExpandFAB
 
 @Composable
 fun CategoriesManagerScreen(
@@ -190,12 +192,22 @@ fun CategoriesManagerScreen(
                 Tab(
                     selected = activeType == MediaType.ANIME,
                     onClick = { activeType = MediaType.ANIME },
-                    text = { Text(stringRes("label_anime", "Anime")) },
+                    text = {
+                        TabText(
+                            text = stringRes("label_anime", "Anime"),
+                            badgeCount = if (activeType == MediaType.ANIME) categories.size else null,
+                        )
+                    },
                 )
                 Tab(
                     selected = activeType == MediaType.MANGA,
                     onClick = { activeType = MediaType.MANGA },
-                    text = { Text(stringRes("label_manga", "Manga")) },
+                    text = {
+                        TabText(
+                            text = stringRes("label_manga", "Manga"),
+                            badgeCount = if (activeType == MediaType.MANGA) categories.size else null,
+                        )
+                    },
                 )
             }
         }
@@ -237,6 +249,7 @@ fun CategoriesManagerScreen(
             }
             CategoryFloatingActionButton(
                 onCreate = { showCreateDialog = true },
+                expanded = listState.shouldExpandFAB(),
                 modifier = Modifier.align(Alignment.BottomEnd).padding(24.dp),
             )
         }

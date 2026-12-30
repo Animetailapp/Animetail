@@ -8,9 +8,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import eu.kanade.tachiyomi.ui.player.cast.components.ConnectedCast
 import eu.kanade.tachiyomi.ui.player.cast.direct.ui.CastTransportControls
 import eu.kanade.tachiyomi.ui.player.cast.direct.ui.CastTransportState
+import eu.kanade.tachiyomi.ui.player.cast.direct.ui.StopVideoButton
 
 @Composable
 fun DlnaCastScreen(
@@ -21,16 +21,21 @@ fun DlnaCastScreen(
     onNext: () -> Unit,
     onDisconnect: () -> Unit,
     modifier: Modifier = Modifier,
+    onShowQueue: () -> Unit = {},
+    onMinimize: () -> Unit = {},
+    onStopVideo: (() -> Unit)? = null,
 ) {
     Column(
-        modifier = modifier.fillMaxSize().padding(16.dp),
+        modifier = modifier.fillMaxSize().padding(12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         state.renderer?.let { renderer ->
-            ConnectedCast(
+            DlnaCastTopBar(
                 deviceName = renderer.name,
-                mediaTitle = state.media?.title,
+                queueCount = state.queue.upcoming.size,
+                onShowQueue = onShowQueue,
+                onMinimize = onMinimize,
                 onDisconnect = onDisconnect,
             )
         }
@@ -48,5 +53,11 @@ fun DlnaCastScreen(
             onPlayPause = onPlayPause,
             onNext = onNext,
         )
+        if (onStopVideo != null) {
+            StopVideoButton(
+                enabled = state.renderer != null && state.media != null && !state.busy,
+                onClick = onStopVideo,
+            )
+        }
     }
 }

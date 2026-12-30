@@ -804,19 +804,17 @@ class DownloadManager(
             is ReaderPageData.LocalZip -> {
                 val ext = page.entryName.substringAfterLast('.', "jpg").lowercase(Locale.ROOT)
                 val dest = File(stagingDir, "$baseName.$ext")
-                java.util.zip.ZipFile(page.zipFile).use { zip ->
-                    val entry = zip.getEntry(page.entryName)
-                        ?: throw IOException(
-                            LocaleManager.trOrDefault(
-                                "desktop_err_item_not_found",
-                                "ZIP entry not found: %s",
-                                page.entryName,
-                            ),
-                        )
-                    zip.getInputStream(entry).use { input ->
-                        dest.outputStream().use { output -> input.copyTo(output) }
-                    }
-                }
+                val bytes = com.animetail.desktop.extensions.LocalSources.readLocalArchiveEntryBytes(
+                    page.zipFile,
+                    page.entryName,
+                ) ?: throw IOException(
+                    LocaleManager.trOrDefault(
+                        "desktop_err_item_not_found",
+                        "Archive entry not found: %s",
+                        page.entryName,
+                    ),
+                )
+                dest.writeBytes(bytes)
                 dest.length()
             }
 
