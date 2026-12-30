@@ -1106,6 +1106,11 @@ class PlayerViewModel(
         _paused.update { false }
     }
 
+    /** Follows what mpv says of itself. Setting it again from here would undo a newer change, and so on forever. */
+    fun onPlayerPausedChanged(isPaused: Boolean) {
+        if (!isCasting.value) _paused.update { isPaused }
+    }
+
     fun showControls() {
         if (sheetShown.value != Sheets.None ||
             panelShown.value != Panels.None ||
