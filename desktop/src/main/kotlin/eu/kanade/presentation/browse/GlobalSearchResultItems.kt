@@ -22,7 +22,8 @@ fun GlobalSearchResultItems(
         contentPadding = PaddingValues(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        items(items, key = { "${it.sourceId}_${it.url}" }) { entry ->
+        val uniqueItems = items.distinctBy { "${it.sourceId}_${it.url}" }
+        items(uniqueItems, key = { "${it.sourceId}_${it.url}" }) { entry ->
             GlobalSerachCard(
                 title = entry.title,
                 coverUrl = entry.thumbnailUrl,

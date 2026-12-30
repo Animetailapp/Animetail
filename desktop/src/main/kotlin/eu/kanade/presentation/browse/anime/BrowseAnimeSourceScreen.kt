@@ -706,7 +706,10 @@ fun SourceCatalogScreen(
                         contentPadding = PaddingValues(vertical = 8.dp),
                         modifier = Modifier.fillMaxSize(),
                     ) {
-                        items(displayedItems, key = { "${it.sourceId}_${it.url}" }) { entry ->
+                        items(
+                            displayedItems.distinctBy { "${it.sourceId}_${it.url}" },
+                            key = { "${it.sourceId}_${it.url}" },
+                        ) { entry ->
                             val isFav = Triple(entry.mediaType, entry.sourceId, entry.url) in favoriteKeys
                             if (source.mediaType == MediaType.MANGA) {
                                 BrowseMangaSourceListItem(
@@ -742,7 +745,10 @@ fun SourceCatalogScreen(
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = Modifier.fillMaxSize(),
                     ) {
-                        items(displayedItems, key = { "${it.sourceId}_${it.url}" }) { entry ->
+                        items(
+                            displayedItems.distinctBy { "${it.sourceId}_${it.url}" },
+                            key = { "${it.sourceId}_${it.url}" },
+                        ) { entry ->
                             val isFav = Triple(entry.mediaType, entry.sourceId, entry.url) in favoriteKeys
                             if (source.mediaType == MediaType.MANGA) {
                                 if (displayMode == LibraryDisplayMode.COMPACT_GRID) {
