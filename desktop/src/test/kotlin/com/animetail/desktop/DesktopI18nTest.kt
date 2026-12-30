@@ -322,6 +322,55 @@ class DesktopI18nTest {
     }
 
     @Test
+    fun `spanish desktop fallbacks cover extension download and category labels`() {
+        val en = LocaleManager.forLanguage("en")
+        val es = LocaleManager.forLanguage("es")
+        val keys = listOf(
+            "action_audio_language",
+            "action_web_view",
+            "content_warnings_info",
+            "download_state_queued",
+            "download_summary_queued",
+            "ext_content_warning_mixed",
+            "ext_content_warning_nsfw",
+            "ext_content_warning_safe",
+            "ext_not_loaded_dialog",
+            "extensionStores",
+            "extensionStoresScreen.addStore.title",
+            "extensionStoresScreen.addStoreInput.inputLabel",
+            "extensionStoresScreen.deleteStore.body",
+            "extensionStoresScreen.deleteStore.title",
+            "extensionStoresScreen.emptyLabel",
+            "latest",
+            "player_gesture_seek_indicator",
+            "pref_allowed_content_warnings",
+            "pref_apply_content_warnings_to_installed",
+            "pref_apply_content_warnings_to_installed_summary",
+            "pref_category_extensions",
+            "pref_enable_chapter_name_hash_details",
+            "pref_filter_update_categories_details",
+            "pref_player_torrents_proxy_url_dialog",
+            "refresh_tracker_profile",
+            "secret_categories_unlock_title",
+            "upcoming",
+        )
+        val technicalValues = setOf(
+            "action_web_view",
+            "ext_content_warning_nsfw",
+            "player_gesture_seek_indicator",
+        )
+
+        keys.forEach { key ->
+            if (key in technicalValues) {
+                es.get(key) shouldBe en.get(key)
+            } else {
+                es.get(key) shouldNotBe en.get(key)
+            }
+        }
+        es.get("extensionStoresScreen.deleteStore.body") shouldContain "tienda de extensiones"
+    }
+
+    @Test
     fun `DesktopSettings enum localized labels adapt to active locale`() {
         val en = LocaleManager.forLanguage("en")
         val es = LocaleManager.forLanguage("es")

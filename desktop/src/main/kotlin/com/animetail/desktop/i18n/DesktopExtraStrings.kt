@@ -436,7 +436,7 @@ internal object DesktopExtraStrings {
         put("desktop_cast_status_disconnected", "Disconnected")
     }
 
-    private fun buildEs(): Map<String, String> = buildMap(460) {
+    private fun buildEs(): Map<String, String> = buildMap(487) {
         put("desktop_app_title", "Animetail Desktop")
         put("desktop_clear", "Limpiar")
         put("desktop_apply", "Aplicar")
@@ -837,6 +837,48 @@ internal object DesktopExtraStrings {
         put("pref_theme_cover_based_style_monochrome", "Monocromo")
         put("pref_theme_cover_based_style_fidelity", "Fidelidad")
         put("pref_theme_cover_based_style_content", "Contenido")
+        put("action_audio_language", "Idioma de audio")
+        put("action_web_view", "WebView")
+        put(
+            "content_warnings_info",
+            "Las extensiones instaladas que no se cargan permanecen en la lista sin sus fuentes; las que no has instalado se ocultan. Esto no evita que extensiones no oficiales o marcadas incorrectamente muestren contenido 18+ en la aplicación.",
+        )
+        put("download_state_queued", "En cola")
+        put("download_summary_queued", "%d en cola")
+        put("ext_content_warning_mixed", "Mixto")
+        put("ext_content_warning_nsfw", "18+")
+        put("ext_content_warning_safe", "Seguro")
+        put("ext_not_loaded_dialog", "No se pudo cargar")
+        put("extensionStores", "Tiendas de extensiones")
+        put("extensionStoresScreen.addStore.title", "Añadir tienda de extensiones")
+        put("extensionStoresScreen.addStoreInput.inputLabel", "URL del índice de la tienda")
+        put(
+            "extensionStoresScreen.deleteStore.body",
+            "¿Deseas eliminar la tienda de extensiones \"%1\$s\" (%2\$s)?",
+        )
+        put("extensionStoresScreen.deleteStore.title", "Eliminar tienda de extensiones")
+        put("extensionStoresScreen.emptyLabel", "Todavía no has añadido ninguna tienda de extensiones")
+        put("latest", "Recientes")
+        put("player_gesture_seek_indicator", "%1\$c%2\$s\n[%3\$s]")
+        put("pref_allowed_content_warnings", "Advertencias de contenido permitidas")
+        put("pref_apply_content_warnings_to_installed", "Aplicar también a las extensiones instaladas")
+        put(
+            "pref_apply_content_warnings_to_installed_summary",
+            "Si está desactivado, las extensiones que ya instalaste seguirán cargándose y actualizándose independientemente de su advertencia",
+        )
+        put("pref_category_extensions", "Extensiones")
+        put(
+            "pref_enable_chapter_name_hash_details",
+            "Garantiza que se añada un sufijo hash único a los nombres de los capítulos para evitar conflictos de nombres. Si se desactiva, no se podrán descargar capítulos con nombres idénticos.",
+        )
+        put(
+            "pref_filter_update_categories_details",
+            "Las actualizaciones de las categorías excluidas no se mostrarán aunque también estén en alguna categoría incluida.",
+        )
+        put("pref_player_torrents_proxy_url_dialog", "Admite http, https, socks4, socks4a, socks5 y socks5h")
+        put("refresh_tracker_profile", "Actualizar perfil del tracker")
+        put("secret_categories_unlock_title", "Mostrar categorías secretas")
+        put("upcoming", "Próximamente")
         put("pref_panorama_cover", "Portada panorámica")
         put("pref_panorama_cover_summary", "Mostrar portadas anchas completas sin recortar")
         put("pref_top_align_cover", "Alinear portada arriba")
