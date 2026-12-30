@@ -75,6 +75,11 @@ object HlsPlaylist {
             .toList()
     }
 
+    /** Everything [playlist] lists: variants, segments, keys and init segments. */
+    fun listedUrls(playlist: String, baseUrl: HttpUrl): List<HttpUrl> = buildList {
+        rewrite(playlist, baseUrl) { url, _ -> url.toString().also { add(url) } }
+    }
+
     // Some hosts serve playlists as text/plain or under misleading extensions.
     fun startsLikePlaylist(start: String): Boolean = start.trimStart('\uFEFF').startsWith(HEADER)
 

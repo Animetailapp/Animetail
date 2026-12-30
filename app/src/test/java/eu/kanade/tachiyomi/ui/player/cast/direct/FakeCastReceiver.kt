@@ -18,6 +18,7 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.security.KeyStore
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -64,6 +65,9 @@ class FakeCastReceiver(private val mode: Mode = Mode.RECEIVER) : Closeable {
     /** Whether a load's speed is applied. Some TVs only report it. */
     @Volatile
     var appliesLoadedSpeed = true
+
+    /** The content ids it can't play. */
+    val refusedVideos = CopyOnWriteArraySet<String>()
 
     @Volatile
     var actualSpeed = 1.0
@@ -138,6 +142,14 @@ class FakeCastReceiver(private val mode: Mode = Mode.RECEIVER) : Closeable {
 
             "LOAD" -> {
                 loads += body
+                val contentId = body["media"]?.jsonObject?.get("contentId")?.jsonPrimitive?.content
+                if (contentId in refusedVideos) {
+                    val refusal = buildJsonObject {
+                        put("type", "LOAD_FAILED")
+                        put("requestId", requestId)
+                    }
+                    return send(TRANSPORT_ID, message.sourceId, message.namespace, refusal)
+                }
                 val speed = body["playbackRate"]?.jsonPrimitive?.double ?: 1.0
                 position = body["currentTime"]?.jsonPrimitive?.double ?: 0.0
                 positionAtNs = System.nanoTime()

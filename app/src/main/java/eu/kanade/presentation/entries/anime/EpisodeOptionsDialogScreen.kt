@@ -75,13 +75,13 @@ import dev.zacsweers.metrox.viewmodel.ManualViewModelAssistedFactoryKey
 import dev.zacsweers.metrox.viewmodel.assistedMetroViewModel
 import eu.kanade.presentation.components.AdaptiveSheet
 import eu.kanade.presentation.components.TabbedDialogPaddings
-import eu.kanade.presentation.entries.anime.components.cast.CastSendDialog
-import eu.kanade.presentation.entries.anime.components.cast.rememberCastSendState
 import eu.kanade.tachiyomi.animesource.AnimeSource
 import eu.kanade.tachiyomi.animesource.model.Hoster
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.data.download.anime.videoLabel
+import eu.kanade.tachiyomi.ui.entries.anime.cast.AnimeCastDialogs
+import eu.kanade.tachiyomi.ui.entries.anime.cast.rememberAnimeCastController
 import eu.kanade.tachiyomi.ui.main.MainActivity
 import eu.kanade.tachiyomi.ui.player.cast.CastBackend
 import eu.kanade.tachiyomi.ui.player.cast.CastProgressSync
@@ -153,6 +153,7 @@ fun EpisodeOptionsDialogScreen(
     val selectedHosterVideoIndex by sm.selectedHosterVideoIndex.collectAsState()
     val currentVideo by sm.currentVideo.collectAsState()
     val showAllQualities by sm.showAllQualities.collectAsState()
+    val cast = rememberAnimeCastController()
 
     AdaptiveSheet(onDismissRequest = onDismissRequest) {
         EpisodeOptionsDialog(
@@ -170,9 +171,13 @@ fun EpisodeOptionsDialogScreen(
             onReloadHosters = sm::reloadHostersWithoutCache,
             onClickVideo = sm::onClickVideo,
             getHosterList = sm::getHosterList,
+            onCastVideo = { castAnime, castEpisode, video ->
+                cast.send(castAnime, castEpisode, video, onDispatched = onDismissRequest)
+            },
             onDismissRequest = onDismissRequest,
         )
     }
+    AnimeCastDialogs(cast)
 }
 
 // A hoster that never answers (a stuck extractor, an unsolved challenge) kept the sheet loading.
@@ -514,6 +519,7 @@ fun EpisodeOptionsDialog(
     onReloadHosters: () -> Unit,
     onClickVideo: (Int, Int) -> Unit,
     getHosterList: () -> List<Hoster>?,
+    onCastVideo: (Anime, Episode, Video) -> Unit,
     onDismissRequest: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -561,6 +567,7 @@ fun EpisodeOptionsDialog(
                     onClickHoster = onClickHoster,
                     onClickVideo = onClickVideo,
                     getHosterList = getHosterList,
+                    onCastVideo = onCastVideo,
                     onDismissRequest = onDismissRequest,
                 )
             }
@@ -582,14 +589,13 @@ private fun VideoList(
     onClickHoster: (Int) -> Unit,
     onClickVideo: (Int, Int) -> Unit,
     getHosterList: () -> List<Hoster>?,
+    onCastVideo: (Anime, Episode, Video) -> Unit,
     onDismissRequest: () -> Unit,
 ) {
     val context = LocalContext.current
     val downloadManager = context.appGraph.animeDownloadManager
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
-    val castSendState = rememberCastSendState()
-    CastSendDialog(castSendState)
     val copiedString = stringResource(AYMR.strings.copied_video_link_to_clipboard)
     // Same as the player's qualities sheet, so both list the same hosters.
     val playerPreferences = context.appGraph.playerPreferences
@@ -671,7 +677,7 @@ private fun VideoList(
                     },
                     onCastClicked = {
                         if (context.appGraph.playerPreferences.enableCast().get()) {
-                            castSendState.send(anime, listOf(episode), currentVideo, onDispatched = onDismissRequest)
+                            onCastVideo(anime, episode, currentVideo)
                         } else {
                             context.toast(TLMR.strings.cast_disabled)
                         }

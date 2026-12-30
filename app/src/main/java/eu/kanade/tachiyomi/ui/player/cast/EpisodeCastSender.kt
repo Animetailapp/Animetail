@@ -209,7 +209,7 @@ class EpisodeCastSender(private val context: Context) {
                 sendToGoogleCast(session, mediaInfo, request.currentTime, mode, quiet, reportFailure = !retries)
             }
             if (sent || !retries) return sent
-            request = retryRequest(episodeId) ?: break
+            request = retryRequest(episodeId, mediaInfo.contentId) ?: break
         }
         if (!quiet) context.toast(TLMR.strings.cast_error_loading)
         return false
@@ -220,13 +220,25 @@ class EpisodeCastSender(private val context: Context) {
      * answer 403 by the time a queued episode plays. The first retry asks the same server for a
      * fresh link; the next [MAX_OTHER_SERVERS] go to servers the episode wasn't sent from yet.
      * Null once those ran out or no video was found.
+     *
+     * @param failedUrl the URL the device couldn't play, to tell whether the same server is worth another try.
      */
-    suspend fun retryRequest(episodeId: Long): MediaLoadRequestData? {
+    suspend fun retryRequest(episodeId: Long, failedUrl: String? = null): MediaLoadRequestData? {
+        failedUrl?.let { onVideoFailed(episodeId, it) }
         val retry = nextRetry(episodeId) ?: return null
         val mediaInfo = CastMediaBuilder(
             context,
         ).buildMediaInfo(retry.video, castEpisodeInfo(retry.anime, retry.episode))
         return loadRequest(mediaInfo, startPositionMs(retry.episode))
+    }
+
+    private suspend fun onVideoFailed(episodeId: Long, url: String) {
+        when {
+            codecProbe.isAv1(url) -> CastTriedServers.refuseAv1(episodeId)
+
+            // The same server may hand out the same URL again, and what was stored of it may be damaged.
+            !CastTriedServers.wasRetried(episodeId) -> withIOContext { CastVideoUrl.dropCached(url) }
+        }
     }
 
     /**
@@ -402,7 +414,7 @@ class EpisodeCastSender(private val context: Context) {
         return try {
             val hosters = EpisodeLoader.getHosters(context, episode, anime, source)
                 .sortedByDescending { it.hosterName == preferred }
-            val picked = if (skipsAv1 || checksLinks) {
+            val picked = if (skipsAv1 || checksLinks || CastTriedServers.refusedAv1(episode.id)) {
                 bestCastableVideo(episode.id, source, hosters, excluded)
             } else {
                 HosterLoader.getBestHosterVideo(context, source, hosters) { hoster, listed ->
@@ -419,7 +431,8 @@ class EpisodeCastSender(private val context: Context) {
     }
 
     // Servers are tried in the user's priority order, skipping links the host already refuses.
-    // An AV1 video is only sent when every server offers AV1; the caller then warns about it.
+    // An AV1 video is only sent when every server offers AV1; the caller then warns about it. Once the
+    // device refused the episode in AV1 it isn't sent in that format again.
     // Servers are skipped rather than links: the listed link differs from the resolved one.
     private suspend fun bestCastableVideo(
         episodeId: Long,
@@ -427,6 +440,7 @@ class EpisodeCastSender(private val context: Context) {
         hosters: List<Hoster>,
         triedServers: Set<String>,
     ): Pair<Hoster, Video>? {
+        val refusedAv1 = CastTriedServers.refusedAv1(episodeId)
         val skippedServers = triedServers.toMutableSet()
         var av1Video: Pair<Hoster, Video>? = null
         while (true) {
@@ -436,7 +450,13 @@ class EpisodeCastSender(private val context: Context) {
             val server = CastTriedServers.serverOf(picked.first, picked.second)
             when (codecProbe.probe(picked.second)) {
                 CastVideoProbe.PLAYABLE -> return picked
-                CastVideoProbe.AV1 -> if (skipsAv1) av1Video = av1Video ?: picked else return picked
+
+                CastVideoProbe.AV1 -> when {
+                    refusedAv1 -> CastTriedServers.add(episodeId, server)
+                    skipsAv1 -> av1Video = av1Video ?: picked
+                    else -> return picked
+                }
+
                 CastVideoProbe.BROKEN -> CastTriedServers.add(episodeId, server)
             }
             skippedServers += server

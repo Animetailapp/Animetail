@@ -44,6 +44,9 @@ object CastVideoUrl {
         return proxy.playlistWithAudio(videoUrl, playable.audioTracks, playable.headers ?: source?.headers)
     }
 
+    /** Drops what is stored of a video sent as [proxiedUrl], so sending it again downloads it whole. */
+    fun dropCached(proxiedUrl: String) = VideoCacheProxy.dropCastCached(proxiedUrl)
+
     /** Stops the servers started for casting, once the session ends. */
     @Synchronized
     fun stop(context: Context? = null) {

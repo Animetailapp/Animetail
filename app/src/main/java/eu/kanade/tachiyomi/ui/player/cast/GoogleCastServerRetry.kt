@@ -80,12 +80,13 @@ internal class GoogleCastServerRetry(
 
     private fun onItemFailed(itemId: Int) {
         if (!handledItemIds.add(itemId)) return
-        val episodeId = CastProgressSync.episodeId(mediaOf(itemId)?.customData)
+        val media = mediaOf(itemId)
+        val episodeId = CastProgressSync.episodeId(media?.customData)
         if (episodeId == null || !preferences.castRetryOtherServer().get()) {
             GoogleCastQueueHistory.markFailed(itemId)
             return
         }
-        scope.launch { retry(episodeId, itemId) }
+        scope.launch { retry(episodeId, itemId, media?.contentId) }
     }
 
     private fun mediaOf(itemId: Int): MediaInfo? =
@@ -93,9 +94,9 @@ internal class GoogleCastServerRetry(
             ?: GoogleCastQueueTracker.mediaOf(itemId)
             ?: client.mediaInfo.takeIf { client.mediaStatus?.currentItemId == itemId }
 
-    private suspend fun retry(episodeId: Long, failedItemId: Int) {
+    private suspend fun retry(episodeId: Long, failedItemId: Int, failedUrl: String?) {
         val request = try {
-            sender.retryRequest(episodeId)
+            sender.retryRequest(episodeId, failedUrl)
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             logcat(LogPriority.WARN, e) { "Google Cast: couldn't send episode $episodeId again" }
