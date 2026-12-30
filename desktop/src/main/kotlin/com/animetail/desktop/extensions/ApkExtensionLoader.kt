@@ -119,9 +119,13 @@ class ApkExtensionLoader(private val dexCacheDir: File) {
                 val instance = clazz.getDeclaredConstructor().newInstance()
                 when (instance) {
                     is AnimeSourceFactory -> animeSources.addAll(instance.createSources())
+
                     is AnimeSource -> animeSources.add(instance)
+
                     is SourceFactory -> mangaSources.addAll(instance.createSources())
+
                     is Source -> mangaSources.add(instance)
+
                     else -> error(
                         LocaleManager.trOrDefault(
                             "desktop_ext_incompatible_class",

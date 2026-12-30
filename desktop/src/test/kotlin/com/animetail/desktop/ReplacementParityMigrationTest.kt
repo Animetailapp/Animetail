@@ -81,10 +81,14 @@ class ReplacementParityMigrationTest {
         val mangaEngine = SmartSourceSearchEngine()
         val animeEngine = SmartAnimeSourceSearchEngine()
 
-        val cowboyAnime = MediaEntry(id = 1, mediaType = MediaType.ANIME, sourceId = 20L, url = "/a/1", title = "Cowboy Bebop")
-        val trigunAnime = MediaEntry(id = 2, mediaType = MediaType.ANIME, sourceId = 20L, url = "/a/2", title = "Trigun")
-        val berserkManga = MediaEntry(id = 3, mediaType = MediaType.MANGA, sourceId = 30L, url = "/m/1", title = "Berserk")
-        val claymoreManga = MediaEntry(id = 4, mediaType = MediaType.MANGA, sourceId = 30L, url = "/m/2", title = "Claymore")
+        val cowboyAnime =
+            MediaEntry(id = 1, mediaType = MediaType.ANIME, sourceId = 20L, url = "/a/1", title = "Cowboy Bebop")
+        val trigunAnime =
+            MediaEntry(id = 2, mediaType = MediaType.ANIME, sourceId = 20L, url = "/a/2", title = "Trigun")
+        val berserkManga =
+            MediaEntry(id = 3, mediaType = MediaType.MANGA, sourceId = 30L, url = "/m/1", title = "Berserk")
+        val claymoreManga =
+            MediaEntry(id = 4, mediaType = MediaType.MANGA, sourceId = 30L, url = "/m/2", title = "Claymore")
 
         val regularAnime = animeEngine.searchRegular({ listOf(trigunAnime, cowboyAnime) }, "Cowboy Bebop")
         val regularManga = mangaEngine.searchRegular({ listOf(claymoreManga, berserkManga) }, "Berserk")
@@ -93,11 +97,15 @@ class ReplacementParityMigrationTest {
 
         // Deep search strips bracketed tags like "(TV)" / "[Uncensored]"
         val deepAnime = animeEngine.searchDeep(
-            { query -> if (query.contains("cowboy", ignoreCase = true)) listOf(cowboyAnime, trigunAnime) else emptyList() },
+            { query ->
+                if (query.contains("cowboy", ignoreCase = true)) listOf(cowboyAnime, trigunAnime) else emptyList()
+            },
             "Cowboy Bebop (TV) [1080p]",
         )
         val deepManga = mangaEngine.searchDeep(
-            { query -> if (query.contains("berserk", ignoreCase = true)) listOf(berserkManga, claymoreManga) else emptyList() },
+            { query ->
+                if (query.contains("berserk", ignoreCase = true)) listOf(berserkManga, claymoreManga) else emptyList()
+            },
             "Berserk [Official]",
         )
         assertEquals(cowboyAnime, deepAnime)
@@ -110,11 +118,16 @@ class ReplacementParityMigrationTest {
 
     @Test
     fun animeMigrationListViewModelSearchesSkipsAndMigratesEntriesEndToEnd() = runBlocking {
-        val src1 = MediaEntry(id = 10, mediaType = MediaType.ANIME, sourceId = 1L, url = "/old/1", title = "Steins;Gate")
-        val src2 = MediaEntry(id = 11, mediaType = MediaType.ANIME, sourceId = 1L, url = "/old/2", title = "Missing Show")
-        val src3 = MediaEntry(id = 12, mediaType = MediaType.ANIME, sourceId = 1L, url = "/old/3", title = "Mob Psycho 100")
-        val dst1 = MediaEntry(id = 20, mediaType = MediaType.ANIME, sourceId = 2L, url = "/new/1", title = "Steins;Gate")
-        val dst3 = MediaEntry(id = 22, mediaType = MediaType.ANIME, sourceId = 2L, url = "/new/3", title = "Mob Psycho 100")
+        val src1 =
+            MediaEntry(id = 10, mediaType = MediaType.ANIME, sourceId = 1L, url = "/old/1", title = "Steins;Gate")
+        val src2 =
+            MediaEntry(id = 11, mediaType = MediaType.ANIME, sourceId = 1L, url = "/old/2", title = "Missing Show")
+        val src3 =
+            MediaEntry(id = 12, mediaType = MediaType.ANIME, sourceId = 1L, url = "/old/3", title = "Mob Psycho 100")
+        val dst1 =
+            MediaEntry(id = 20, mediaType = MediaType.ANIME, sourceId = 2L, url = "/new/1", title = "Steins;Gate")
+        val dst3 =
+            MediaEntry(id = 22, mediaType = MediaType.ANIME, sourceId = 2L, url = "/new/3", title = "Mob Psycho 100")
 
         val migrated = mutableListOf<Triple<Long, Long, Boolean>>()
         val vm = AnimeMigrationListViewModel(
@@ -162,9 +175,11 @@ class ReplacementParityMigrationTest {
     @Test
     fun mangaMigrationListViewModelSearchesSkipsAndMigratesEntriesEndToEnd() = runBlocking {
         val src1 = MediaEntry(id = 30, mediaType = MediaType.MANGA, sourceId = 3L, url = "/old/m1", title = "Vagabond")
-        val src2 = MediaEntry(id = 31, mediaType = MediaType.MANGA, sourceId = 3L, url = "/old/m2", title = "Vinland Saga")
+        val src2 =
+            MediaEntry(id = 31, mediaType = MediaType.MANGA, sourceId = 3L, url = "/old/m2", title = "Vinland Saga")
         val dst1 = MediaEntry(id = 40, mediaType = MediaType.MANGA, sourceId = 4L, url = "/new/m1", title = "Vagabond")
-        val dst2 = MediaEntry(id = 41, mediaType = MediaType.MANGA, sourceId = 4L, url = "/new/m2", title = "Vinland Saga")
+        val dst2 =
+            MediaEntry(id = 41, mediaType = MediaType.MANGA, sourceId = 4L, url = "/new/m2", title = "Vinland Saga")
 
         val migrated = mutableListOf<Triple<Long, Long, Boolean>>()
         val vm = MangaMigrationListViewModel(
@@ -183,7 +198,9 @@ class ReplacementParityMigrationTest {
             vm.startSearch(listOf(src1, src2))
             waitUntil { vm.state.value.isMigrationComplete }
 
-            val r1 = vm.state.value.items.first { it.manga.id == 30L }.searchResult.value as? MigratingManga.SearchResult.Success
+            val r1 = vm.state.value.items.first {
+                it.manga.id == 30L
+            }.searchResult.value as? MigratingManga.SearchResult.Success
             assertNotNull(r1)
             assertEquals(dst1.id, r1!!.manga.id)
             assertEquals(100, r1.chapterCount)

@@ -106,27 +106,59 @@ class AndroidSqlDelightMigrationTest {
                         )
                         """.trimIndent(),
                     )
-                    s.execute("CREATE TABLE categories (id INTEGER PRIMARY KEY AUTOINCREMENT, media_type TEXT NOT NULL, name TEXT NOT NULL, sort_order INTEGER DEFAULT 0, flags INTEGER DEFAULT 0, secret INTEGER DEFAULT 0)")
+                    s.execute(
+                        "CREATE TABLE categories (id INTEGER PRIMARY KEY AUTOINCREMENT, media_type TEXT NOT NULL, name TEXT NOT NULL, sort_order INTEGER DEFAULT 0, flags INTEGER DEFAULT 0, secret INTEGER DEFAULT 0)",
+                    )
                     s.execute("CREATE TABLE entry_categories (entry_id INTEGER NOT NULL, category_id INTEGER NOT NULL)")
-                    s.execute("CREATE TABLE history (id INTEGER PRIMARY KEY AUTOINCREMENT, media_type TEXT NOT NULL, entry_id INTEGER NOT NULL, item_id INTEGER NOT NULL, last_read_at INTEGER NOT NULL, read_duration INTEGER DEFAULT 0)")
-                    s.execute("CREATE TABLE tracks (id INTEGER PRIMARY KEY AUTOINCREMENT, media_type TEXT NOT NULL, entry_id INTEGER NOT NULL, tracker_id INTEGER NOT NULL, remote_id INTEGER NOT NULL, library_id INTEGER, title TEXT NOT NULL, progress REAL DEFAULT 0.0, total_count INTEGER DEFAULT 0, status INTEGER DEFAULT 0, score REAL DEFAULT 0.0, remote_url TEXT DEFAULT '', start_date INTEGER DEFAULT 0, finish_date INTEGER DEFAULT 0, is_private INTEGER DEFAULT 0)")
-                    s.execute("CREATE TABLE custom_buttons (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, is_favorite INTEGER DEFAULT 0, sort_index INTEGER DEFAULT 0, content TEXT NOT NULL, on_startup TEXT DEFAULT '', long_press_content TEXT DEFAULT '')")
-                    s.execute("CREATE TABLE extension_repos (id INTEGER PRIMARY KEY AUTOINCREMENT, media_type TEXT NOT NULL, name TEXT NOT NULL, base_url TEXT NOT NULL, index_url TEXT NOT NULL, last_synced_at INTEGER DEFAULT 0, enabled INTEGER DEFAULT 1)")
+                    s.execute(
+                        "CREATE TABLE history (id INTEGER PRIMARY KEY AUTOINCREMENT, media_type TEXT NOT NULL, entry_id INTEGER NOT NULL, item_id INTEGER NOT NULL, last_read_at INTEGER NOT NULL, read_duration INTEGER DEFAULT 0)",
+                    )
+                    s.execute(
+                        "CREATE TABLE tracks (id INTEGER PRIMARY KEY AUTOINCREMENT, media_type TEXT NOT NULL, entry_id INTEGER NOT NULL, tracker_id INTEGER NOT NULL, remote_id INTEGER NOT NULL, library_id INTEGER, title TEXT NOT NULL, progress REAL DEFAULT 0.0, total_count INTEGER DEFAULT 0, status INTEGER DEFAULT 0, score REAL DEFAULT 0.0, remote_url TEXT DEFAULT '', start_date INTEGER DEFAULT 0, finish_date INTEGER DEFAULT 0, is_private INTEGER DEFAULT 0)",
+                    )
+                    s.execute(
+                        "CREATE TABLE custom_buttons (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, is_favorite INTEGER DEFAULT 0, sort_index INTEGER DEFAULT 0, content TEXT NOT NULL, on_startup TEXT DEFAULT '', long_press_content TEXT DEFAULT '')",
+                    )
+                    s.execute(
+                        "CREATE TABLE extension_repos (id INTEGER PRIMARY KEY AUTOINCREMENT, media_type TEXT NOT NULL, name TEXT NOT NULL, base_url TEXT NOT NULL, index_url TEXT NOT NULL, last_synced_at INTEGER DEFAULT 0, enabled INTEGER DEFAULT 1)",
+                    )
 
-                    s.execute("INSERT INTO media_entries (id, media_type, source_id, url, title, author, genres_json, favorite, notes, date_added) VALUES (1, 'ANIME', 100, '/anime/cowboy-bebop', 'Cowboy Bebop', 'Shinichiro Watanabe', '[\"Action\",\"Sci-Fi\"]', 1, 'Classic', 1700000000000)")
-                    s.execute("INSERT INTO media_entries (id, media_type, source_id, url, title, author, genres_json, favorite, notes, date_added) VALUES (2, 'MANGA', 200, '/manga/berserk', 'Berserk', 'Kentaro Miura', '[\"Seinen\",\"Dark Fantasy\"]', 1, 'Masterpiece', 1700000001000)")
-                    s.execute("INSERT INTO episodes (id, anime_id, url, name, episode_number, seen) VALUES (10, 1, '/ep/1', 'Asteroid Blues', 1.0, 1)")
-                    s.execute("INSERT INTO episodes (id, anime_id, url, name, episode_number, seen) VALUES (11, 1, '/ep/2', 'Stray Dog Strut', 2.0, 0)")
-                    s.execute("INSERT INTO chapters (id, manga_id, url, name, chapter_number, read) VALUES (20, 2, '/ch/1', 'The Black Swordsman', 1.0, 1)")
-                    s.execute("INSERT INTO categories (id, media_type, name, sort_order) VALUES (1, 'ANIME', 'Favorites', 0)")
-                    s.execute("INSERT INTO categories (id, media_type, name, sort_order) VALUES (2, 'MANGA', 'Reading', 0)")
+                    s.execute(
+                        "INSERT INTO media_entries (id, media_type, source_id, url, title, author, genres_json, favorite, notes, date_added) VALUES (1, 'ANIME', 100, '/anime/cowboy-bebop', 'Cowboy Bebop', 'Shinichiro Watanabe', '[\"Action\",\"Sci-Fi\"]', 1, 'Classic', 1700000000000)",
+                    )
+                    s.execute(
+                        "INSERT INTO media_entries (id, media_type, source_id, url, title, author, genres_json, favorite, notes, date_added) VALUES (2, 'MANGA', 200, '/manga/berserk', 'Berserk', 'Kentaro Miura', '[\"Seinen\",\"Dark Fantasy\"]', 1, 'Masterpiece', 1700000001000)",
+                    )
+                    s.execute(
+                        "INSERT INTO episodes (id, anime_id, url, name, episode_number, seen) VALUES (10, 1, '/ep/1', 'Asteroid Blues', 1.0, 1)",
+                    )
+                    s.execute(
+                        "INSERT INTO episodes (id, anime_id, url, name, episode_number, seen) VALUES (11, 1, '/ep/2', 'Stray Dog Strut', 2.0, 0)",
+                    )
+                    s.execute(
+                        "INSERT INTO chapters (id, manga_id, url, name, chapter_number, read) VALUES (20, 2, '/ch/1', 'The Black Swordsman', 1.0, 1)",
+                    )
+                    s.execute(
+                        "INSERT INTO categories (id, media_type, name, sort_order) VALUES (1, 'ANIME', 'Favorites', 0)",
+                    )
+                    s.execute(
+                        "INSERT INTO categories (id, media_type, name, sort_order) VALUES (2, 'MANGA', 'Reading', 0)",
+                    )
                     s.execute("INSERT INTO entry_categories (entry_id, category_id) VALUES (1, 1)")
                     s.execute("INSERT INTO entry_categories (entry_id, category_id) VALUES (2, 2)")
-                    s.execute("INSERT INTO history (media_type, entry_id, item_id, last_read_at) VALUES ('ANIME', 1, 10, 1700000100000)")
-                    s.execute("INSERT INTO history (media_type, entry_id, item_id, last_read_at) VALUES ('MANGA', 2, 20, 1700000200000)")
-                    s.execute("INSERT INTO tracks (media_type, entry_id, tracker_id, remote_id, title, progress, total_count, status, score) VALUES ('ANIME', 1, 1, 12345, 'Cowboy Bebop', 1.0, 26, 1, 9.5)")
+                    s.execute(
+                        "INSERT INTO history (media_type, entry_id, item_id, last_read_at) VALUES ('ANIME', 1, 10, 1700000100000)",
+                    )
+                    s.execute(
+                        "INSERT INTO history (media_type, entry_id, item_id, last_read_at) VALUES ('MANGA', 2, 20, 1700000200000)",
+                    )
+                    s.execute(
+                        "INSERT INTO tracks (media_type, entry_id, tracker_id, remote_id, title, progress, total_count, status, score) VALUES ('ANIME', 1, 1, 12345, 'Cowboy Bebop', 1.0, 26, 1, 9.5)",
+                    )
                     s.execute("INSERT INTO custom_buttons (name, content) VALUES ('Skip OP', 'seek 85')")
-                    s.execute("INSERT INTO extension_repos (media_type, name, base_url, index_url) VALUES ('MANGA', 'Keiyoushi', 'https://keiyoushi.example', 'https://keiyoushi.example/index.json')")
+                    s.execute(
+                        "INSERT INTO extension_repos (media_type, name, base_url, index_url) VALUES ('MANGA', 'Keiyoushi', 'https://keiyoushi.example', 'https://keiyoushi.example/index.json')",
+                    )
                 }
             }
 
@@ -181,7 +213,9 @@ class AndroidSqlDelightMigrationTest {
                     // 4. Verify SQLite file really contains Android's native schema version & tables
                     DriverManager.getConnection("jdbc:sqlite:${store.animeDbFile.absolutePath}").use { c ->
                         c.createStatement().use { s ->
-                            s.executeQuery("SELECT name FROM sqlite_master WHERE type='table' AND name='animes'").use { rs ->
+                            s.executeQuery(
+                                "SELECT name FROM sqlite_master WHERE type='table' AND name='animes'",
+                            ).use { rs ->
                                 assertTrue(rs.next(), "Expected Android animes table in tachiyomi.animedb")
                             }
                         }
@@ -213,7 +247,13 @@ class AndroidSqlDelightMigrationTest {
                         ),
                     )
                     db.setFavorite(MediaType.ANIME, 10L, "/anime/frieren", true, System.currentTimeMillis())
-                    db.updateEntryNotes(MediaType.ANIME, 10L, "/anime/frieren", "Updated live note", System.currentTimeMillis())
+                    db.updateEntryNotes(
+                        MediaType.ANIME,
+                        10L,
+                        "/anime/frieren",
+                        "Updated live note",
+                        System.currentTimeMillis(),
+                    )
                     db.updateEntryAudioLanguage(10L, "/anime/frieren", "ja")
                     extras.upsertEntryExtras(
                         EntryExtrasRecord(
@@ -370,7 +410,9 @@ class AndroidSqlDelightMigrationTest {
                     // 8. Verify directly via raw JDBC on tachiyomi.animedb & tachiyomi.db
                     DriverManager.getConnection("jdbc:sqlite:${db.animeDbFile.absolutePath}").use { c ->
                         c.createStatement().use { s ->
-                            s.executeQuery("SELECT COUNT(*) FROM animes WHERE title='Frieren' AND favorite=1").use { rs ->
+                            s.executeQuery(
+                                "SELECT COUNT(*) FROM animes WHERE title='Frieren' AND favorite=1",
+                            ).use { rs ->
                                 assertTrue(rs.next() && rs.getInt(1) == 1)
                             }
                         }

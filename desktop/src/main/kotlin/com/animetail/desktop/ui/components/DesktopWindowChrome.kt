@@ -305,7 +305,7 @@ private interface EnumChildProc : StdCallLibrary.StdCallCallback {
 }
 
 // JNA method names must match the Windows API exports.
-// ktlint-disable function-naming
+@Suppress("FunctionName")
 private interface User32Api : StdCallLibrary {
     fun SetWindowLongPtrW(hWnd: Pointer, nIndex: Int, dwNewLong: WinWndProc): WinPtrInt
     fun SetWindowLongPtrW(hWnd: Pointer, nIndex: Int, dwNewLong: Pointer): WinPtrInt
@@ -345,6 +345,7 @@ private interface User32Api : StdCallLibrary {
     fun TrackMouseEvent(lpEventTrack: WinTrackMouseEvent): Boolean
 }
 
+@Suppress("FunctionName")
 private interface DwmApi : StdCallLibrary {
     fun DwmSetWindowAttribute(
         hwnd: Pointer,
@@ -358,7 +359,6 @@ private interface DwmApi : StdCallLibrary {
         pMarInset: DwmMargins,
     ): Int
 }
-// ktlint-enable function-naming
 
 private val isWindowsOs: Boolean by lazy {
     System.getProperty("os.name").orEmpty().lowercase().contains("win")
@@ -1438,7 +1438,11 @@ private fun DesktopCustomTitleBar(
                         },
                     )
                     TitleBarActionButton(
-                        icon = if (alwaysOnTop) MaterialSymbols.RoundedFilled.PushPin else MaterialSymbols.RoundedFilled.PushPin,
+                        icon = if (alwaysOnTop) {
+                            MaterialSymbols.RoundedFilled.PushPin
+                        } else {
+                            MaterialSymbols.RoundedFilled.PushPin
+                        },
                         tooltip = pinLabel,
                         active = alwaysOnTop,
                         modifier = Modifier.titleBarInteractiveBounds("pin", hitTestState),
@@ -1737,16 +1741,56 @@ private fun BoxScope.UndecoratedWindowResizeHandles(window: Frame) {
     val topRightCornerSize = 6.dp
 
     // Edges
-    ResizeHandle(window, ResizeEdge.LEFT, Cursor.W_RESIZE_CURSOR, Modifier.align(Alignment.CenterStart).fillMaxHeight().width(edgeSize))
-    ResizeHandle(window, ResizeEdge.RIGHT, Cursor.E_RESIZE_CURSOR, Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(edgeSize))
-    ResizeHandle(window, ResizeEdge.TOP, Cursor.N_RESIZE_CURSOR, Modifier.align(Alignment.TopCenter).fillMaxWidth().height(topEdgeSize))
-    ResizeHandle(window, ResizeEdge.BOTTOM, Cursor.S_RESIZE_CURSOR, Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(edgeSize))
+    ResizeHandle(
+        window,
+        ResizeEdge.LEFT,
+        Cursor.W_RESIZE_CURSOR,
+        Modifier.align(Alignment.CenterStart).fillMaxHeight().width(edgeSize),
+    )
+    ResizeHandle(
+        window,
+        ResizeEdge.RIGHT,
+        Cursor.E_RESIZE_CURSOR,
+        Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(edgeSize),
+    )
+    ResizeHandle(
+        window,
+        ResizeEdge.TOP,
+        Cursor.N_RESIZE_CURSOR,
+        Modifier.align(Alignment.TopCenter).fillMaxWidth().height(topEdgeSize),
+    )
+    ResizeHandle(
+        window,
+        ResizeEdge.BOTTOM,
+        Cursor.S_RESIZE_CURSOR,
+        Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(edgeSize),
+    )
 
     // Corners (above edges)
-    ResizeHandle(window, ResizeEdge.TOP_LEFT, Cursor.NW_RESIZE_CURSOR, Modifier.align(Alignment.TopStart).size(cornerSize))
-    ResizeHandle(window, ResizeEdge.TOP_RIGHT, Cursor.NE_RESIZE_CURSOR, Modifier.align(Alignment.TopEnd).size(topRightCornerSize))
-    ResizeHandle(window, ResizeEdge.BOTTOM_LEFT, Cursor.SW_RESIZE_CURSOR, Modifier.align(Alignment.BottomStart).size(cornerSize))
-    ResizeHandle(window, ResizeEdge.BOTTOM_RIGHT, Cursor.SE_RESIZE_CURSOR, Modifier.align(Alignment.BottomEnd).size(cornerSize))
+    ResizeHandle(
+        window,
+        ResizeEdge.TOP_LEFT,
+        Cursor.NW_RESIZE_CURSOR,
+        Modifier.align(Alignment.TopStart).size(cornerSize),
+    )
+    ResizeHandle(
+        window,
+        ResizeEdge.TOP_RIGHT,
+        Cursor.NE_RESIZE_CURSOR,
+        Modifier.align(Alignment.TopEnd).size(topRightCornerSize),
+    )
+    ResizeHandle(
+        window,
+        ResizeEdge.BOTTOM_LEFT,
+        Cursor.SW_RESIZE_CURSOR,
+        Modifier.align(Alignment.BottomStart).size(cornerSize),
+    )
+    ResizeHandle(
+        window,
+        ResizeEdge.BOTTOM_RIGHT,
+        Cursor.SE_RESIZE_CURSOR,
+        Modifier.align(Alignment.BottomEnd).size(cornerSize),
+    )
 }
 
 @Composable

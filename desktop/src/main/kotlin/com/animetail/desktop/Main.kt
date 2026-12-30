@@ -58,7 +58,6 @@ import com.animetail.desktop.ui.theme.AnimetailTheme
 import eu.kanade.presentation.crash.CrashScreen
 import eu.kanade.presentation.util.formattedMessage
 import eu.kanade.tachiyomi.crash.GlobalExceptionHandler
-import eu.kanade.tachiyomi.ui.base.delegate.ThemingDelegateImpl
 import eu.kanade.tachiyomi.data.coil.AnimeCoverKeyer
 import eu.kanade.tachiyomi.data.coil.AnimeImageFetcher
 import eu.kanade.tachiyomi.data.coil.BufferedSourceFetcher
@@ -68,6 +67,7 @@ import eu.kanade.tachiyomi.data.coil.ExtensionIconFetcher
 import eu.kanade.tachiyomi.data.coil.MangaCoverFetcher
 import eu.kanade.tachiyomi.data.coil.MangaCoverKeyer
 import eu.kanade.tachiyomi.network.NetworkHelper
+import eu.kanade.tachiyomi.ui.base.delegate.ThemingDelegateImpl
 import eu.kanade.tachiyomi.ui.deeplink.anime.DeepLinkAnimeActivity
 import eu.kanade.tachiyomi.ui.deeplink.manga.DeepLinkMangaActivity
 import kotlinx.coroutines.delay

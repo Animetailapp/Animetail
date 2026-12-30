@@ -555,7 +555,8 @@ class AndroidSqlDelightStore(
 
         migrationMarkerFile.writeText(
             "migrated=true\nanime=$animeCount\nepisodes=$episodeCount\nmanga=$mangaCount\nchapters=$chapterCount\n" +
-                "categories=$categoryCount\nhistory=$historyCount\ntracks=$trackCount\ncustom_buttons=$customButtonCount\nrepos=$repoCount\n",
+                "categories=$categoryCount\nhistory=$historyCount\ntracks=$trackCount\n" +
+                    "custom_buttons=$customButtonCount\nrepos=$repoCount\n",
         )
 
         return SqlDelightMigrationReport(
@@ -1018,7 +1019,11 @@ class AndroidSqlDelightStore(
                     mangaDatabase.chapterQueries.update(
                         userRead = if (ch.read) true else null,
                         userBookmark = if (ch.bookmark) true else null,
-                        userLastPageRead = if (ch.lastPageRead > existing.user_last_page_read) ch.lastPageRead else null,
+                        userLastPageRead = if (ch.lastPageRead > existing.user_last_page_read) {
+                            ch.lastPageRead
+                        } else {
+                            null
+                        },
                         stateDateFetch = null,
                         userDateUploadOverride = if (ch.dateUploadOverride > 0L) ch.dateUploadOverride else null,
                         id = existing.id,
@@ -2110,7 +2115,11 @@ class AndroidSqlDelightStore(
         triggerRefresh()
     }
 
-    fun upsertEpisodesByAnimeId(animeId: Long, episodes: List<EpisodeItem>, now: Long = System.currentTimeMillis()): List<Episodes> {
+    fun upsertEpisodesByAnimeId(
+        animeId: Long,
+        episodes: List<EpisodeItem>,
+        now: Long = System.currentTimeMillis(),
+    ): List<Episodes> {
         animeDatabase.episodesQueries.transaction {
             episodes.forEach { ep ->
                 val existing = animeDatabase.episodesQueries
@@ -2231,7 +2240,11 @@ class AndroidSqlDelightStore(
     fun getRecentEpisodeReleases(since: Long, now: Long = System.currentTimeMillis()) =
         animeDatabase.episodesQueries.getRecentReleasesOfLibrary(since, now).executeAsList()
 
-    fun upsertChaptersByMangaId(mangaId: Long, chapters: List<ChapterItem>, now: Long = System.currentTimeMillis()): List<Chapter> {
+    fun upsertChaptersByMangaId(
+        mangaId: Long,
+        chapters: List<ChapterItem>,
+        now: Long = System.currentTimeMillis(),
+    ): List<Chapter> {
         mangaDatabase.chapterQueries.transaction {
             chapters.forEach { ch ->
                 val existing = mangaDatabase.chapterQueries
@@ -2250,7 +2263,11 @@ class AndroidSqlDelightStore(
                     mangaDatabase.chapterQueries.update(
                         userRead = if (ch.read) true else null,
                         userBookmark = if (ch.bookmark) true else null,
-                        userLastPageRead = if (ch.lastPageRead > existing.user_last_page_read) ch.lastPageRead else null,
+                        userLastPageRead = if (ch.lastPageRead > existing.user_last_page_read) {
+                            ch.lastPageRead
+                        } else {
+                            null
+                        },
                         stateDateFetch = null,
                         userDateUploadOverride = if (ch.dateUploadOverride > 0L) ch.dateUploadOverride else null,
                         id = existing.id,
@@ -2558,7 +2575,8 @@ class AndroidSqlDelightStore(
                             entryTitle = extras?.customTitle?.takeIf { it.isNotBlank() } ?: anime.title,
                             itemName = ep.name,
                             thumbnailUrl = extras?.customCoverPath?.takeIf { it.isNotBlank() } ?: anime.thumbnail_url,
-                            backgroundUrl = extras?.customBackgroundPath?.takeIf { it.isNotBlank() } ?: anime.background_url,
+                            backgroundUrl = extras?.customBackgroundPath?.takeIf { it.isNotBlank() }
+                                ?: anime.background_url,
                             sourceId = anime.source,
                             lastReadAt = ts,
                             progressCurrent = ep.last_second_seen,
@@ -2656,7 +2674,11 @@ class AndroidSqlDelightStore(
                         completed = ch.user_read,
                         bookmark = ch.user_bookmark,
                         dateFetch = ch.state_date_fetch,
-                        dateUpload = if (ch.user_date_upload_override > 0L) ch.user_date_upload_override else ch.remote_date_upload,
+                        dateUpload = if (ch.user_date_upload_override > 0L) {
+                            ch.user_date_upload_override
+                        } else {
+                            ch.remote_date_upload
+                        },
                         lastSecondOrPage = ch.user_last_page_read,
                         totalSeconds = 0L,
                         scanlator = ch.remote_scanlator,

@@ -3,8 +3,6 @@ package com.animetail.desktop
 import com.animetail.desktop.core.InjektBootstrap
 import com.animetail.desktop.i18n.LocaleManager
 import com.animetail.desktop.track.MyAnimeListService
-import eu.kanade.presentation.more.formatBytes as moreFormatBytes
-import eu.kanade.presentation.more.settings.screen.formatBytes as settingsFormatBytes
 import eu.kanade.tachiyomi.util.defaultJson
 import eu.kanade.tachiyomi.util.lang.htmlDecode
 import kotlinx.serialization.Serializable
@@ -26,6 +24,8 @@ import java.time.Instant
 import java.time.ZoneId
 import java.util.Base64
 import java.util.Locale
+import eu.kanade.presentation.more.formatBytes as moreFormatBytes
+import eu.kanade.presentation.more.settings.screen.formatBytes as settingsFormatBytes
 
 /**
  * Mandate 3 parity checks comparing Group 4A/4B replacements ("B") against Android semantics.

@@ -1,6 +1,7 @@
 package com.animetail.desktop
 
 import androidx.compose.ui.graphics.Color
+import aniyomi.core.common.torrent.DisabledTorrServerException
 import com.animetail.desktop.core.AppSettings
 import com.animetail.desktop.core.ThemeStyle
 import com.animetail.desktop.data.HistoryItem
@@ -9,7 +10,6 @@ import com.animetail.desktop.i18n.LocaleManager
 import com.animetail.desktop.player.CastQueueItem
 import com.animetail.desktop.ui.components.formatDuration
 import com.animetail.desktop.ui.theme.generateSeedColorScheme
-import aniyomi.core.common.torrent.DisabledTorrServerException
 import eu.kanade.presentation.entries.anime.components.cast.CastSendState
 import eu.kanade.presentation.history.anime.AnimeHistoryUiState
 import eu.kanade.presentation.history.anime.HistoryDayGroup
@@ -118,7 +118,11 @@ class ReplacementParityWidgetsScreensTest {
             assertEquals(expectedDark.background, androidScheme.darkScheme.background)
             assertEquals(expectedDark.surface, androidScheme.darkScheme.surface)
 
-            val compatLight = CustomCompatColorScheme.generateColorSchemeFromSeed(seedColor, dark = false, style = style)
+            val compatLight = CustomCompatColorScheme.generateColorSchemeFromSeed(
+                seedColor,
+                dark = false,
+                style = style,
+            )
             assertEquals(expectedLight.primary, compatLight.primary)
         }
     }
@@ -173,18 +177,30 @@ class ReplacementParityWidgetsScreensTest {
         val enStrings = LocaleManager.forLanguage("en")
         val esStrings = LocaleManager.forLanguage("es")
         val enRel = AppSettings(
-            appExtra = com.animetail.desktop.core.AppExtraSettings(dateFormat = "yyyy-MM-dd", relativeTimestamps = true),
+            appExtra = com.animetail.desktop.core.AppExtraSettings(
+                dateFormat = "yyyy-MM-dd",
+                relativeTimestamps = true,
+            ),
         )
         val enAbs = AppSettings(
-            appExtra = com.animetail.desktop.core.AppExtraSettings(dateFormat = "yyyy-MM-dd", relativeTimestamps = false),
+            appExtra = com.animetail.desktop.core.AppExtraSettings(
+                dateFormat = "yyyy-MM-dd",
+                relativeTimestamps = false,
+            ),
         )
         assertEquals("Today", enStrings.formatRelativeDate(todayMillis, enRel.dateFormat, enRel.relativeTimestamps))
-        assertEquals("2025-03-14", enStrings.formatRelativeDate(fixedMillis, enAbs.dateFormat, enAbs.relativeTimestamps))
+        assertEquals(
+            "2025-03-14",
+            enStrings.formatRelativeDate(fixedMillis, enAbs.dateFormat, enAbs.relativeTimestamps),
+        )
 
         val esToday = esStrings.formatRelativeDate(todayMillis, enRel.dateFormat, enRel.relativeTimestamps)
         assertNotEquals("Today", esToday)
         assertTrue(esToday.isNotBlank())
-        assertEquals("2025-03-14", esStrings.formatRelativeDate(fixedMillis, enAbs.dateFormat, enAbs.relativeTimestamps))
+        assertEquals(
+            "2025-03-14",
+            esStrings.formatRelativeDate(fixedMillis, enAbs.dateFormat, enAbs.relativeTimestamps),
+        )
     }
 
     @Test

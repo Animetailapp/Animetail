@@ -138,7 +138,10 @@ object LocalMangaArchiveReader {
 
     private fun readZipEntry(file: File, normalizedTarget: String): ByteArray? = ZipFile(file).use { zip ->
         val direct = zip.getEntry(normalizedTarget)
-            ?: zip.entries().asSequence().firstOrNull { !it.isDirectory && normalizeEntryName(it.name) == normalizedTarget }
+            ?: zip.entries().asSequence().firstOrNull {
+                !it.isDirectory &&
+                    normalizeEntryName(it.name) == normalizedTarget
+            }
             ?: return@use null
         zip.getInputStream(direct).use { it.readBytes() }
     }

@@ -160,10 +160,12 @@ class LanStreamRelay(
             val uri = session.uri.orEmpty()
             val video = when {
                 uri == "/stream" || uri == "/" -> primaryTokenProvider()?.let { routes[it] }
+
                 uri.startsWith("/stream/") -> {
                     val token = uri.removePrefix("/stream/").substringBefore('/')
                     routes[token]
                 }
+
                 else -> null
             } ?: return newFixedLengthResponse(Response.Status.NOT_FOUND, MIME_PLAINTEXT, "Not found")
             val url = video.videoUrl

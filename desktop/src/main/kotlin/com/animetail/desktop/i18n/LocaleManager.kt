@@ -182,8 +182,11 @@ class DesktopStrings(
         internal fun buildTimeFormatter(timeFormat: String, locale: Locale): DateTimeFormatter {
             return when (timeFormat.trim().lowercase(Locale.ROOT)) {
                 "12h" -> DateTimeFormatter.ofPattern("h:mm a", locale)
+
                 "24h" -> DateTimeFormatter.ofPattern("HH:mm", locale)
+
                 "", "system", "default" -> DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale)
+
                 else -> runCatching {
                     DateTimeFormatter.ofPattern(timeFormat, locale)
                 }.getOrElse {

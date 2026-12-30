@@ -448,7 +448,10 @@ class PlayerHelpersTest {
             trackers = "udp://tracker.opentrackr.org:1337/announce",
         )
         tCfg.isValidProxyUrl() shouldBe true
-        TorrentStreamService.appendTrackersToMagnet("magnet:?xt=urn:btih:ABC", tCfg.parsedTrackers()) shouldContain "&tr="
+        TorrentStreamService.appendTrackersToMagnet(
+            "magnet:?xt=urn:btih:ABC",
+            tCfg.parsedTrackers(),
+        ) shouldContain "&tr="
 
         // VideoCacheManager clear
         val cacheDir = VideoCacheManager.cacheDir(tempDir.toFile()).apply { mkdirs() }
@@ -462,7 +465,9 @@ class PlayerHelpersTest {
     }
 
     @Test
-    fun `Phase 2 persistence, multi-stream relay, TorrServer settings, and 8 ported Android utils`(@TempDir tempDir: Path) {
+    fun `Phase 2 persistence, multi-stream relay, TorrServer settings, and 8 ported Android utils`(
+        @TempDir tempDir: Path,
+    ) {
         val root = tempDir.toFile()
 
         // 1. LastVideoMemory & PlayerSessionMemory disk persistence
@@ -601,7 +606,8 @@ class PlayerHelpersTest {
         val loadJson = CastV2Protocol.load(
             requestId = 9,
             sessionId = "s1",
-            loadRequest = """{"media":{"contentId":"http://192.168.1.2:8080/stream/abc","metadata":{"title":"Ep 1"},"customData":{"episodeId":101}}}""",
+            loadRequest = "{\"media\":{\"contentId\":\"http://192.168.1.2:8080/stream/abc\"," +
+                "\"metadata\":{\"title\":\"Ep 1\"},\"customData\":{\"episodeId\":101}}}",
             playbackRate = 1.25,
             startSeconds = 45.0,
         )

@@ -703,10 +703,12 @@ class SyncYomiClient(
                         "desktop_sync_completed_both",
                         "Sync completed (downloaded and uploaded).",
                     )
+
                     pushed -> LocaleManager.trOrDefault(
                         "desktop_sync_completed_push",
                         "Library uploaded to SyncYomi successfully.",
                     )
+
                     else -> LocaleManager.trOrDefault("desktop_sync_completed", "Sync completed.")
                 }
                 SyncResult(pulled = pulled, pushed = pushed, message = message)

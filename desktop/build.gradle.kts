@@ -409,24 +409,14 @@ val domainPureJvm = objects.sourceDirectorySet("domainPureJvm", "Android domain 
         "tachiyomi/domain/updates/manga/model/MangaUpdatesWithRelations.kt",
         "tachiyomi/domain/updates/manga/repository/MangaUpdatesRepository.kt",
         "tachiyomi/domain/updates/service/UpdatesPreferences.kt",
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
+
     )
 }
 
-val coreCommonPureJvm = objects.sourceDirectorySet("coreCommonPureJvm", "Android core:common pure-JVM reused sources").apply {
+val coreCommonPureJvm = objects.sourceDirectorySet(
+    "coreCommonPureJvm",
+    "Android core:common pure-JVM reused sources",
+).apply {
     srcDir(layout.projectDirectory.dir("../core/common/src/main/java"))
     include(
         "aniyomi/core/common/torrent/DisabledTorrServerException.kt",
@@ -460,24 +450,14 @@ val coreCommonPureJvm = objects.sourceDirectorySet("coreCommonPureJvm", "Android
         "tachiyomi/core/common/util/lang/RxCoroutineBridge.kt",
         "tachiyomi/core/common/util/lang/SortUtil.kt",
         "tachiyomi/core/common/util/system/LogcatExtensions.kt",
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
+
     )
 }
 
-val coreCommonKotlinPureJvm = objects.sourceDirectorySet("coreCommonKotlinPureJvm", "Android core:common kotlin pure-JVM reused sources").apply {
+val coreCommonKotlinPureJvm = objects.sourceDirectorySet(
+    "coreCommonKotlinPureJvm",
+    "Android core:common kotlin pure-JVM reused sources",
+).apply {
     srcDir(layout.projectDirectory.dir("../core/common/src/main/kotlin"))
     include(
         "mihon/core/common/FeatureFlags.kt",
@@ -486,7 +466,10 @@ val coreCommonKotlinPureJvm = objects.sourceDirectorySet("coreCommonKotlinPureJv
     )
 }
 
-val coreMetroPureJvm = objects.sourceDirectorySet("coreMetroPureJvm", "Android core:metro pure-JVM reused sources").apply {
+val coreMetroPureJvm = objects.sourceDirectorySet(
+    "coreMetroPureJvm",
+    "Android core:metro pure-JVM reused sources",
+).apply {
     srcDir(layout.projectDirectory.dir("../core/metro/src/main/kotlin"))
     include(
         "mihon/core/metro/AppCoroutineScope.kt",
@@ -528,14 +511,20 @@ val dataPureJvm = objects.sourceDirectorySet("dataPureJvm", "Android data pure-J
     )
 }
 
-val sourceApiPureJvm = objects.sourceDirectorySet("sourceApiPureJvm", "Android source-api pure-JVM reused sources").apply {
+val sourceApiPureJvm = objects.sourceDirectorySet(
+    "sourceApiPureJvm",
+    "Android source-api pure-JVM reused sources",
+).apply {
     srcDir(layout.projectDirectory.dir("../source-api/src/main/kotlin"))
     include(
         "eu/kanade/tachiyomi/animesource/PreferenceScreen.kt",
     )
 }
 
-val presentationCorePureJvm = objects.sourceDirectorySet("presentationCorePureJvm", "Android presentation-core pure-Compose reused sources").apply {
+val presentationCorePureJvm = objects.sourceDirectorySet(
+    "presentationCorePureJvm",
+    "Android presentation-core pure-Compose reused sources",
+).apply {
     srcDir(layout.projectDirectory.dir("../presentation-core/src/main/java"))
     include(
         "tachiyomi/presentation/core/components/ActionButton.kt",
@@ -814,22 +803,7 @@ val appPureJvm = objects.sourceDirectorySet("appPureJvm", "Android app pure-JVM/
         "mihon/domain/source/models/RemoteAnimeSeasonUpdate.kt",
         "mihon/feature/common/utils/MigrationFlag.kt",
         "mihon/feature/library/QueryNodeExtensions.kt",
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
+
     )
 }
 
@@ -946,7 +920,15 @@ compose.desktop {
             packageVersion = "0.21.2"
             description = "Animetail Desktop — Anime & Manga player and reader"
             vendor = "Animetail"
-            modules("java.sql", "java.naming", "java.instrument", "java.management", "java.net.http", "jdk.unsupported", "jdk.zipfs")
+            modules(
+                "java.sql",
+                "java.naming",
+                "java.instrument",
+                "java.management",
+                "java.net.http",
+                "jdk.unsupported",
+                "jdk.zipfs",
+            )
 
             windows {
                 menuGroup = "Animetail"

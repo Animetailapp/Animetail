@@ -218,14 +218,28 @@ class ReplacementParityCastTest {
         directCtrl.choosePlaybackSpeed(1.5f)
         assertEquals(1.5f, directCtrl.playbackSpeed.current)
         directCtrl.playNow(
-            DirectCastItem(id = 1, loadRequest = "{}", title = "Show", subtitle = "Ep 1", imageUrl = null, episodeId = 101L),
+            DirectCastItem(
+                id = 1,
+                loadRequest = "{}",
+                title = "Show",
+                subtitle = "Ep 1",
+                imageUrl = null,
+                episodeId = 101L,
+            ),
         )
         // First item replaces null -> resets to 1.0f when rememberSpeed is false
         assertEquals(1.0f, directCtrl.playbackSpeed.current)
         rememberDirectSpeed = true
         directCtrl.choosePlaybackSpeed(1.75f)
         directCtrl.playNow(
-            DirectCastItem(id = 2, loadRequest = "{}", title = "Show", subtitle = "Ep 2", imageUrl = null, episodeId = 102L),
+            DirectCastItem(
+                id = 2,
+                loadRequest = "{}",
+                title = "Show",
+                subtitle = "Ep 2",
+                imageUrl = null,
+                episodeId = 102L,
+            ),
         )
         assertEquals(1.75f, directCtrl.playbackSpeed.current)
 

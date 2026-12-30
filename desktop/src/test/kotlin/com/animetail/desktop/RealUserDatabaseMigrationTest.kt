@@ -144,7 +144,10 @@ class RealUserDatabaseMigrationTest {
     fun migratesReadOnlyCopyOfLiveUserAnimetailDbLosslesslyAndIdempotently() {
         val localAppData = System.getenv("LOCALAPPDATA")
         val liveDb = if (!localAppData.isNullOrBlank()) File(localAppData, "Animetail/animetail.db") else null
-        assumeTrue(liveDb != null && liveDb.exists() && liveDb.length() > 0L, "No live %LOCALAPPDATA%\\Animetail\\animetail.db")
+        assumeTrue(
+            liveDb != null && liveDb.exists() && liveDb.length() > 0L,
+            "No live %LOCALAPPDATA%\\Animetail\\animetail.db",
+        )
 
         val tempRoot = Files.createTempDirectory("animetail-live-user-mig").toFile()
         val copiedDb = File(tempRoot, "animetail.db")
@@ -194,12 +197,22 @@ class RealUserDatabaseMigrationTest {
                 val migratedAnimeCatLinks = if (animeRows.isEmpty()) {
                     0
                 } else {
-                    sqlDelight.getCategoryIdsByEntryIds(MediaType.ANIME, animeRows.map { it._id }).values.sumOf { it.size }
+                    sqlDelight.getCategoryIdsByEntryIds(
+                        MediaType.ANIME,
+                        animeRows.map {
+                            it._id
+                        },
+                    ).values.sumOf { it.size }
                 }
                 val migratedMangaCatLinks = if (mangaRows.isEmpty()) {
                     0
                 } else {
-                    sqlDelight.getCategoryIdsByEntryIds(MediaType.MANGA, mangaRows.map { it.id }).values.sumOf { it.size }
+                    sqlDelight.getCategoryIdsByEntryIds(
+                        MediaType.MANGA,
+                        mangaRows.map {
+                            it.id
+                        },
+                    ).values.sumOf { it.size }
                 }
                 assertEquals(expected.entryCategoryLinkCount, migratedAnimeCatLinks + migratedMangaCatLinks)
 
@@ -247,7 +260,10 @@ class RealUserDatabaseMigrationTest {
                 assertFalse(secondReport.migrated)
                 assertEquals(expected.animeCount, sqlDelight.getAllAnimeRows().size)
                 assertEquals(expected.mangaCount, sqlDelight.getAllMangaRows().size)
-                assertEquals(expected.trackCount, sqlDelight.getAllAnimeTracks().size + sqlDelight.getAllMangaTracks().size)
+                assertEquals(
+                    expected.trackCount,
+                    sqlDelight.getAllAnimeTracks().size + sqlDelight.getAllMangaTracks().size,
+                )
                 assertEquals(expected.installedExtensionsCount, extrasStore.getInstalledExtensions().size)
                 assertEquals(expected.feedItemsCount, extrasStore.getFeedItems().size)
                 assertEquals(expected.downloadQueueCount, extrasStore.getDownloadQueue().size)
@@ -304,20 +320,52 @@ class RealUserDatabaseMigrationTest {
                 st.executeQuery(sql).use { rs -> if (rs.next()) rs.getInt(1) else 0 }
             }
 
-            val animeCount = if (has("media_entries")) countSql("SELECT COUNT(*) FROM media_entries WHERE media_type='ANIME'") else 0
-            val mangaCount = if (has("media_entries")) countSql("SELECT COUNT(*) FROM media_entries WHERE media_type='MANGA'") else 0
+            val animeCount = if (has(
+                    "media_entries",
+                )
+            ) {
+                countSql("SELECT COUNT(*) FROM media_entries WHERE media_type='ANIME'")
+            } else {
+                0
+            }
+            val mangaCount = if (has(
+                    "media_entries",
+                )
+            ) {
+                countSql("SELECT COUNT(*) FROM media_entries WHERE media_type='MANGA'")
+            } else {
+                0
+            }
             val episodeCount = if (has("episodes") && has("media_entries")) {
-                countSql("SELECT COUNT(*) FROM episodes e JOIN media_entries m ON m.id=e.anime_id WHERE m.media_type='ANIME'")
+                countSql(
+                    "SELECT COUNT(*) FROM episodes e JOIN media_entries m ON m.id=e.anime_id WHERE m.media_type='ANIME'",
+                )
             } else {
                 0
             }
             val chapterCount = if (has("chapters") && has("media_entries")) {
-                countSql("SELECT COUNT(*) FROM chapters c JOIN media_entries m ON m.id=c.manga_id WHERE m.media_type='MANGA'")
+                countSql(
+                    "SELECT COUNT(*) FROM chapters c JOIN media_entries m ON m.id=c.manga_id WHERE m.media_type='MANGA'",
+                )
             } else {
                 0
             }
-            val animeCatCount = if (has("categories")) countSql("SELECT COUNT(DISTINCT name) FROM categories WHERE media_type='ANIME'") else 0
-            val mangaCatCount = if (has("categories")) countSql("SELECT COUNT(DISTINCT name) FROM categories WHERE media_type='MANGA'") else 0
+            val animeCatCount = if (has(
+                    "categories",
+                )
+            ) {
+                countSql("SELECT COUNT(DISTINCT name) FROM categories WHERE media_type='ANIME'")
+            } else {
+                0
+            }
+            val mangaCatCount = if (has(
+                    "categories",
+                )
+            ) {
+                countSql("SELECT COUNT(DISTINCT name) FROM categories WHERE media_type='MANGA'")
+            } else {
+                0
+            }
             val linkCount = if (has("entry_categories") && has("media_entries") && has("categories")) {
                 countSql(
                     """
@@ -359,11 +407,20 @@ class RealUserDatabaseMigrationTest {
                 0
             }
             val trackCount = if (has("tracks") && has("media_entries")) {
-                countSql("SELECT COUNT(*) FROM tracks t JOIN media_entries m ON m.id = t.entry_id AND m.media_type = t.media_type")
+                countSql(
+                    "SELECT COUNT(*) FROM tracks t JOIN media_entries m ON m.id = t.entry_id AND m.media_type = t.media_type",
+                )
             } else {
                 0
             }
-            val distinctRepos = if (has("extension_repos")) countSql("SELECT COUNT(DISTINCT base_url) FROM extension_repos") else 0
+            val distinctRepos = if (has(
+                    "extension_repos",
+                )
+            ) {
+                countSql("SELECT COUNT(DISTINCT base_url) FROM extension_repos")
+            } else {
+                0
+            }
             val disabledRepos = if (has("extension_repos")) {
                 runCatching {
                     conn.createStatement().use { st ->
@@ -384,8 +441,22 @@ class RealUserDatabaseMigrationTest {
             } else {
                 emptySet()
             }
-            val installedCount = if (has("installed_extensions")) countSql("SELECT COUNT(*) FROM installed_extensions") else 0
-            val errorsCount = if (has("library_update_errors")) countSql("SELECT COUNT(*) FROM library_update_errors") else 0
+            val installedCount = if (has(
+                    "installed_extensions",
+                )
+            ) {
+                countSql("SELECT COUNT(*) FROM installed_extensions")
+            } else {
+                0
+            }
+            val errorsCount = if (has(
+                    "library_update_errors",
+                )
+            ) {
+                countSql("SELECT COUNT(*) FROM library_update_errors")
+            } else {
+                0
+            }
             val feedCount = if (has("feed_items")) countSql("SELECT COUNT(*) FROM feed_items") else 0
             val dlCount = if (has("download_queue")) countSql("SELECT COUNT(*) FROM download_queue") else 0
 
@@ -416,7 +487,9 @@ class RealUserDatabaseMigrationTest {
     }
 
     private fun readSampleEntry(conn: Connection, mediaType: String): SampleEntry? {
-        return conn.prepareStatement("SELECT * FROM media_entries WHERE media_type = ? ORDER BY favorite DESC, id ASC LIMIT 1").use { ps ->
+        return conn.prepareStatement(
+            "SELECT * FROM media_entries WHERE media_type = ? ORDER BY favorite DESC, id ASC LIMIT 1",
+        ).use { ps ->
             ps.setString(1, mediaType)
             ps.executeQuery().use { rs ->
                 if (!rs.next()) return@use null
@@ -732,16 +805,26 @@ class RealUserDatabaseMigrationTest {
                 )
 
                 // Seed categories & links
-                st.execute("INSERT INTO categories (id, media_type, name, sort_order, flags) VALUES (1, 'ANIME', 'Watching', 0, 0)")
-                st.execute("INSERT INTO categories (id, media_type, name, sort_order, flags) VALUES (2, 'ANIME', 'Classics', 1, 0)")
-                st.execute("INSERT INTO categories (id, media_type, name, sort_order, flags) VALUES (3, 'MANGA', 'Seinen', 0, 0)")
+                st.execute(
+                    "INSERT INTO categories (id, media_type, name, sort_order, flags) VALUES (1, 'ANIME', 'Watching', 0, 0)",
+                )
+                st.execute(
+                    "INSERT INTO categories (id, media_type, name, sort_order, flags) VALUES (2, 'ANIME', 'Classics', 1, 0)",
+                )
+                st.execute(
+                    "INSERT INTO categories (id, media_type, name, sort_order, flags) VALUES (3, 'MANGA', 'Seinen', 0, 0)",
+                )
                 st.execute("INSERT INTO entry_categories (entry_id, category_id) VALUES (1, 1)")
                 st.execute("INSERT INTO entry_categories (entry_id, category_id) VALUES (1, 2)")
                 st.execute("INSERT INTO entry_categories (entry_id, category_id) VALUES (3, 3)")
 
                 // Seed history & tracks
-                st.execute("INSERT INTO history (media_type, entry_id, item_id, last_read_at) VALUES ('ANIME', 1, 10, 1700010000000)")
-                st.execute("INSERT INTO history (media_type, entry_id, item_id, last_read_at) VALUES ('MANGA', 3, 20, 1700020000000)")
+                st.execute(
+                    "INSERT INTO history (media_type, entry_id, item_id, last_read_at) VALUES ('ANIME', 1, 10, 1700010000000)",
+                )
+                st.execute(
+                    "INSERT INTO history (media_type, entry_id, item_id, last_read_at) VALUES ('MANGA', 3, 20, 1700020000000)",
+                )
                 st.execute(
                     """
                     INSERT INTO tracks (media_type, entry_id, tracker_id, remote_id, title, progress, total_count, status, score, remote_url)
@@ -770,8 +853,12 @@ class RealUserDatabaseMigrationTest {
                 )
 
                 // Seed custom buttons (one duplicate of pre-seeded "+85 s" + one new)
-                st.execute("INSERT INTO custom_buttons (name, is_favorite, sort_index, content) VALUES ('+85 s', 1, 0, 'seek 85')")
-                st.execute("INSERT INTO custom_buttons (name, is_favorite, sort_index, content) VALUES ('Toggle Anime4K', 0, 1, 'cycle glsl-shaders')")
+                st.execute(
+                    "INSERT INTO custom_buttons (name, is_favorite, sort_index, content) VALUES ('+85 s', 1, 0, 'seek 85')",
+                )
+                st.execute(
+                    "INSERT INTO custom_buttons (name, is_favorite, sort_index, content) VALUES ('Toggle Anime4K', 0, 1, 'cycle glsl-shaders')",
+                )
 
                 // Seed desktop-only tables
                 st.execute(

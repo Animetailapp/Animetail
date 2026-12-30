@@ -1,7 +1,7 @@
 package com.animetail.desktop
 
-import com.animetail.desktop.core.AppPaths
 import com.animetail.desktop.core.AppExtraSettings
+import com.animetail.desktop.core.AppPaths
 import com.animetail.desktop.core.AppSettings
 import com.animetail.desktop.core.LibraryExtraSettings
 import com.animetail.desktop.core.SettingsStore
@@ -69,13 +69,28 @@ class FinalWiringParityTest {
                 ),
             )
 
-            val dups = db.findLibraryDuplicateEntries(MediaType.ANIME, "  frieren ", excludeId = candidateId, extrasStore = extras)
+            val dups = db.findLibraryDuplicateEntries(
+                MediaType.ANIME,
+                "  frieren ",
+                excludeId = candidateId,
+                extrasStore = extras,
+            )
             dups.map { it.id } shouldContainExactly listOf(existingFavId)
 
-            val selfExcluded = db.findLibraryDuplicateEntries(MediaType.ANIME, "Frieren", excludeId = existingFavId, extrasStore = extras)
+            val selfExcluded = db.findLibraryDuplicateEntries(
+                MediaType.ANIME,
+                "Frieren",
+                excludeId = existingFavId,
+                extrasStore = extras,
+            )
             selfExcluded shouldHaveSize 0
 
-            val mangaDups = db.findLibraryDuplicateEntries(MediaType.MANGA, "Frieren", excludeId = nonFavId, extrasStore = extras)
+            val mangaDups = db.findLibraryDuplicateEntries(
+                MediaType.MANGA,
+                "Frieren",
+                excludeId = nonFavId,
+                extrasStore = extras,
+            )
             mangaDups.map { it.id } shouldContainExactly listOf(mangaFavId)
         } finally {
             db.close()

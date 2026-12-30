@@ -13,9 +13,9 @@ import com.animetail.desktop.extensions.SmartUpdateSchedule
 import com.animetail.desktop.i18n.LocaleManager
 import eu.kanade.presentation.library.anime.SecretCategoryLock
 import eu.kanade.presentation.library.anime.filterLibraryEntriesByQuery
+import eu.kanade.presentation.library.anime.resolveCategoryDisplay
 import eu.kanade.presentation.updates.anime.computeUpcomingReleases
 import eu.kanade.presentation.updates.anime.groupUpcomingByDay
-import eu.kanade.presentation.library.anime.resolveCategoryDisplay
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
@@ -114,7 +114,8 @@ class LibrarySearchEngineTest {
         byId shouldHaveSize 1
         byId.first().id shouldBe 1L
 
-        val quotedLiteral = filterLibraryEntriesByQuery(entries, "\"title:Frieren\"") { srcNames[it.sourceId].orEmpty() }
+        val quotedLiteral =
+            filterLibraryEntriesByQuery(entries, "\"title:Frieren\"") { srcNames[it.sourceId].orEmpty() }
         quotedLiteral.shouldBeEmpty()
     }
 
@@ -439,15 +440,43 @@ class LibrarySearchEngineTest {
     fun `duplicate detection recognizes numbers from titles when metadata number is unset`() {
         val eps = listOf(
             EpisodeItem(id = 1, animeId = 2, url = "/a", name = "Dandadan Ep. 5", episodeNumber = -1.0, seen = true),
-            EpisodeItem(id = 2, animeId = 2, url = "/b", name = "Dandadan Episode 5", episodeNumber = -1.0, seen = false),
-            EpisodeItem(id = 3, animeId = 2, url = "/c", name = "Dandadan Episode 6", episodeNumber = -1.0, seen = false),
+            EpisodeItem(
+                id = 2,
+                animeId = 2,
+                url = "/b",
+                name = "Dandadan Episode 5",
+                episodeNumber = -1.0,
+                seen = false,
+            ),
+            EpisodeItem(
+                id = 3,
+                animeId = 2,
+                url = "/c",
+                name = "Dandadan Episode 6",
+                episodeNumber = -1.0,
+                seen = false,
+            ),
         )
         SmartUpdateSchedule.computeDuplicateSeenEpisodeIds(eps, animeTitle = "Dandadan") shouldBe setOf(2L)
 
         val chs = listOf(
             ChapterItem(id = 10, mangaId = 3, url = "/a", name = "Berserk Ch. 12", chapterNumber = -1.0, read = true),
-            ChapterItem(id = 11, mangaId = 3, url = "/b", name = "Berserk Chapter 12", chapterNumber = -1.0, read = false),
-            ChapterItem(id = 12, mangaId = 3, url = "/c", name = "Berserk Chapter 13", chapterNumber = -1.0, read = false),
+            ChapterItem(
+                id = 11,
+                mangaId = 3,
+                url = "/b",
+                name = "Berserk Chapter 12",
+                chapterNumber = -1.0,
+                read = false,
+            ),
+            ChapterItem(
+                id = 12,
+                mangaId = 3,
+                url = "/c",
+                name = "Berserk Chapter 13",
+                chapterNumber = -1.0,
+                read = false,
+            ),
         )
         SmartUpdateSchedule.computeDuplicateReadChapterIds(chs, mangaTitle = "Berserk") shouldBe setOf(11L)
     }

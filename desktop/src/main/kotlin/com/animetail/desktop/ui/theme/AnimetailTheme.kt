@@ -120,15 +120,90 @@ fun generateSeedColorScheme(
     val baseH = hsl[0]
     val rawS = hsl[1]
     val (h, s, secondaryH, secondarySMul, tertiaryH, tertiarySMul, neutralS) = when (style) {
-        ThemeStyle.NEUTRAL -> StyleParams(baseH, rawS.coerceIn(0.10f, 0.25f), baseH, 0.6f, (baseH + 30f) % 360f, 0.5f, 0.03f)
-        ThemeStyle.VIBRANT -> StyleParams(baseH, rawS.coerceIn(0.60f, 0.98f), (baseH + 18f) % 360f, 0.75f, (baseH + 48f) % 360f, 0.80f, 0.12f)
-        ThemeStyle.EXPRESSIVE -> StyleParams(baseH, rawS.coerceIn(0.55f, 0.92f), (baseH + 120f) % 360f, 0.55f, (baseH + 240f) % 360f, 0.70f, 0.10f)
-        ThemeStyle.RAINBOW -> StyleParams(baseH, rawS.coerceIn(0.50f, 0.88f), (baseH + 60f) % 360f, 0.65f, (baseH + 180f) % 360f, 0.70f, 0.02f)
-        ThemeStyle.FRUIT_SALAD -> StyleParams(baseH, rawS.coerceIn(0.55f, 0.92f), (baseH + 30f) % 360f, 0.70f, (baseH + 300f) % 360f, 0.75f, 0.08f)
+        ThemeStyle.NEUTRAL -> StyleParams(
+            baseH,
+            rawS.coerceIn(0.10f, 0.25f),
+            baseH,
+            0.6f,
+            (baseH + 30f) % 360f,
+            0.5f,
+            0.03f,
+        )
+
+        ThemeStyle.VIBRANT -> StyleParams(
+            baseH,
+            rawS.coerceIn(0.60f, 0.98f),
+            (baseH + 18f) % 360f,
+            0.75f,
+            (baseH + 48f) % 360f,
+            0.80f,
+            0.12f,
+        )
+
+        ThemeStyle.EXPRESSIVE -> StyleParams(
+            baseH,
+            rawS.coerceIn(0.55f, 0.92f),
+            (baseH + 120f) % 360f,
+            0.55f,
+            (baseH + 240f) % 360f,
+            0.70f,
+            0.10f,
+        )
+
+        ThemeStyle.RAINBOW -> StyleParams(
+            baseH,
+            rawS.coerceIn(0.50f, 0.88f),
+            (baseH + 60f) % 360f,
+            0.65f,
+            (baseH + 180f) % 360f,
+            0.70f,
+            0.02f,
+        )
+
+        ThemeStyle.FRUIT_SALAD -> StyleParams(
+            baseH,
+            rawS.coerceIn(0.55f, 0.92f),
+            (baseH + 30f) % 360f,
+            0.70f,
+            (baseH + 300f) % 360f,
+            0.75f,
+            0.08f,
+        )
+
         ThemeStyle.MONOCHROME -> StyleParams(baseH, 0f, baseH, 0f, baseH, 0f, 0f)
-        ThemeStyle.FIDELITY -> StyleParams(baseH, rawS.coerceIn(0.15f, 0.98f), (baseH + 12f) % 360f, 0.65f, (baseH + 36f) % 360f, 0.70f, (rawS * 0.16f).coerceIn(0.03f, 0.16f))
-        ThemeStyle.CONTENT -> StyleParams(baseH, rawS.coerceIn(0.18f, 0.95f), baseH, 0.55f, (baseH + 45f) % 360f, 0.60f, (rawS * 0.18f).coerceIn(0.04f, 0.18f))
-        ThemeStyle.TONAL_SPOT -> StyleParams(baseH, rawS.coerceIn(0.28f, 0.85f), (baseH + 24f) % 360f, 0.55f, (baseH + 60f) % 360f, 0.65f, (rawS * 0.14f).coerceIn(0.04f, 0.14f))
+
+        ThemeStyle.FIDELITY -> StyleParams(
+            baseH,
+            rawS.coerceIn(0.15f, 0.98f),
+            (baseH + 12f) % 360f,
+            0.65f,
+            (baseH + 36f) % 360f,
+            0.70f,
+            (rawS * 0.16f).coerceIn(0.03f, 0.16f),
+        )
+
+        ThemeStyle.CONTENT -> StyleParams(
+            baseH,
+            rawS.coerceIn(0.18f, 0.95f),
+            baseH,
+            0.55f,
+            (baseH + 45f) % 360f,
+            0.60f,
+            (
+                rawS *
+                    0.18f
+                ).coerceIn(0.04f, 0.18f),
+        )
+
+        ThemeStyle.TONAL_SPOT -> StyleParams(
+            baseH,
+            rawS.coerceIn(0.28f, 0.85f),
+            (baseH + 24f) % 360f,
+            0.55f,
+            (baseH + 60f) % 360f,
+            0.65f,
+            (rawS * 0.14f).coerceIn(0.04f, 0.14f),
+        )
     }
 
     val base = if (isDark) {

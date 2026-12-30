@@ -120,8 +120,24 @@ class Flow7DownloadsWiringTest {
             assertEquals(0, mangaMgr.deletePendingChapters())
 
             // Queue model construction sanity
-            val aDl = AnimeDownload(sourceId = 1L, sourceName = "S", animeId = 10L, animeTitle = "A", episodeId = 100L, episodeName = "E1")
-            val mDl = MangaDownload(sourceId = 2L, sourceName = "S", mangaId = 20L, mangaTitle = "M", chapterId = 200L, chapterName = "C1")
+            val aDl =
+                AnimeDownload(
+                    sourceId = 1L,
+                    sourceName = "S",
+                    animeId = 10L,
+                    animeTitle = "A",
+                    episodeId = 100L,
+                    episodeName = "E1",
+                )
+            val mDl =
+                MangaDownload(
+                    sourceId = 2L,
+                    sourceName = "S",
+                    mangaId = 20L,
+                    mangaTitle = "M",
+                    chapterId = 200L,
+                    chapterName = "C1",
+                )
             assertEquals(100L, aDl.episodeId)
             assertEquals(200L, mDl.chapterId)
 

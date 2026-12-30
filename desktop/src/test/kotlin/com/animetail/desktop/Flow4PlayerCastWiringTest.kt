@@ -207,7 +207,10 @@ class Flow4PlayerCastWiringTest {
             )
             val remembered = RememberedTrack.of(tracks.first())
             assertEquals(1, remembered.findIn(tracks)?.id)
-            assertEquals(1, AppGraph.resolve<TrackSelect>().getPreferredTrackIndex(tracks, preferredLanguages = "en")?.id)
+            assertEquals(
+                1,
+                AppGraph.resolve<TrackSelect>().getPreferredTrackIndex(tracks, preferredLanguages = "en")?.id,
+            )
             assertEquals("1.0", VideoAspectMpv.propertiesFor(PlayerAspectMode.CROP, 16.0 / 9.0)["panscan"])
             val merged = ChapterUtils.mergeChapters(
                 currentChapters = listOf(IndexedSegment("Intro", 0f)),
@@ -215,7 +218,12 @@ class Flow4PlayerCastWiringTest {
                 duration = 1440,
             )
             assertTrue(merged.any { it.chapterType == ChapterType.Opening })
-            val cmd = ExternalIntents.buildCommand("mpv", "https://example.com/v.mp4", title = "Ep 1", startSeconds = 30)
+            val cmd = ExternalIntents.buildCommand(
+                "mpv",
+                "https://example.com/v.mp4",
+                title = "Ep 1",
+                startSeconds = 30,
+            )
             assertTrue(cmd.contains("--start=30"))
             assertEquals("01:30", PlayerUtils.prettyTime(90))
             assertFalse(TorrentStreamService.isTorrentUrl("https://example.com/v.mp4"))

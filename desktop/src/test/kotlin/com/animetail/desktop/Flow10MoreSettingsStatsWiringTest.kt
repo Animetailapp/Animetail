@@ -121,85 +121,85 @@ class Flow10MoreSettingsStatsWiringTest {
         val (_, db, extras, vmf) = bootstrap()
         db.use {
             extras.use {
-            val animeId = db.upsertEntry(
-                MediaEntry(
-                    mediaType = MediaType.ANIME,
-                    sourceId = 0L,
-                    url = "/local/anime/frieren",
-                    title = "Frieren",
-                    status = MediaStatus.COMPLETED,
-                    favorite = true,
-                ),
-            )
-            db.upsertEpisodesByAnimeId(
-                animeId,
-                listOf(
-                    EpisodeItem(
-                        animeId = animeId,
-                        url = "/ep/1",
-                        name = "Ep 1",
-                        seen = true,
-                        totalSeconds = 1_440L,
-                        lastSecondSeen = 1_440L,
+                val animeId = db.upsertEntry(
+                    MediaEntry(
+                        mediaType = MediaType.ANIME,
+                        sourceId = 0L,
+                        url = "/local/anime/frieren",
+                        title = "Frieren",
+                        status = MediaStatus.COMPLETED,
+                        favorite = true,
                     ),
-                    EpisodeItem(
-                        animeId = animeId,
-                        url = "/ep/2",
-                        name = "Ep 2",
-                        seen = false,
+                )
+                db.upsertEpisodesByAnimeId(
+                    animeId,
+                    listOf(
+                        EpisodeItem(
+                            animeId = animeId,
+                            url = "/ep/1",
+                            name = "Ep 1",
+                            seen = true,
+                            totalSeconds = 1_440L,
+                            lastSecondSeen = 1_440L,
+                        ),
+                        EpisodeItem(
+                            animeId = animeId,
+                            url = "/ep/2",
+                            name = "Ep 2",
+                            seen = false,
+                        ),
                     ),
-                ),
-            )
+                )
 
-            val mangaId = db.upsertEntry(
-                MediaEntry(
-                    mediaType = MediaType.MANGA,
-                    sourceId = 0L,
-                    url = "/local/manga/berserk",
-                    title = "Berserk",
-                    status = MediaStatus.ONGOING,
-                    favorite = true,
-                ),
-            )
-            db.upsertChaptersByMangaId(
-                mangaId,
-                listOf(
-                    ChapterItem(
-                        mangaId = mangaId,
-                        url = "/ch/1",
-                        name = "Ch 1",
-                        read = true,
-                        lastPageRead = 45,
+                val mangaId = db.upsertEntry(
+                    MediaEntry(
+                        mediaType = MediaType.MANGA,
+                        sourceId = 0L,
+                        url = "/local/manga/berserk",
+                        title = "Berserk",
+                        status = MediaStatus.ONGOING,
+                        favorite = true,
                     ),
-                    ChapterItem(
-                        mangaId = mangaId,
-                        url = "/ch/2",
-                        name = "Ch 2",
-                        read = false,
-                        lastPageRead = 12,
+                )
+                db.upsertChaptersByMangaId(
+                    mangaId,
+                    listOf(
+                        ChapterItem(
+                            mangaId = mangaId,
+                            url = "/ch/1",
+                            name = "Ch 1",
+                            read = true,
+                            lastPageRead = 45,
+                        ),
+                        ChapterItem(
+                            mangaId = mangaId,
+                            url = "/ch/2",
+                            name = "Ch 2",
+                            read = false,
+                            lastPageRead = 12,
+                        ),
                     ),
-                ),
-            )
+                )
 
-            val animeVm = vmf.create<AnimeStatsViewModel>()
-            val animeState = animeVm.state.value.shouldBeInstanceOf<StatsScreenState.SuccessAnime>()
-            animeState.overview.libraryAnimeCount shouldBe 1
-            animeState.overview.completedAnimeCount shouldBe 0
-            animeState.titles.localAnimeCount shouldBe 1
-            animeState.episodes.totalEpisodeCount shouldBe 2
-            animeState.episodes.readEpisodeCount shouldBe 1
-            animeState.trackers.meanScore.isNaN() shouldBe true
+                val animeVm = vmf.create<AnimeStatsViewModel>()
+                val animeState = animeVm.state.value.shouldBeInstanceOf<StatsScreenState.SuccessAnime>()
+                animeState.overview.libraryAnimeCount shouldBe 1
+                animeState.overview.completedAnimeCount shouldBe 0
+                animeState.titles.localAnimeCount shouldBe 1
+                animeState.episodes.totalEpisodeCount shouldBe 2
+                animeState.episodes.readEpisodeCount shouldBe 1
+                animeState.trackers.meanScore.isNaN() shouldBe true
 
-            val mangaVm = vmf.create<MangaStatsViewModel>()
-            val mangaState = mangaVm.state.value.shouldBeInstanceOf<StatsScreenState.SuccessManga>()
-            mangaState.overview.libraryMangaCount shouldBe 1
-            mangaState.titles.localMangaCount shouldBe 1
-            mangaState.chapters.totalChapterCount shouldBe 2
-            mangaState.chapters.readChapterCount shouldBe 1
-            mangaState.trackers.meanScore.isNaN() shouldBe true
-            // Unit bug guard: page count must NOT be stuffed into totalReadDuration ms
-            mangaState.overview.totalReadDuration shouldBe 0L
-            mangaVm.totalPagesRead.value shouldBe 57L
+                val mangaVm = vmf.create<MangaStatsViewModel>()
+                val mangaState = mangaVm.state.value.shouldBeInstanceOf<StatsScreenState.SuccessManga>()
+                mangaState.overview.libraryMangaCount shouldBe 1
+                mangaState.titles.localMangaCount shouldBe 1
+                mangaState.chapters.totalChapterCount shouldBe 2
+                mangaState.chapters.readChapterCount shouldBe 1
+                mangaState.trackers.meanScore.isNaN() shouldBe true
+                // Unit bug guard: page count must NOT be stuffed into totalReadDuration ms
+                mangaState.overview.totalReadDuration shouldBe 0L
+                mangaVm.totalPagesRead.value shouldBe 57L
             }
         }
     }
@@ -209,60 +209,60 @@ class Flow10MoreSettingsStatsWiringTest {
         val (_, db, extras, _) = bootstrap()
         db.use {
             extras.use {
-            val animeCache = AppGraph.resolve<AnimeCoverCache>()
-            val mangaCache = AppGraph.resolve<MangaCoverCache>()
-            val options = Options(PlatformContext.INSTANCE)
-            val imageLoader = ImageLoader.Builder(PlatformContext.INSTANCE).build()
+                val animeCache = AppGraph.resolve<AnimeCoverCache>()
+                val mangaCache = AppGraph.resolve<MangaCoverCache>()
+                val options = Options(PlatformContext.INSTANCE)
+                val imageLoader = ImageLoader.Builder(PlatformContext.INSTANCE).build()
 
-            val animeEntry = MediaEntry(
-                id = 10L,
-                mediaType = MediaType.ANIME,
-                sourceId = 1L,
-                url = "/a/10",
-                title = "Anime 10",
-                thumbnailUrl = "https://example.com/a10.jpg",
-                lastModifiedAt = 100L,
-            )
-            val mangaEntry = MediaEntry(
-                id = 10L,
-                mediaType = MediaType.MANGA,
-                sourceId = 2L,
-                url = "/m/10",
-                title = "Manga 10",
-                thumbnailUrl = "https://example.com/m10.jpg",
-                lastModifiedAt = 100L,
-            )
+                val animeEntry = MediaEntry(
+                    id = 10L,
+                    mediaType = MediaType.ANIME,
+                    sourceId = 1L,
+                    url = "/a/10",
+                    title = "Anime 10",
+                    thumbnailUrl = "https://example.com/a10.jpg",
+                    lastModifiedAt = 100L,
+                )
+                val mangaEntry = MediaEntry(
+                    id = 10L,
+                    mediaType = MediaType.MANGA,
+                    sourceId = 2L,
+                    url = "/m/10",
+                    title = "Manga 10",
+                    thumbnailUrl = "https://example.com/m10.jpg",
+                    lastModifiedAt = 100L,
+                )
 
-            val animeKeyer = AnimeCoverKeyer()
-            val mangaKeyer = MangaCoverKeyer()
-            animeKeyer.key(animeEntry, options)!! shouldStartWith "anime:10:"
-            animeKeyer.key(mangaEntry, options).shouldBeNull()
-            mangaKeyer.key(mangaEntry, options)!! shouldStartWith "manga:10:"
-            mangaKeyer.key(animeEntry, options).shouldBeNull()
+                val animeKeyer = AnimeCoverKeyer()
+                val mangaKeyer = MangaCoverKeyer()
+                animeKeyer.key(animeEntry, options)!! shouldStartWith "anime:10:"
+                animeKeyer.key(mangaEntry, options).shouldBeNull()
+                mangaKeyer.key(mangaEntry, options)!! shouldStartWith "manga:10:"
+                mangaKeyer.key(animeEntry, options).shouldBeNull()
 
-            animeCache.setCustomCoverToCache(10L, ByteArrayInputStream(byteArrayOf(1, 2, 3, 4)))
-            mangaCache.setCustomCoverToCache(10L, ByteArrayInputStream(byteArrayOf(5, 6, 7, 8)))
+                animeCache.setCustomCoverToCache(10L, ByteArrayInputStream(byteArrayOf(1, 2, 3, 4)))
+                mangaCache.setCustomCoverToCache(10L, ByteArrayInputStream(byteArrayOf(5, 6, 7, 8)))
 
-            val animeFactory = AnimeImageFetcher.Factory(animeCache)
-            val mangaFactory = MangaCoverFetcher.Factory(mangaCache)
-            animeFactory.create(mangaEntry, options, imageLoader).shouldBeNull()
-            mangaFactory.create(animeEntry, options, imageLoader).shouldBeNull()
+                val animeFactory = AnimeImageFetcher.Factory(animeCache)
+                val mangaFactory = MangaCoverFetcher.Factory(mangaCache)
+                animeFactory.create(mangaEntry, options, imageLoader).shouldBeNull()
+                mangaFactory.create(animeEntry, options, imageLoader).shouldBeNull()
 
-            val animeFetcher = animeFactory.create(animeEntry, options, imageLoader).shouldNotBeNull()
-            val mangaFetcher = mangaFactory.create(mangaEntry, options, imageLoader).shouldNotBeNull()
+                val animeFetcher = animeFactory.create(animeEntry, options, imageLoader).shouldNotBeNull()
+                val mangaFetcher = mangaFactory.create(mangaEntry, options, imageLoader).shouldNotBeNull()
 
-            val iconFile = File(tempDir, "ext_icon.png").apply { writeBytes(byteArrayOf(9, 10, 11)) }
-            val extFetcher = ExtensionIconFetcher.Factory().create(
-                ExtensionIconRef("eu.kanade.test", iconFile),
-                options,
-                imageLoader,
-            )
+                val iconFile = File(tempDir, "ext_icon.png").apply { writeBytes(byteArrayOf(9, 10, 11)) }
+                val extFetcher = ExtensionIconFetcher.Factory().create(
+                    ExtensionIconRef("eu.kanade.test", iconFile),
+                    options,
+                    imageLoader,
+                )
 
-            runBlocking {
-                animeFetcher.fetch().shouldBeInstanceOf<SourceFetchResult>()
-                mangaFetcher.fetch().shouldBeInstanceOf<SourceFetchResult>()
-                extFetcher.fetch().shouldBeInstanceOf<SourceFetchResult>()
-            }
+                runBlocking {
+                    animeFetcher.fetch().shouldBeInstanceOf<SourceFetchResult>()
+                    mangaFetcher.fetch().shouldBeInstanceOf<SourceFetchResult>()
+                    extFetcher.fetch().shouldBeInstanceOf<SourceFetchResult>()
+                }
             }
         }
     }

@@ -30,8 +30,10 @@ object LocalSources {
 
     // libmpv natively plays m3u/m3u8 playlists in addition to local video containers.
     // `.torrent` files are resolved via LocalTorrentHandler (TorrServer) inside PlayerActivity.
-    private val VIDEO_EXTENSIONS = setOf("mp4", "mkv", "avi", "webm", "mov", "m4v", "wmv", "ts", "flv", "m3u", "m3u8", "torrent")
+    private val VIDEO_EXTENSIONS =
+        setOf("mp4", "mkv", "avi", "webm", "mov", "m4v", "wmv", "ts", "flv", "m3u", "m3u8", "torrent")
     private val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp")
+
     // All Android manga archive formats supported via LocalMangaArchiveReader (ZIP/CBZ/EPUB, 7Z/CB7, TAR/CBT, RAR/CBR).
     private val ARCHIVE_EXTENSIONS = setOf("cbz", "zip", "epub", "cbr", "rar", "7z", "cb7", "tar", "cbt")
 

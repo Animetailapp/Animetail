@@ -122,7 +122,13 @@ class Group1DownloadsWiringTest {
         assertEquals(3, filterAndSortDownloadedItems(items, DownloadedItemFilter.All, DownloadedItemOrder.Source).size)
         assertEquals(
             listOf(1L, 3L),
-            filterAndSortDownloadedItems(items, DownloadedItemFilter.Unfinished, DownloadedItemOrder.NumberAscending).map { it.id },
+            filterAndSortDownloadedItems(
+                items,
+                DownloadedItemFilter.Unfinished,
+                DownloadedItemOrder.NumberAscending,
+            ).map {
+                it.id
+            },
         )
         assertEquals(
             listOf(1L),
@@ -130,11 +136,15 @@ class Group1DownloadsWiringTest {
         )
         assertEquals(
             listOf(2L),
-            filterAndSortDownloadedItems(items, DownloadedItemFilter.Finished, DownloadedItemOrder.Source).map { it.id },
+            filterAndSortDownloadedItems(items, DownloadedItemFilter.Finished, DownloadedItemOrder.Source).map {
+                it.id
+            },
         )
         assertEquals(
             listOf(1L),
-            filterAndSortDownloadedItems(items, DownloadedItemFilter.Bookmarked, DownloadedItemOrder.Source).map { it.id },
+            filterAndSortDownloadedItems(items, DownloadedItemFilter.Bookmarked, DownloadedItemOrder.Source).map {
+                it.id
+            },
         )
         assertEquals(
             listOf(2L, 3L, 1L),
@@ -146,7 +156,9 @@ class Group1DownloadsWiringTest {
         )
         assertEquals(
             listOf(3L, 1L, 2L),
-            filterAndSortDownloadedItems(items, DownloadedItemFilter.All, DownloadedItemOrder.NumberDescending).map { it.id },
+            filterAndSortDownloadedItems(items, DownloadedItemFilter.All, DownloadedItemOrder.NumberDescending).map {
+                it.id
+            },
         )
     }
 
@@ -170,7 +182,9 @@ class Group1DownloadsWiringTest {
             assertTrue(failure.message!!.isNotBlank())
 
             // DownloadStreamRelay HLS input options
-            assertTrue(DownloadStreamRelay("https://example.com/playlist.m3u8").hlsInputOptions(isHls = true).isNotBlank())
+            assertTrue(
+                DownloadStreamRelay("https://example.com/playlist.m3u8").hlsInputOptions(isHls = true).isNotBlank(),
+            )
 
             // AnimeDownloader conditions hold & prioritized enqueue
             val offlineDownloader = AnimeDownloader(

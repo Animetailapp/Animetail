@@ -50,13 +50,13 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.file.Files
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import javax.imageio.ImageIO
-import java.awt.image.BufferedImage
 
 class Flow5ReaderWiringTest {
 
@@ -110,7 +110,10 @@ class Flow5ReaderWiringTest {
             assertFalse(settingsStore.current.perMangaReaderMode.containsKey(99L))
 
             assertEquals(ReadingMode.WEBTOON, ReadingMode.fromDesktopMode(ReaderMode.WEBTOON))
-            assertEquals(ReaderOrientation.LANDSCAPE, ReaderOrientation.fromPreference(ReaderOrientation.LANDSCAPE.flagValue))
+            assertEquals(
+                ReaderOrientation.LANDSCAPE,
+                ReaderOrientation.fromPreference(ReaderOrientation.LANDSCAPE.flagValue),
+            )
             assertNotNull(GeneralSettings.fromAppSettings(settingsStore.current))
             assertTrue(WebtoonDetection.isWebtoonSample(listOf(800 to 2000, 800 to 2100)))
             assertFalse(WebtoonDetection.isWebtoonSample(listOf(1200 to 1600, 1200 to 1600)))

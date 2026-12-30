@@ -281,20 +281,84 @@ class UnifiedTrackerManager(
     val aniSkipService = AniSkipService(client)
 
     val trackers: List<DesktopTracker> = listOf(
-        AniListTracker(client, settingsStore, aniListService, malService, tmdbService, jsonMime, ::standardStatusLabels),
-        MyAnimeListTracker(client, settingsStore, aniListService, malService, tmdbService, jsonMime, ::standardStatusLabels),
+        AniListTracker(
+            client,
+            settingsStore,
+            aniListService,
+            malService,
+            tmdbService,
+            jsonMime,
+            ::standardStatusLabels,
+        ),
+        MyAnimeListTracker(
+            client,
+            settingsStore,
+            aniListService,
+            malService,
+            tmdbService,
+            jsonMime,
+            ::standardStatusLabels,
+        ),
         KitsuTracker(client, settingsStore, aniListService, malService, tmdbService, jsonMime, ::standardStatusLabels),
-        ShikimoriTracker(client, settingsStore, aniListService, malService, tmdbService, jsonMime, ::standardStatusLabels),
-        BangumiTracker(client, settingsStore, aniListService, malService, tmdbService, jsonMime, ::standardStatusLabels),
+        ShikimoriTracker(
+            client,
+            settingsStore,
+            aniListService,
+            malService,
+            tmdbService,
+            jsonMime,
+            ::standardStatusLabels,
+        ),
+        BangumiTracker(
+            client,
+            settingsStore,
+            aniListService,
+            malService,
+            tmdbService,
+            jsonMime,
+            ::standardStatusLabels,
+        ),
         KomgaTracker(client, settingsStore, aniListService, malService, tmdbService, jsonMime, ::standardStatusLabels),
-        MangaUpdatesTracker(client, settingsStore, aniListService, malService, tmdbService, jsonMime, ::standardStatusLabels),
+        MangaUpdatesTracker(
+            client,
+            settingsStore,
+            aniListService,
+            malService,
+            tmdbService,
+            jsonMime,
+            ::standardStatusLabels,
+        ),
         KavitaTracker(client, settingsStore, aniListService, malService, tmdbService, jsonMime, ::standardStatusLabels),
-        SuwayomiTracker(client, settingsStore, aniListService, malService, tmdbService, jsonMime, ::standardStatusLabels),
+        SuwayomiTracker(
+            client,
+            settingsStore,
+            aniListService,
+            malService,
+            tmdbService,
+            jsonMime,
+            ::standardStatusLabels,
+        ),
         HikkaTracker(client, settingsStore, aniListService, malService, tmdbService, jsonMime, ::standardStatusLabels),
         ComickTracker(client, settingsStore, aniListService, malService, tmdbService, jsonMime, ::standardStatusLabels),
-        MangaBakaTracker(client, settingsStore, aniListService, malService, tmdbService, jsonMime, ::standardStatusLabels),
+        MangaBakaTracker(
+            client,
+            settingsStore,
+            aniListService,
+            malService,
+            tmdbService,
+            jsonMime,
+            ::standardStatusLabels,
+        ),
         SimklTracker(client, settingsStore, aniListService, malService, tmdbService, jsonMime, ::standardStatusLabels),
-        JellyfinTracker(client, settingsStore, aniListService, malService, tmdbService, jsonMime, ::standardStatusLabels),
+        JellyfinTracker(
+            client,
+            settingsStore,
+            aniListService,
+            malService,
+            tmdbService,
+            jsonMime,
+            ::standardStatusLabels,
+        ),
         TmdbTracker(client, settingsStore, aniListService, malService, tmdbService, jsonMime, ::standardStatusLabels),
         TraktTracker(client, settingsStore, aniListService, malService, tmdbService, jsonMime, ::standardStatusLabels),
     )
@@ -362,7 +426,12 @@ class UnifiedTrackerManager(
             val body = resp.body.string()
             if (!resp.isSuccessful) error("MangaUpdates HTTP ${resp.code}: $body")
             val ctx = JSONObject(body).optJSONObject("context")
-                ?: error(LocaleManager.trOrDefault("desktop_err_mu_context", "MangaUpdates response missing session context"))
+                ?: error(
+                    LocaleManager.trOrDefault(
+                        "desktop_err_mu_context",
+                        "MangaUpdates response missing session context",
+                    ),
+                )
             ctx.getString("session_token")
         }
         val profileReq = Request.Builder()

@@ -10,6 +10,7 @@ import com.animetail.desktop.data.MediaType
 import com.animetail.desktop.extensions.DesktopSourceDescriptor
 import com.animetail.desktop.extensions.ExtensionManager
 import com.animetail.desktop.extensions.LoadedApkExtension
+import com.animetail.desktop.ui.DesktopAppState
 import eu.kanade.domain.extension.anime.interactor.GetAnimeExtensionLanguages
 import eu.kanade.domain.extension.anime.interactor.GetAnimeExtensionSources
 import eu.kanade.domain.extension.anime.interactor.GetAnimeExtensionsByType
@@ -52,7 +53,6 @@ import eu.kanade.tachiyomi.ui.browse.manga.source.MangaSourcesViewModel
 import eu.kanade.tachiyomi.ui.browse.manga.source.browse.BrowseMangaSourceViewModel
 import eu.kanade.tachiyomi.ui.browse.manga.source.globalsearch.GlobalMangaSearchViewModel
 import eu.kanade.tachiyomi.ui.browse.manga.source.globalsearch.MangaSearchViewModel
-import com.animetail.desktop.ui.DesktopAppState
 import kotlinx.serialization.json.Json
 import mihon.app.di.AppGraph
 import mihon.app.di.MihonViewModelFactory
@@ -176,8 +176,26 @@ class Flow2BrowseExtensionWiringTest {
                 val mangaSourceDesc = DesktopSourceDescriptor(2L, "Test Manga", "es", MediaType.MANGA)
                 assertNotNull(BrowseAnimeSourceViewModel(activeExtManager, animeSourceDesc))
                 assertNotNull(BrowseMangaSourceViewModel(activeExtManager, mangaSourceDesc))
-                val dummyAnimeExt = LoadedApkExtension("pkg.anime.test", "A", "1.0", 1L, MediaType.ANIME, false, File(tempRoot, "a.apk"))
-                val dummyMangaExt = LoadedApkExtension("pkg.manga.test", "M", "1.0", 1L, MediaType.MANGA, false, File(tempRoot, "m.apk"))
+                val dummyAnimeExt =
+                    LoadedApkExtension(
+                        "pkg.anime.test",
+                        "A",
+                        "1.0",
+                        1L,
+                        MediaType.ANIME,
+                        false,
+                        File(tempRoot, "a.apk"),
+                    )
+                val dummyMangaExt =
+                    LoadedApkExtension(
+                        "pkg.manga.test",
+                        "M",
+                        "1.0",
+                        1L,
+                        MediaType.MANGA,
+                        false,
+                        File(tempRoot, "m.apk"),
+                    )
                 assertTrue(AnimeExtensionDetailsViewModel(activeExtManager, dummyAnimeExt).isTrusted())
                 assertTrue(MangaExtensionDetailsViewModel(activeExtManager, dummyMangaExt).isTrusted())
             } finally {
@@ -205,7 +223,9 @@ class Flow2BrowseExtensionWiringTest {
                 assertNotNull(appState.getEnabledMangaSources)
 
                 val feedVm = FeedScreenModel(appState)
-                extrasStore.upsertFeedItem(FeedSavedSearchItem(mediaType = MediaType.ANIME, sourceId = 1L, name = "Top", query = ""))
+                extrasStore.upsertFeedItem(
+                    FeedSavedSearchItem(mediaType = MediaType.ANIME, sourceId = 1L, name = "Top", query = ""),
+                )
                 feedVm.load()
                 assertEquals(1, feedVm.state.value.items.size)
                 assertEquals(1, SourceFeedScreenModel(appState, animeSourceDesc).getSavedFeeds().size)

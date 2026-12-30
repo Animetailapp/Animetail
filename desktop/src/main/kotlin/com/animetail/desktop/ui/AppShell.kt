@@ -110,7 +110,9 @@ import eu.kanade.presentation.components.libraryprogress.LibraryProgressBanner
 import eu.kanade.presentation.more.onboarding.OnboardingScreen
 import eu.kanade.presentation.more.settings.screen.SettingsScreen
 import eu.kanade.presentation.more.settings.screen.browse.ExtensionStoresScreen
+import eu.kanade.presentation.more.settings.screen.browse.ExtensionStoresViewModel
 import eu.kanade.presentation.more.settings.screen.player.custombutton.PlayerSettingsCustomButtonScreen
+import eu.kanade.presentation.more.settings.screen.player.custombutton.PlayerSettingsCustomButtonScreenModel
 import eu.kanade.presentation.more.settings.screen.player.editor.PlayerEditorFileItem
 import eu.kanade.presentation.more.settings.screen.player.editor.PlayerEditorScreenState
 import eu.kanade.presentation.more.settings.screen.player.editor.PlayerSettingsEditorScreenModel
@@ -172,7 +174,10 @@ internal fun routeDisplayLabel(route: DesktopRoute, strings: DesktopStrings): St
 
     is DesktopRoute.CategoriesManager -> strings.getOrDefault("categories", "Categories")
 
-    is DesktopRoute.NewUpdate -> strings.getOrDefault("update_check_notification_update_available", "New version available")
+    is DesktopRoute.NewUpdate -> strings.getOrDefault(
+        "update_check_notification_update_available",
+        "New version available",
+    )
 
     is DesktopRoute.NetworkStream -> strings.getOrDefault("network_stream", "Network stream")
 
@@ -439,7 +444,7 @@ fun AppShell(appState: DesktopAppState) {
 
                             is DesktopRoute.CustomButtons -> {
                                 val vm = remember(appState) {
-                                    appState.viewModelFactory.create<eu.kanade.presentation.more.settings.screen.player.custombutton.PlayerSettingsCustomButtonScreenModel>()
+                                    appState.viewModelFactory.create<PlayerSettingsCustomButtonScreenModel>()
                                 }
                                 PlayerSettingsCustomButtonScreen(
                                     screenModel = vm,
@@ -449,7 +454,7 @@ fun AppShell(appState: DesktopAppState) {
 
                             is DesktopRoute.ExtensionStores -> {
                                 val vm = remember(appState) {
-                                    appState.viewModelFactory.create<eu.kanade.presentation.more.settings.screen.browse.ExtensionStoresViewModel>()
+                                    appState.viewModelFactory.create<ExtensionStoresViewModel>()
                                 }
                                 ExtensionStoresScreen(
                                     viewModel = vm,
@@ -533,11 +538,13 @@ fun AppShell(appState: DesktopAppState) {
 
                             is DesktopRoute.DownloadsLibrary -> DownloadsLibraryScreen(appState)
 
-                            is DesktopRoute.LibraryUpdateErrors -> eu.kanade.tachiyomi.ui.libraryupdateerror.LibraryUpdateErrorsScreen(appState)
+                            is DesktopRoute.LibraryUpdateErrors ->
+                                eu.kanade.tachiyomi.ui.libraryupdateerror.LibraryUpdateErrorsScreen(appState)
 
                             is DesktopRoute.Migration -> MigrationScreen(appState, r.entry)
 
-                            is DesktopRoute.CategoriesManager -> eu.kanade.tachiyomi.ui.category.CategoriesTab.Content(appState)
+                            is DesktopRoute.CategoriesManager ->
+                                eu.kanade.tachiyomi.ui.category.CategoriesTab.Content(appState)
 
                             is DesktopRoute.SourceCatalog -> if (r.source.mediaType == MediaType.MANGA) {
                                 BrowseMangaSourceScreen(appState, r.source, r.initialQuery)
@@ -752,7 +759,11 @@ private fun DesktopNavigationRail(
                                     .clip(RoundedCornerShape(14.dp))
                                     .background(pillColor)
                                     .hoverable(interaction)
-                                    .clickable(interactionSource = interaction, indication = null, onClick = item.onClick)
+                                    .clickable(
+                                        interactionSource = interaction,
+                                        indication = null,
+                                        onClick = item.onClick,
+                                    )
                                     .padding(horizontal = 12.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -784,7 +795,11 @@ private fun DesktopNavigationRail(
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(12.dp))
                                     .hoverable(interaction)
-                                    .clickable(interactionSource = interaction, indication = null, onClick = item.onClick)
+                                    .clickable(
+                                        interactionSource = interaction,
+                                        indication = null,
+                                        onClick = item.onClick,
+                                    )
                                     .padding(vertical = 4.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -802,7 +817,9 @@ private fun DesktopNavigationRail(
                                         BadgedBox(
                                             badge = {
                                                 Badge {
-                                                    Text(if (item.badgeCount > 99) "99+" else item.badgeCount.toString())
+                                                    Text(
+                                                        if (item.badgeCount > 99) "99+" else item.badgeCount.toString(),
+                                                    )
                                                 }
                                             },
                                         ) {
