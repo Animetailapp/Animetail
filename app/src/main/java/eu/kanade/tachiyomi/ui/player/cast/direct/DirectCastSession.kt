@@ -188,6 +188,8 @@ class DirectCastSession private constructor(
         when (reply.type) {
             "MEDIA_STATUS" -> applyMediaAnswer(reply)
 
+            "LOAD_FAILED" -> throw CastVideoRefusedException()
+
             else -> throw IOException(
                 "Cast receiver rejected the video (${reply.type}${reply.body["reason"]?.let { ": $it" } ?: ""})",
             )

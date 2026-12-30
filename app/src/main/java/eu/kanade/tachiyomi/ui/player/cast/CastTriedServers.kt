@@ -14,6 +14,7 @@ internal object CastTriedServers {
     private val tried = ConcurrentHashMap<Long, Set<String>>()
     private val lastServer = ConcurrentHashMap<Long, String>()
     private val retries = ConcurrentHashMap<Long, Int>()
+    private val av1Refusals = ConcurrentHashMap.newKeySet<Long>()
 
     fun of(episodeId: Long): Set<String> = tried[episodeId].orEmpty()
 
@@ -27,11 +28,22 @@ internal object CastTriedServers {
     /** Counts a retry of [episodeId] and returns how many came before it. */
     fun nextRetry(episodeId: Long): Int = retries.merge(episodeId, 1, Int::plus)!! - 1
 
+    fun wasRetried(episodeId: Long): Boolean = retries.containsKey(episodeId)
+
+    /** The device refused [episodeId] in AV1: a fresh link of the same video wouldn't help, so that retry is skipped. */
+    fun refuseAv1(episodeId: Long) {
+        av1Refusals.add(episodeId)
+        retries.putIfAbsent(episodeId, 1)
+    }
+
+    fun refusedAv1(episodeId: Long): Boolean = episodeId in av1Refusals
+
     /** Sending the episode again by hand starts over from the preferred server. */
     fun forget(episodeId: Long) {
         tried.remove(episodeId)
         lastServer.remove(episodeId)
         retries.remove(episodeId)
+        av1Refusals.remove(episodeId)
     }
 
     // Sources without hosters list every server's videos under one placeholder hoster.

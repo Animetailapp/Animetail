@@ -12,10 +12,13 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTimeoutPreemptively
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import tachiyomi.core.common.preference.InMemoryPreferenceStore
+import java.io.IOException
+import java.net.ServerSocket
 import java.time.Duration
 
 /** What stays on the phone when the receiver goes away on its own, and how it continues afterwards. */
@@ -59,14 +62,12 @@ class DirectCastReconnectTest {
     }
 
     @Test
-    fun `a device that can't be reached leaves everything as it was`() = withReceivers { tv, other ->
+    fun `a device that can't be reached leaves everything as it was`() = withReceivers { tv, _ ->
         playTwoEpisodes(tv)
         tv.hangUp()
         val interrupted = awaitLostSession()
-        val unreachable = other.device()
-        other.close()
 
-        runCatching { controller.resumeOn(unreachable) }
+        assertThrows(IOException::class.java) { runBlocking { controller.resumeOn(unreachableDevice()) } }
 
         assertEquals(interrupted, controller.interrupted.value)
         assertNull(controller.device.value)
@@ -123,7 +124,12 @@ class DirectCastReconnectTest {
         controller.enqueue("""{"media":{"contentId":"two"}}""")
     }
 
-    private fun FakeCastReceiver.device() = DirectCastDevice(id = "tv", name = "TV", host = "127.0.0.1", port = port)
+    private fun FakeCastReceiver.device() = deviceAt(port)
+
+    // Not a closed receiver: on Linux, one that was waiting for a connection can still accept it while it closes.
+    private fun unreachableDevice() = deviceAt(ServerSocket(0).use { it.localPort })
+
+    private fun deviceAt(port: Int) = DirectCastDevice(id = "tv", name = "TV", host = "127.0.0.1", port = port)
 
     private fun withReceivers(block: suspend CoroutineScope.(FakeCastReceiver, FakeCastReceiver) -> Unit) {
         FakeCastReceiver().use { first ->

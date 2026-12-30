@@ -122,6 +122,7 @@ fun rememberDirectCastControls(): DirectCastControls {
     val autoplay = preferences.castQueueAutoplay().collectPreferenceAsState()
     val stoppedAt = controller.stoppedAtSeconds.collectAsState()
     val interrupted = controller.interrupted.collectAsState()
+    val retrying = controller.isRetrying.collectAsState()
     val lifecycleOwner = LocalLifecycleOwner.current
     fun currentUiState() = DirectCastUiState.from(
         state.value,
@@ -132,6 +133,7 @@ fun rememberDirectCastControls(): DirectCastControls {
         System.currentTimeMillis(),
         stoppedAt.value,
         interrupted.value,
+        retrying.value,
     )
     val uiState = produceState(
         initialValue = currentUiState(),
@@ -142,6 +144,7 @@ fun rememberDirectCastControls(): DirectCastControls {
         autoplay.value,
         stoppedAt.value,
         interrupted.value,
+        retrying.value,
     ) {
         value = currentUiState()
         // Statuses redraw the screen on their own; the clock only moves while the video plays,

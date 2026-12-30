@@ -85,16 +85,19 @@ data class DirectCastUiState(
             nowMs: Long,
             stoppedAtSeconds: Double? = null,
             interrupted: InterruptedCast? = null,
+            retrying: Boolean = false,
         ): DirectCastUiState {
-            val media = state?.media.takeIf { interrupted == null }
+            val media = state?.media.takeIf { interrupted == null && !retrying }
             val current = queue.current
             val stopped = stoppedAtSeconds != null && current != null && !playsOtherThan(current, media)
             val position = interrupted?.positionSeconds
                 ?: stoppedAtSeconds.takeIf { stopped }
+                ?: current?.startSeconds.takeIf { retrying }
                 ?: state?.estimatedPositionSeconds(nowMs)
                 ?: 0.0
             val status = when {
                 interrupted != null -> interruptedStatus(state, device)
+                retrying -> CastPlaybackStatus.LOADING
                 stopped -> CastPlaybackStatus.STOPPED
                 else -> status(state)
             }

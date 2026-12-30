@@ -116,6 +116,22 @@ class VideoCacheProxy(
         return proxyUrl(port, httpUrl, cacheKey)
     }
 
+    /** Deletes what is stored of the video served as [proxiedUrl], with everything its playlists list. */
+    fun dropCached(proxiedUrl: String) {
+        val segments = proxiedUrl.toHttpUrlOrNull()?.pathSegments ?: return
+        if (segments.size < 3 || segments[0] != token) return
+        val url = segments[1].decodeBase64()?.utf8()?.toHttpUrlOrNull() ?: return
+        val cacheKey = segments[2].takeIf { it != NO_CACHE_KEY }?.decodeBase64()?.utf8()
+        dropCached(store.resource(cacheKey ?: url.storageKey()))
+    }
+
+    private fun dropCached(resource: VideoCacheStore.Resource) {
+        val playlist = resource.readPlaylist()
+        resource.delete()
+        val baseUrl = playlist?.url?.toHttpUrlOrNull() ?: return
+        HlsPlaylist.listedUrls(playlist.body, baseUrl).forEach { dropCached(store.resource(it.storageKey())) }
+    }
+
     /** True when the server is stopped or nothing streams and [idleMs] passed since last activity. */
     fun isIdle(idleMs: Long, nowMs: Long = System.currentTimeMillis()): Boolean =
         server == null || (activeRequests.get() == 0 && nowMs - lastActivityMs >= idleMs)
@@ -1035,6 +1051,12 @@ class VideoCacheProxy(
         fun stopCastProxy() {
             castInstance?.stop()
             castInstance = null
+        }
+
+        /** Same as [dropCached] for the proxy cast videos are served from. */
+        @Synchronized
+        fun dropCastCached(proxiedUrl: String) {
+            castInstance?.dropCached(proxiedUrl)
         }
 
         /**
