@@ -60,4 +60,32 @@
     <item quantity="one">%1$d seleccionado</item>
     <item quantity="other">%1$d seleccionados</item>
   </plurals>
+    <plurals name="watch_party_people">
+        <item quantity="one">%1$d persona</item>
+        <item quantity="other">%1$d personas</item>
+    </plurals>
+    <plurals name="watch_party_people_apart">
+        <item quantity="one">%1$d persona no va al ritmo</item>
+        <item quantity="other">%1$d personas no van al ritmo</item>
+    </plurals>
+    <plurals name="watch_party_servers_on">
+        <item quantity="one">%1$d servidor encendido</item>
+        <item quantity="other">%1$d servidores encendidos</item>
+    </plurals>
+    <plurals name="watch_party_more_rooms">
+        <item quantity="one">Ver %1$d sala más</item>
+        <item quantity="other">Ver %1$d salas más</item>
+    </plurals>
+    <plurals name="watch_party_hidden_rooms">
+        <item quantity="one">%1$d sala oculta</item>
+        <item quantity="other">%1$d salas ocultas</item>
+    </plurals>
+    <plurals name="watch_party_titles">
+        <item quantity="one">%1$d título</item>
+        <item quantity="other">%1$d títulos</item>
+    </plurals>
+    <plurals name="watch_party_votes">
+        <item quantity="one">%1$d voto</item>
+        <item quantity="other">%1$d votos</item>
+    </plurals>
 </resources>

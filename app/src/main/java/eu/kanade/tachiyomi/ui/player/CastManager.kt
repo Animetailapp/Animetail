@@ -33,6 +33,7 @@ import eu.kanade.tachiyomi.ui.player.cast.CastMediaBuilder
 import eu.kanade.tachiyomi.ui.player.cast.CastPlaybackSpeed
 import eu.kanade.tachiyomi.ui.player.cast.CastProgressSync
 import eu.kanade.tachiyomi.ui.player.cast.CastSessionListener
+import eu.kanade.tachiyomi.ui.player.cast.EpisodeCastSender
 import eu.kanade.tachiyomi.ui.player.cast.ExpandedControlsActivity
 import eu.kanade.tachiyomi.ui.player.cast.GoogleCastLastSeenQueue
 import eu.kanade.tachiyomi.ui.player.cast.GoogleCastQueueHistory
@@ -531,20 +532,37 @@ class CastManager(
 
     /** Plays a queued or already played video now. */
     fun jumpToQueueItem(itemId: Int) {
+        CastProgressSync.onQueueJump(context)
+        activity.lifecycleScope.launch { jumpToQueueItem(itemId, savedPositionMs(itemId)) }
+    }
+
+    private fun jumpToQueueItem(itemId: Int, positionMs: Long?) {
         if (GoogleCastStoppedQueue.lostDevice.value != null) {
-            GoogleCastStoppedQueue.stopped.value?.startingAt(itemId)?.let(GoogleCastStoppedQueue::save)
+            GoogleCastStoppedQueue.stopped.value?.startingAt(itemId, positionMs ?: 0)
+                ?.let(GoogleCastStoppedQueue::save)
             GoogleCastReconnection.start(context)
             return
         }
         val client = remoteClient() ?: return
         val stopped = GoogleCastStoppedQueue.stopped.value
-        if (stopped != null) return resumeStoppedQueueAt(client, stopped, itemId)
-        CastProgressSync.onQueueJump()
-        client.queueJumpToItem(itemId, null).setResultCallback { result ->
+        if (stopped != null) return resumeStoppedQueueAt(client, stopped, itemId, positionMs ?: 0)
+        val jump = if (positionMs == null) {
+            client.queueJumpToItem(itemId, null)
+        } else {
+            client.queueJumpToItem(itemId, positionMs, null)
+        }
+        jump.setResultCallback { result ->
             if (result.status.isSuccess) {
                 updateQueueItems()
             }
         }
+    }
+
+    // The receiver would start the video where it was when it was queued, not where it was left.
+    private suspend fun savedPositionMs(itemId: Int): Long? {
+        val media = GoogleCastStoppedQueue.stopped.value?.items?.firstOrNull { it.itemId == itemId }?.media
+            ?: GoogleCastQueueTracker.mediaOf(itemId)
+        return CastProgressSync.episodeId(media?.customData)?.let { EpisodeCastSender(context).savedPositionMs(it) }
     }
 
     // A stopped receiver has no queue to jump in, so the kept one is loaded at the chosen video.
@@ -552,9 +570,11 @@ class CastManager(
         client: RemoteMediaClient,
         stopped: GoogleCastStoppedQueue.Stopped,
         itemId: Int,
+        positionMs: Long,
     ) {
         val speed = CastPlaybackSpeed(context.appGraph.playerPreferences).current
-        val request = GoogleCastStoppedQueue.resumeRequest(stopped.startingAt(itemId) ?: return, speed.toDouble())
+        val chosen = stopped.startingAt(itemId, positionMs) ?: return
+        val request = GoogleCastStoppedQueue.resumeRequest(chosen, speed.toDouble())
         client.load(request).setResultCallback { result ->
             if (result.status.isSuccess) {
                 GoogleCastStoppedQueue.clear()

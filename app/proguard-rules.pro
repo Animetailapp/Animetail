@@ -131,3 +131,7 @@
     public <init>();
     public void destroy();
 }
+
+# WebRTC calls its classes from native code, and those of JNI Zero as soon as it loads
+-keep class org.webrtc.** { *; }
+-keep class org.jni_zero.** { *; }

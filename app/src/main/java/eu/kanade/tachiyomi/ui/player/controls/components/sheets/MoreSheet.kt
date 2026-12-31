@@ -37,10 +37,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardAlt
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -95,6 +97,7 @@ fun MoreSheet(
     customButtons: ImmutableList<CustomButton>,
     showScreenshotButton: Boolean,
     onOpenScreenshot: () -> Unit,
+    onOpenWatchParty: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -197,6 +200,14 @@ fun MoreSheet(
                         }
                     }
                 }
+            }
+
+            FilledTonalButton(onClick = onOpenWatchParty, modifier = Modifier.fillMaxWidth()) {
+                Icon(imageVector = Icons.Outlined.Groups, contentDescription = null)
+                Text(
+                    text = stringResource(TLMR.strings.watch_party),
+                    modifier = Modifier.padding(start = MaterialTheme.padding.small),
+                )
             }
 
             Text(stringResource(AYMR.strings.player_hwdec_mode))

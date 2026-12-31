@@ -44,6 +44,7 @@ import mihon.core.navigation.NetworkStreamRoute
 import mihon.core.navigation.StatsRoute
 import mihon.core.navigation.StorageRoute
 import mihon.core.navigation.SupportUsRoute
+import mihon.core.navigation.WatchPartyRoute
 import mihon.presentation.core.util.isTabletUi
 import tachiyomi.core.common.util.lang.launchIO
 
@@ -73,6 +74,7 @@ fun MoreTab() {
         onClickCategories = { navigator.push(CategoryRoute) },
         onClickStats = { navigator.push(StatsRoute) },
         onClickLibraryUpdateErrors = { navigator.push(LibraryUpdateErrorsRoute) },
+        onClickWatchParty = { navigator.push(WatchPartyRoute) },
         onClickNetworkStream = { navigator.push(NetworkStreamRoute) },
         onClickStorage = { navigator.push(StorageRoute) },
         onClickDataAndStorage = { navigator.openSettings(SettingsDataScreen, twoPane = twoPane) },

@@ -21,6 +21,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalContext
 import dev.vivvvek.seeker.Segment
 import eu.kanade.tachiyomi.animesource.model.Hoster
 import eu.kanade.tachiyomi.data.subtitle.SubtitleQuery
@@ -46,9 +47,11 @@ import eu.kanade.tachiyomi.ui.player.controls.components.sheets.VideoDownloadSta
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.priorityNames
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.videoOptionNames
 import eu.kanade.tachiyomi.ui.player.loader.HosterPriority
+import eu.kanade.tachiyomi.ui.watchparty.player.PlayerPartyPanel
 import `is`.xyz.mpv.MPV
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
+import mihon.app.di.appGraph
 import tachiyomi.domain.custombuttons.model.CustomButton
 import java.io.InputStream
 
@@ -115,6 +118,7 @@ fun PlayerSheets(
     // More sheet
     sleepTimerTimeRemaining: Int,
     onStartSleepTimer: (Int) -> Unit,
+    onOpenWatchParty: () -> Unit,
     buttons: ImmutableList<CustomButton>,
     showScreenshotButton: Boolean,
     onOpenScreenshot: () -> Unit,
@@ -256,6 +260,7 @@ fun PlayerSheets(
                 customButtons = buttons,
                 showScreenshotButton = showScreenshotButton,
                 onOpenScreenshot = onOpenScreenshot,
+                onOpenWatchParty = onOpenWatchParty,
             )
         }
 
@@ -266,6 +271,10 @@ fun PlayerSheets(
                 onSpeedChange = onSpeedChange,
                 onDismissRequest = onDismissRequest,
             )
+        }
+
+        Sheets.WatchParty -> {
+            PlayerPartyPanel(LocalContext.current.appGraph.watchPartyManager, onDismissRequest)
         }
 
         Sheets.Screenshot -> {

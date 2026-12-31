@@ -33,6 +33,7 @@ android {
 
         buildConfigField("boolean", "UPDATER_ENABLED", "${Config.enableUpdater}")
         buildConfigField("Long", "DISCORD_APP_ID", "1173423931865170070L")
+        buildConfigField("String", "WATCH_PARTY_KEY", "\"${System.getenv("WATCH_PARTY_KEY").orEmpty()}\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -360,6 +361,9 @@ dependencies {
     implementation(aniyomilibs.truetypeparser)
     // Cast
     implementation(libs.bundles.cast)
+    implementation(libs.zxing.embedded)
+    // Watch party between different networks
+    implementation(libs.webrtc)
     // nanohttpd server
     implementation(libs.nanohttpd)
     // Discord Partner SDK

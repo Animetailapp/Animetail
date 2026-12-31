@@ -32,6 +32,15 @@ data object AnimeDownloadIssuesRoute : NavKey
 data object LibraryUpdateErrorsRoute : NavKey
 
 @Serializable
+data object WatchPartyRoute : NavKey
+
+@Serializable
+data object WatchPartyServersRoute : NavKey
+
+@Serializable
+data object WatchPartySettingsRoute : NavKey
+
+@Serializable
 data object StatsRoute : NavKey
 
 @Serializable

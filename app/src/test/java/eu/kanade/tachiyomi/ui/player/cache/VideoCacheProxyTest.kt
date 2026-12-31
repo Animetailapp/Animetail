@@ -11,6 +11,7 @@ import okhttp3.Response
 import okhttp3.ResponseBody.Companion.asResponseBody
 import okhttp3.ResponseBody.Companion.toResponseBody
 import okio.Buffer
+import okio.ByteString.Companion.encodeUtf8
 import okio.ForwardingSource
 import okio.buffer
 import org.junit.jupiter.api.Assertions.assertArrayEquals
@@ -124,6 +125,35 @@ class VideoCacheProxyTest {
         assertArrayEquals(cachedContent, passThroughBody)
         assertEquals(2, attempts.get())
         passThroughProxy.stop()
+    }
+
+    @Test
+    fun `a proxy that hides its urls serves them without saying where they come from`() {
+        val store = VideoCacheStore(dir, { Long.MAX_VALUE }, blockSize = 10)
+        val sourceUrl = "https://cdn.example/secret/video.mp4"
+        val proxy = VideoCacheProxy(upstreamServing(cachedContent), store, hidesUrls = true)
+
+        val link = proxy.proxyUrl(sourceUrl)!!
+        val played = OkHttpClient().newCall(Request.Builder().url(link).build()).execute().use { it.body.bytes() }
+        // The way the other proxies name a video, which would let whoever has the link open anything through this one.
+        val ownId = sourceUrl.encodeUtf8().base64Url()
+        val forged = link.toHttpUrl().newBuilder().setPathSegment(1, ownId).build()
+        val forgedCode = OkHttpClient().newCall(Request.Builder().url(forged).build()).execute().use { it.code }
+
+        val other = store.resource("other video").apply {
+            writePlaylist(CachedPlaylist("https://cdn.example/other.m3u8", null, "#EXTM3U"))
+        }
+        val withOtherKey = link.toHttpUrl().newBuilder()
+            .setPathSegment(2, "other video".encodeUtf8().base64Url()).build()
+        val playedWithOtherKey =
+            OkHttpClient().newCall(Request.Builder().url(withOtherKey).build()).execute().use { it.body.bytes() }
+
+        assertArrayEquals(cachedContent, playedWithOtherKey)
+        assertTrue(other.readPlaylist() != null)
+        assertArrayEquals(cachedContent, played)
+        assertEquals(false, link.contains(ownId) || link.contains("cdn.example"))
+        assertEquals(400, forgedCode)
+        proxy.stop()
     }
 
     @Test

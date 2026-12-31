@@ -110,6 +110,7 @@ import eu.kanade.tachiyomi.data.notification.NotificationReceiver
 import eu.kanade.tachiyomi.data.player.service.HttpServerService
 import eu.kanade.tachiyomi.data.updater.AppUpdateChecker
 import eu.kanade.tachiyomi.data.updater.RELEASE_URL
+import eu.kanade.tachiyomi.data.watchparty.connection.InvitationLink
 import eu.kanade.tachiyomi.extension.anime.AnimeExtensionManager
 import eu.kanade.tachiyomi.extension.manga.MangaExtensionManager
 import eu.kanade.tachiyomi.ui.base.activity.BaseActivity
@@ -169,6 +170,7 @@ import mihon.core.navigation.OnboardingRoute
 import mihon.core.navigation.RestoreBackupRoute
 import mihon.core.navigation.StorageRoute
 import mihon.core.navigation.SupportUsRoute
+import mihon.core.navigation.WatchPartyRoute
 import mihon.core.navigation.appEntries
 import mihon.core.navigation.rememberNavigator
 import mihon.core.navigation.rememberOverlaySheetSceneStrategy
@@ -935,6 +937,12 @@ class MainActivity : BaseActivity() {
                 if (intent.data.toString().endsWith(".tachibk")) {
                     navigator.replaceAll(RestoreBackupRoute(intent.data.toString()))
                 }
+                // Deep link to join a watch party, or to go back to the current one
+                else if (intent.scheme == "animetail" && intent.data?.host == InvitationLink.HOST) {
+                    navigator.popToRoot()
+                    appGraph.watchPartyManager.openInvitation(intent.dataString?.let(InvitationLink::find))
+                    navigator.push(WatchPartyRoute)
+                }
                 // Deep link to add manga extension store
                 else if (intent.isAddMangaExtensionStoreIntent()) {
                     intent.data?.getQueryParameter("url")?.let { repoUrl ->
@@ -1030,23 +1038,25 @@ class MainActivity : BaseActivity() {
             videoIndex: Int = -1,
             hosterList: List<Hoster>? = null,
         ) {
-            if (extPlayer) {
-                // Resolving the link can take seconds; the dialogs that call this close right away
-                // and would cancel the launch with them.
-                withContext(NonCancellable) {
+            // The dialogs and screens that call this close right away and would cancel the launch with them.
+            withContext(NonCancellable) {
+                val mayOpen = withUIContext { context.appGraph.watchPartyManager.mayOpen(animeId, episodeId) }
+                if (!mayOpen) {
+                    withUIContext { context.toast(TLMR.strings.watch_party_only_host_chooses) }
+                } else if (extPlayer) {
                     startExternalPlayer(context, animeId, episodeId, sourceId, video)
+                } else {
+                    context.startActivity(
+                        PlayerActivity.newIntent(
+                            context,
+                            animeId,
+                            episodeId,
+                            hosterList,
+                            hosterIndex,
+                            videoIndex,
+                        ),
+                    )
                 }
-            } else {
-                context.startActivity(
-                    PlayerActivity.newIntent(
-                        context,
-                        animeId,
-                        episodeId,
-                        hosterList,
-                        hosterIndex,
-                        videoIndex,
-                    ),
-                )
             }
         }
 
