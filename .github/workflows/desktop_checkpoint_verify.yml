@@ -86,6 +86,10 @@ jobs:
                       node = case.find(tag)
                       if node is not None and node.text:
                           chunks.append(f"{tag}:\n{node.text[:4000]}")
+              for tag in ('system-out', 'system-err'):
+                  for node in root.iter(tag):
+                      if node.text and ('DesktopWebView' in node.text or 'CDP' in node.text or 'Chrome' in node.text or 'chrome' in node.text):
+                          chunks.append(f"suite {tag}:\n{node.text[:8000]}")
           Path('/tmp/desktop-checkpoint-test-failures.txt').write_text(
               '\n'.join(chunks) if chunks else 'No failed testcase XML found.'
           )
@@ -95,6 +99,8 @@ jobs:
             echo "Gradle exit: $status"
             echo '```text'
             grep -E 'FAILED|failed|There were failing tests|What went wrong|Execution failed|BUILD (FAILED|SUCCESSFUL)|error:' /tmp/desktop-checkpoint-tests.log 2>/dev/null | tail -n 80 || true
+            echo '--- browser and WebView diagnostics ---'
+            grep -i -E 'DesktopWebView|CDP|Chromium|Chrome|browser|WebView|Failed to load' /tmp/desktop-checkpoint-tests.log 2>/dev/null | tail -n 100 || true
             echo '--- failed testcase details ---'
             cat /tmp/desktop-checkpoint-test-failures.txt
             echo '--- log tail ---'
@@ -153,7 +159,7 @@ jobs:
           $ErrorActionPreference = 'Continue'
           $logFile = Get-Item desktop-checkpoint-windows.log -ErrorAction SilentlyContinue
           if ($logFile) {
-            $lines = Get-Content $logFile.FullName -Tail 240
+            $lines = Get-Content $logFile.FullName | Select-Object -Last 240
             $interesting = Get-Content $logFile.FullName | Where-Object { $_ -match 'FAILED|failed|What went wrong|Execution failed|BUILD (FAILED|SUCCESSFUL)|Exception|error:' } | Select-Object -Last 100
           } else {
             $lines = @('Windows Gradle log was not created.')
