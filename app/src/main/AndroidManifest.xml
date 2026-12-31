@@ -45,6 +45,16 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SHORT_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+
+    <!-- To scan the invitations to a watch party -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature
+        android:name="android.hardware.camera"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.camera.autofocus"
+        android:required="false" />
 
     <application
         android:name=".App"
@@ -142,6 +152,24 @@
             android:exported="false"
             android:process=":error_handler" />
 
+
+        <!-- Deeplink to join a watch party -->
+        <activity
+            android:name=".ui.deeplink.watchparty.DeepLinkWatchPartyActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data
+                    android:host="watch-party"
+                    android:scheme="animetail" />
+            </intent-filter>
+        </activity>
 
         <activity
             android:name=".ui.deeplink.anime.DeepLinkAnimeActivity"
@@ -404,6 +432,17 @@
             android:name=".ui.player.cast.CastProxyService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
+
+        <service
+            android:name=".data.watchparty.WatchPartyService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
+
+        <!-- The library only scans in landscape -->
+        <activity
+            android:name="com.journeyapps.barcodescanner.CaptureActivity"
+            android:screenOrientation="fullUser"
+            tools:replace="android:screenOrientation" />
 
         <service
             android:name=".data.player.service.HttpServerService"

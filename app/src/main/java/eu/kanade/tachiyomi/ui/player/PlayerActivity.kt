@@ -37,6 +37,7 @@ import android.media.session.PlaybackState
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.util.Rational
 import android.view.KeyEvent
 import android.view.View
@@ -54,9 +55,11 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.withStarted
 import androidx.media.AudioAttributesCompat
 import androidx.media.AudioFocusRequestCompat
 import androidx.media.AudioManagerCompat
@@ -105,6 +108,7 @@ import eu.kanade.tachiyomi.ui.player.utils.isVerticalVideo
 import eu.kanade.tachiyomi.ui.player.utils.resumePositionMs
 import eu.kanade.tachiyomi.ui.player.utils.shouldStartInPortrait
 import eu.kanade.tachiyomi.ui.player.utils.toRequestedOrientation
+import eu.kanade.tachiyomi.ui.watchparty.player.PlayerWatchParty
 import eu.kanade.tachiyomi.util.system.isInSamsungDex
 import eu.kanade.tachiyomi.util.system.powerManager
 import eu.kanade.tachiyomi.util.system.toShareIntent
@@ -118,6 +122,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
@@ -144,6 +149,7 @@ import tachiyomi.domain.items.episode.segment.model.EpisodeSegment
 import tachiyomi.domain.storage.service.StorageManager
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
+import tachiyomi.i18n.tail.TLMR
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
@@ -221,6 +227,8 @@ class PlayerActivity : BaseActivity() {
     }
 
     companion object {
+        private const val WINDOW_CHANGE_MILLIS = 1_500L
+
         fun newIntent(
             context: Context,
             animeId: Long?,
@@ -288,7 +296,11 @@ class PlayerActivity : BaseActivity() {
             setIntent(intent)
 
             if (request != null) {
-                handleNetworkStreamIntent(request)
+                if (appGraph.watchPartyManager.mayOpen(request)) {
+                    handleNetworkStreamIntent(request)
+                } else {
+                    refuseToOpen()
+                }
             }
             return
         }
@@ -307,7 +319,33 @@ class PlayerActivity : BaseActivity() {
             animeId.hashCode(),
             Notifications.ID_NEW_EPISODES,
         )
+        val asksForMore = hostList.isNotEmpty() || intent.hasExtra(PLAYBACK_QUEUE)
+        if (!asksForMore && appGraph.watchPartyManager.isOpenInPlayer(episodeId)) return
+        setIntent(intent)
 
+        lifecycleScope.launch {
+            if (appGraph.watchPartyManager.mayOpen(animeId, episodeId)) {
+                openEpisode(intent, animeId, episodeId, hostList, hostIndex, vidIndex)
+                return@launch
+            }
+            refuseToOpen()
+        }
+    }
+
+    /** The host of the watch party keeps everyone on what the room watches. */
+    private fun refuseToOpen() {
+        toast(TLMR.strings.watch_party_only_host_chooses)
+        if (viewModel.currentEpisode.value == null) finish()
+    }
+
+    private fun openEpisode(
+        intent: Intent,
+        animeId: Long,
+        episodeId: Long,
+        hostList: String,
+        hostIndex: Int,
+        vidIndex: Int,
+    ) {
         viewModel.saveCurrentEpisodeWatchingProgress()
         if (viewModel.currentEpisode.value != null) clearCurrentVideo()
 
@@ -363,8 +401,6 @@ class PlayerActivity : BaseActivity() {
                 )
             }
         }
-
-        setIntent(intent)
     }
 
     /** The next video doesn't start while the previous one is still selected. */
@@ -383,6 +419,38 @@ class PlayerActivity : BaseActivity() {
         registerSecureActivity(this)
         super.onCreate(savedInstanceState)
         setContentView(binding.root)
+
+        lifecycleScope.launch {
+            PlayerWatchParty(
+                viewModel,
+                appGraph.watchPartyManager,
+                appGraph.partyEntries,
+                isOnScreen = { lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) },
+                isChangingWindow = { SystemClock.elapsedRealtime() - windowChangedAt < WINDOW_CHANGE_MILLIS },
+            ).attach()
+        }
+        lifecycle.addObserver(
+            LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_RESUME) onWindowChanging()
+            },
+        )
+        lifecycleScope.launch {
+            appGraph.watchPartyManager.episodeChanges.collectLatest { episode ->
+                lifecycle.withStarted {
+                    // The room may have moved on, or be over, by the time this is on screen again.
+                    if (appGraph.watchPartyManager.isStillWanted(episode)) {
+                        onNewIntent(newIntent(this@PlayerActivity, episode.animeId, episode.episodeId))
+                    }
+                }
+            }
+        }
+        lifecycleScope.launch {
+            appGraph.watchPartyManager.hostVideoChanges.collectLatest { request ->
+                lifecycle.withStarted {
+                    if (appGraph.watchPartyManager.isStillWanted(request)) handleNetworkStreamIntent(request)
+                }
+            }
+        }
 
         // A configuration change recreates the activity but keeps the view model, and with it the mpv
         // instance and the episode it has loaded
@@ -1148,8 +1216,16 @@ class PlayerActivity : BaseActivity() {
         return builder.build()
     }
 
+    private var windowChangedAt = 0L
+
+    /** Going to picture-in-picture and back can stop the video for a moment, which isn't a pause of the user. */
+    private fun onWindowChanging() {
+        windowChangedAt = SystemClock.elapsedRealtime()
+    }
+
     @SuppressLint("UnspecifiedRegisterReceiverFlag")
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+        onWindowChanging()
         if (!isInPictureInPictureMode) {
             pipReceiver?.let {
                 unregisterReceiver(pipReceiver)
@@ -1431,6 +1507,17 @@ class PlayerActivity : BaseActivity() {
      * @param autoPlay whether the episode is switching due to auto play
      */
     internal fun changeEpisode(episodeId: Long?, autoPlay: Boolean = false) {
+        lifecycleScope.launch {
+            val animeId = viewModel.currentAnime.value?.id
+            if (animeId == null || episodeId == null || appGraph.watchPartyManager.mayOpen(animeId, episodeId)) {
+                switchToEpisode(episodeId, autoPlay)
+            } else if (!autoPlay) {
+                toast(TLMR.strings.watch_party_only_host_chooses)
+            }
+        }
+    }
+
+    private fun switchToEpisode(episodeId: Long?, autoPlay: Boolean) {
         viewModel.sheetShown.update { _ -> Sheets.None }
         viewModel.panelShown.update { _ -> Panels.None }
         viewModel.pause()
@@ -1511,6 +1598,7 @@ class PlayerActivity : BaseActivity() {
             viewModel.currentEpisode.value?.let { episode ->
                 val keepSeenPosition = playerPreferences.preserveWatchingPosition().get()
                 val resumePosition = position
+                    ?: episode.id?.let(appGraph.watchPartyManager::roomPositionMillis)
                     ?: episode.toDomainEpisode()?.resumePositionMs(keepSeenPosition)
                     ?: 0L
                 mpv.command("set", "start", "${resumePosition / 1000F}")

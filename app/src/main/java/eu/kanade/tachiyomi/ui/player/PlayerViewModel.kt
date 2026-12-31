@@ -1220,6 +1220,13 @@ class PlayerViewModel(
         seekTo(position.coerceIn(0, lastPosition), precise = false)
     }
 
+    /** Seeks to an exact position, for what has to match another device. */
+    fun seekToMillis(positionMillis: Long) {
+        forgetCastPosition()
+        earlyEndDetector.onSeekRequested()
+        mpv.command("seek", (positionMillis / 1000.0).toString(), "absolute+exact")
+    }
+
     /** Pauses the video and moves it along with the seek bar, until [endSeekBarPreview]. */
     fun previewSeekBar(position: Float) {
         if (isCasting.value) return

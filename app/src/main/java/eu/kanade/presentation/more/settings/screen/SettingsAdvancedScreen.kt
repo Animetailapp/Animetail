@@ -69,6 +69,7 @@ import mihon.core.navigation.DebugInfoRoute
 import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.LogViewerRoute
 import mihon.core.navigation.OnboardingRoute
+import mihon.core.navigation.WatchPartyServersRoute
 import okhttp3.Headers
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
@@ -254,6 +255,7 @@ data object SettingsAdvancedScreen : SearchableSettings {
         val networkHelper = remember { context.appGraph.networkHelper }
 
         val userAgentPref = networkPreferences.defaultUserAgent()
+        val navigator = LocalNavigator.current
         val userAgent by userAgentPref.collectAsState()
         val dohProviderPref = networkPreferences.dohProvider()
         val dohProvider by dohProviderPref.collectAsState()
@@ -382,6 +384,11 @@ data object SettingsAdvancedScreen : SearchableSettings {
                         }
                         true
                     },
+                ),
+                Preference.PreferenceItem.TextPreference(
+                    title = stringResource(TLMR.strings.watch_party_servers),
+                    subtitle = stringResource(TLMR.strings.watch_party_servers_summary),
+                    onClick = { navigator.push(WatchPartyServersRoute) },
                 ),
                 Preference.PreferenceItem.TextPreference(
                     title = stringResource(MR.strings.pref_reset_user_agent_string),

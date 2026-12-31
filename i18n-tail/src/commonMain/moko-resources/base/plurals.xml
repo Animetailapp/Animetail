@@ -61,4 +61,32 @@
         <item quantity="one">%1$d selected</item>
         <item quantity="other">%1$d selected</item>
     </plurals>
+    <plurals name="watch_party_people">
+        <item quantity="one">%1$d person</item>
+        <item quantity="other">%1$d people</item>
+    </plurals>
+    <plurals name="watch_party_people_apart">
+        <item quantity="one">%1$d person is out of step</item>
+        <item quantity="other">%1$d people are out of step</item>
+    </plurals>
+    <plurals name="watch_party_servers_on">
+        <item quantity="one">%1$d server on</item>
+        <item quantity="other">%1$d servers on</item>
+    </plurals>
+    <plurals name="watch_party_more_rooms">
+        <item quantity="one">Show %1$d more room</item>
+        <item quantity="other">Show %1$d more rooms</item>
+    </plurals>
+    <plurals name="watch_party_hidden_rooms">
+        <item quantity="one">%1$d hidden room</item>
+        <item quantity="other">%1$d hidden rooms</item>
+    </plurals>
+    <plurals name="watch_party_titles">
+        <item quantity="one">%1$d title</item>
+        <item quantity="other">%1$d titles</item>
+    </plurals>
+    <plurals name="watch_party_votes">
+        <item quantity="one">%1$d vote</item>
+        <item quantity="other">%1$d votes</item>
+    </plurals>
 </resources>
