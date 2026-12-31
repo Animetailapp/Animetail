@@ -12,6 +12,8 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.util.Log
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ProcessLifecycleOwner
 import eu.kanade.domain.connections.service.ConnectionsPreferences
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.notification.NotificationReceiver
@@ -150,7 +152,11 @@ class DiscordRPCService : Service() {
             }
         }
 
-        fun stop(context: Context, delay: Long = 30000L) {
+        /** Stops after [delay], which leaves time to come back unless Discord isn't showing anything anyway. */
+        fun stop(
+            context: Context,
+            delay: Long = if (isIdleHidden(context, currentScreen)) 0L else STOP_DELAY_MILLIS,
+        ) {
             handler.postDelayed(
                 { context.stopService(Intent(context, DiscordRPCService::class.java)) },
                 delay,
@@ -173,7 +179,12 @@ class DiscordRPCService : Service() {
             return !showsMedia || (incognito && preferences.discordHideIncognitoActivity().get())
         }
 
+        private fun isAppVisible(): Boolean =
+            ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+
         private fun startForPlayback(context: Context) {
+            // A late update would cancel the stop scheduled when the app was left. App starts it again on return.
+            if (!isAppVisible()) return
             if (isRunning) handler.removeCallbacksAndMessages(null) else start(context)
         }
 
@@ -189,7 +200,10 @@ class DiscordRPCService : Service() {
         private fun hidePresence(context: Context) {
             DiscordRpcManager.clear()
             // Otherwise it stays connected, to show the menus again when the player or the reader closes
-            if (context.appGraph.connectionsPreferences.discordOnlyDuringPlayback().get()) stop(context)
+            if (context.appGraph.connectionsPreferences.discordOnlyDuringPlayback().get()) {
+                // In the background the system can suspend the app before a delayed stop runs, and the notification stays
+                stop(context, if (isAppVisible()) STOP_DELAY_MILLIS else 0L)
+            }
         }
 
         private var since = 0L
@@ -213,6 +227,7 @@ class DiscordRPCService : Service() {
         private var activePlayerData: PlayerData? = null
         private var activeReaderData: ReaderData? = null
 
+        private const val STOP_DELAY_MILLIS = 30_000L
         private const val MP_PREFIX = "mp:"
         private const val TAG = "DiscordRPCService"
         private var lastRefreshAttempt = 0L
