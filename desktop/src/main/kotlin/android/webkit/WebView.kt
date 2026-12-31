@@ -511,7 +511,7 @@ open class WebView(private val context: Context) {
                 responseHeaders.put(JSONObject().put("name", name).put("value", value))
             }
         }
-        val body = response.data?.use { it.readBytes() }.orEmpty()
+        val body = response.data?.use { it.readBytes() } ?: ByteArray(0)
         runCatching {
             sendCommand(
                 ws,
