@@ -53,10 +53,15 @@ class VideoCacheProxy(
     private val socketReadTimeoutMillis: Int = NanoHTTPD.SOCKET_READ_TIMEOUT,
     /** Headers added to every response a LAN proxy sends, by its MIME type, for receivers that need more than CORS. */
     private val responseHeaders: (mimeType: String) -> Map<String, String> = { emptyMap() },
+    /** Whether the links of this proxy don't say where the video comes from, for giving them to other people. */
+    private val hidesUrls: Boolean = false,
 ) {
     // Only URLs carrying this token are served, other apps can't use the proxy as a relay.
     private val token = UUID.randomUUID().toString().replace("-", "")
     private var server: Server? = null
+    private val hiddenUrls = object : LinkedHashMap<String, HttpUrl>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, HttpUrl>) = size > MAX_RESOURCE_OWNERS
+    }
     private val activeRequests = AtomicInteger()
 
     @Volatile
@@ -168,8 +173,19 @@ class VideoCacheProxy(
             ?.let(nameFor)
             ?: "video"
         val encodedKey = cacheKey?.encodeUtf8()?.base64Url() ?: NO_CACHE_KEY
-        return "http://$host:$port/$token/${url.toString().encodeUtf8().base64Url()}/$encodedKey/$fileName"
+        return "http://$host:$port/$token/${idOf(url)}/$encodedKey/$fileName"
     }
+
+    private fun idOf(url: HttpUrl): String {
+        if (!hidesUrls) return url.toString().encodeUtf8().base64Url()
+        // With the token, or anyone could check whether it's a link they know.
+        return "$token $url".encodeUtf8().sha256().hex().also {
+            synchronized(hiddenUrls) { hiddenUrls[it] = url }
+        }
+    }
+
+    private fun urlOf(id: String): HttpUrl? =
+        if (hidesUrls) synchronized(hiddenUrls) { hiddenUrls[id] } else id.decodeBase64()?.utf8()?.toHttpUrlOrNull()
 
     private inner class Server : NanoHTTPD(host, 0) {
 
@@ -199,9 +215,10 @@ class VideoCacheProxy(
             if (segments.size < 3 || segments[0] != token) {
                 return newFixedLengthResponse(Response.Status.FORBIDDEN, MIME_PLAINTEXT, "")
             }
-            val url = segments[1].decodeBase64()?.utf8()?.toHttpUrlOrNull()
+            val url = urlOf(segments[1])
                 ?: return newFixedLengthResponse(Response.Status.BAD_REQUEST, MIME_PLAINTEXT, "")
-            val cacheKey = segments[2].takeIf { it != NO_CACHE_KEY }?.decodeBase64()?.utf8()
+            // Other people could ask with the key of another video, to see whether it's here or to replace it.
+            val cacheKey = segments[2].takeIf { it != NO_CACHE_KEY && !hidesUrls }?.decodeBase64()?.utf8()
             if (session.method == Method.HEAD) return headResponse(url, session.headers)
 
             return try {
@@ -865,11 +882,12 @@ class VideoCacheProxy(
         requiredHeaders[url.toString()]
     }
 
-    // Only fills what the player didn't send, its own headers always win.
+    // Only fills what the player didn't send, its own headers always win. Those of other people don't.
     private fun withRequiredHeaders(url: HttpUrl, headers: Headers): Headers {
         val required = requiredHeadersOf(url) ?: return headers
         return headers.newBuilder().apply {
-            required.forEach { (name, value) -> if (headers[name] == null) add(name, value) }
+            if (hidesUrls) required.names().forEach(::removeAll)
+            required.forEach { (name, value) -> if (hidesUrls || headers[name] == null) add(name, value) }
         }.build()
     }
 
@@ -1075,6 +1093,7 @@ class VideoCacheProxy(
             context: Context,
             lanAddress: String,
             responseHeaders: (mimeType: String) -> Map<String, String> = { emptyMap() },
+            hidesUrls: Boolean = false,
         ): VideoCacheProxy {
             val shared = instance(context)
             val castClient = shared.client.newBuilder()
@@ -1090,6 +1109,7 @@ class VideoCacheProxy(
                 host = lanAddress,
                 socketReadTimeoutMillis = CAST_SOCKET_READ_TIMEOUT_MILLIS,
                 responseHeaders = responseHeaders,
+                hidesUrls = hidesUrls,
             )
         }
 

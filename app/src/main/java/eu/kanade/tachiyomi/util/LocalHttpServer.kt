@@ -19,7 +19,9 @@ class LocalHttpServer(
     port: String,
     private val contentResolver: ContentResolver,
     private val registry: LocalFileRegistry = LocalFileRegistry.shared,
-) : NanoHTTPD(port.toInt()) {
+    /** The only address it answers at, or null for all the ones of the device. */
+    address: String? = null,
+) : NanoHTTPD(address, port.toInt()) {
 
     companion object {
         const val FILE_PATH = "/file"
