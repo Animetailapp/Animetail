@@ -974,11 +974,12 @@ class PlayerActivity : BaseActivity() {
                     if (!value) mpv.setPropertyBoolean("pause", true)
                     return
                 }
-                if (value) {
-                    viewModel.pause()
+                // Quick changes, like a tap on the seek bar, are all done by the time the first one is told here.
+                val isPaused = mpv.getPropertyBoolean("pause") ?: value
+                viewModel.onPlayerPausedChanged(isPaused)
+                if (isPaused) {
                     window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                } else if (!value) {
-                    viewModel.unpause()
+                } else {
                     window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 }
 
