@@ -145,8 +145,30 @@ jobs:
           architecture: x64
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - name: Provision WiX Toolset for Compose
+        id: wix
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = Join-Path $env:RUNNER_TEMP 'wix311-binaries.zip'
+          $extract = Join-Path $env:RUNNER_TEMP 'wix311'
+          Invoke-WebRequest -Uri 'https://github.com/wixtoolset/wix3/releases/download/wix3112rtm/wix311-binaries.zip' -OutFile $zip
+          Expand-Archive -Path $zip -DestinationPath $extract -Force
+          $candle = Get-ChildItem -Path $extract -Recurse -Filter 'candle.exe' -File | Select-Object -First 1
+          $light = Get-ChildItem -Path $extract -Recurse -Filter 'light.exe' -File | Select-Object -First 1
+          if (-not $candle -or -not $light) {
+            throw 'WiX candle.exe or light.exe was not found in the downloaded toolset.'
+          }
+          if ($candle.DirectoryName -ne $light.DirectoryName) {
+            throw 'WiX candle.exe and light.exe are in different directories.'
+          }
+          $wixBin = $candle.DirectoryName
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "wix_bin=$wixBin"
+          Write-Host "WIX_PATH=$wixBin"
       - name: Package Windows executable
         shell: pwsh
+        env:
+          WIX_PATH: ${{ steps.wix.outputs.wix_bin }}
         run: |
           ./gradlew.bat :desktop:packageExe --no-daemon --stacktrace > desktop-checkpoint-windows.log 2>&1
           exit $LASTEXITCODE
