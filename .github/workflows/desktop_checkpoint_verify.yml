@@ -11,6 +11,7 @@ on:
 
 permissions:
   contents: read
+  issues: write
   pull-requests: write
 
 jobs:
@@ -151,39 +152,27 @@ jobs:
           exit $LASTEXITCODE
       - name: Capture Windows package diagnostics
         if: always()
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: |
-          $ErrorActionPreference = 'Continue'
-          $logFile = Get-Item desktop-checkpoint-windows.log -ErrorAction SilentlyContinue
-          if ($logFile) {
-            $lines = Get-Content $logFile.FullName | Select-Object -Last 240
-            $interesting = Get-Content $logFile.FullName | Where-Object { $_ -match 'FAILED|failed|What went wrong|Execution failed|BUILD (FAILED|SUCCESSFUL)|Exception|error:' } | Select-Object -Last 100
-          } else {
-            $lines = @('Windows Gradle log was not created.')
-            $interesting = $lines
-          }
-          $body = "## Temporary Windows package diagnostic`n`n```text`n$($interesting -join [Environment]::NewLine)`n--- log tail ---`n$($lines -join [Environment]::NewLine)`n```"
-          if ($body.Length -gt 60000) {
-            $body = $body.Substring(0, 59000) + [Environment]::NewLine + '[diagnostic truncated]'
-          }
-          if ($env:PR_NUMBER) {
-            try {
-              $headers = @{
-                Authorization = "Bearer $env:GH_TOKEN"
-                Accept = "application/vnd.github+json"
-                "X-GitHub-Api-Version" = "2022-11-28"
-              }
-              $uri = "https://api.github.com/repos/$env:GITHUB_REPOSITORY/issues/$env:PR_NUMBER/comments"
-              $payload = ConvertTo-Json @{ body = $body } -Depth 5
-              Invoke-RestMethod -Uri $uri -Method Post -Headers $headers -Body $payload -ContentType 'application/json' | Out-Null
-            } catch {
-              Write-Warning "Could not post Windows diagnostic: $($_.Exception.Message)"
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        with:
+          github-token: ${{ github.token }}
+          script: |
+            const fs = require('fs');
+            const file = 'desktop-checkpoint-windows.log';
+            const text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : 'Windows Gradle log was not created.';
+            const lines = text.split(/\r?\n/);
+            const interesting = lines.filter(line => /FAILED|failed|What went wrong|Execution failed|BUILD (FAILED|SUCCESSFUL)|Exception|error:/i.test(line)).slice(-100);
+            const tail = lines.slice(-240);
+            let body = '## Temporary Windows package diagnostic\n\n```text\n' + interesting.join('\n') + '\n--- log tail ---\n' + tail.join('\n') + '\n```';
+            if (body.length > 60000) body = body.slice(0, 59000) + '\n[diagnostic truncated]';
+            const prNumber = context.payload.pull_request && context.payload.pull_request.number;
+            if (prNumber) {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: prNumber,
+                body,
+              });
             }
-          }
-          exit 0
       - name: Upload Windows package
         if: success()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
