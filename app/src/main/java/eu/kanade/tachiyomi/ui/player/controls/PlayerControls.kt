@@ -73,6 +73,7 @@ import androidx.constraintlayout.compose.ConstraintLayout
 import androidx.constraintlayout.compose.Dimension
 import eu.kanade.presentation.more.settings.screen.player.custombutton.getButtons
 import eu.kanade.presentation.theme.playerRippleConfiguration
+import eu.kanade.tachiyomi.data.watchparty.WatchPartyState
 import eu.kanade.tachiyomi.ui.main.MainActivity
 import eu.kanade.tachiyomi.ui.player.CastManager
 import eu.kanade.tachiyomi.ui.player.Dialogs
@@ -101,6 +102,8 @@ import eu.kanade.tachiyomi.ui.player.controls.components.VolumeSlider
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.toFixed
 import eu.kanade.tachiyomi.ui.player.loader.HosterPriority
 import eu.kanade.tachiyomi.ui.player.utils.PlayerWindowLayout
+import eu.kanade.tachiyomi.ui.watchparty.player.PartyOverVideo
+import eu.kanade.tachiyomi.ui.watchparty.player.RoomEndedNotice
 import `is`.xyz.mpv.MPV
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.delay
@@ -145,6 +148,9 @@ fun PlayerControls(
         playerControlsEnterAnimationSpec()
     }
     val sheetShown by viewModel.sheetShown.collectAsState()
+    val watchPartyManager = LocalContext.current.appGraph.watchPartyManager
+    val watchPartyState by watchPartyManager.state.collectAsState()
+    val isHeldToRoom = (watchPartyState as? WatchPartyState.InRoom)?.isHeldToRoom == true
     val currentPlayerUpdate by viewModel.playerUpdate.collectAsState()
     val aspectRatio by playerPreferences.aspectState().collectAsState()
     val areControlsLocked by viewModel.areControlsLocked.collectAsState()
@@ -454,9 +460,9 @@ fun PlayerControls(
                 ) {
                     val showLoadingCircle by playerPreferences.showLoadingCircle().collectAsState()
                     MiddlePlayerControls(
-                        hasPrevious = hasPreviousEpisode,
+                        hasPrevious = hasPreviousEpisode && !isHeldToRoom,
                         onSkipPrevious = { viewModel.changeEpisode(true) },
-                        hasNext = hasNextEpisode,
+                        hasNext = hasNextEpisode && !isHeldToRoom,
                         onSkipNext = { viewModel.changeEpisode(false) },
                         isLoading = isLoadingShown,
                         isLoadingEpisode = isLoadingEpisode,
@@ -580,6 +586,8 @@ fun PlayerControls(
                         isEpisodeOnline = isEpisodeOnline,
                         onMoreClick = { viewModel.showSheet(Sheets.More) },
                         onMoreLongClick = { viewModel.showPanel(Panels.VideoFilters) },
+                        onWatchPartyClick = { viewModel.showSheet(Sheets.WatchParty) }
+                            .takeIf { watchPartyState is WatchPartyState.InRoom },
                         castState = if (dlnaConnected) CastManager.CastState.CONNECTED else castState,
                         onCastClick = { if (dlnaConnected) openDlnaControls(context) else showCastSheet = true },
                         isCastEnabled = { playerPreferences.enableCast().get() },
@@ -772,6 +780,7 @@ fun PlayerControls(
             onSpeedChange = { viewModel.mpv.setPropertyDouble("speed", it.toFixed(2).toDouble()) },
             sleepTimerTimeRemaining = sleepTimerTimeRemaining,
             onStartSleepTimer = viewModel::startTimer,
+            onOpenWatchParty = { viewModel.showSheet(Sheets.WatchParty) },
             buttons = customButtons.getButtons().toImmutableList(),
             showScreenshotButton = longPressGesture != LongPressGesture.Screenshot,
             onOpenScreenshot = {
@@ -837,6 +846,20 @@ fun PlayerControls(
         BrightnessOverlay(
             brightness = currentBrightness,
         )
+
+        when (val party = watchPartyState) {
+            is WatchPartyState.InRoom ->
+                PartyOverVideo(
+                    state = party,
+                    manager = watchPartyManager,
+                    isPanelOpen = sheetShown == Sheets.WatchParty,
+                    onChangeServer = { viewModel.showSheet(Sheets.QualityTracks) },
+                )
+
+            is WatchPartyState.Ended -> RoomEndedNotice(party.reason, watchPartyManager::dismissEnd)
+
+            else -> Unit
+        }
     }
 
     if (showCastSheet) {

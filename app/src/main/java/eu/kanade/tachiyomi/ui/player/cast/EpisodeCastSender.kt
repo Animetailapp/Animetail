@@ -47,8 +47,10 @@ import kotlin.time.Duration.Companion.seconds
  * Sends episodes to the cast device from outside the player, through whichever backend is in use.
  *
  * @param context an activity context: Google Cast shows its device picker when nothing is connected.
+ * @param opensControls false for episodes the user didn't send, as they may be doing something else. They only go to a
+ * device that is already connected.
  */
-class EpisodeCastSender(private val context: Context) {
+class EpisodeCastSender(private val context: Context, private val opensControls: Boolean = true) {
 
     private val graph get() = context.appGraph
     private val codecProbe by lazy { CastCodecProbe(graph.networkHelper.client) }
@@ -80,7 +82,7 @@ class EpisodeCastSender(private val context: Context) {
         }
         val livePositionMs = withUIContext { CastProgressSync.livePositionMs(context, episode.id) }
         val keepsPlaying = mode != CastSendMode.ADD_TO_QUEUE && video == null &&
-            continuesOnDevice(livePositionMs, openControls = !quiet)
+            continuesOnDevice(livePositionMs, openControls = opensControls && !quiet)
         if (keepsPlaying) return true
         val castVideo = video ?: withIOContext { bestVideo(anime, episode) }
         if (castVideo == null) {
@@ -91,7 +93,7 @@ class EpisodeCastSender(private val context: Context) {
         val mediaInfo = CastMediaBuilder(context).buildMediaInfo(castVideo, castEpisodeInfo(anime, episode))
         val startMs = livePositionMs ?: startPositionMs(episode)
         if (usesDirectCast(context)) return withUIContext { sendToDirectCast(mediaInfo, startMs, mode, quiet) }
-        val session = withUIContext { awaitSession() } ?: return false
+        val session = withUIContext { if (opensControls) awaitSession() else connectedSession() } ?: return false
         return sendToGoogleCastWithRetries(session, episode.id, loadRequest(mediaInfo, startMs), mode, quiet)
     }
 
@@ -361,7 +363,7 @@ class EpisodeCastSender(private val context: Context) {
                         ?: withIOContext { bestVideo(anime, episode) }
                 },
                 source = { graph.animeSourceManager.get(anime.source) as? AnimeHttpSource },
-                onPlaying = { openDlnaControls(context) },
+                onPlaying = { if (opensControls) openDlnaControls(context) },
             )
         } ?: return false
         job.join()
@@ -392,6 +394,10 @@ class EpisodeCastSender(private val context: Context) {
         while (!hasConnectedDevice()) delay(CONNECTION_POLL_MS)
         while (hasConnectedDevice()) delay(CONNECTION_POLL_MS)
     }
+
+    private fun connectedSession(): CastSession? =
+        runCatching { CastContext.getSharedInstance(context).sessionManager.currentCastSession }.getOrNull()
+            ?.takeIf { it.isConnected }
 
     // Null when the user backs out of the device picker, which never reports it.
     private suspend fun awaitSession(): CastSession? = withTimeoutOrNull(DEVICE_PICK_TIMEOUT) {
@@ -516,7 +522,7 @@ class EpisodeCastSender(private val context: Context) {
                 true
             }
             if (playsNow) {
-                DirectCastActivity.open(context)
+                if (opensControls) DirectCastActivity.open(context)
             } else if (!quiet) {
                 context.toast(TLMR.strings.cast_video_added_to_queue)
             }
@@ -563,7 +569,7 @@ class EpisodeCastSender(private val context: Context) {
         val result = client.load(loadRequest(mediaInfo, startMs, playbackRate)).awaitResult()
         if (result.status.isSuccess) {
             GoogleCastStoppedQueue.clear()
-            context.startActivity(Intent(context, ExpandedControlsActivity::class.java))
+            if (opensControls) context.startActivity(Intent(context, ExpandedControlsActivity::class.java))
         } else {
             logcat(LogPriority.ERROR) { "Cast device couldn't load the episode: ${result.status}" }
             if (!quiet && reportFailure) context.toast(TLMR.strings.cast_error_loading)
