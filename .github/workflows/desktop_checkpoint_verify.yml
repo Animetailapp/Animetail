@@ -11,6 +11,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: write
 
 jobs:
   jvm-tests:
@@ -26,8 +27,28 @@ jobs:
           distribution: temurin
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
-      - name: Run all desktop tests
-        run: ./gradlew :desktop:test --no-daemon
+      - name: Run all desktop tests and capture failure
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        shell: bash
+        run: |
+          set +e
+          ./gradlew :desktop:test --no-daemon > /tmp/desktop-checkpoint-tests.log 2>&1
+          status=$?
+          {
+            echo '## Temporary desktop JVM test diagnostic'
+            echo "Gradle exit: $status"
+            echo '```text'
+            grep -E 'FAILED|failed|There were failing tests|What went wrong|Execution failed|BUILD (FAILED|SUCCESSFUL)|error:' /tmp/desktop-checkpoint-tests.log | tail -n 100 || true
+            echo '--- log tail ---'
+            tail -n 220 /tmp/desktop-checkpoint-tests.log
+            echo '```'
+          } > /tmp/desktop-checkpoint-tests-comment.md
+          if [ -n "$PR_NUMBER" ]; then
+            gh pr comment "$PR_NUMBER" --body-file /tmp/desktop-checkpoint-tests-comment.md || true
+          fi
+          exit "$status"
 
   windows-package:
     name: Windows EXE package
@@ -43,10 +64,24 @@ jobs:
           architecture: x64
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
-      - name: Package Windows executable
+      - name: Package Windows executable and capture failure
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
         shell: pwsh
-        run: ./gradlew :desktop:packageExe --no-daemon
+        run: |
+          ./gradlew :desktop:packageExe --no-daemon --stacktrace > desktop-checkpoint-windows.log 2>&1
+          $status = $LASTEXITCODE
+          $lines = Get-Content desktop-checkpoint-windows.log -Tail 240
+          $interesting = Get-Content desktop-checkpoint-windows.log | Where-Object { $_ -match 'FAILED|failed|What went wrong|Execution failed|BUILD (FAILED|SUCCESSFUL)|Exception|error:' } | Select-Object -Last 100
+          $body = "## Temporary Windows package diagnostic`nGradle exit: $status`n`n```text`n$($interesting -join [Environment]::NewLine)`n--- log tail ---`n$($lines -join [Environment]::NewLine)`n```"
+          $body | Out-File -FilePath desktop-checkpoint-windows-comment.md -Encoding utf8
+          if ($env:PR_NUMBER) {
+            gh pr comment $env:PR_NUMBER --body-file desktop-checkpoint-windows-comment.md
+          }
+          exit $status
       - name: Upload Windows package
+        if: success()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: animetail-windows-${{ github.sha }}
