@@ -99,6 +99,12 @@ import eu.kanade.tachiyomi.data.sync.SyncDataJob
 import eu.kanade.tachiyomi.data.sync.SyncManager
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.data.updater.AppUpdateChecker
+import eu.kanade.tachiyomi.data.watchparty.WatchPartyManager
+import eu.kanade.tachiyomi.data.watchparty.WatchPartyPreferences
+import eu.kanade.tachiyomi.data.watchparty.episode.PartyCovers
+import eu.kanade.tachiyomi.data.watchparty.episode.PartyEpisodeDownload
+import eu.kanade.tachiyomi.data.watchparty.episode.PartyEpisodeFinder
+import eu.kanade.tachiyomi.data.watchparty.episode.PartyLibrary
 import eu.kanade.tachiyomi.extension.anime.AnimeExtensionManager
 import eu.kanade.tachiyomi.extension.anime.util.AnimeExtensionInstallActivity
 import eu.kanade.tachiyomi.extension.manga.MangaExtensionManager
@@ -120,6 +126,7 @@ import eu.kanade.tachiyomi.ui.player.settings.SubtitlePreferences
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.setting.track.BaseOAuthLoginActivity
+import eu.kanade.tachiyomi.ui.watchparty.player.PartyEntries
 import eu.kanade.tachiyomi.util.CrashLogUtil
 import eu.kanade.tachiyomi.util.LocalHttpServerHolder
 import kotlinx.coroutines.CoroutineScope
@@ -306,6 +313,15 @@ interface AppGraph : ViewModelGraph {
     val storageManager: StorageManager
     val localHttpServerHolder: LocalHttpServerHolder
     val directCastController: DirectCastController
+    val watchPartyManager: WatchPartyManager
+    val watchPartyPreferences: WatchPartyPreferences
+    val partyLibrary: PartyLibrary
+
+    val partyCovers: PartyCovers
+    val partyEpisodeFinder: PartyEpisodeFinder
+
+    val partyEpisodeDownload: PartyEpisodeDownload
+    val partyEntries: PartyEntries
     val dlnaPlayback: DlnaPlayback
     val torrentServerApi: TorrentServerApi
     val torrentServerUtils: TorrentServerUtils

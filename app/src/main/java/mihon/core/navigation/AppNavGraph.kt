@@ -88,6 +88,10 @@ import eu.kanade.tachiyomi.ui.more.OnboardingScreen
 import eu.kanade.tachiyomi.ui.stats.StatsTab
 import eu.kanade.tachiyomi.ui.storage.StorageTab
 import eu.kanade.tachiyomi.ui.updates.UpdatesTab
+import eu.kanade.tachiyomi.ui.watchparty.WatchPartyScreen
+import eu.kanade.tachiyomi.ui.watchparty.room.ChooseTitleForRoom
+import eu.kanade.tachiyomi.ui.watchparty.servers.WatchPartyServersScreen
+import eu.kanade.tachiyomi.ui.watchparty.settings.WatchPartySettingsScreen
 import eu.kanade.tachiyomi.ui.webview.WebViewScreen
 import mihon.feature.migration.config.AnimeMigrationConfigScreen
 import mihon.feature.migration.config.MangaMigrationConfigScreen
@@ -194,7 +198,7 @@ fun EntryProviderScope<NavKey>.appEntries() {
     }
     entry<AnimeRoute> { route ->
         LocalAssistContentManager.current.Provide(route) {
-            AnimeScreen(route.animeId, route.fromSource)
+            ChooseTitleForRoom(route.animeId) { AnimeScreen(route.animeId, route.fromSource) }
         }
     }
     entry<AnimeTrackInfoDialogRoute>(metadata = OverlaySheetScene.overlaySheet()) { route ->
@@ -293,6 +297,15 @@ fun EntryProviderScope<NavKey>.appEntries() {
     }
     entry<StorageRoute> {
         StorageTab()
+    }
+    entry<WatchPartyRoute> {
+        WatchPartyScreen()
+    }
+    entry<WatchPartyServersRoute> {
+        WatchPartyServersScreen()
+    }
+    entry<WatchPartySettingsRoute> {
+        WatchPartySettingsScreen()
     }
     entry<NetworkStreamRoute> {
         NetworkStreamScreen()
