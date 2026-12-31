@@ -22,6 +22,15 @@ class AppLogReaderTest {
     )
 
     @Test
+    fun `debrid keys aren't shown`() {
+        val parser = AppLogEntryParser()
+
+        parser.appendLine("Failed: https://host/resolve/realdebrid/SECRET/a.mkv")
+
+        assertEquals("Failed: https://host/resolve/realdebrid/<redacted>/a.mkv", parser.entries().single().text)
+    }
+
+    @Test
     fun `groups a message with its stack trace and parses priority and tag`() {
         val parser = AppLogEntryParser()
         parser.append((listOf(error) + stackTrace + info).asSequence())

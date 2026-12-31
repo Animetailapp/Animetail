@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.util.system
 
+import eu.kanade.tachiyomi.data.debrid.DebridKeys
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
@@ -31,7 +32,9 @@ class AppLogEntryParser(private val maxEntries: Int = MAX_ENTRIES) {
         lines.forEach(::appendLine)
     }
 
-    fun appendLine(line: String) {
+    /** Adds a line of the log. What the viewer shows can be copied, so it goes without debrid API keys. */
+    fun appendLine(loggedLine: String) {
+        val line = DebridKeys.redact(loggedLine)
         val header = HEADER.find(line)
         val last = entries.lastOrNull()
         when {
