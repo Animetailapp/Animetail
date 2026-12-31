@@ -269,22 +269,25 @@ open class WebView(private val context: Context) {
         val tmpDir = Files.createTempDirectory("animetail-webview-").toFile()
         profileDir = tmpDir
 
-        val cmd = listOf(
-            binary.absolutePath,
-            "--headless=new",
-            "--remote-debugging-address=127.0.0.1",
-            "--remote-debugging-port=0",
-            "--remote-allow-origins=*",
-            "--disable-gpu",
-            "--disable-dev-shm-usage",
-            "--no-first-run",
-            "--no-default-browser-check",
-            "--mute-audio",
-            "--disable-background-networking",
-            "--disable-extensions",
-            "--user-data-dir=${tmpDir.absolutePath}",
-            "about:blank",
-        )
+        val cmd = buildList {
+            add(binary.absolutePath)
+            add("--headless=new")
+            add("--remote-debugging-address=127.0.0.1")
+            add("--remote-debugging-port=0")
+            add("--remote-allow-origins=*")
+            add("--disable-gpu")
+            add("--disable-dev-shm-usage")
+            add("--no-first-run")
+            add("--no-default-browser-check")
+            add("--mute-audio")
+            add("--disable-background-networking")
+            add("--disable-extensions")
+            if (System.getenv("ANIMETAIL_WEBVIEW_NO_SANDBOX") == "1") {
+                add("--no-sandbox")
+            }
+            add("--user-data-dir=${tmpDir.absolutePath}")
+            add("about:blank")
+        }
         val proc = ProcessBuilder(cmd)
             .redirectErrorStream(true)
             .start()

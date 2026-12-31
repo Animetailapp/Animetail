@@ -1,4 +1,5 @@
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.URI
 
@@ -832,64 +833,110 @@ tasks.named("processResources") {
 val isWindowsHost = System.getProperty("os.name").lowercase().contains("win")
 val libMpvArchiveUrl =
     "https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/20261210/mpv-dev-x86_64-20261210-git-afd386480c.7z"
-val libMpvArchiveFile = layout.buildDirectory.file("tmp/libmpv/mpv-dev-x86_64.7z")
-val libMpvResourcesDir = layout.buildDirectory.dir("appResources/windows-x64")
-val libMpvDllFile = layout.buildDirectory.file("appResources/windows-x64/libmpv-2.dll")
+val libMpvArchiveFile = layout.buildDirectory.file("tmp/libmpv/mpv-dev-x86_64.7z").get().asFile
+val libMpvResourcesDir = layout.buildDirectory.dir("appResources/windows-x64").get().asFile
+val libMpvDllFile = libMpvResourcesDir.resolve("libmpv-2.dll")
 
 val downloadLibMpvWindows by tasks.registering {
-    onlyIf { isWindowsHost && !libMpvDllFile.get().asFile.exists() }
-    outputs.file(libMpvDllFile)
+    val archiveFile = libMpvArchiveFile
+    val resourcesDir = libMpvResourcesDir
+    val dllFile = libMpvDllFile
+    val archiveUrl = libMpvArchiveUrl
+    val windowsHost = isWindowsHost
+
+    onlyIf { windowsHost && !dllFile.exists() }
+    inputs.property("libMpvArchiveUrl", archiveUrl)
+    outputs.file(dllFile)
 
     doLast {
-        val archive = libMpvArchiveFile.get().asFile
-        val outDir = libMpvResourcesDir.get().asFile
+        fun find7Zip(): File? {
+            val pathDirs = System.getenv("PATH").orEmpty().split(File.pathSeparator).filter { it.isNotBlank() }
+            val candidates = pathDirs.flatMap { dir ->
+                listOf("7z.exe", "7z", "7za.exe", "7za").map { File(dir, it) }
+            } + listOfNotNull(
+                System.getenv("ProgramFiles")?.let { File(it, "7-Zip/7z.exe") },
+                System.getenv("ProgramFiles(x86)")?.let { File(it, "7-Zip/7z.exe") },
+            )
+            return candidates.firstOrNull { it.isFile }
+        }
+
+        val archive = archiveFile
+        val outDir = resourcesDir
         archive.parentFile.mkdirs()
         outDir.mkdirs()
 
         if (!archive.exists() || archive.length() < 1_000_000L) {
-            logger.lifecycle("Descargando libmpv para Windows desde shinchiro/mpv-winbuild-cmake...")
-            val conn = URI(libMpvArchiveUrl).toURL().openConnection() as HttpURLConnection
+            println("Descargando libmpv para Windows desde shinchiro/mpv-winbuild-cmake...")
+            val conn = URI(archiveUrl).toURL().openConnection() as HttpURLConnection
             conn.instanceFollowRedirects = true
             conn.setRequestProperty("User-Agent", "Animetail-Desktop-Build")
             conn.connectTimeout = 30_000
             conn.readTimeout = 120_000
-            conn.inputStream.use { input ->
-                archive.outputStream().use { output -> input.copyTo(output) }
+            try {
+                conn.inputStream.use { input ->
+                    archive.outputStream().use { output -> input.copyTo(output) }
+                }
+            } finally {
+                conn.disconnect()
             }
         }
 
-        logger.lifecycle("Extrayendo libmpv-2.dll con tar.exe...")
-        val proc = ProcessBuilder("tar", "-xf", archive.absolutePath, "-C", outDir.absolutePath, "libmpv-2.dll")
-            .inheritIO()
-            .start()
-        val exit = proc.waitFor()
-        if (exit != 0 || !libMpvDllFile.get().asFile.exists()) {
-            // Inspect archive listing to locate libmpv-2.dll inside a subfolder if needed
-            val listProc = ProcessBuilder("tar", "-tf", archive.absolutePath)
-                .redirectErrorStream(true)
-                .start()
-            val entryPath = listProc.inputStream.bufferedReader().readLines()
+        val sevenZip = find7Zip()
+        val listCommand = if (sevenZip != null) {
+            listOf(sevenZip.absolutePath, "l", "-ba", "-slt", archive.absolutePath)
+        } else {
+            listOf("tar", "-tf", archive.absolutePath)
+        }
+        val listProc = ProcessBuilder(listCommand).redirectErrorStream(true).start()
+        val listing = listProc.inputStream.bufferedReader().readText()
+        val listExit = listProc.waitFor()
+        if (listExit != 0) {
+            error("No se pudo listar $archive (7-Zip: ${sevenZip != null}):\n$listing")
+        }
+        val entryPath = if (sevenZip != null) {
+            listing.lineSequence()
+                .map { it.trim() }
+                .filter { it.startsWith("Path = ") }
+                .map { it.removePrefix("Path = ").trim().replace('\\', '/') }
                 .firstOrNull { it.endsWith("libmpv-2.dll", ignoreCase = true) }
-            listProc.waitFor()
-            if (entryPath != null) {
-                val stripCount = entryPath.count { it == '/' }
-                val extractProc = ProcessBuilder(
-                    "tar",
-                    "-xf",
-                    archive.absolutePath,
-                    "-C",
-                    outDir.absolutePath,
-                    "--strip-components=$stripCount",
-                    entryPath,
-                ).inheritIO().start()
-                if (extractProc.waitFor() != 0 || !libMpvDllFile.get().asFile.exists()) {
-                    error("No se pudo extraer libmpv-2.dll ($entryPath) de $archive")
-                }
-            } else {
-                error("libmpv-2.dll no encontrada dentro de $archive")
+        } else {
+            listing.lineSequence()
+                .map { it.trim().replace('\\', '/') }
+                .firstOrNull { it.endsWith("libmpv-2.dll", ignoreCase = true) }
+        }
+        if (entryPath == null) {
+            error("libmpv-2.dll no encontrada dentro de $archive. Contenido:\n${listing.take(4000)}")
+        }
+
+        println("Extrayendo libmpv-2.dll con ${if (sevenZip != null) "7-Zip" else "tar"}...")
+        val extractCommand = if (sevenZip != null) {
+            listOf(sevenZip.absolutePath, "e", archive.absolutePath, entryPath, "-o${outDir.absolutePath}", "-y")
+        } else {
+            val stripCount = entryPath.count { it == '/' }
+            buildList {
+                add("tar")
+                add("-xf")
+                add(archive.absolutePath)
+                add("-C")
+                add(outDir.absolutePath)
+                if (stripCount > 0) add("--strip-components=$stripCount")
+                add(entryPath)
             }
         }
-        logger.lifecycle("libmpv-2.dll lista en: ${libMpvDllFile.get().asFile.absolutePath}")
+        val extractProc = ProcessBuilder(extractCommand).inheritIO().start()
+        val extractExit = extractProc.waitFor()
+        val extractedDll = if (dllFile.exists()) {
+            dllFile
+        } else {
+            outDir.walkTopDown().firstOrNull { it.isFile && it.name.equals("libmpv-2.dll", ignoreCase = true) }
+        }
+        if (extractExit != 0 || extractedDll == null) {
+            error("No se pudo extraer libmpv-2.dll ($entryPath) de $archive")
+        }
+        if (extractedDll != dllFile) {
+            extractedDll.copyTo(dllFile, overwrite = true)
+        }
+        println("libmpv-2.dll lista en: ${dllFile.absolutePath}")
     }
 }
 
@@ -898,7 +945,7 @@ tasks.test {
     jvmArgs("-Xverify:none")
     if (isWindowsHost) {
         dependsOn(downloadLibMpvWindows)
-        systemProperty("animetail.libmpv.dir", libMpvResourcesDir.get().asFile.absolutePath)
+        systemProperty("animetail.libmpv.dir", libMpvResourcesDir.absolutePath)
     }
 }
 
@@ -951,6 +998,6 @@ if (isWindowsHost) {
         dependsOn(downloadLibMpvWindows)
     }
     tasks.matching { it.name == "run" }.configureEach {
-        (this as? JavaExec)?.systemProperty("animetail.libmpv.dir", libMpvResourcesDir.get().asFile.absolutePath)
+        (this as? JavaExec)?.systemProperty("animetail.libmpv.dir", libMpvResourcesDir.absolutePath)
     }
 }

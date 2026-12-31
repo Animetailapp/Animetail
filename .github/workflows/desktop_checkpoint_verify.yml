@@ -50,6 +50,10 @@ jobs:
           fi
           /usr/bin/google-chrome --version
       - name: Run all desktop tests
+        # Ubuntu 26.04 runners block unprivileged user namespaces for Chrome.
+        # This flag is limited to the disposable CI browser; production keeps the sandbox.
+        env:
+          ANIMETAIL_WEBVIEW_NO_SANDBOX: '1'
         run: |
           set +e
           ./gradlew :desktop:test --no-daemon > /tmp/desktop-checkpoint-tests.log 2>&1
@@ -145,6 +149,16 @@ jobs:
           architecture: x64
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - name: Ensure 7-Zip is available for libmpv
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (-not (Get-Command 7z.exe -ErrorAction SilentlyContinue)) {
+            choco install 7zip --yes --no-progress
+          }
+          if (-not (Get-Command 7z.exe -ErrorAction SilentlyContinue) -and -not (Test-Path 'C:\Program Files\7-Zip\7z.exe')) {
+            throw '7-Zip is required to extract the Windows libmpv archive.'
+          }
       - name: Provision WiX Toolset for Compose
         id: wix
         shell: pwsh
@@ -182,7 +196,7 @@ jobs:
             const file = 'desktop-checkpoint-windows.log';
             const text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : 'Windows Gradle log was not created.';
             const lines = text.split(/\r?\n/);
-            const interesting = lines.filter(line => /FAILED|failed|What went wrong|Execution failed|BUILD (FAILED|SUCCESSFUL)|Exception|error:/i.test(line)).slice(-100);
+            const interesting = lines.filter(line => /FAILED|failed|What went wrong|Execution failed|BUILD (FAILED|SUCCESSFUL)|Exception|error:|libmpv|Descargando|Extrayendo|7-Zip|tar|archive|Downloading/i.test(line)).slice(-100);
             const tail = lines.slice(-240);
             let body = '## Temporary Windows package diagnostic\n\n```text\n' + interesting.join('\n') + '\n--- log tail ---\n' + tail.join('\n') + '\n```';
             if (body.length > 60000) body = body.slice(0, 59000) + '\n[diagnostic truncated]';
