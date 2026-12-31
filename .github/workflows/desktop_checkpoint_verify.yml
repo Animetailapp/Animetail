@@ -27,28 +27,102 @@ jobs:
           distribution: temurin
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
-      - name: Run all desktop tests and capture failure
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-        shell: bash
+      - name: Install libmpv for desktop tests
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libmpv2
+      - name: Set up Chrome for desktop WebView tests
+        id: setup-chrome
+        uses: browser-actions/setup-chrome@19ae4b339ee18925ab85cf12c1041150ea4a44c8 # v1
+        with:
+          chrome-version: stable
+          install-dependencies: true
+      - name: Expose Chrome to the desktop WebView
+        run: |
+          chrome_path='${{ steps.setup-chrome.outputs.chrome-path }}'
+          if [ ! -x "$chrome_path" ]; then
+            echo "Chrome was not installed at $chrome_path" >&2
+            exit 1
+          fi
+          if [ "$chrome_path" != '/usr/bin/google-chrome' ]; then
+            sudo ln -sfn "$chrome_path" /usr/bin/google-chrome
+          fi
+          /usr/bin/google-chrome --version
+      - name: Run all desktop tests
         run: |
           set +e
           ./gradlew :desktop:test --no-daemon > /tmp/desktop-checkpoint-tests.log 2>&1
           status=$?
+          printf '%s\n' "$status" > /tmp/desktop-checkpoint-tests.status
+          exit "$status"
+      - name: Capture JVM test diagnostics
+        if: always()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set +e
+          status=$(cat /tmp/desktop-checkpoint-tests.status 2>/dev/null || printf 'unknown')
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+
+          chunks = []
+          for path in sorted(Path('desktop/build/test-results/test').glob('*.xml')):
+              try:
+                  root = ET.parse(path).getroot()
+              except (ET.ParseError, OSError):
+                  continue
+              for case in root.iter('testcase'):
+                  failures = list(case.findall('failure')) + list(case.findall('error'))
+                  if not failures:
+                      continue
+                  chunks.append(f"\n=== {case.attrib.get('classname', '')} > {case.attrib.get('name', '')} ===")
+                  for failure in failures:
+                      text = failure.text or failure.attrib.get('message', '')
+                      chunks.append(text[:6000])
+                  for tag in ('system-out', 'system-err'):
+                      node = case.find(tag)
+                      if node is not None and node.text:
+                          chunks.append(f"{tag}:\n{node.text[:4000]}")
+          Path('/tmp/desktop-checkpoint-test-failures.txt').write_text(
+              '\n'.join(chunks) if chunks else 'No failed testcase XML found.'
+          )
+          PY
           {
             echo '## Temporary desktop JVM test diagnostic'
             echo "Gradle exit: $status"
             echo '```text'
-            grep -E 'FAILED|failed|There were failing tests|What went wrong|Execution failed|BUILD (FAILED|SUCCESSFUL)|error:' /tmp/desktop-checkpoint-tests.log | tail -n 100 || true
+            grep -E 'FAILED|failed|There were failing tests|What went wrong|Execution failed|BUILD (FAILED|SUCCESSFUL)|error:' /tmp/desktop-checkpoint-tests.log 2>/dev/null | tail -n 80 || true
+            echo '--- failed testcase details ---'
+            cat /tmp/desktop-checkpoint-test-failures.txt
             echo '--- log tail ---'
-            tail -n 220 /tmp/desktop-checkpoint-tests.log
+            tail -n 100 /tmp/desktop-checkpoint-tests.log 2>/dev/null || true
             echo '```'
           } > /tmp/desktop-checkpoint-tests-comment.md
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path('/tmp/desktop-checkpoint-tests-comment.md')
+          text = path.read_text()
+          if len(text) > 60000:
+              path.write_text(text[:59000] + '\n\n[diagnostic truncated]\n')
+          PY
           if [ -n "$PR_NUMBER" ]; then
             gh pr comment "$PR_NUMBER" --body-file /tmp/desktop-checkpoint-tests-comment.md || true
           fi
-          exit "$status"
+          exit 0
+      - name: Upload JVM test diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: desktop-jvm-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            /tmp/desktop-checkpoint-tests.log
+            /tmp/desktop-checkpoint-tests.status
+            /tmp/desktop-checkpoint-test-failures.txt
+            desktop/build/test-results/test/**/*.xml
+          if-no-files-found: warn
 
   windows-package:
     name: Windows EXE package
@@ -64,28 +138,46 @@ jobs:
           architecture: x64
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
-      - name: Package Windows executable and capture failure
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
+      - name: Package Windows executable
         shell: pwsh
         run: |
           ./gradlew.bat :desktop:packageExe --no-daemon --stacktrace > desktop-checkpoint-windows.log 2>&1
-          $status = $LASTEXITCODE
-          $lines = Get-Content desktop-checkpoint-windows.log -Tail 240
-          $interesting = Get-Content desktop-checkpoint-windows.log | Where-Object { $_ -match 'FAILED|failed|What went wrong|Execution failed|BUILD (FAILED|SUCCESSFUL)|Exception|error:' } | Select-Object -Last 100
-          $body = "## Temporary Windows package diagnostic`nGradle exit: $status`n`n```text`n$($interesting -join [Environment]::NewLine)`n--- log tail ---`n$($lines -join [Environment]::NewLine)`n```"
-          if ($env:PR_NUMBER) {
-            $headers = @{
-              Authorization = "Bearer $env:GH_TOKEN"
-              Accept = "application/vnd.github+json"
-              "X-GitHub-Api-Version" = "2022-11-28"
-            }
-            $uri = "https://api.github.com/repos/$env:GITHUB_REPOSITORY/issues/$env:PR_NUMBER/comments"
-            $payload = ConvertTo-Json @{ body = $body } -Depth 5
-            Invoke-RestMethod -Uri $uri -Method Post -Headers $headers -Body $payload -ContentType 'application/json' | Out-Null
+          exit $LASTEXITCODE
+      - name: Capture Windows package diagnostics
+        if: always()
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $logFile = Get-Item desktop-checkpoint-windows.log -ErrorAction SilentlyContinue
+          if ($logFile) {
+            $lines = Get-Content $logFile.FullName -Tail 240
+            $interesting = Get-Content $logFile.FullName | Where-Object { $_ -match 'FAILED|failed|What went wrong|Execution failed|BUILD (FAILED|SUCCESSFUL)|Exception|error:' } | Select-Object -Last 100
+          } else {
+            $lines = @('Windows Gradle log was not created.')
+            $interesting = $lines
           }
-          exit $status
+          $body = "## Temporary Windows package diagnostic`n`n```text`n$($interesting -join [Environment]::NewLine)`n--- log tail ---`n$($lines -join [Environment]::NewLine)`n```"
+          if ($body.Length -gt 60000) {
+            $body = $body.Substring(0, 59000) + [Environment]::NewLine + '[diagnostic truncated]'
+          }
+          if ($env:PR_NUMBER) {
+            try {
+              $headers = @{
+                Authorization = "Bearer $env:GH_TOKEN"
+                Accept = "application/vnd.github+json"
+                "X-GitHub-Api-Version" = "2022-11-28"
+              }
+              $uri = "https://api.github.com/repos/$env:GITHUB_REPOSITORY/issues/$env:PR_NUMBER/comments"
+              $payload = ConvertTo-Json @{ body = $body } -Depth 5
+              Invoke-RestMethod -Uri $uri -Method Post -Headers $headers -Body $payload -ContentType 'application/json' | Out-Null
+            } catch {
+              Write-Warning "Could not post Windows diagnostic: $($_.Exception.Message)"
+            }
+          }
+          exit 0
       - name: Upload Windows package
         if: success()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -95,3 +187,10 @@ jobs:
             desktop/build/compose/binaries/main/exe/*.exe
             desktop/build/compose/binaries/main/**/*.exe
           if-no-files-found: error
+      - name: Upload Windows diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: animetail-windows-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
+          path: desktop-checkpoint-windows.log
+          if-no-files-found: warn
