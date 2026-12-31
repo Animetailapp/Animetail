@@ -70,14 +70,20 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
         shell: pwsh
         run: |
-          ./gradlew :desktop:packageExe --no-daemon --stacktrace > desktop-checkpoint-windows.log 2>&1
+          ./gradlew.bat :desktop:packageExe --no-daemon --stacktrace > desktop-checkpoint-windows.log 2>&1
           $status = $LASTEXITCODE
           $lines = Get-Content desktop-checkpoint-windows.log -Tail 240
           $interesting = Get-Content desktop-checkpoint-windows.log | Where-Object { $_ -match 'FAILED|failed|What went wrong|Execution failed|BUILD (FAILED|SUCCESSFUL)|Exception|error:' } | Select-Object -Last 100
           $body = "## Temporary Windows package diagnostic`nGradle exit: $status`n`n```text`n$($interesting -join [Environment]::NewLine)`n--- log tail ---`n$($lines -join [Environment]::NewLine)`n```"
-          $body | Out-File -FilePath desktop-checkpoint-windows-comment.md -Encoding utf8
           if ($env:PR_NUMBER) {
-            gh pr comment $env:PR_NUMBER --body-file desktop-checkpoint-windows-comment.md
+            $headers = @{
+              Authorization = "Bearer $env:GH_TOKEN"
+              Accept = "application/vnd.github+json"
+              "X-GitHub-Api-Version" = "2022-11-28"
+            }
+            $uri = "https://api.github.com/repos/$env:GITHUB_REPOSITORY/issues/$env:PR_NUMBER/comments"
+            $payload = ConvertTo-Json @{ body = $body } -Depth 5
+            Invoke-RestMethod -Uri $uri -Method Post -Headers $headers -Body $payload -ContentType 'application/json' | Out-Null
           }
           exit $status
       - name: Upload Windows package
