@@ -98,7 +98,7 @@ class GoogleCastQueueTrackerTest {
     }
 
     @Test
-    fun `a stopped queue starts again at the chosen video`() {
+    fun `a stopped queue starts again at the chosen video, where it was left`() {
         val stopped = GoogleCastStoppedQueue.Stopped(
             media = episode(2),
             positionMs = 12_000,
@@ -107,10 +107,10 @@ class GoogleCastQueueTrackerTest {
         )
 
         stopped.neighborOfCurrent(offset = -1) shouldBe 1
-        val previous = stopped.startingAt(1)
+        val previous = stopped.startingAt(1, positionMs = 390_000)
         previous?.currentItemId shouldBe 1
-        previous?.positionMs shouldBe 0
+        previous?.positionMs shouldBe 390_000
         previous?.media shouldBe episode(1)
-        stopped.startingAt(9) shouldBe null
+        stopped.startingAt(9, positionMs = 0) shouldBe null
     }
 }

@@ -487,6 +487,12 @@ class EpisodeCastSender(private val context: Context, private val opensControls:
         return true
     }
 
+    /**
+     * Where [episodeId] was left, for going back to it: the queue only knows where it was when it was
+     * queued. Null when the library doesn't have it.
+     */
+    suspend fun savedPositionMs(episodeId: Long): Long? = graph.getEpisode.await(episodeId)?.let(::startPositionMs)
+
     // The saved position trails the device by up to one save interval, so a live one wins over it.
     private fun startPositionMs(episode: Episode): Long =
         episode.resumePositionMs(graph.playerPreferences.preserveWatchingPosition().get())

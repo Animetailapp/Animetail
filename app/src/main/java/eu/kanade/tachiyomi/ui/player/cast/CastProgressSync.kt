@@ -68,9 +68,13 @@ object CastProgressSync {
     }
 
     /** The user picks another video of the Google Cast queue, so the current one doesn't end by itself. */
-    fun onQueueJump() {
+    fun onQueueJump(context: Context) {
         serverRetry?.onJump()
+        saveBeforeLeaving(context)
     }
+
+    /** Saves where the current episode is, up to one save interval ahead of what is written, for when the user returns. */
+    fun saveBeforeLeaving(context: Context) = persistLastSeen(context.applicationContext)
 
     fun episodeId(client: RemoteMediaClient): Long? = episodeId(client.mediaInfo?.customData)
 
