@@ -131,6 +131,8 @@ open class WebView(private val context: Context) {
     private var webSocket: WebSocket? = null
     @Volatile
     private var wsReady: CompletableFuture<WebSocket>? = null
+    @Volatile
+    private var fetchEnabled = false
 
     private val httpClient: HttpClient = HttpClient.newBuilder()
         .connectTimeout(Duration.ofSeconds(10))
@@ -161,6 +163,7 @@ open class WebView(private val context: Context) {
                 if (destroyed.get()) return@submit
                 sendCommandAwait(ws, "Network.enable", JSONObject())
                 sendCommandAwait(ws, "Page.enable", JSONObject())
+                enableRequestInterception(ws)
                 sendCommandAwait(
                     ws,
                     "Emulation.setScriptExecutionDisabled",
@@ -212,6 +215,7 @@ open class WebView(private val context: Context) {
         worker.submit {
             val value = runCatching {
                 val ws = ensureSession()
+                enableRequestInterception(ws)
                 val res = sendCommandAwait(
                     ws,
                     "Runtime.evaluate",
@@ -236,6 +240,7 @@ open class WebView(private val context: Context) {
         val ws = webSocket
         webSocket = null
         wsReady = null
+        fetchEnabled = false
         runCatching { ws?.sendClose(WebSocket.NORMAL_CLOSURE, "destroy") }
         val proc = browserProcess
         browserProcess = null
@@ -319,6 +324,8 @@ open class WebView(private val context: Context) {
                     messageBuffer.setLength(0)
                     handleCdpMessage(payload)
                 }
+                // Java's WebSocket starts with a demand of one. Explicitly request
+                // the next fragment until the complete CDP message is received.
                 ws.request(1)
                 return null
             }
@@ -401,6 +408,19 @@ open class WebView(private val context: Context) {
         error("Timed out waiting for headless browser CDP endpoint (port $port, process $processState): ${lastErr?.message}")
     }
 
+    private fun enableRequestInterception(ws: WebSocket) {
+        if (fetchEnabled) return
+        sendCommandAwait(
+            ws,
+            "Fetch.enable",
+            JSONObject().put(
+                "patterns",
+                JSONArray().put(JSONObject().put("urlPattern", "*")),
+            ),
+        )
+        fetchEnabled = true
+    }
+
     private fun sendCommand(ws: WebSocket, method: String, params: JSONObject): Int {
         val id = nextId.getAndIncrement()
         val msg = JSONObject()
@@ -444,40 +464,64 @@ open class WebView(private val context: Context) {
         val method = json.optString("method")
         val params = json.optJSONObject("params") ?: return
         when (method) {
-            "Network.requestWillBeSent" -> {
-                val requestObj = params.optJSONObject("request") ?: return
-                val reqUrl = requestObj.optString("url")
-                if (reqUrl.isBlank()) return
-                val httpMethod = requestObj.optString("method", "GET")
-                val headersJson = requestObj.optJSONObject("headers")
-                val headersMap = buildMap<String, String> {
-                    headersJson?.keys()?.forEach { key ->
-                        put(key, headersJson.optString(key))
-                    }
-                }
-                val isMainFrame = params.optString("type") == "Document"
-                val isRedirect = params.has("redirectResponse")
-                val request = DesktopWebResourceRequest(
-                    uri = Uri.parse(reqUrl),
-                    mainFrame = isMainFrame,
-                    redirect = isRedirect,
-                    httpMethod = httpMethod,
-                    headers = headersMap,
-                )
-                runCatching {
-                    webViewClient.shouldInterceptRequest(this, request)
-                }
-                runCatching {
-                    @Suppress("DEPRECATION")
-                    webViewClient.shouldInterceptRequest(this, reqUrl)
-                }
-            }
+            "Fetch.requestPaused" -> handleFetchRequestPaused(params)
 
             "Page.loadEventFired" -> {
                 val loadedUrl = currentUrl
                 runCatching { webViewClient.onPageFinished(this, loadedUrl) }
                 runCatching { webChromeClient?.onProgressChanged(this, 100) }
             }
+        }
+    }
+
+    private fun handleFetchRequestPaused(params: JSONObject) {
+        val requestId = params.optString("requestId")
+        val request = params.optJSONObject("request") ?: return
+        val url = request.optString("url")
+        val ws = webSocket ?: return
+        if (requestId.isBlank() || url.isBlank()) {
+            runCatching { sendCommand(ws, "Fetch.continueRequest", JSONObject().put("requestId", requestId)) }
+            return
+        }
+        val headers = request.optJSONObject("headers")
+        val resourceRequest = DesktopWebResourceRequest(
+            uri = Uri.parse(url),
+            mainFrame = params.optString("resourceType") == "Document",
+            redirect = params.has("responseStatusCode"),
+            httpMethod = request.optString("method", "GET"),
+            headers = buildMap<String, String> {
+                headers?.keys()?.forEach { key -> put(key, headers.optString(key)) }
+            },
+        )
+        val response = runCatching {
+            webViewClient.shouldInterceptRequest(this, resourceRequest)
+        }.getOrNull() ?: runCatching {
+            @Suppress("DEPRECATION")
+            webViewClient.shouldInterceptRequest(this, url)
+        }.getOrNull()
+
+        if (response == null) {
+            runCatching { sendCommand(ws, "Fetch.continueRequest", JSONObject().put("requestId", requestId)) }
+            return
+        }
+
+        val responseHeaders = JSONArray()
+        response.responseHeaders?.forEach { (name, value) ->
+            if (!name.equals("content-length", ignoreCase = true)) {
+                responseHeaders.put(JSONObject().put("name", name).put("value", value))
+            }
+        }
+        val body = response.data?.use { it.readBytes() }.orEmpty()
+        runCatching {
+            sendCommand(
+                ws,
+                "Fetch.fulfillRequest",
+                JSONObject()
+                    .put("requestId", requestId)
+                    .put("responseCode", response.statusCode)
+                    .put("responseHeaders", responseHeaders)
+                    .put("body", java.util.Base64.getEncoder().encodeToString(body)),
+            )
         }
     }
 
