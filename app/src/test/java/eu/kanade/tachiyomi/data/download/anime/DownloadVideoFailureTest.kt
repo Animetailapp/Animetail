@@ -1,6 +1,8 @@
 package eu.kanade.tachiyomi.data.download.anime
 
 import eu.kanade.tachiyomi.animesource.model.Hoster
+import eu.kanade.tachiyomi.data.debrid.DebridNotice
+import eu.kanade.tachiyomi.data.debrid.DebridNoticeException
 import eu.kanade.tachiyomi.network.HttpException
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -89,13 +91,41 @@ class DownloadVideoFailureTest {
             Arguments.of("rate limited", HttpException(429), false),
             Arguments.of("MEGA transfer quota", relayFailure("HTTP 509"), false),
             Arguments.of("full disk", FFmpegFailedException("No space left on device"), false),
+            Arguments.of("debrid notice", noticeFailure(DebridNotice.DOWNLOADING), false),
         )
+
+        private fun noticeFailure(notice: DebridNotice) =
+            StreamRelayException("Couldn't fetch host: notice", DebridNoticeException(notice))
 
         private fun relayFailure(reason: String) =
             StreamRelayException("Couldn't fetch https://host/video.mp4: $reason", IOException(reason))
 
         @JvmStatic
         fun afterFailureCases() = listOf(
+            AfterFailureCase(
+                "A video the debrid service doesn't have yet moves on to the next one",
+                noticeFailure(DebridNotice.DOWNLOADING),
+                hasNextVideo = true,
+                lastVideoRetried = false,
+                AfterVideoFailure.NEXT_VIDEO,
+                picksNextVideo = true,
+            ),
+            AfterFailureCase(
+                "The last video isn't retried while the debrid service downloads it",
+                noticeFailure(DebridNotice.DOWNLOADING),
+                hasNextVideo = false,
+                lastVideoRetried = false,
+                AfterVideoFailure.GIVE_UP,
+                picksNextVideo = true,
+            ),
+            AfterFailureCase(
+                "A refused debrid account ends the download",
+                noticeFailure(DebridNotice.ACCESS_DENIED),
+                hasNextVideo = true,
+                lastVideoRetried = false,
+                AfterVideoFailure.GIVE_UP,
+                picksNextVideo = false,
+            ),
             AfterFailureCase(
                 "Server failure moves on to the next video",
                 HttpException(403),

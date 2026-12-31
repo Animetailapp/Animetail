@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.data.download.anime
 
+import eu.kanade.tachiyomi.data.debrid.DebridNotice
 import fi.iki.elonen.NanoHTTPD
 import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.nulls.shouldBeNull
@@ -291,6 +292,96 @@ class DownloadStreamRelayTest {
         startAll()
 
         relay.fileSize("${host.url}/seg005.ts").shouldBeNull()
+    }
+
+    @Test
+    fun `a link that redirects is resolved once for all the parts of its file`() {
+        val file = Random(6).nextBytes(24 * 1024 * 1024)
+        val fileHost = LimitedHost(file, maxConnections = 16)
+        fileHost.start(NanoHTTPD.SOCKET_READ_TIMEOUT, true)
+        val resolver = Resolver { "http://cdn.example:${fileHost.listeningPort}/video.mkv" }
+
+        try {
+            downloadResolved(resolver) { it.contentEquals(file) shouldBe true }.shouldBeNull()
+        } finally {
+            fileHost.stop()
+        }
+
+        resolver.requests.get() shouldBe 1
+    }
+
+    @Test
+    fun `a debrid notice fails the download without asking again or showing the link`() {
+        val resolver = Resolver { "http://debrid.example:$it/videos/failed_access_v3.mp4" }
+
+        val failure = downloadResolved(resolver) {}
+
+        failure.shouldNotBeNull().debridNotice shouldBe DebridNotice.ACCESS_DENIED
+        failure.message.orEmpty().contains("secret-key") shouldBe false
+        resolver.requests.get() shouldBe 1
+    }
+
+    @Test
+    fun `a host that gets too many requests is waited for`() {
+        val file = Random(7).nextBytes(1024)
+        val fileHost = LimitedHost(file, maxConnections = 16)
+        fileHost.start(NanoHTTPD.SOCKET_READ_TIMEOUT, true)
+        val resolver = Resolver(refusals = 2) { "http://cdn.example:${fileHost.listeningPort}/video.mkv" }
+
+        try {
+            downloadResolved(resolver) { it.contentEquals(file) shouldBe true }.shouldBeNull()
+        } finally {
+            fileHost.stop()
+        }
+
+        resolver.requests.get() shouldBe 3
+    }
+
+    @Test
+    fun `a host that keeps refusing is told apart from a broken video`() {
+        val resolver = Resolver(refusals = Int.MAX_VALUE) { "" }
+
+        downloadResolved(resolver) {}.shouldNotBeNull().busyHost shouldBe "debrid.example"
+
+        resolver.requests.get() shouldBe 4
+    }
+
+    /** Reads the video of [resolver] through a relay, and returns why the relay gave up, if it did. */
+    private fun downloadResolved(resolver: Resolver, onRead: (ByteArray) -> Unit): StreamRelayException? {
+        resolver.start(NanoHTTPD.SOCKET_READ_TIMEOUT, true)
+        val client = OkHttpClient.Builder().dns { listOf(InetAddress.getByName("127.0.0.1")) }.build()
+        val fileRelay =
+            DownloadStreamRelay(client, Headers.headersOf(), busyHostDelaysMillis = listOf(1, 1, 1)).open()
+        fileRelay.readAhead = true
+        try {
+            val link = "http://debrid.example:${resolver.listeningPort}/resolve/realdebrid/secret-key/hash/null/0/a.mkv"
+            val request = Request.Builder().url(fileRelay.relayUrl(link)).header("Range", "bytes=0-").build()
+            onRead(ffmpeg.newCall(request).execute().use { it.body.bytes() })
+            return fileRelay.failure
+        } finally {
+            fileRelay.stop()
+            resolver.stop()
+        }
+    }
+
+    /**
+     * Redirects every debrid link to [target], given its own port, after refusing the first [refusals] requests, and
+     * serves the notices as short videos.
+     */
+    private class Resolver(
+        private val refusals: Int = 0,
+        private val target: (port: Int) -> String,
+    ) : NanoHTTPD("127.0.0.1", 0) {
+        val requests = AtomicInteger()
+
+        override fun serve(session: IHTTPSession): Response {
+            if (session.uri.startsWith("/videos/")) return newFixedLengthResponse("notice")
+            if (requests.incrementAndGet() <= refusals) {
+                return newFixedLengthResponse(Response.Status.TOO_MANY_REQUESTS, MIME_PLAINTEXT, "")
+            }
+            return newFixedLengthResponse(Response.Status.REDIRECT, MIME_PLAINTEXT, "")
+                .apply { addHeader("Location", target(listeningPort)) }
+        }
     }
 
     private fun downloadFrom(fileHost: LimitedHost, store: DownloadPartStore? = null): LimitedHost {

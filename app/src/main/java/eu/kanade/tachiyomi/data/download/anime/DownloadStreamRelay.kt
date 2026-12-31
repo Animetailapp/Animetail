@@ -1,5 +1,8 @@
 package eu.kanade.tachiyomi.data.download.anime
 
+import eu.kanade.tachiyomi.data.debrid.DebridNoticeException
+import eu.kanade.tachiyomi.data.debrid.debridNotice
+import eu.kanade.tachiyomi.ui.player.cache.RememberedRedirects
 import fi.iki.elonen.NanoHTTPD
 import logcat.LogPriority
 import okhttp3.Dns
@@ -47,6 +50,7 @@ class DownloadStreamRelay internal constructor(
     client: OkHttpClient,
     headers: Headers,
     private val parts: DownloadPartStore? = null,
+    private val busyHostDelaysMillis: List<Long> = BUSY_HOST_DELAYS_MILLIS,
 ) : NanoHTTPD(LOOPBACK, 0) {
 
     // Sources often copy browser headers. OkHttp only decompresses responses itself when the request
@@ -63,6 +67,7 @@ class DownloadStreamRelay internal constructor(
         .readTimeout(READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
         .callTimeout(0, TimeUnit.SECONDS)
         .cache(null)
+        .addInterceptor(RememberedRedirects())
         .build()
 
     // Videos an extension serves from the device itself (a local HLS proxy). A DNS-over-HTTPS
@@ -172,13 +177,13 @@ class DownloadStreamRelay internal constructor(
             }
         }
 
-        val upstream = fetch(url, range)
+        val upstream = fetchWhenAccepted(url, range)
         val code = upstream.code
         if (code != 200 && code != 206) {
             upstream.close()
             // FFmpeg skips an HLS segment it can't fetch and still writes the file. 416 is a range
             // past the end, which FFmpeg asks for when it reads to the end of a file.
-            if (code != 416) fail(url, IOException("HTTP $code"))
+            if (code != 416) fail(url, IOException("HTTP $code"), busyHost = upstream.busyHost())
             return newFixedLengthResponse(status(code, upstream.message), MIME_PLAINTEXT, "")
         }
 
@@ -235,7 +240,7 @@ class DownloadStreamRelay internal constructor(
      * of it, as [openFile] needs.
      */
     fun fileSize(url: String): Long? {
-        return fetch(url.toHttpUrl(), "bytes=0-0").use { response ->
+        return fetchWhenAccepted(url.toHttpUrl(), "bytes=0-0").use { response ->
             response.header("Content-Range")?.substringAfter('/')?.toLongOrNull()?.takeIf { response.code == 206 }
         }
     }
@@ -270,7 +275,11 @@ class DownloadStreamRelay internal constructor(
     private fun connectionsTo(url: HttpUrl): HostConnections =
         connectionsByHost.computeIfAbsent(url.host) { HostConnections(PARALLEL_RANGES) }
 
-    /** Requests [url], retrying network errors and server errors. */
+    /**
+     * Requests [url], retrying network errors and server errors.
+     *
+     * @throws DebridNoticeException if a debrid service answers with a notice instead of the video.
+     */
     private fun fetch(url: HttpUrl, range: String?, client: OkHttpClient = clientFor(url)): okhttp3.Response {
         val request = Request.Builder()
             .url(url)
@@ -282,14 +291,36 @@ class DownloadStreamRelay internal constructor(
             if (attempt > 0) Thread.sleep(retryDelayMillis(attempt))
             try {
                 val response = client.newCall(request).execute()
+                response.debridNotice()?.let { notice ->
+                    response.close()
+                    throw DebridNoticeException(notice)
+                }
                 if (response.code < 500 || attempt == MAX_ATTEMPTS - 1) return response
                 response.close()
                 lastError = IOException("HTTP ${response.code}")
+            } catch (e: DebridNoticeException) {
+                throw e
             } catch (e: IOException) {
                 lastError = e
             }
         }
         throw lastError!!
+    }
+
+    /**
+     * Like [fetch], but waits for a host that gets too many requests. Debrid links answer again after some
+     * seconds, and every other video of the episode is on the same host.
+     */
+    private fun fetchWhenAccepted(url: HttpUrl, range: String?): okhttp3.Response {
+        for (delayMillis in busyHostDelaysMillis) {
+            val response = fetch(url, range)
+            if (response.code != TOO_MANY_REQUESTS) return response
+            response.close()
+            logcat(LogPriority.INFO) { "${response.request.url.host} gets too many requests, waiting $delayMillis ms" }
+            Thread.sleep(delayMillis)
+            if (!isAlive) throw IOException("The download was stopped")
+        }
+        return fetch(url, range)
     }
 
     /** The HLS segment [url] if this or an earlier attempt already downloaded it. */
@@ -330,7 +361,13 @@ class DownloadStreamRelay internal constructor(
     /** Null when the host refuses one more connection, unless it [isLastAttempt], which fails. */
     private fun fetchRange(url: HttpUrl, from: Long, to: Long, isLastAttempt: Boolean): ByteArray? {
         val range = "bytes=$from-$to"
-        val response = fetch(url, range, rangeClient)
+        val response = try {
+            fetch(url, range, rangeClient)
+        } catch (e: IOException) {
+            // Interrupted when FFmpeg reads another part of the file: nobody waits for this one
+            if (!Thread.currentThread().isInterrupted) fail(url, e)
+            throw e
+        }
         if (response.code in TOO_MANY_CONNECTIONS_CODES && !isLastAttempt) {
             response.close()
             return null
@@ -339,7 +376,7 @@ class DownloadStreamRelay internal constructor(
         if (response.code != 206 || start != from) {
             response.close()
             val error = IOException("Host didn't send $range (HTTP ${response.code}, starts at $start)")
-            fail(url, error)
+            fail(url, error, busyHost = response.busyHost())
             throw error
         }
         val bytes = ResumingInputStream(url, response, range).use { it.readBytes() }
@@ -357,8 +394,8 @@ class DownloadStreamRelay internal constructor(
 
     internal fun clientFor(url: HttpUrl): OkHttpClient = if (url.host in LOOPBACK_HOSTS) loopbackClient else client
 
-    private fun fail(url: HttpUrl, e: IOException) {
-        val failure = StreamRelayException("Couldn't fetch ${url.redacted()}: ${e.message}", e)
+    private fun fail(url: HttpUrl, e: IOException, busyHost: String? = null) {
+        val failure = StreamRelayException("Couldn't fetch ${url.host}: ${e.message}", e, busyHost)
         if (_failure.compareAndSet(null, failure)) {
             logcat(LogPriority.WARN, e) { "Download relay gave up on ${url.redacted()}" }
             onFailure?.invoke(failure)
@@ -412,7 +449,7 @@ class DownloadStreamRelay internal constructor(
             current.close()
             // Interrupted when the relay stops, e.g. a cancelled read ahead: nothing to resume
             if (Thread.currentThread().isInterrupted) throw cause
-            if (end == null || resumes >= MAX_RESUMES) {
+            if (end == null || resumes >= MAX_RESUMES || cause is DebridNoticeException) {
                 if (reportsFailure) fail(url, cause)
                 throw cause
             }
@@ -497,7 +534,9 @@ class DownloadStreamRelay internal constructor(
         private const val PARALLEL_RANGES = 16
         private const val CAUTIOUS_PARALLEL_RANGES = 4
         private const val RANGE_CHUNK_BYTES = 1024L * 1024
-        private val TOO_MANY_CONNECTIONS_CODES = setOf(403, 429)
+        private const val TOO_MANY_REQUESTS = 429
+        private val TOO_MANY_CONNECTIONS_CODES = setOf(403, TOO_MANY_REQUESTS)
+        private val BUSY_HOST_DELAYS_MILLIS = listOf(5_000L, 10_000L, 20_000L)
 
         // Smaller responses, such as the index at the end of an MP4, aren't worth splitting
         private const val MIN_PARALLEL_BYTES = 8 * RANGE_CHUNK_BYTES
@@ -560,6 +599,9 @@ class DownloadStreamRelay internal constructor(
             return if (length < 0) null else start + length
         }
 
+        /** The host that refused this request for getting too many: the link's, or the one it redirected to. */
+        private fun okhttp3.Response.busyHost(): String? = request.url.host.takeIf { code == TOO_MANY_REQUESTS }
+
         private fun okhttp3.Response.mime() = header("Content-Type") ?: "application/octet-stream"
 
         private fun status(code: Int, message: String) = object : Response.IStatus {
@@ -567,9 +609,18 @@ class DownloadStreamRelay internal constructor(
             override fun getRequestStatus() = code
         }
 
-        private fun HttpUrl.redacted() = newBuilder().query(null).build().toString()
+        // Debrid links carry the user's API key in the path, and logs are shared to report problems
+        private fun HttpUrl.redacted() = "$host/…/${pathSegments.last()}"
     }
 }
 
-/** The relay couldn't fetch one of a video's responses from its host. */
-class StreamRelayException(message: String, cause: Throwable) : IOException(message, cause)
+/**
+ * The relay couldn't fetch one of a video's responses from its host.
+ *
+ * @property busyHost the host that refused it for getting too many requests, when that is why.
+ */
+class StreamRelayException(
+    message: String,
+    cause: Throwable,
+    val busyHost: String? = null,
+) : IOException(message, cause)
