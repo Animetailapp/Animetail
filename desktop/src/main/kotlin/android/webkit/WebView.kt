@@ -6,7 +6,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.InputStream
-import java.net.ServerSocket
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
@@ -160,8 +159,13 @@ open class WebView(private val context: Context) {
             runCatching {
                 val ws = ensureSession()
                 if (destroyed.get()) return@submit
-                sendCommand(ws, "Network.enable", JSONObject())
-                sendCommand(ws, "Page.enable", JSONObject())
+                sendCommandAwait(ws, "Network.enable", JSONObject())
+                sendCommandAwait(ws, "Page.enable", JSONObject())
+                sendCommandAwait(
+                    ws,
+                    "Emulation.setScriptExecutionDisabled",
+                    JSONObject().put("value", !settings.getJavaScriptEnabled()),
+                )
 
                 val ua = settings.getUserAgentString().trim().ifEmpty {
                     additionalHttpHeaders.entries
@@ -171,7 +175,7 @@ open class WebView(private val context: Context) {
                         .orEmpty()
                 }
                 if (ua.isNotEmpty()) {
-                    sendCommand(
+                    sendCommandAwait(
                         ws,
                         "Network.setUserAgentOverride",
                         JSONObject().put("userAgent", ua),
@@ -185,7 +189,7 @@ open class WebView(private val context: Context) {
                     }
                 }
                 if (extraHeaders.length() > 0) {
-                    sendCommand(
+                    sendCommandAwait(
                         ws,
                         "Network.setExtraHTTPHeaders",
                         JSONObject().put("headers", extraHeaders),
@@ -193,7 +197,7 @@ open class WebView(private val context: Context) {
                 }
 
                 webViewClient.onPageStarted(this, url, null)
-                sendCommand(ws, "Page.navigate", JSONObject().put("url", url))
+                sendCommandAwait(ws, "Page.navigate", JSONObject().put("url", url))
             }.onFailure { err ->
                 System.err.println("[DesktopWebView] Failed to load $url: ${err.message}")
             }
@@ -262,14 +266,14 @@ open class WebView(private val context: Context) {
         val binary = findBrowserBinary()
             ?: error("No Chromium/Edge browser found for desktop WebView")
 
-        val port = ServerSocket(0).use { it.localPort }
         val tmpDir = Files.createTempDirectory("animetail-webview-").toFile()
         profileDir = tmpDir
 
         val cmd = listOf(
             binary.absolutePath,
             "--headless=new",
-            "--remote-debugging-port=$port",
+            "--remote-debugging-address=127.0.0.1",
+            "--remote-debugging-port=0",
             "--remote-allow-origins=*",
             "--disable-gpu",
             "--disable-dev-shm-usage",
@@ -295,7 +299,7 @@ open class WebView(private val context: Context) {
             start()
         }
 
-        val wsUrl = waitForPageDebuggerUrl(port)
+        val wsUrl = waitForPageDebuggerUrl(tmpDir)
         val ready = CompletableFuture<WebSocket>()
         wsReady = ready
 
@@ -332,41 +336,62 @@ open class WebView(private val context: Context) {
         return ws
     }
 
-    private fun waitForPageDebuggerUrl(port: Int): String {
-        val deadline = System.currentTimeMillis() + 12_000L
+    private fun waitForPageDebuggerUrl(profileDir: File): String {
+        val deadline = System.currentTimeMillis() + 20_000L
         var lastErr: Throwable? = null
+        var port = -1
         while (System.currentTimeMillis() < deadline && !destroyed.get()) {
-            try {
-                val req = HttpRequest.newBuilder(URI.create("http://127.0.0.1:$port/json/list"))
-                    .timeout(Duration.ofSeconds(2))
-                    .GET()
-                    .build()
-                val resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString())
-                if (resp.statusCode() == 200) {
-                    val arr = JSONArray(resp.body())
-                    for (i in 0 until arr.length()) {
-                        val obj = arr.optJSONObject(i) ?: continue
-                        val type = obj.optString("type")
-                        val ws = obj.optString("webSocketDebuggerUrl")
-                        if (type == "page" && ws.isNotBlank()) return ws
-                    }
-                    // Fallback: create a new target if list has no page yet.
-                    val newReq = HttpRequest.newBuilder(URI.create("http://127.0.0.1:$port/json/new?about:blank"))
-                        .timeout(Duration.ofSeconds(2))
-                        .PUT(HttpRequest.BodyPublishers.noBody())
-                        .build()
-                    val newResp = httpClient.send(newReq, HttpResponse.BodyHandlers.ofString())
-                    if (newResp.statusCode() == 200) {
-                        val ws = JSONObject(newResp.body()).optString("webSocketDebuggerUrl")
-                        if (ws.isNotBlank()) return ws
-                    }
+            if (port <= 0) {
+                val activePortFile = File(profileDir, "DevToolsActivePort")
+                if (activePortFile.isFile) {
+                    port = runCatching {
+                        activePortFile.readLines().firstOrNull()?.toIntOrNull() ?: -1
+                    }.getOrElse { -1 }
                 }
-            } catch (t: Throwable) {
-                lastErr = t
+            }
+            if (port > 0) {
+                try {
+                    val req = HttpRequest.newBuilder(URI.create("http://127.0.0.1:$port/json/list"))
+                        .timeout(Duration.ofSeconds(2))
+                        .GET()
+                        .build()
+                    val resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString())
+                    if (resp.statusCode() == 200) {
+                        val arr = JSONArray(resp.body())
+                        for (i in 0 until arr.length()) {
+                            val obj = arr.optJSONObject(i) ?: continue
+                            val type = obj.optString("type")
+                            val ws = obj.optString("webSocketDebuggerUrl")
+                            if (type == "page" && ws.isNotBlank()) return ws
+                        }
+                        // Fallback: create a new target if list has no page yet.
+                        val newReq = HttpRequest.newBuilder(URI.create("http://127.0.0.1:$port/json/new?about:blank"))
+                            .timeout(Duration.ofSeconds(2))
+                            .PUT(HttpRequest.BodyPublishers.noBody())
+                            .build()
+                        val newResp = httpClient.send(newReq, HttpResponse.BodyHandlers.ofString())
+                        if (newResp.statusCode() == 200) {
+                            val ws = JSONObject(newResp.body()).optString("webSocketDebuggerUrl")
+                            if (ws.isNotBlank()) return ws
+                        } else {
+                            lastErr = IllegalStateException("CDP target creation returned HTTP ${newResp.statusCode()}")
+                        }
+                    } else {
+                        lastErr = IllegalStateException("CDP discovery returned HTTP ${resp.statusCode()}")
+                    }
+                } catch (t: Throwable) {
+                    lastErr = t
+                }
+            }
+            val process = browserProcess
+            if (process != null && !process.isAlive) {
+                lastErr = IllegalStateException("Chrome exited before exposing its CDP endpoint")
+                break
             }
             Thread.sleep(150)
         }
-        error("Timed out waiting for headless browser CDP endpoint on port $port: ${lastErr?.message}")
+        val processState = browserProcess?.let { if (it.isAlive) "running" else "exited" } ?: "not started"
+        error("Timed out waiting for headless browser CDP endpoint (port $port, process $processState): ${lastErr?.message}")
     }
 
     private fun sendCommand(ws: WebSocket, method: String, params: JSONObject): Int {
@@ -391,7 +416,11 @@ open class WebView(private val context: Context) {
             .toString()
         ws.sendText(msg, true)
         return try {
-            future.get(10, TimeUnit.SECONDS)
+            val response = future.get(10, TimeUnit.SECONDS)
+            response.optJSONObject("error")?.let {
+                throw IllegalStateException("CDP command $method failed: $it")
+            }
+            response
         } finally {
             pendingResults.remove(id)
         }
