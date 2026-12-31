@@ -292,7 +292,11 @@ open class WebView(private val context: Context) {
 
         // Drain stdout/stderr so the browser process never blocks on a full pipe.
         Thread {
-            runCatching { proc.inputStream.bufferedReader().useLines { lines -> lines.forEach { } } }
+            runCatching {
+                proc.inputStream.bufferedReader().useLines { lines ->
+                    lines.forEach { line -> System.err.println("[DesktopWebView browser] $line") }
+                }
+            }
         }.apply {
             name = "DesktopWebView-ProcDrain"
             isDaemon = true
@@ -385,7 +389,7 @@ open class WebView(private val context: Context) {
             }
             val process = browserProcess
             if (process != null && !process.isAlive) {
-                lastErr = IllegalStateException("Chrome exited before exposing its CDP endpoint")
+                lastErr = IllegalStateException("Chrome exited before exposing its CDP endpoint (exit ${process.exitValue()})")
                 break
             }
             Thread.sleep(150)
