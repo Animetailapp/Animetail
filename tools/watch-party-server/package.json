@@ -1,0 +1,19 @@
+{
+  "name": "watch-party-server",
+  "version": "1.0.0",
+  "description": "The Animetail watch party relay for the free plan of Cloudflare Workers",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.19"
+  },
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "node --test --test-concurrency=1"
+  },
+  "devDependencies": {
+    "wrangler": "^4.177.0",
+    "ws": "^8.18.0"
+  }
+}
