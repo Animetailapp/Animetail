@@ -27,6 +27,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
@@ -793,7 +795,7 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val isTwoPane = maxWidth >= 840.dp
-            val leftPaneWidth = (maxWidth * 0.42f).coerceIn(360.dp, 480.dp)
+            val leftPaneWidth = (maxWidth * 0.36f).coerceIn(480.dp, 640.dp)
             val metadataContent: LazyListScope.() -> Unit = {
                 item {
                     Box(modifier = Modifier.fillMaxWidth()) {
@@ -806,7 +808,7 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
                                 modifier = Modifier
                                     .matchParentSize()
                                     .blur(if (settings.panoramaCover) 1.dp else 4.dp)
-                                    .alpha(if (settings.panoramaCover) 0.40f else 0.22f),
+                                    .alpha(if (settings.panoramaCover) 0.45f else 0.32f),
                             )
                         }
                         Box(
@@ -1627,13 +1629,57 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
-                                OutlinedTextField(
-                                    value = filterQuery,
-                                    onValueChange = { filterQuery = it },
-                                    placeholder = { Text("${stringRes("action_search", "Search")}…") },
-                                    singleLine = true,
-                                    modifier = Modifier.width(200.dp),
-                                )
+                                Surface(
+                                    shape = RoundedCornerShape(18.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    modifier = Modifier.width(210.dp).height(36.dp),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Icon(
+                                            Icons.Default.Search,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                                            if (filterQuery.isEmpty()) {
+                                                Text(
+                                                    text = "${stringRes("action_search", "Search")}…",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                )
+                                            }
+                                            BasicTextField(
+                                                value = filterQuery,
+                                                onValueChange = { filterQuery = it },
+                                                singleLine = true,
+                                                textStyle = MaterialTheme.typography.bodySmall.copy(
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                ),
+                                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                                modifier = Modifier.fillMaxWidth(),
+                                            )
+                                        }
+                                        if (filterQuery.isNotEmpty()) {
+                                            IconButton(
+                                                onClick = { filterQuery = "" },
+                                                modifier = Modifier.size(20.dp),
+                                            ) {
+                                                Icon(
+                                                    Icons.Default.Close,
+                                                    contentDescription = stringRes("action_cancel", "Clear"),
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.size(14.dp),
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
                                 if (entry.mediaType == MediaType.MANGA && availableScanlators.isNotEmpty()) {
                                     FilterChip(
                                         selected = filterScanlator != null,
@@ -1908,34 +1954,27 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
             val singleListState = rememberLazyListState()
 
             if (isTwoPane) {
-                TwoPanelBox(
-                    modifier = Modifier.fillMaxSize(),
-                    startContent = {
-                        Box(modifier = Modifier.fillMaxSize()) {
-                            LazyColumn(
-                                state = leftListState,
-                                modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(bottom = 32.dp),
-                                content = metadataContent,
-                            )
-                            DesktopVerticalScrollbar(leftListState)
-                        }
-                    },
-                    endContent = {
-                        Row(modifier = Modifier.fillMaxSize()) {
-                            VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                            Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                                LazyColumn(
-                                    state = rightListState,
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentPadding = PaddingValues(bottom = if (selectMode) 96.dp else 88.dp),
-                                    content = itemsContent,
-                                )
-                                DesktopVerticalScrollbar(rightListState)
-                            }
-                        }
-                    },
-                )
+                Row(modifier = Modifier.fillMaxSize()) {
+                    Box(modifier = Modifier.width(leftPaneWidth).fillMaxHeight()) {
+                        LazyColumn(
+                            state = leftListState,
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(bottom = 32.dp),
+                            content = metadataContent,
+                        )
+                        DesktopVerticalScrollbar(leftListState)
+                    }
+                    VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                    Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                        LazyColumn(
+                            state = rightListState,
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(bottom = if (selectMode) 96.dp else 88.dp),
+                            content = itemsContent,
+                        )
+                        DesktopVerticalScrollbar(rightListState)
+                    }
+                }
             } else {
                 Box(modifier = Modifier.fillMaxSize()) {
                     LazyColumn(
