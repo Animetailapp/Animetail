@@ -33,6 +33,10 @@ data class DiscordRpcConfig(
     val activityType: Int = 3,
     val buttonLabel: String = "",
     val buttonUrl: String = "",
+    val rpcStatus: Int = 1,
+    val showButtons: Boolean = true,
+    val showDownloadButton: Boolean = true,
+    val showDiscordButton: Boolean = true,
 )
 
 class DiscordRpcService(
@@ -363,19 +367,32 @@ class DiscordRpcService(
     }
 
     private fun JSONObject.applyOptionalButtons(config: DiscordRpcConfig) {
+        if (!config.showButtons) return
+        val buttons = JSONArray()
         val label = config.buttonLabel.replace(CONTROL_CHARS_REGEX, " ").trim().take(32)
         val url = config.buttonUrl.trim()
         val validUrl = url.startsWith("http://", ignoreCase = true) ||
             url.startsWith("https://", ignoreCase = true)
         if (label.isNotEmpty() && validUrl) {
-            put(
-                "buttons",
-                JSONArray().put(
+            buttons.put(JSONObject().put("label", label).put("url", url))
+        } else {
+            if (config.showDownloadButton) {
+                buttons.put(
                     JSONObject()
-                        .put("label", label)
-                        .put("url", url),
-                ),
-            )
+                        .put("label", "Download Animetail")
+                        .put("url", "https://github.com/Animetailapp/Animetail/releases"),
+                )
+            }
+            if (config.showDiscordButton) {
+                buttons.put(
+                    JSONObject()
+                        .put("label", "Join Discord")
+                        .put("url", "https://discord.gg/fvskrQZb9j"),
+                )
+            }
+        }
+        if (buttons.length() > 0) {
+            put("buttons", buttons)
         }
     }
 

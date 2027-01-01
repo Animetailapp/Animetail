@@ -462,6 +462,10 @@ class DesktopAppState(
                 activityType = s.discordActivityType,
                 buttonLabel = s.discordButtonLabel,
                 buttonUrl = s.discordButtonUrl,
+                rpcStatus = s.discordRpcStatus,
+                showButtons = s.discordShowButtons,
+                showDownloadButton = s.discordShowDownloadButton,
+                showDiscordButton = s.discordShowDiscordButton,
             )
         },
     )
