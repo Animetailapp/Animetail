@@ -312,7 +312,20 @@ fun SourceCatalogScreen(
                 hasNextPage = res.hasNextPage
                 errorMessage = null
             }.onFailure { err ->
+                if (err is kotlinx.coroutines.CancellationException) throw err
                 if (token != loadToken) return@onFailure
+                runCatching {
+                    com.animetail.desktop.core.CrashLogger.log(
+                        appState.paths,
+                        "BrowseSource:${source.name}",
+                        err,
+                    )
+                }
+                logcat.LogcatBridge.emit(
+                    logcat.LogPriority.ERROR,
+                    "BrowseSource",
+                    "${source.name}: ${err.message.orEmpty()}",
+                )
                 val msg = err.message ?: strings.getOrDefault("unknown_error", "Unknown error")
                 errorMessage = msg
                 if (items.isNotEmpty()) {
