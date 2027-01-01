@@ -201,6 +201,9 @@ import eu.kanade.presentation.more.settings.screen.BrowseSettingsPane
 import eu.kanade.presentation.more.settings.screen.DataSettingsPane
 import eu.kanade.presentation.more.settings.screen.BackupCheckRow
 import eu.kanade.presentation.more.settings.screen.debug.BackupSchemaViewerDialog
+import eu.kanade.presentation.more.settings.screen.debug.LogViewerFilter
+import eu.kanade.presentation.more.settings.screen.debug.matchesLogFilter
+import eu.kanade.tachiyomi.util.system.AppLogEntryParser
 import eu.kanade.presentation.more.settings.screen.SecuritySettingsPane
 import eu.kanade.presentation.more.settings.screen.AdvancedSettingsPane
 import eu.kanade.presentation.more.settings.screen.advanced.ClearDatabaseDialog
@@ -215,6 +218,7 @@ fun LogViewerScreen(appState: DesktopAppState, onDismiss: () -> Unit) {
     val crashLogFile = remember(appState.paths.logsDir) { File(appState.paths.logsDir, "crash.log") }
     val appLogFile = remember(appState.paths.rootDir) { File(appState.paths.rootDir, "logs/animetail.log") }
     var logFilter by remember { mutableStateOf("") }
+    var selectedCategory by remember { mutableStateOf(LogViewerFilter.ALL) }
     var logTick by remember { mutableIntStateOf(0) }
     val rawLog = remember(appState.paths.rootDir, logTick) {
         when {
@@ -225,14 +229,14 @@ fun LogViewerScreen(appState: DesktopAppState, onDismiss: () -> Unit) {
             else -> buildDebugInfoText(appState)
         }
     }
-    val displayedLog = remember(rawLog, logFilter) {
-        val q = logFilter.trim().lowercase(Locale.ROOT)
-        if (q.isEmpty()) {
-            rawLog
-        } else {
-            rawLog.lineSequence().filter { it.lowercase(Locale.ROOT).contains(q) }.joinToString("\n")
-                .ifBlank { "(No matches)" }
-        }
+    val parsedEntries = remember(rawLog) {
+        AppLogEntryParser().apply { append(rawLog.lineSequence()) }.entries()
+    }
+    val displayedLog = remember(parsedEntries, selectedCategory, logFilter) {
+        parsedEntries
+            .filter { matchesLogFilter(it, selectedCategory, logFilter) }
+            .joinToString("\n") { it.text }
+            .ifBlank { "(No matches)" }
     }
     val scroll = rememberScrollState()
     AlertDialog(
@@ -243,6 +247,29 @@ fun LogViewerScreen(appState: DesktopAppState, onDismiss: () -> Unit) {
                 modifier = Modifier.width(620.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    items(LogViewerFilter.entries) { filter ->
+                        FilterChip(
+                            selected = selectedCategory == filter,
+                            onClick = { selectedCategory = filter },
+                            label = {
+                                Text(
+                                    when (filter) {
+                                        LogViewerFilter.ALL -> stringRes("label_default", "All")
+                                        LogViewerFilter.ERRORS -> stringRes("log_viewer_filter_errors", "Errors")
+                                        LogViewerFilter.DOWNLOADS -> stringRes("log_viewer_filter_downloads", "Downloads")
+                                        LogViewerFilter.CAST -> stringRes("log_viewer_filter_cast", "Cast")
+                                        LogViewerFilter.PLAYER -> stringRes("log_viewer_filter_player", "Player")
+                                        LogViewerFilter.NETWORK -> stringRes("log_viewer_filter_network", "Network")
+                                    },
+                                )
+                            },
+                        )
+                    }
+                }
                 OutlinedTextField(
                     value = logFilter,
                     onValueChange = { logFilter = it },

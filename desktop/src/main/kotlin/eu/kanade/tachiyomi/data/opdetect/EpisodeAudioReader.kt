@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.data.opdetect
 
 import com.animetail.desktop.player.EmbeddedMpvEngine
+import eu.kanade.tachiyomi.util.storage.toFFmpegString
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.DataInputStream
@@ -146,8 +147,8 @@ class EpisodeAudioReader(private val cacheRootDir: File) {
     ): Boolean {
         val ffmpeg = findExecutable("ffmpeg") ?: return false
         val args = listOf(ffmpeg) + OpeningEndingDetection.decodeArguments(
-            input = file.absolutePath,
-            output = pcmOut.absolutePath,
+            input = file.absolutePath.toFFmpegString(),
+            output = pcmOut.absolutePath.toFFmpegString(),
             startSeconds = range.start,
             durationSeconds = (range.endInclusive - range.start).coerceAtLeast(0.1),
         ).toList()

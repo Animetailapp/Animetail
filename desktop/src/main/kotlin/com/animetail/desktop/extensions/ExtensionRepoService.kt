@@ -21,6 +21,8 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.protobuf.ProtoBuf
 import kotlinx.serialization.protobuf.ProtoNumber
+import mihon.data.extension.model.NetworkAnimeExtensionStore
+import mihon.data.extension.model.NetworkExtensionStore
 import okhttp3.CacheControl
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -73,87 +75,6 @@ data class RemoteExtensionWithRepo(
     val repo: ExtensionRepo,
     val apkUrl: String,
     val iconUrl: String,
-)
-
-@Serializable
-internal data class ProtoStoreContact(
-    @ProtoNumber(1) val website: String = "",
-    @ProtoNumber(2) val discord: String? = null,
-)
-
-@Serializable
-internal data class ProtoExtensionResources(
-    @ProtoNumber(1) val apkUrl: String = "",
-    @ProtoNumber(2) val iconUrl: String = "",
-    @ProtoNumber(501) val jarUrl: String = "",
-)
-
-@Serializable
-internal data class ProtoStoreSource(
-    @ProtoNumber(1) val id: Long = 0L,
-    @ProtoNumber(2) val name: String = "",
-    @ProtoNumber(3) val language: String = "",
-    @ProtoNumber(4) val homeUrl: String = "",
-    @ProtoNumber(5) val mirrorUrls: List<String> = emptyList(),
-    @ProtoNumber(6) val message: String? = null,
-    @ProtoNumber(7) val messageAlt: String? = null,
-)
-
-@Serializable
-internal data class ProtoMangaExtension(
-    @ProtoNumber(1) val name: String = "",
-    @ProtoNumber(2) val packageName: String = "",
-    @ProtoNumber(3) val resources: ProtoExtensionResources = ProtoExtensionResources(),
-    @ProtoNumber(4) val extensionLib: String = "",
-    @ProtoNumber(5) val versionCode: Long = 0L,
-    @ProtoNumber(6) val versionName: String = "",
-    @ProtoNumber(7) val contentWarning: Int = 0,
-    @ProtoNumber(8) val sources: List<ProtoStoreSource> = emptyList(),
-)
-
-@Serializable
-internal data class ProtoMangaExtensionList(
-    @ProtoNumber(1) val extensions: List<ProtoMangaExtension> = emptyList(),
-)
-
-@Serializable
-internal data class ProtoMangaStoreIndex(
-    @ProtoNumber(1) val name: String = "",
-    @ProtoNumber(2) val badgeLabel: String = "",
-    @ProtoNumber(3) val signingKey: String = "",
-    @ProtoNumber(4) val contact: ProtoStoreContact? = null,
-    @ProtoNumber(5) val iconUrl: String = "",
-    @ProtoNumber(101) val extensionList: ProtoMangaExtensionList? = null,
-    @ProtoNumber(102) val extensionListUrl: String? = null,
-)
-
-@Serializable
-internal data class ProtoAnimeExtension(
-    @ProtoNumber(1) val name: String = "",
-    @ProtoNumber(2) val packageName: String = "",
-    @ProtoNumber(3) val resources: ProtoExtensionResources = ProtoExtensionResources(),
-    @ProtoNumber(4) val extensionLib: String = "",
-    @ProtoNumber(5) val versionCode: Long = 0L,
-    @ProtoNumber(6) val versionName: String = "",
-    @ProtoNumber(7) val contentWarning: Int = 0,
-    @ProtoNumber(8) val isTorrent: Boolean = false,
-    @ProtoNumber(9) val sources: List<ProtoStoreSource> = emptyList(),
-)
-
-@Serializable
-internal data class ProtoAnimeExtensionList(
-    @ProtoNumber(1) val extensions: List<ProtoAnimeExtension> = emptyList(),
-)
-
-@Serializable
-internal data class ProtoAnimeStoreIndex(
-    @ProtoNumber(1) val name: String = "",
-    @ProtoNumber(2) val badgeLabel: String = "",
-    @ProtoNumber(3) val signingKey: String = "",
-    @ProtoNumber(4) val contact: ProtoStoreContact? = null,
-    @ProtoNumber(5) val iconUrl: String = "",
-    @ProtoNumber(101) val extensionList: ProtoAnimeExtensionList? = null,
-    @ProtoNumber(102) val extensionListUrl: String? = null,
 )
 
 @Serializable
@@ -368,8 +289,8 @@ class ExtensionRepoService(
         )
     }
 
-    private fun deriveExtensionLang(pkgName: String, sources: List<ProtoStoreSource>): String {
-        val distinctLangs = sources.map { it.language.trim() }.filter { it.isNotEmpty() }.distinct()
+    private fun deriveExtensionLang(pkgName: String, languages: List<String>): String {
+        val distinctLangs = languages.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
         if (distinctLangs.size == 1) return distinctLangs.first()
         val segments = pkgName.split('.')
         val extIdx = segments.indexOfFirst { it == "extension" || it == "animeextension" }
@@ -379,14 +300,14 @@ class ExtensionRepoService(
         return "all"
     }
 
-    private fun mapMangaExtension(ext: ProtoMangaExtension): RemoteExtensionEntry = RemoteExtensionEntry(
+    private fun mapMangaExtension(ext: NetworkExtensionStore.Extension): RemoteExtensionEntry = RemoteExtensionEntry(
         name = ext.name,
         pkg = ext.packageName,
         apk = ext.resources.apkUrl,
-        lang = deriveExtensionLang(ext.packageName, ext.sources),
+        lang = deriveExtensionLang(ext.packageName, ext.sources.map { it.language }),
         code = ext.versionCode,
         version = ext.versionName,
-        nsfw = if (ext.contentWarning >= 3) 1 else 0,
+        nsfw = if (ext.contentWarning == NetworkExtensionStore.ContentWarning.NSFW) 1 else 0,
         sources = ext.sources.map { src ->
             RemoteSourceInfo(
                 name = src.name,
@@ -398,14 +319,14 @@ class ExtensionRepoService(
         iconUrl = ext.resources.iconUrl,
     )
 
-    private fun mapAnimeExtension(ext: ProtoAnimeExtension): RemoteExtensionEntry = RemoteExtensionEntry(
+    private fun mapAnimeExtension(ext: NetworkAnimeExtensionStore.Extension): RemoteExtensionEntry = RemoteExtensionEntry(
         name = ext.name,
         pkg = ext.packageName,
         apk = ext.resources.apkUrl,
-        lang = deriveExtensionLang(ext.packageName, ext.sources),
+        lang = deriveExtensionLang(ext.packageName, ext.sources.map { it.language }),
         code = ext.versionCode,
         version = ext.versionName,
-        nsfw = if (ext.contentWarning >= 3) 1 else 0,
+        nsfw = if (ext.contentWarning == NetworkAnimeExtensionStore.ContentWarning.NSFW) 1 else 0,
         sources = ext.sources.map { src ->
             RemoteSourceInfo(
                 name = src.name,
@@ -425,7 +346,7 @@ class ExtensionRepoService(
 
     private fun decodeMangaStore(bytes: ByteArray): StoreDecodeResult {
         var firstError: Throwable? = null
-        val store = runCatching { protoBuf.decodeFromByteArray<ProtoMangaStoreIndex>(bytes) }
+        val store = runCatching { protoBuf.decodeFromByteArray<NetworkExtensionStore>(bytes) }
             .onFailure { firstError = it }
             .getOrNull()
         val exts = store?.extensionList?.extensions
@@ -435,7 +356,7 @@ class ExtensionRepoService(
         if (!store?.extensionListUrl.isNullOrBlank()) {
             return StoreDecodeResult(redirectUrl = store.extensionListUrl)
         }
-        val standalone = runCatching { protoBuf.decodeFromByteArray<ProtoMangaExtensionList>(bytes) }
+        val standalone = runCatching { protoBuf.decodeFromByteArray<NetworkExtensionStore.ExtensionList>(bytes) }
             .onFailure { if (firstError == null) firstError = it }
             .getOrNull()
         if (!standalone?.extensions.isNullOrEmpty()) {
@@ -446,7 +367,7 @@ class ExtensionRepoService(
 
     private fun decodeAnimeStore(bytes: ByteArray): StoreDecodeResult {
         var firstError: Throwable? = null
-        val store = runCatching { protoBuf.decodeFromByteArray<ProtoAnimeStoreIndex>(bytes) }
+        val store = runCatching { protoBuf.decodeFromByteArray<NetworkAnimeExtensionStore>(bytes) }
             .onFailure { firstError = it }
             .getOrNull()
         val exts = store?.extensionList?.extensions
@@ -456,7 +377,7 @@ class ExtensionRepoService(
         if (!store?.extensionListUrl.isNullOrBlank()) {
             return StoreDecodeResult(redirectUrl = store.extensionListUrl)
         }
-        val standalone = runCatching { protoBuf.decodeFromByteArray<ProtoAnimeExtensionList>(bytes) }
+        val standalone = runCatching { protoBuf.decodeFromByteArray<NetworkAnimeExtensionStore.ExtensionList>(bytes) }
             .onFailure { if (firstError == null) firstError = it }
             .getOrNull()
         if (!standalone?.extensions.isNullOrEmpty()) {

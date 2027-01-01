@@ -7,18 +7,11 @@ import com.animetail.desktop.core.InjektBootstrap
 import com.animetail.desktop.data.MediaType
 import com.animetail.desktop.extensions.ExtensionClassLoader
 import com.animetail.desktop.extensions.ExtensionRepoService
-import com.animetail.desktop.extensions.ProtoAnimeExtension
-import com.animetail.desktop.extensions.ProtoAnimeExtensionList
-import com.animetail.desktop.extensions.ProtoAnimeStoreIndex
-import com.animetail.desktop.extensions.ProtoExtensionResources
-import com.animetail.desktop.extensions.ProtoMangaExtension
-import com.animetail.desktop.extensions.ProtoMangaExtensionList
-import com.animetail.desktop.extensions.ProtoMangaStoreIndex
-import com.animetail.desktop.extensions.ProtoStoreContact
-import com.animetail.desktop.extensions.ProtoStoreSource
 import com.animetail.desktop.extensions.R8ConstructorRepairReader
 import com.animetail.desktop.extensions.RemoteExtensionEntry
 import com.animetail.desktop.extensions.mergeApkResourcesIntoJar
+import mihon.data.extension.model.NetworkAnimeExtensionStore
+import mihon.data.extension.model.NetworkExtensionStore
 import com.googlecode.d2j.DexConstants
 import com.googlecode.d2j.Field
 import com.googlecode.d2j.Method
@@ -361,35 +354,33 @@ class AndroidCompatTest {
             bos.toByteArray()
         }
 
-        // Manga V2 (Keiyoushi wire format: sources at field 8, contentWarning=3 -> nsfw=1)
-        val mangaStore = ProtoMangaStoreIndex(
+        // Manga V2 (Keiyoushi wire format: sources at field 8, contentWarning=NSFW -> nsfw=1)
+        val mangaStore = NetworkExtensionStore(
             name = "Keiyoushi",
             badgeLabel = "KEI",
             signingKey = "9add655a78e96c4e",
-            contact = ProtoStoreContact("https://keiyoushi.github.io", "https://discord.gg/test"),
-            iconUrl = "https://keiyoushi.github.io/icon.png",
-            extensionList = ProtoMangaExtensionList(
+            contact = NetworkExtensionStore.Contact("https://keiyoushi.github.io", "https://discord.gg/test"),
+            extensionList = NetworkExtensionStore.ExtensionList(
                 extensions = listOf(
-                    ProtoMangaExtension(
+                    NetworkExtensionStore.Extension(
                         name = "Ahri Gallery",
                         packageName = "eu.kanade.tachiyomi.extension.all.ahrigallery",
-                        resources = ProtoExtensionResources(
+                        resources = NetworkExtensionStore.Resources(
                             apkUrl = "https://github.com/keiyoushi/extensions/releases/download/tag/ahri.apk",
                             iconUrl = "https://cdn.jsdelivr.net/gh/keiyoushi/icon.png",
-                            jarUrl = "https://github.com/keiyoushi/extensions/releases/download/tag/ahri.jar",
                         ),
                         extensionLib = "1.6",
                         versionCode = 106001L,
                         versionName = "1.6.1",
-                        contentWarning = 3,
+                        contentWarning = NetworkExtensionStore.ContentWarning.NSFW,
                         sources = listOf(
-                            ProtoStoreSource(
+                            NetworkExtensionStore.Source(
                                 id = 6328598225352606131L,
                                 name = "Ahri Gallery",
                                 language = "en",
                                 homeUrl = "https://ahri-gallery.com",
                             ),
-                            ProtoStoreSource(
+                            NetworkExtensionStore.Source(
                                 id = 1960348568282192357L,
                                 name = "Ahri Gallery",
                                 language = "ja",
@@ -421,26 +412,27 @@ class AndroidCompatTest {
         mangaExt.sources.first().baseUrl shouldBe "https://ahri-gallery.com"
 
         // Anime V2 (isTorrent at field 8, sources at field 9)
-        val animeStore = ProtoAnimeStoreIndex(
+        val animeStore = NetworkAnimeExtensionStore(
             name = "Animetail",
             badgeLabel = "ANI",
             signingKey = "abcdef",
-            extensionList = ProtoAnimeExtensionList(
+            contact = NetworkAnimeExtensionStore.Contact("https://animetail.example", null),
+            extensionList = NetworkAnimeExtensionStore.ExtensionList(
                 extensions = listOf(
-                    ProtoAnimeExtension(
+                    NetworkAnimeExtensionStore.Extension(
                         name = "AnimeMock",
                         packageName = "eu.kanade.tachiyomi.animeextension.es.animemock",
-                        resources = ProtoExtensionResources(
+                        resources = NetworkAnimeExtensionStore.Resources(
                             apkUrl = "https://example.com/animemock.apk",
                             iconUrl = "https://example.com/animemock.png",
                         ),
                         extensionLib = "17",
                         versionCode = 170002L,
                         versionName = "17.2",
-                        contentWarning = 1,
+                        contentWarning = NetworkAnimeExtensionStore.ContentWarning.SAFE,
                         isTorrent = true,
                         sources = listOf(
-                            ProtoStoreSource(
+                            NetworkAnimeExtensionStore.Source(
                                 id = 42L,
                                 name = "AnimeMock ES",
                                 language = "es",

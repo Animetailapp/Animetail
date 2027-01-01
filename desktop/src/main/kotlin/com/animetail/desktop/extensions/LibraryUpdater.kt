@@ -16,8 +16,8 @@ import eu.kanade.tachiyomi.data.library.LibraryJobProgress
 import eu.kanade.tachiyomi.data.library.LibraryJobState
 import eu.kanade.tachiyomi.data.library.LibraryUpdateErrorLog
 import eu.kanade.tachiyomi.data.library.UpdatingEntries
-import eu.kanade.tachiyomi.data.library.isExpectedReleaseDay as androidIsExpectedReleaseDay
-import eu.kanade.tachiyomi.data.library.isNothingDue as androidIsNothingDue
+import tachiyomi.domain.library.service.isExpectedReleaseDay as androidIsExpectedReleaseDay
+import tachiyomi.domain.library.service.isNothingDue as androidIsNothingDue
 import kotlinx.coroutines.CancellationException
 import tachiyomi.domain.items.chapter.service.ChapterRecognition
 import tachiyomi.domain.items.episode.service.EpisodeRecognition

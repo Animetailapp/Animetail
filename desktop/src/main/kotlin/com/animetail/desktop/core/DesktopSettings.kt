@@ -595,7 +595,7 @@ data class ReaderExtraSettings(
     val readerVerticalNavigatorModes: Set<String> = emptySet(),
     val readerVerticalNavigatorHeight: Int = 65,
     val readerReadWithLongTap: Boolean = true,
-    val readerBottomButtons: Set<String> = setOf("rm", "rot", "cro", "pl"),
+    val readerBottomButtons: Set<String> = eu.kanade.tachiyomi.ui.reader.setting.ReaderBottomButton.BUTTONS_DEFAULTS,
     val readerInvertDoublePages: Boolean = false,
 )
 

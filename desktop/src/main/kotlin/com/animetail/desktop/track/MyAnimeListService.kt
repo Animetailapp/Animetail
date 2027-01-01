@@ -2,16 +2,19 @@ package com.animetail.desktop.track
 
 import com.animetail.desktop.data.MediaType
 import com.animetail.desktop.i18n.LocaleManager
+import eu.kanade.tachiyomi.data.track.myanimelist.dto.MALAnimeSearchResult
+import eu.kanade.tachiyomi.data.track.myanimelist.dto.MALOAuth
+import eu.kanade.tachiyomi.data.track.myanimelist.dto.MALSearchResult
+import eu.kanade.tachiyomi.data.track.myanimelist.dto.MALUser
+import eu.kanade.tachiyomi.util.PkceUtil
+import eu.kanade.tachiyomi.util.defaultJson
 import fi.iki.elonen.NanoHTTPD
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import org.json.JSONObject
 import java.net.URLEncoder
-import java.security.SecureRandom
-import java.util.Base64
 
 data class MalTokenResponse(
     val accessToken: String,
@@ -35,9 +38,7 @@ class MyAnimeListService(private val client: OkHttpClient) {
     private var loopbackServer: OAuthLoopbackServer? = null
 
     fun createAuthUrl(): String {
-        val bytes = ByteArray(48)
-        SecureRandom().nextBytes(bytes)
-        codeVerifier = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
+        codeVerifier = PkceUtil.generateCodeVerifier()
         val encoded = URLEncoder.encode(codeVerifier, Charsets.UTF_8)
         return "$BASE_OAUTH_URL/authorize?client_id=$CLIENT_ID&code_challenge=$encoded&response_type=code"
     }
@@ -65,10 +66,10 @@ class MyAnimeListService(private val client: OkHttpClient) {
         client.newCall(req).execute().use { resp ->
             val body = resp.body.string()
             if (!resp.isSuccessful) error("MAL OAuth HTTP ${resp.code}: $body")
-            val obj = JSONObject(body)
+            val oauth = defaultJson.decodeFromString<MALOAuth>(body)
             MalTokenResponse(
-                accessToken = obj.getString("access_token"),
-                refreshToken = obj.optString("refresh_token", ""),
+                accessToken = oauth.accessToken,
+                refreshToken = oauth.refreshToken,
             )
         }
     }
@@ -82,7 +83,7 @@ class MyAnimeListService(private val client: OkHttpClient) {
         client.newCall(req).execute().use { resp ->
             val body = resp.body.string()
             if (!resp.isSuccessful) error("MAL HTTP ${resp.code}: $body")
-            JSONObject(body).getString("name")
+            defaultJson.decodeFromString<MALUser>(body).name
         }
     }
 
@@ -90,12 +91,10 @@ class MyAnimeListService(private val client: OkHttpClient) {
         Dispatchers.IO,
     ) {
         val endpoint = if (mediaType == MediaType.ANIME) "anime" else "manga"
-        val fields = if (mediaType ==
-            MediaType.ANIME
-        ) {
-            "id,title,main_picture,num_episodes"
+        val fields = if (mediaType == MediaType.ANIME) {
+            "id,title,main_picture,num_episodes,status,media_type,start_date"
         } else {
-            "id,title,main_picture,num_chapters"
+            "id,title,main_picture,num_chapters,status,media_type,start_date"
         }
         val encoded = URLEncoder.encode(query.take(64), Charsets.UTF_8)
         val req = Request.Builder()
@@ -106,24 +105,24 @@ class MyAnimeListService(private val client: OkHttpClient) {
         client.newCall(req).execute().use { resp ->
             val body = resp.body.string()
             if (!resp.isSuccessful) error("MAL HTTP ${resp.code}: $body")
-            val data = JSONObject(body).optJSONArray("data") ?: return@withContext emptyList()
-            buildList {
-                for (i in 0 until data.length()) {
-                    val node = data.optJSONObject(i)?.optJSONObject("node") ?: continue
-                    val id = node.getLong("id")
-                    val pic = node.optJSONObject("main_picture")
-                    add(
-                        MalMediaResult(
-                            id = id,
-                            title = node.optString("title"),
-                            coverUrl = pic?.optString("large")?.ifBlank { pic.optString("medium") }?.ifBlank { null },
-                            totalCount = if (mediaType == MediaType.ANIME) {
-                                node.optInt("num_episodes", 0)
-                            } else {
-                                node.optInt("num_chapters", 0)
-                            },
-                            siteUrl = "https://myanimelist.net/$endpoint/$id",
-                        ),
+            if (mediaType == MediaType.ANIME) {
+                defaultJson.decodeFromString<MALAnimeSearchResult>(body).data.map { (node) ->
+                    MalMediaResult(
+                        id = node.id,
+                        title = node.title,
+                        coverUrl = node.covers?.large?.ifBlank { node.covers?.medium }?.ifBlank { null },
+                        totalCount = node.numEpisodes.toInt(),
+                        siteUrl = "https://myanimelist.net/anime/${node.id}",
+                    )
+                }
+            } else {
+                defaultJson.decodeFromString<MALSearchResult>(body).data.map { (node) ->
+                    MalMediaResult(
+                        id = node.id,
+                        title = node.title,
+                        coverUrl = node.covers?.large?.ifBlank { node.covers?.medium }?.ifBlank { null },
+                        totalCount = node.numChapters.toInt(),
+                        siteUrl = "https://myanimelist.net/manga/${node.id}",
                     )
                 }
             }

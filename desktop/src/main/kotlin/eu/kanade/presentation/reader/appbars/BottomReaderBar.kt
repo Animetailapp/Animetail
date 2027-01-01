@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.animetail.desktop.i18n.stringRes
 import eu.kanade.presentation.reader.components.ChapterNavigator
+import eu.kanade.tachiyomi.ui.reader.setting.ReaderBottomButton
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.FormatListBulleted
 
@@ -40,7 +41,7 @@ fun BottomReaderBar(
     onNextChapter: () -> Unit,
     onPageChange: (Int) -> Unit,
     onOpenPageActions: () -> Unit,
-    enabledButtons: Set<String> = setOf("rm", "rot", "cro", "pl"),
+    enabledButtons: Set<String> = ReaderBottomButton.BUTTONS_DEFAULTS,
     cropEnabled: Boolean = false,
     doublePages: Boolean = false,
     onToggleChapters: (() -> Unit)? = null,
@@ -89,12 +90,12 @@ fun BottomReaderBar(
                 )
             }
             // Android ReaderBottomButton bar ("rot" omitted on desktop as windows do not rotate)
-            val showAnyButton = ("vc" in enabledButtons && onToggleChapters != null) ||
-                ("wb" in enabledButtons && onClickWebView != null) ||
-                ("sh" in enabledButtons && onClickShare != null) ||
-                ("rm" in enabledButtons && onClickReadingMode != null) ||
-                ("cro" in enabledButtons && onClickCropBorder != null) ||
-                ("pl" in enabledButtons && onClickPageLayout != null) ||
+            val showAnyButton = (ReaderBottomButton.ViewChapters.isIn(enabledButtons) && onToggleChapters != null) ||
+                (ReaderBottomButton.WebView.isIn(enabledButtons) && onClickWebView != null) ||
+                (ReaderBottomButton.Share.isIn(enabledButtons) && onClickShare != null) ||
+                (ReaderBottomButton.ReadingMode.isIn(enabledButtons) && onClickReadingMode != null) ||
+                (ReaderBottomButton.Crop.isIn(enabledButtons) && onClickCropBorder != null) ||
+                (ReaderBottomButton.PageLayout.isIn(enabledButtons) && onClickPageLayout != null) ||
                 (doublePages && onClickShiftPage != null)
             if (showAnyButton) {
                 Row(
@@ -102,7 +103,7 @@ fun BottomReaderBar(
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if ("vc" in enabledButtons && onToggleChapters != null) {
+                    if (ReaderBottomButton.ViewChapters.isIn(enabledButtons) && onToggleChapters != null) {
                         IconButton(onClick = onToggleChapters) {
                             Icon(
                                 MaterialSymbols.AutoMirroredRounded.FormatListBulleted,
@@ -111,7 +112,7 @@ fun BottomReaderBar(
                             )
                         }
                     }
-                    if ("wb" in enabledButtons && onClickWebView != null) {
+                    if (ReaderBottomButton.WebView.isIn(enabledButtons) && onClickWebView != null) {
                         IconButton(onClick = onClickWebView) {
                             Icon(
                                 Icons.Outlined.Public,
@@ -120,7 +121,7 @@ fun BottomReaderBar(
                             )
                         }
                     }
-                    if ("sh" in enabledButtons && onClickShare != null) {
+                    if (ReaderBottomButton.Share.isIn(enabledButtons) && onClickShare != null) {
                         IconButton(onClick = onClickShare) {
                             Icon(
                                 Icons.Default.Share,
@@ -129,7 +130,7 @@ fun BottomReaderBar(
                             )
                         }
                     }
-                    if ("rm" in enabledButtons && onClickReadingMode != null) {
+                    if (ReaderBottomButton.ReadingMode.isIn(enabledButtons) && onClickReadingMode != null) {
                         IconButton(onClick = onClickReadingMode) {
                             Icon(
                                 Icons.AutoMirrored.Filled.MenuBook,
@@ -138,7 +139,7 @@ fun BottomReaderBar(
                             )
                         }
                     }
-                    if ("cro" in enabledButtons && onClickCropBorder != null) {
+                    if (ReaderBottomButton.Crop.isIn(enabledButtons) && onClickCropBorder != null) {
                         IconButton(onClick = onClickCropBorder) {
                             Icon(
                                 Icons.Default.Crop,
@@ -147,7 +148,7 @@ fun BottomReaderBar(
                             )
                         }
                     }
-                    if ("pl" in enabledButtons && onClickPageLayout != null) {
+                    if (ReaderBottomButton.PageLayout.isIn(enabledButtons) && onClickPageLayout != null) {
                         IconButton(onClick = onClickPageLayout) {
                             Icon(
                                 Icons.Default.AutoStories,

@@ -3,6 +3,7 @@ package com.animetail.desktop.core
 import android.app.Application
 import eu.kanade.tachiyomi.network.JavaScriptEngine
 import eu.kanade.tachiyomi.network.NetworkHelper
+import eu.kanade.tachiyomi.util.defaultJson
 import kotlinx.serialization.json.Json
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.addSingleton
@@ -19,15 +20,11 @@ object InjektBootstrap {
             if (initialized) return
             paths.ensureDirectories()
             val app = Application(paths.rootDir)
-            val json = Json {
-                ignoreUnknownKeys = true
-                explicitNulls = false
-            }
             val network = NetworkHelper(app, paths.networkCacheDir)
 
             Injekt.addSingleton<Application>(app)
             Injekt.addSingleton<android.content.Context>(app)
-            Injekt.addSingleton<Json>(json)
+            Injekt.addSingleton<Json>(defaultJson)
             Injekt.addSingletonFactory<NetworkHelper> { network }
             Injekt.addSingletonFactory<JavaScriptEngine> { JavaScriptEngine(app) }
             initialized = true
@@ -39,15 +36,11 @@ object InjektBootstrap {
             val paths = AppPaths(rootDir)
             paths.ensureDirectories()
             val app = Application(paths.rootDir)
-            val json = Json {
-                ignoreUnknownKeys = true
-                explicitNulls = false
-            }
             val network = NetworkHelper(app, paths.networkCacheDir)
 
             Injekt.addSingleton<Application>(app)
             Injekt.addSingleton<android.content.Context>(app)
-            Injekt.addSingleton<Json>(json)
+            Injekt.addSingleton<Json>(defaultJson)
             Injekt.addSingleton<NetworkHelper>(network)
             Injekt.addSingletonFactory<JavaScriptEngine> { JavaScriptEngine(app) }
             initialized = true

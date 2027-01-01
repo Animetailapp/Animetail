@@ -1,5 +1,9 @@
 package com.animetail.desktop.network
 
+import aniyomi.util.BandwidthHeroDataSaver
+import aniyomi.util.DataSaver
+import aniyomi.util.ReSmushItDataSaver
+import aniyomi.util.WsrvNlDataSaver
 import com.animetail.desktop.data.AndroidSqlDelightStore
 import com.animetail.desktop.data.BackupManager
 import com.animetail.desktop.data.DesktopExtrasStore
@@ -330,45 +334,33 @@ class DataSaverService(
         }
 
         val clampedQuality = quality.coerceIn(1, 100)
-        val encoded = URLEncoder.encode(originalUrl, Charsets.UTF_8)
+        val saver: DataSaver = when (mode) {
+            DataSaverKind.NONE -> DataSaver.NoOp
 
-        return when (mode) {
-            DataSaverKind.NONE -> originalUrl
+            DataSaverKind.BANDWIDTH_HERO -> BandwidthHeroDataSaver(
+                serverUrl = serverUrl.trim(),
+                ignoreJpeg = false,
+                ignoreGif = false,
+                outputJpeg = false,
+                quality = clampedQuality,
+                grayscale = grayscale,
+            )
 
-            DataSaverKind.BANDWIDTH_HERO -> {
-                val base = serverUrl.trim().trimEnd('/')
-                if (base.isBlank()) {
-                    originalUrl
-                } else {
-                    val bw = if (grayscale) 1 else 0
-                    "$base/?jpg=0&l=$clampedQuality&bw=$bw&url=$encoded"
-                }
-            }
+            DataSaverKind.WSRV_NL -> WsrvNlDataSaver(
+                ignoreJpeg = false,
+                ignoreGif = false,
+                outputJpeg = false,
+                quality = clampedQuality,
+            )
 
-            DataSaverKind.WSRV_NL -> {
-                "https://wsrv.nl/?url=$encoded&output=webp&q=$clampedQuality&n=-1"
-            }
-
-            DataSaverKind.RESMUSH_IT -> {
-                resolveResmushIt(originalUrl, encoded, clampedQuality)
-            }
+            DataSaverKind.RESMUSH_IT -> ReSmushItDataSaver(
+                client = client,
+                ignoreJpeg = false,
+                ignoreGif = false,
+                quality = clampedQuality,
+            )
         }
-    }
-
-    private fun resolveResmushIt(originalUrl: String, encodedUrl: String, quality: Int): String {
-        return runCatching {
-            val apiUrl = "http://api.resmush.it/ws.php?img=$encodedUrl&qlty=$quality"
-            val request = Request.Builder().url(apiUrl).get().build()
-            client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return originalUrl
-                val body = response.body.string()
-                val json = JSONObject(body)
-                if (json.has("error") && json.optInt("error", 0) != 0) {
-                    return originalUrl
-                }
-                json.optString("dest").takeIf { it.isNotBlank() } ?: originalUrl
-            }
-        }.getOrDefault(originalUrl)
+        return saver.compress(originalUrl)
     }
 }
 
