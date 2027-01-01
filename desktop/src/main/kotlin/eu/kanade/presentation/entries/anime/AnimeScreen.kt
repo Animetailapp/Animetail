@@ -200,6 +200,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.floor
+import uy.kohesive.injekt.api.get
 import eu.kanade.presentation.entries.EntryScreenConstants
 import eu.kanade.presentation.entries.anime.DuplicateAnimeDialog
 import eu.kanade.presentation.entries.anime.EpisodeOptionsDialogScreen
@@ -416,6 +417,18 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
     var showTrackerDialog by remember { mutableStateOf(false) }
     var showEditInfoDialog by remember { mutableStateOf(false) }
     var showNotesDialog by remember { mutableStateOf(false) }
+    var showSourcePrefsDialog by remember { mutableStateOf(false) }
+    val animeSourceInstance = remember(entry.sourceId, entry.mediaType) {
+        if (entry.mediaType == MediaType.ANIME) appState.extensionManager.getAnimeSource(entry.sourceId) else null
+    }
+    val mangaSourceInstance = remember(entry.sourceId, entry.mediaType) {
+        if (entry.mediaType == MediaType.MANGA) appState.extensionManager.getMangaSource(entry.sourceId) else null
+    }
+    val isSourceConfigurable = if (entry.mediaType == MediaType.MANGA) {
+        mangaSourceInstance is eu.kanade.tachiyomi.source.ConfigurableSource
+    } else {
+        animeSourceInstance is eu.kanade.tachiyomi.animesource.ConfigurableAnimeSource
+    }
     var showPlayerPrefsDialog by remember { mutableStateOf(false) }
     var showHosterPriorityDialog by remember { mutableStateOf(false) }
     var showAutoDownloadDialog by remember { mutableStateOf(false) }
@@ -1035,13 +1048,15 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
                                                 },
                                             )
                                         }
-                                        DropdownMenuItem(
-                                            text = { Text(stringRes("settings", "Settings")) },
-                                            onClick = {
-                                                showOverflowMenu = false
-                                                appState.push(DesktopRoute.Settings())
-                                            },
-                                        )
+                                        if (isSourceConfigurable) {
+                                            DropdownMenuItem(
+                                                text = { Text(stringRes("settings", "Settings")) },
+                                                onClick = {
+                                                    showOverflowMenu = false
+                                                    showSourcePrefsDialog = true
+                                                },
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -2205,6 +2220,30 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
             eu.kanade.tachiyomi.ui.entries.manga.notes.MangaNotesScreen(appState, entry) { showNotesDialog = false }
         } else {
             eu.kanade.tachiyomi.ui.entries.anime.notes.AnimeNotesScreen(appState, entry) { showNotesDialog = false }
+        }
+    }
+
+    if (showSourcePrefsDialog && isSourceConfigurable) {
+        val prefsContext = remember { uy.kohesive.injekt.Injekt.get<android.content.Context>() }
+        val srcName = remember(entry.sourceId, entry.mediaType) {
+            appState.extensionManager.getSourceName(entry.mediaType, entry.sourceId)
+        }
+        if (entry.mediaType == MediaType.MANGA && mangaSourceInstance != null) {
+            eu.kanade.tachiyomi.ui.browse.manga.extension.details.MangaSourcePreferencesScreen(
+                sourceName = srcName,
+                mangaSource = mangaSourceInstance,
+                prefsContext = prefsContext,
+                appState = appState,
+                onDismiss = { showSourcePrefsDialog = false },
+            )
+        } else if (animeSourceInstance != null) {
+            eu.kanade.tachiyomi.ui.browse.anime.extension.details.AnimeSourcePreferencesScreen(
+                sourceName = srcName,
+                animeSource = animeSourceInstance,
+                prefsContext = prefsContext,
+                appState = appState,
+                onDismiss = { showSourcePrefsDialog = false },
+            )
         }
     }
 

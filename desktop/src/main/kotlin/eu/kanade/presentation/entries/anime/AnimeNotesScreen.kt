@@ -208,7 +208,16 @@ fun EditNotesDialog(appState: DesktopAppState, entry: MediaEntry, onDismiss: () 
     var notes by remember { mutableStateOf(entry.notes) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringRes("action_notes", "Notes")) },
+        title = {
+            Column {
+                Text(stringRes("action_edit_notes", "Edit notes"))
+                Text(
+                    text = entry.effectiveTitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
         text = {
             AnimeNotesTextArea(
                 value = notes,

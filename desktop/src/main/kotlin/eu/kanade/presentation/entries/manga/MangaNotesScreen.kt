@@ -1,7 +1,9 @@
 package eu.kanade.presentation.entries.manga
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -24,7 +26,16 @@ fun MangaNotesDialog(
     var notes by remember { mutableStateOf(entry.notes) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringRes("action_notes", "Notes")) },
+        title = {
+            Column {
+                Text(stringRes("action_edit_notes", "Edit notes"))
+                Text(
+                    text = entry.effectiveTitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
         text = {
             MangaNotesTextArea(
                 value = notes,
