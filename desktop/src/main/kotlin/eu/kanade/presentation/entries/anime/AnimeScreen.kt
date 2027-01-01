@@ -1154,51 +1154,6 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
                                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = SECONDARY_ALPHA),
                                         )
                                     }
-                                    if (settings.showNextEpisodeAiringTime &&
-                                        airingInfo != null &&
-                                        airingInfo.nextAiringEpisode > 0 &&
-                                        airingInfo.nextAiringTime > System.currentTimeMillis()
-                                    ) {
-                                        val diffMs = airingInfo.nextAiringTime - System.currentTimeMillis()
-                                        val totalMinutes = (diffMs / 60_000L).coerceAtLeast(1L)
-                                        val days = totalMinutes / (60L * 24L)
-                                        val hours = (totalMinutes / 60L) % 24L
-                                        val mins = totalMinutes % 60L
-                                        val countdown = when {
-                                            days > 0L -> "${days}d ${hours}h"
-                                            hours > 0L -> "${hours}h ${mins}m"
-                                            else -> "${mins}m"
-                                        }
-                                        Spacer(Modifier.height(6.dp))
-                                        Surface(
-                                            shape = RoundedCornerShape(6.dp),
-                                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                            ) {
-                                                Icon(
-                                                    MaterialSymbols.Rounded.Schedule,
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(13.dp),
-                                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                )
-                                                Text(
-                                                    text = strings.getOrDefault(
-                                                        "desktop_next_airing",
-                                                        "Ep %1\$d in %2\$s",
-                                                        airingInfo.nextAiringEpisode,
-                                                        countdown,
-                                                    ),
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                )
-                                            }
-                                        }
-                                    }
                                 }
                             if (entry.mediaType == MediaType.MANGA) {
                                 eu.kanade.presentation.entries.manga.components.MangaInfoHeader(
@@ -1352,9 +1307,13 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
                                     },
                                     modifier = Modifier.weight(1f),
                                 )
-                                val nextUpdateDays = remember(nextUpdateMillis) {
-                                    if (nextUpdateMillis != null && nextUpdateMillis > 0L) {
-                                        ((nextUpdateMillis - System.currentTimeMillis()) / 86_400_000L)
+                                val effectiveNextUpdateMillis = remember(nextUpdateMillis, airingInfo) {
+                                    nextUpdateMillis?.takeIf { it > 0L }
+                                        ?: airingInfo?.nextAiringTime?.takeIf { it > System.currentTimeMillis() }
+                                }
+                                val nextUpdateDays = remember(effectiveNextUpdateMillis) {
+                                    if (effectiveNextUpdateMillis != null && effectiveNextUpdateMillis > 0L) {
+                                        ((effectiveNextUpdateMillis - System.currentTimeMillis()) / 86_400_000L)
                                             .toInt()
                                             .coerceAtLeast(0)
                                     } else {
@@ -1718,6 +1677,65 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
                 if (isRefreshing && episodes.isEmpty() && chapters.isEmpty()) {
                     item { LoadingState(stringRes("loading", "Loading...")) }
                 } else if (entry.mediaType == MediaType.ANIME) {
+                    if (settings.showNextEpisodeAiringTime &&
+                        entry.status != MediaStatus.COMPLETED &&
+                        airingInfo != null &&
+                        airingInfo.nextAiringEpisode > 0 &&
+                        airingInfo.nextAiringTime > System.currentTimeMillis()
+                    ) {
+                        item(key = "airing_time_item") {
+                            var remainingMs by remember(airingInfo.nextAiringTime) {
+                                mutableStateOf((airingInfo.nextAiringTime - System.currentTimeMillis()).coerceAtLeast(0L))
+                            }
+                            LaunchedEffect(airingInfo.nextAiringTime) {
+                                while (remainingMs > 0L) {
+                                    kotlinx.coroutines.delay(1000L)
+                                    remainingMs = (airingInfo.nextAiringTime - System.currentTimeMillis()).coerceAtLeast(0L)
+                                }
+                            }
+                            if (remainingMs > 0L) {
+                                val totalSeconds = remainingMs / 1000L
+                                val days = totalSeconds / 86_400L
+                                val hours = (totalSeconds % 86_400L) / 3_600L
+                                val mins = (totalSeconds % 3_600L) / 60L
+                                val secs = totalSeconds % 60L
+                                val countdown = buildString {
+                                    if (days > 0L) append("${days}d ")
+                                    if (hours > 0L || days > 0L) append("${hours}h ")
+                                    if (mins > 0L || hours > 0L || days > 0L) append("${mins}m ")
+                                    append("${secs}s")
+                                }.trim()
+                                // 1:1 Android NextEpisodeAiringListItem
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 24.dp, top = 12.dp, end = 24.dp, bottom = 12.dp),
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = stringRes(
+                                                "display_mode_episode",
+                                                "Episode %s",
+                                                airingInfo.nextAiringEpisode.toString(),
+                                            ),
+                                            style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 14.sp),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            color = MaterialTheme.colorScheme.primary.copy(alpha = SECONDARY_ALPHA),
+                                        )
+                                        Spacer(Modifier.height(6.dp))
+                                        Text(
+                                            text = countdown,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            color = MaterialTheme.colorScheme.primary.copy(alpha = SECONDARY_ALPHA),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                     items(episodeListItems, key = { it.key }) { item ->
                         when (item) {
                             is DetailEpisodeListItem.MissingGap -> {
@@ -2220,9 +2238,11 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
     }
 
     if (showIntervalDialog) {
+        val effectiveNextUpdate = nextUpdateMillis?.takeIf { it > 0L }
+            ?: airingInfo?.nextAiringTime?.takeIf { it > System.currentTimeMillis() }
         SetIntervalDialog(
             interval = fetchInterval,
-            nextUpdateMillis = nextUpdateMillis,
+            nextUpdateMillis = effectiveNextUpdate,
             isManga = entry.mediaType == MediaType.MANGA,
             onDismissRequest = { showIntervalDialog = false },
             onValueChanged = { customDays ->
