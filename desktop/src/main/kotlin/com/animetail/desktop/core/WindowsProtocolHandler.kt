@@ -84,13 +84,13 @@ object WindowsProtocolHandler {
         val os = System.getProperty("os.name").orEmpty().lowercase()
         if (!os.contains("win")) return
         val exePath = resolvePackagedExePath() ?: return
-        val commandValue = "\"$exePath\" \"%1\""
+        val escapedExe = exePath.replace("'", "''")
         val psScript = SCHEMES.joinToString("; ") { scheme ->
-            val escapedCmd = commandValue.replace("'", "''")
-            "New-Item -Path 'HKCU:\\Software\\Classes\\$scheme\\shell\\open\\command' -Force | Out-Null; " +
+            "\$q=[char]34; \$cmd=\$q+'$escapedExe'+\$q+' '+\$q+'%1'+\$q; " +
+                "New-Item -Path 'HKCU:\\Software\\Classes\\$scheme\\shell\\open\\command' -Force | Out-Null; " +
                 "Set-ItemProperty -Path 'HKCU:\\Software\\Classes\\$scheme' -Name '(default)' -Value 'URL:Animetail Protocol'; " +
                 "Set-ItemProperty -Path 'HKCU:\\Software\\Classes\\$scheme' -Name 'URL Protocol' -Value ''; " +
-                "Set-ItemProperty -Path 'HKCU:\\Software\\Classes\\$scheme\\shell\\open\\command' -Name '(default)' -Value '$escapedCmd'"
+                "Set-ItemProperty -Path 'HKCU:\\Software\\Classes\\$scheme\\shell\\open\\command' -Name '(default)' -Value \$cmd"
         }
         runCatching {
             ProcessBuilder("powershell.exe", "-NoProfile", "-NonInteractive", "-Command", psScript)

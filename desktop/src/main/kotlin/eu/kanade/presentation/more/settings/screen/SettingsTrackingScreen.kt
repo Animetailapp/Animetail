@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -317,14 +318,13 @@ private fun OAuthTokenLoginDialog(
     appState: DesktopAppState,
     tracker: Tracker,
     authUrl: String?,
-    isMalCode: Boolean,
+    @Suppress("UNUSED_PARAMETER") isMalCode: Boolean,
     onDismiss: () -> Unit,
 ) {
-    val scope = rememberCoroutineScope()
-    var token by remember { mutableStateOf("") }
-    var processing by remember { mutableStateOf(false) }
-
-    LaunchedEffect(tracker.id) {
+    LaunchedEffect(tracker.id, authUrl) {
+        if (!authUrl.isNullOrBlank()) {
+            TrackLoginActivity().openAuthorizationUrl(authUrl)
+        }
         TrackerOAuthHelper.authCompleted.collect { completedId ->
             if (completedId == tracker.id) onDismiss()
         }
@@ -334,89 +334,24 @@ private fun OAuthTokenLoginDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringRes("login_title", "Log in to %s", tracker.name)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (!authUrl.isNullOrBlank()) {
-                    Button(
-                        onClick = { TrackLoginActivity().openAuthorizationUrl(authUrl) },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(stringRes("action_open_in_browser", "Open in browser"))
-                    }
-                    Text(
-                        text = "Autoriza en tu navegador y Animetail se conectará automáticamente (sin pegar código).",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                OutlinedTextField(
-                    value = token,
-                    onValueChange = { token = it },
-                    label = {
-                        Text(
-                            if (isMalCode || tracker.id != TrackerManager.ANILIST) {
-                                "Authorization code / animetail:// URL"
-                            } else {
-                                "${tracker.name} token"
-                            },
-                        )
-                    },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    modifier = Modifier.fillMaxWidth(),
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                CircularProgressIndicator(modifier = Modifier.weight(0.2f, fill = false))
+                Text(
+                    text = stringRes("loading", "Loading..."),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.weight(1f),
                 )
             }
         },
         confirmButton = {
-            Button(
-                enabled = !processing && token.isNotBlank(),
-                onClick = {
-                    val trimmed = TrackerOAuthHelper.extractCodeOrToken(token)
-                    scope.launch {
-                        processing = true
-                        runCatching {
-                            when (tracker.id) {
-                                TrackerManager.ANILIST -> {
-                                    val user = appState.aniListService.fetchCurrentUser(trimmed)
-                                    appState.settingsStore.update {
-                                        it.copy(appExtra = it.appExtra.copy(anilistToken = trimmed, anilistUsername = user))
-                                    }
-                                    user
-                                }
-                                TrackerManager.MY_ANIME_LIST -> {
-                                    val tokens = appState.malService.exchangeCode(trimmed)
-                                    val user = appState.malService.getCurrentUser(tokens.accessToken)
-                                    appState.settingsStore.update {
-                                        it.copy(
-                                            appExtra = it.appExtra.copy(
-                                                malAccessToken = tokens.accessToken,
-                                                malRefreshToken = tokens.refreshToken,
-                                                malUsername = user,
-                                            ),
-                                        )
-                                    }
-                                    user
-                                }
-                                else -> {
-                                    val accessToken = TrackerOAuthHelper.exchangeCodeForToken(
-                                        client = appState.networkHelper.client,
-                                        trackerId = tracker.id,
-                                        rawInput = token,
-                                    )
-                                    tracker.saveCredentials(tracker.name, accessToken)
-                                    tracker.name
-                                }
-                            }
-                        }.onSuccess { logged ->
-                            appState.showMessage("${tracker.name}: $logged")
-                            onDismiss()
-                        }.onFailure { err ->
-                            appState.showMessage("${tracker.name}: ${err.message}")
-                        }
-                        processing = false
-                    }
-                },
-            ) {
-                Text(stringRes(if (processing) "loading" else "login", if (processing) "Loading..." else "Log in"))
+            if (!authUrl.isNullOrBlank()) {
+                TextButton(onClick = { TrackLoginActivity().openAuthorizationUrl(authUrl) }) {
+                    Text(stringRes("action_open_in_browser", "Open in browser"))
+                }
             }
         },
         dismissButton = {
