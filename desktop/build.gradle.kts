@@ -16,13 +16,13 @@ sqldelight {
         create("Database") {
             packageName.set("tachiyomi.data")
             dialect(libs.sqldelight.sqliteDialect338)
-            srcDirs.from(rootProject.file("data/src/main/sqldelight"))
+            srcDirs.from(layout.projectDirectory.dir("../data/src/main/sqldelight"))
             generateAsync.set(false)
         }
         create("AnimeDatabase") {
             packageName.set("tachiyomi.mi.data")
             dialect(libs.sqldelight.sqliteDialect338)
-            srcDirs.from(rootProject.file("data/src/main/sqldelightanime"))
+            srcDirs.from(layout.projectDirectory.dir("../data/src/main/sqldelightanime"))
             generateAsync.set(false)
         }
     }
