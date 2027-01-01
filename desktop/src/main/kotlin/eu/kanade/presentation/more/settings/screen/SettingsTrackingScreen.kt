@@ -26,6 +26,7 @@ import com.animetail.desktop.core.AppSettings
 import com.animetail.desktop.core.DesktopAutoTrackState
 import com.animetail.desktop.i18n.LocalStrings
 import com.animetail.desktop.i18n.stringRes
+import com.animetail.desktop.track.TrackerOAuthHelper
 import com.animetail.desktop.ui.DesktopAppState
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.PreferenceScreen
@@ -95,7 +96,12 @@ internal fun TrackersSettingsPane(
     val emailLabel = stringRes("email", "Email")
     val usernameLabel = stringRes("username", "Username")
     val serviceItems = listOf(
-        trackerRow(tm.mangaBaka) { dialog = TrackerSettingsDialog.OAuthToken(tm.mangaBaka, null) },
+        trackerRow(tm.mangaBaka) {
+            dialog = TrackerSettingsDialog.OAuthToken(
+                tm.mangaBaka,
+                TrackerOAuthHelper.buildAuthUrl(com.animetail.desktop.data.TrackerIds.MANGA_BAKA),
+            )
+        },
         trackerRow(tm.myAnimeList) {
             dialog = TrackerSettingsDialog.OAuthToken(
                 tm.myAnimeList,
@@ -115,12 +121,43 @@ internal fun TrackersSettingsPane(
         trackerRow(tm.mangaUpdates) {
             dialog = TrackerSettingsDialog.Credentials(tm.mangaUpdates, usernameLabel)
         },
-        trackerRow(tm.shikimori) { dialog = TrackerSettingsDialog.OAuthToken(tm.shikimori, null) },
-        trackerRow(tm.simkl) { dialog = TrackerSettingsDialog.OAuthToken(tm.simkl, null) },
+        trackerRow(tm.shikimori) {
+            dialog = TrackerSettingsDialog.OAuthToken(
+                tm.shikimori,
+                TrackerOAuthHelper.buildAuthUrl(TrackerManager.SHIKIMORI),
+            )
+        },
+        trackerRow(tm.bangumi) {
+            dialog = TrackerSettingsDialog.OAuthToken(
+                tm.bangumi,
+                TrackerOAuthHelper.buildAuthUrl(TrackerManager.BANGUMI),
+            )
+        },
+        trackerRow(tm.simkl) {
+            dialog = TrackerSettingsDialog.OAuthToken(
+                tm.simkl,
+                TrackerOAuthHelper.buildAuthUrl(TrackerManager.SIMKL),
+            )
+        },
         trackerRow(tm.tmdb) { dialog = TrackerSettingsDialog.ApiKey(tm.tmdb) },
-        trackerRow(tm.trakt) { dialog = TrackerSettingsDialog.OAuthToken(tm.trakt, null) },
-        trackerRow(tm.hikka) { dialog = TrackerSettingsDialog.OAuthToken(tm.hikka, null) },
-        trackerRow(tm.comick) { dialog = TrackerSettingsDialog.OAuthToken(tm.comick, null) },
+        trackerRow(tm.trakt) {
+            dialog = TrackerSettingsDialog.OAuthToken(
+                tm.trakt,
+                TrackerOAuthHelper.buildAuthUrl(TrackerManager.TRAKT),
+            )
+        },
+        trackerRow(tm.hikka) {
+            dialog = TrackerSettingsDialog.OAuthToken(
+                tm.hikka,
+                TrackerOAuthHelper.buildAuthUrl(TrackerManager.HIKKA),
+            )
+        },
+        trackerRow(tm.comick) {
+            dialog = TrackerSettingsDialog.OAuthToken(
+                tm.comick,
+                TrackerOAuthHelper.buildAuthUrl(TrackerManager.COMICK),
+            )
+        },
         Preference.PreferenceItem.InfoPreference(
             stringRes(
                 "tracking_info",
@@ -296,7 +333,7 @@ private fun OAuthTokenLoginDialog(
                         onClick = { TrackLoginActivity().openAuthorizationUrl(authUrl) },
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text(stringRes("desktop_oauth_label", "Open browser to authorize"))
+                        Text(stringRes("action_open_in_browser", "Open in browser"))
                     }
                 }
                 OutlinedTextField(
@@ -304,7 +341,11 @@ private fun OAuthTokenLoginDialog(
                     onValueChange = { token = it },
                     label = {
                         Text(
-                            if (isMalCode) "Authorization code" else "${tracker.name} token",
+                            if (isMalCode || tracker.id != TrackerManager.ANILIST) {
+                                "Authorization code / animetail:// URL"
+                            } else {
+                                "${tracker.name} token"
+                            },
                         )
                     },
                     singleLine = true,
@@ -317,7 +358,7 @@ private fun OAuthTokenLoginDialog(
             Button(
                 enabled = !processing && token.isNotBlank(),
                 onClick = {
-                    val trimmed = token.trim()
+                    val trimmed = TrackerOAuthHelper.extractCodeOrToken(token)
                     scope.launch {
                         processing = true
                         runCatching {
@@ -344,7 +385,12 @@ private fun OAuthTokenLoginDialog(
                                     user
                                 }
                                 else -> {
-                                    tracker.saveCredentials(tracker.name, trimmed)
+                                    val accessToken = TrackerOAuthHelper.exchangeCodeForToken(
+                                        client = appState.networkHelper.client,
+                                        trackerId = tracker.id,
+                                        rawInput = token,
+                                    )
+                                    tracker.saveCredentials(tracker.name, accessToken)
                                     tracker.name
                                 }
                             }
