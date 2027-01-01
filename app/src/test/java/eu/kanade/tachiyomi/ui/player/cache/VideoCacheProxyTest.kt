@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.ui.player.cache
 
+import eu.kanade.tachiyomi.animesource.model.Track
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
@@ -326,6 +327,37 @@ class VideoCacheProxyTest {
             requests.incrementAndGet()
             Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).message("").answer().build()
         }.build()
+
+    @Test
+    fun `a video without sound is served with its audio under one URL`() {
+        val proxy = VideoCacheProxy(upstreamServing(cachedContent), store())
+        val video = proxy.proxyUrl("https://cdn.example/index-v1.m3u8")!!
+        val audioUrl = "https://cdn.example/index-a1.m3u8"
+        val audio = listOf(Track(audioUrl, "Audio"))
+
+        val joined = proxy.playlistWithAudio(video, audio)!!
+
+        val renditions = listOf(AudioRendition("Audio", proxy.proxyUrl(audioUrl)!!))
+        assertEquals(HlsPlaylist.withAudio(video, renditions), get(joined))
+        assertEquals(joined, proxy.playlistWithAudio(video, audio))
+        assertEquals(null, proxy.playlistWithAudio(video, emptyList()))
+        proxy.stop()
+    }
+
+    @Test
+    fun `dropping a video joined with its audio drops both`() {
+        val store = store()
+        val urls = listOf("https://cdn.example/index-v1.m3u8", "https://cdn.example/index-a1.m3u8")
+        val stored = urls.map { store.resource(it.toHttpUrl().storageKey()) }
+        stored.forEach { it.writeBlock(0, cachedContent.copyOfRange(0, 10), 10) }
+        val proxy = VideoCacheProxy(upstreamServing(cachedContent), store)
+        val video = proxy.proxyUrl(urls[0])!!
+
+        proxy.dropCached(proxy.playlistWithAudio(video, listOf(Track(urls[1], "Audio")))!!)
+
+        assertEquals(listOf(false, false), stored.map { it.hasBlock(0, 10) })
+        proxy.stop()
+    }
 
     @Test
     fun `isIdle tracks request activity and server lifecycle`() {
