@@ -40,7 +40,9 @@ class UpdateManga(
             ),
         )
         if (updated && (manualFetch || thumbnailChanged)) {
-            localManga.thumbnailUrl?.let { coverCache?.deleteFromCache(it, deleteCustom = false, mangaId = localManga.id) }
+            localManga.thumbnailUrl?.let {
+                coverCache?.deleteFromCache(it, deleteCustom = false, mangaId = localManga.id)
+            }
         }
         return updated
     }

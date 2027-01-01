@@ -17,7 +17,7 @@ val SimpleIcons.X: ImageVector
             defaultWidth = 24.dp,
             defaultHeight = 24.dp,
             viewportWidth = 24f,
-            viewportHeight = 24f
+            viewportHeight = 24f,
         ).apply {
             path(fill = SolidColor(Color.Black)) {
                 moveTo(14.234f, 10.162f)

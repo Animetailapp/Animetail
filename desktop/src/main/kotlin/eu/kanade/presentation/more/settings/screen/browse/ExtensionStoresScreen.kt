@@ -33,6 +33,7 @@ fun ExtensionStoresScreen(
                 storeIndexUrls = successState.stores.map { it.baseUrl }.toSet(),
             )
         }
+
         is ExtensionStoreDialog.Delete -> {
             ExtensionStoreDeleteDialog(
                 store = dialog.store,
@@ -40,6 +41,7 @@ fun ExtensionStoresScreen(
                 onDelete = { viewModel.deleteStore(dialog.store.baseUrl) },
             )
         }
+
         null -> Unit
     }
 }

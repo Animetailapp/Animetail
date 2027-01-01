@@ -26,7 +26,9 @@ class DeepLinkMangaViewModel(
             _state.value = DeepLinkMangaState.NotFound
             return
         }
-        val byId = trimmed.toLongOrNull()?.let { appState.sqlDelight.getEntryById(it, MediaType.MANGA, appState.extrasStore) }
+        val byId = trimmed.toLongOrNull()?.let {
+            appState.sqlDelight.getEntryById(it, MediaType.MANGA, appState.extrasStore)
+        }
         if (byId != null && byId.mediaType == MediaType.MANGA) {
             _state.value = DeepLinkMangaState.Resolved(byId.id)
             appState.push(DesktopRoute.Detail(byId))

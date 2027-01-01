@@ -363,4 +363,3 @@ fun CoverBackgroundDialog(appState: DesktopAppState, entry: MediaEntry, onDismis
         }
     }
 }
-

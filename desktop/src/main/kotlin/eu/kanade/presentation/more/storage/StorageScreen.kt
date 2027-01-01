@@ -100,8 +100,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import eu.kanade.tachiyomi.ui.storage.anime.AnimeStorageTab
-import eu.kanade.tachiyomi.ui.storage.manga.MangaStorageTab
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -137,6 +135,13 @@ import com.animetail.desktop.ui.components.LogoHeader
 import com.animetail.desktop.ui.components.SwitchPreferenceWidget
 import com.animetail.desktop.ui.components.TextPreferenceWidget
 import com.animetail.desktop.ui.components.formatRelativeDateTime
+import eu.kanade.presentation.more.ToolTopBar
+import eu.kanade.presentation.more.computeFolderBytes
+import eu.kanade.presentation.more.copyTextToClipboard
+import eu.kanade.presentation.more.formatBytes
+import eu.kanade.presentation.more.formatWatchDuration
+import eu.kanade.tachiyomi.ui.storage.anime.AnimeStorageTab
+import eu.kanade.tachiyomi.ui.storage.manga.MangaStorageTab
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -147,12 +152,6 @@ import kotlinx.coroutines.withContext
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
 import java.util.Locale
-
-import eu.kanade.presentation.more.ToolTopBar
-import eu.kanade.presentation.more.formatBytes
-import eu.kanade.presentation.more.formatWatchDuration
-import eu.kanade.presentation.more.computeFolderBytes
-import eu.kanade.presentation.more.copyTextToClipboard
 
 @Composable
 fun StorageScreen(appState: DesktopAppState) {
@@ -312,4 +311,3 @@ internal fun StorageLegendDot(label: String, sizeText: String, color: Color) {
         )
     }
 }
-

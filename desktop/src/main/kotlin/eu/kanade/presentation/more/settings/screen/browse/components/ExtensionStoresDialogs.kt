@@ -39,10 +39,12 @@ fun ExtensionStoreCreateDialog(
                 supportingText = {
                     val msg = when {
                         errorMessage != null -> errorMessage
+
                         storeAlreadyExists -> stringRes(
                             "extensionStoresScreen.addStore.alreadyExists",
                             "This extension store already exists",
                         )
+
                         else -> stringRes("information_required_plain", "*required")
                     }
                     Text(text = msg)
@@ -144,9 +146,11 @@ fun ExtensionStoreConfirmDialog(
                                 )
                             }
                         }
+
                         errorMessage != null -> {
                             { Text(text = errorMessage) }
                         }
+
                         else -> null
                     },
                     isError = errorMessage != null || storeAlreadyExists,

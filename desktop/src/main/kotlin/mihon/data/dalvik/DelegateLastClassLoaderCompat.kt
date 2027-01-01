@@ -28,7 +28,9 @@ private class ChildFirstUrlClassLoader(
     override fun loadClass(name: String?, resolve: Boolean): Class<*> {
         synchronized(getClassLoadingLock(name)) {
             findLoadedClass(name)?.let { return it }
-            if (name != null && !name.startsWith("java.") && !name.startsWith("javax.") && !name.startsWith("kotlin.")) {
+            if (name != null && !name.startsWith("java.") && !name.startsWith("javax.") &&
+                !name.startsWith("kotlin.")
+            ) {
                 try {
                     val c = findClass(name)
                     if (resolve) resolveClass(c)

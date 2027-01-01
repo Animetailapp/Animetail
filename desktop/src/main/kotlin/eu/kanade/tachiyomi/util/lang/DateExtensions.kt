@@ -60,17 +60,21 @@ fun LocalDate.toRelativeString(
     val difference = this.daysUntil(today)
     return when {
         difference < -7 -> dateFormat.format(this.toJavaLocalDate())
+
         difference < 0 -> LocaleManager.currentStrings.value.plural(
             "upcoming_relative_time",
             difference.absoluteValue,
             difference.absoluteValue,
         )
+
         difference < 1 -> LocaleManager.trOrDefault("relative_time_today", "Today")
+
         difference < 7 -> LocaleManager.currentStrings.value.plural(
             "relative_time",
             difference,
             difference,
         )
+
         else -> dateFormat.format(this.toJavaLocalDate())
     }
 }
@@ -90,11 +94,13 @@ fun LocalDateTime.toRelativeString(
     val dateDifference = this.date.daysUntil(now.date)
     return when {
         timeDifference < -7 -> dateFormat.format(this.toJavaLocalDateTime())
+
         timeDifference < 0 -> LocaleManager.currentStrings.value.plural(
             "upcoming_relative_time",
             dateDifference.absoluteValue,
             dateDifference.absoluteValue,
         )
+
         timeDifference < 1 -> {
             val hourDifference = difference.inWholeHours
             when {
@@ -103,6 +109,7 @@ fun LocalDateTime.toRelativeString(
                     hourDifference.toInt().absoluteValue,
                     hourDifference.toInt().absoluteValue,
                 )
+
                 hourDifference < 1 -> {
                     val minuteDifference = difference.inWholeMinutes
                     when {
@@ -111,7 +118,9 @@ fun LocalDateTime.toRelativeString(
                             minuteDifference.toInt().absoluteValue,
                             minuteDifference.toInt().absoluteValue,
                         )
+
                         minuteDifference == 0L -> LocaleManager.trOrDefault("relative_time_now", "Now")
+
                         else -> LocaleManager.currentStrings.value.plural(
                             "relative_time_minutes",
                             minuteDifference.toInt(),
@@ -119,6 +128,7 @@ fun LocalDateTime.toRelativeString(
                         )
                     }
                 }
+
                 else -> LocaleManager.currentStrings.value.plural(
                     "relative_time_hours",
                     hourDifference.toInt(),
@@ -126,11 +136,13 @@ fun LocalDateTime.toRelativeString(
                 )
             }
         }
+
         timeDifference < 7 -> LocaleManager.currentStrings.value.plural(
             "relative_time",
             dateDifference,
             dateDifference,
         )
+
         else -> dateFormat.format(this.toJavaLocalDateTime())
     }
 }

@@ -205,4 +205,3 @@ fun calculateChapterGap(higherChapterNumber: Double, lowerChapterNumber: Double)
     if (higherChapterNumber < 0.0 || lowerChapterNumber < 0.0) return 0
     return (floor(higherChapterNumber).toInt() - floor(lowerChapterNumber).toInt() - 1).coerceAtLeast(0)
 }
-

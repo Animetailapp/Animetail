@@ -9,15 +9,15 @@ import com.animetail.desktop.data.DesktopExtrasStore
 import com.animetail.desktop.extensions.ExtensionManager
 import com.animetail.desktop.extensions.LocalMangaPage
 import com.animetail.desktop.extensions.LocalSources
+import eu.kanade.tachiyomi.animesource.model.AnimeFilter
+import eu.kanade.tachiyomi.animesource.model.AnimeFilterList
+import eu.kanade.tachiyomi.source.model.SManga
+import eu.kanade.tachiyomi.torrentutils.TorrentUtils
 import eu.kanade.tachiyomi.ui.reader.viewer.applyTappingInvert
 import eu.kanade.tachiyomi.ui.reader.viewer.computeEdgeLuminanceColor
 import eu.kanade.tachiyomi.ui.reader.viewer.loadReaderScrollOffset
 import eu.kanade.tachiyomi.ui.reader.viewer.resolveSmartFitContentScale
 import eu.kanade.tachiyomi.ui.reader.viewer.saveReaderScrollOffset
-import eu.kanade.tachiyomi.animesource.model.AnimeFilter
-import eu.kanade.tachiyomi.animesource.model.AnimeFilterList
-import eu.kanade.tachiyomi.source.model.SManga
-import eu.kanade.tachiyomi.torrentutils.TorrentUtils
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
@@ -299,11 +299,14 @@ class LocalSourcesTest {
         fun bStr(s: String) = "${s.toByteArray(Charsets.UTF_8).size}:$s".toByteArray(Charsets.UTF_8)
         val out = ByteArrayOutputStream()
         out.write("d".toByteArray())
-        out.write(bStr("announce")); out.write(bStr("udp://tracker.example:6969"))
+        out.write(bStr("announce"))
+        out.write(bStr("udp://tracker.example:6969"))
         out.write(bStr("info"))
         out.write("d".toByteArray())
-        out.write(bStr("length")); out.write("i12345e".toByteArray())
-        out.write(bStr("name")); out.write(bStr("episode01.mkv"))
+        out.write(bStr("length"))
+        out.write("i12345e".toByteArray())
+        out.write(bStr("name"))
+        out.write(bStr("episode01.mkv"))
         out.write("ee".toByteArray())
 
         val info = TorrentUtils.parseTorrentBytes(out.toByteArray())

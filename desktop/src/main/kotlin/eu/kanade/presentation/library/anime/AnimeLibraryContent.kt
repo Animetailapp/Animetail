@@ -1,9 +1,5 @@
 package eu.kanade.presentation.library.anime
 
-import eu.kanade.presentation.library.components.LibraryToolbar
-import eu.kanade.presentation.library.manga.MangaLibraryPager
-import eu.kanade.presentation.library.manga.MangaLibrarySettingsDialog
-import eu.kanade.tachiyomi.ui.library.SecretCategoryFilter
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -134,20 +130,11 @@ import com.animetail.desktop.data.CategoryItem
 import com.animetail.desktop.data.MediaEntry
 import com.animetail.desktop.data.MediaStatus
 import com.animetail.desktop.data.MediaType
-import eu.kanade.tachiyomi.ui.library.anime.AnimeLibraryItem
-import eu.kanade.tachiyomi.ui.library.manga.MangaLibraryItem
-import mihon.domain.library.model.search.QueryNode
-import mihon.feature.library.matches
-import tachiyomi.domain.entries.anime.model.Anime
-import tachiyomi.domain.entries.manga.model.Manga
-import tachiyomi.domain.library.anime.LibraryAnime
-import tachiyomi.domain.library.manga.LibraryManga
-import tachiyomi.presentation.core.components.material.PullRefresh
+import com.animetail.desktop.data.TrackItem
 import com.animetail.desktop.data.getAllAiringTimesByEntryId
 import com.animetail.desktop.data.getChapterItems
 import com.animetail.desktop.data.getEpisodeItems
 import com.animetail.desktop.data.setFavoriteByEntry
-import com.animetail.desktop.data.TrackItem
 import com.animetail.desktop.extensions.SmartUpdateSchedule
 import com.animetail.desktop.i18n.DesktopStrings
 import com.animetail.desktop.i18n.LocalStrings
@@ -165,23 +152,36 @@ import com.animetail.desktop.ui.components.EmptyState
 import com.animetail.desktop.ui.components.ItemCoverBook
 import com.animetail.desktop.ui.components.SearchTopAppBar
 import com.animetail.desktop.ui.theme.active
+import eu.kanade.presentation.library.DeleteLibraryEntryDialog
+import eu.kanade.presentation.library.components.BulkActionButton
+import eu.kanade.presentation.library.components.GlobalSearchItem
+import eu.kanade.presentation.library.components.LibraryGridCard
+import eu.kanade.presentation.library.components.LibraryGroupHeader
+import eu.kanade.presentation.library.components.LibraryListRow
+import eu.kanade.presentation.library.components.LibraryOverflowMenu
+import eu.kanade.presentation.library.components.LibraryTabs
+import eu.kanade.presentation.library.components.LibraryToolbar
+import eu.kanade.presentation.library.components.NothingDueBanner
+import eu.kanade.presentation.library.manga.MangaLibraryCompactGrid
+import eu.kanade.presentation.library.manga.MangaLibraryList
+import eu.kanade.presentation.library.manga.MangaLibraryPager
+import eu.kanade.presentation.library.manga.MangaLibrarySettingsDialog
+import eu.kanade.presentation.updates.LibraryUpdateBanner
+import eu.kanade.tachiyomi.ui.library.SecretCategoryFilter
+import eu.kanade.tachiyomi.ui.library.anime.AnimeLibraryItem
+import eu.kanade.tachiyomi.ui.library.manga.MangaLibraryItem
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import mihon.domain.library.model.search.QueryNode
+import mihon.feature.library.matches
+import tachiyomi.domain.entries.anime.model.Anime
+import tachiyomi.domain.entries.manga.model.Manga
+import tachiyomi.domain.library.anime.LibraryAnime
+import tachiyomi.domain.library.manga.LibraryManga
+import tachiyomi.presentation.core.components.material.PullRefresh
 import java.util.Locale
 import kotlin.math.roundToInt
-import eu.kanade.presentation.library.DeleteLibraryEntryDialog
-import eu.kanade.presentation.library.components.BulkActionButton
-import eu.kanade.presentation.library.components.LibraryGroupHeader
-import eu.kanade.presentation.library.components.LibraryOverflowMenu
-import eu.kanade.presentation.library.components.NothingDueBanner
-import eu.kanade.presentation.library.components.GlobalSearchItem
-import eu.kanade.presentation.library.components.LibraryGridCard
-import eu.kanade.presentation.library.components.LibraryListRow
-import eu.kanade.presentation.library.components.LibraryTabs
-import eu.kanade.presentation.library.manga.MangaLibraryCompactGrid
-import eu.kanade.presentation.library.manga.MangaLibraryList
-import eu.kanade.presentation.updates.LibraryUpdateBanner
 
 /**
  * Port of Android `SecretCategoryLock` (`SecretCategories.kt`):
@@ -341,16 +341,17 @@ fun LibraryScreen(appState: DesktopAppState, mediaType: MediaType = MediaType.AN
     val allEntries = remember(dbVersion, activeType) {
         appState.sqlDelight.getLibraryEntries(activeType, appState.extrasStore)
     }
-    val visibleEntries = remember(allEntries, showHiddenCategories, secretUnlocked, hiddenCategoryIds, secretCategoryIds) {
-        SecretCategoryFilter.withoutSecretEntries(allEntries, secretCategoryIds, secretUnlocked).filter { entry ->
-            if (!showHiddenCategories && hiddenCategoryIds.isNotEmpty() &&
-                entry.categoryIds.isNotEmpty() && entry.categoryIds.all { it in hiddenCategoryIds }
-            ) {
-                return@filter false
+    val visibleEntries =
+        remember(allEntries, showHiddenCategories, secretUnlocked, hiddenCategoryIds, secretCategoryIds) {
+            SecretCategoryFilter.withoutSecretEntries(allEntries, secretCategoryIds, secretUnlocked).filter { entry ->
+                if (!showHiddenCategories && hiddenCategoryIds.isNotEmpty() &&
+                    entry.categoryIds.isNotEmpty() && entry.categoryIds.all { it in hiddenCategoryIds }
+                ) {
+                    return@filter false
+                }
+                true
             }
-            true
         }
-    }
 
     val downloadedCounts = remember(dbVersion, activeType) {
         appState.downloadManager.getDownloadedTitles()
@@ -860,118 +861,118 @@ fun LibraryScreen(appState: DesktopAppState, mediaType: MediaType = MediaType.AN
             modifier = Modifier.weight(1f).fillMaxWidth(),
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
-            if (filtered.isEmpty()) {
-                EmptyState(
-                    icon = Icons.Default.CollectionsBookmark,
-                    title = if (searchQuery.isNotBlank() || filters.activeCount > 0) {
-                        stringRes("no_results_found", "No results found")
-                    } else {
-                        stringRes("information_empty_library", "Your library is empty")
-                    },
-                    action = {
-                        if (searchQuery.isNotBlank()) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(
-                                    onClick = {
-                                        appState.push(
-                                            DesktopRoute.Browse(initialQuery = searchQuery.trim(), initialTab = 2),
+                if (filtered.isEmpty()) {
+                    EmptyState(
+                        icon = Icons.Default.CollectionsBookmark,
+                        title = if (searchQuery.isNotBlank() || filters.activeCount > 0) {
+                            stringRes("no_results_found", "No results found")
+                        } else {
+                            stringRes("information_empty_library", "Your library is empty")
+                        },
+                        action = {
+                            if (searchQuery.isNotBlank()) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Button(
+                                        onClick = {
+                                            appState.push(
+                                                DesktopRoute.Browse(initialQuery = searchQuery.trim(), initialTab = 2),
+                                            )
+                                        },
+                                    ) {
+                                        Icon(
+                                            Icons.Default.Search,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp),
                                         )
-                                    },
-                                ) {
-                                    Icon(
-                                        Icons.Default.Search,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(tr("desktop_search_globally", searchQuery.trim()))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(tr("desktop_search_globally", searchQuery.trim()))
+                                    }
+                                    OutlinedButton(
+                                        onClick = {
+                                            searchQuery = ""
+                                            filters = LibraryFilterState()
+                                        },
+                                    ) { Text(stringRes("action_reset", "Reset")) }
                                 }
+                            } else if (filters.activeCount > 0) {
                                 OutlinedButton(
                                     onClick = {
                                         searchQuery = ""
                                         filters = LibraryFilterState()
                                     },
                                 ) { Text(stringRes("action_reset", "Reset")) }
+                            } else {
+                                Button(onClick = { appState.navigateRoot(DesktopRoute.Browse()) }) {
+                                    Text(stringRes("action_global_search", "Browse"))
+                                }
                             }
-                        } else if (filters.activeCount > 0) {
-                            OutlinedButton(
-                                onClick = {
-                                    searchQuery = ""
-                                    filters = LibraryFilterState()
-                                },
-                            ) { Text(stringRes("action_reset", "Reset")) }
-                        } else {
-                            Button(onClick = { appState.navigateRoot(DesktopRoute.Browse()) }) {
-                                Text(stringRes("action_global_search", "Browse"))
-                            }
-                        }
-                    },
-                )
-            } else {
-                val showHeaders = settings.libraryGroupMode != LibraryGroupMode.DEFAULT &&
-                    settings.libraryGroupMode != LibraryGroupMode.UNGROUPED
-                val onItemClick: (MediaEntry) -> Unit = { entry ->
-                    if (selectionMode) toggleSelected(entry.id) else appState.push(DesktopRoute.Detail(entry))
-                }
-                val onItemLongClick: (MediaEntry) -> Unit = { entry ->
-                    selectionMode = true
-                    selectedIds = selectedIds + entry.id
-                }
-                val onItemCategories: (MediaEntry) -> Unit = { entry ->
-                    selectedIds = setOf(entry.id)
-                    showBulkCategoriesDialog = true
-                }
-                val onItemRemove: (MediaEntry) -> Unit = { entry ->
-                    selectedIds = setOf(entry.id)
-                    showBulkDeleteConfirm = true
-                }
-                if (activeType == MediaType.ANIME) {
-                    AnimeLibraryPager(
-                        displayMode = effectiveDisplay.displayMode,
-                        groups = groups,
-                        showHeaders = showHeaders,
-                        columns = effectiveDisplay.columns,
-                        settings = settings,
-                        sourceNameResolver = { appState.resolveEntrySourceName(it) },
-                        sourceLangMap = sourceLangMap,
-                        downloadedCounts = downloadedCounts,
-                        airingTimesMillis = airingTimes.mapValues { it.value.nextAiringTime },
-                        selectionMode = selectionMode,
-                        selectedIds = selectedIds,
-                        onClick = onItemClick,
-                        onLongClick = onItemLongClick,
-                        onContinue = onContinueEntry,
-                        onOpenCategories = onItemCategories,
-                        onMarkAllSeen = { markEntryAllSeen(it, true) },
-                        onMarkAllUnseen = { markEntryAllSeen(it, false) },
-                        onDownloadNext5 = { downloadNextForEntry(it, 5) },
-                        onMigrate = { appState.push(DesktopRoute.Migration(it)) },
-                        onRemoveFromLibrary = onItemRemove,
+                        },
                     )
                 } else {
-                    MangaLibraryPager(
-                        displayMode = effectiveDisplay.displayMode,
-                        groups = groups,
-                        showHeaders = showHeaders,
-                        columns = effectiveDisplay.columns,
-                        settings = settings,
-                        sourceNameResolver = { appState.resolveEntrySourceName(it) },
-                        sourceLangMap = sourceLangMap,
-                        downloadedCounts = downloadedCounts,
-                        selectionMode = selectionMode,
-                        selectedIds = selectedIds,
-                        onClick = onItemClick,
-                        onLongClick = onItemLongClick,
-                        onContinue = onContinueEntry,
-                        onOpenCategories = onItemCategories,
-                        onMarkAllRead = { markEntryAllSeen(it, true) },
-                        onMarkAllUnread = { markEntryAllSeen(it, false) },
-                        onDownloadNext5 = { downloadNextForEntry(it, 5) },
-                        onMigrate = { appState.push(DesktopRoute.Migration(it)) },
-                        onRemoveFromLibrary = onItemRemove,
-                    )
+                    val showHeaders = settings.libraryGroupMode != LibraryGroupMode.DEFAULT &&
+                        settings.libraryGroupMode != LibraryGroupMode.UNGROUPED
+                    val onItemClick: (MediaEntry) -> Unit = { entry ->
+                        if (selectionMode) toggleSelected(entry.id) else appState.push(DesktopRoute.Detail(entry))
+                    }
+                    val onItemLongClick: (MediaEntry) -> Unit = { entry ->
+                        selectionMode = true
+                        selectedIds = selectedIds + entry.id
+                    }
+                    val onItemCategories: (MediaEntry) -> Unit = { entry ->
+                        selectedIds = setOf(entry.id)
+                        showBulkCategoriesDialog = true
+                    }
+                    val onItemRemove: (MediaEntry) -> Unit = { entry ->
+                        selectedIds = setOf(entry.id)
+                        showBulkDeleteConfirm = true
+                    }
+                    if (activeType == MediaType.ANIME) {
+                        AnimeLibraryPager(
+                            displayMode = effectiveDisplay.displayMode,
+                            groups = groups,
+                            showHeaders = showHeaders,
+                            columns = effectiveDisplay.columns,
+                            settings = settings,
+                            sourceNameResolver = { appState.resolveEntrySourceName(it) },
+                            sourceLangMap = sourceLangMap,
+                            downloadedCounts = downloadedCounts,
+                            airingTimesMillis = airingTimes.mapValues { it.value.nextAiringTime },
+                            selectionMode = selectionMode,
+                            selectedIds = selectedIds,
+                            onClick = onItemClick,
+                            onLongClick = onItemLongClick,
+                            onContinue = onContinueEntry,
+                            onOpenCategories = onItemCategories,
+                            onMarkAllSeen = { markEntryAllSeen(it, true) },
+                            onMarkAllUnseen = { markEntryAllSeen(it, false) },
+                            onDownloadNext5 = { downloadNextForEntry(it, 5) },
+                            onMigrate = { appState.push(DesktopRoute.Migration(it)) },
+                            onRemoveFromLibrary = onItemRemove,
+                        )
+                    } else {
+                        MangaLibraryPager(
+                            displayMode = effectiveDisplay.displayMode,
+                            groups = groups,
+                            showHeaders = showHeaders,
+                            columns = effectiveDisplay.columns,
+                            settings = settings,
+                            sourceNameResolver = { appState.resolveEntrySourceName(it) },
+                            sourceLangMap = sourceLangMap,
+                            downloadedCounts = downloadedCounts,
+                            selectionMode = selectionMode,
+                            selectedIds = selectedIds,
+                            onClick = onItemClick,
+                            onLongClick = onItemLongClick,
+                            onContinue = onContinueEntry,
+                            onOpenCategories = onItemCategories,
+                            onMarkAllRead = { markEntryAllSeen(it, true) },
+                            onMarkAllUnread = { markEntryAllSeen(it, false) },
+                            onDownloadNext5 = { downloadNextForEntry(it, 5) },
+                            onMigrate = { appState.push(DesktopRoute.Migration(it)) },
+                            onRemoveFromLibrary = onItemRemove,
+                        )
+                    }
                 }
-            }
             }
         }
 
@@ -1468,5 +1469,3 @@ internal fun filterLibraryEntriesByQuery(
         }
     }
 }
-
-

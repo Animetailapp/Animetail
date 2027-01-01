@@ -31,9 +31,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.animetail.desktop.data.TrackerIds
 import eu.kanade.tachiyomi.data.track.Tracker
-import org.jetbrains.skia.Image as SkiaImage
 import tachiyomi.presentation.core.util.clickableNoIndication
 import java.util.concurrent.ConcurrentHashMap
+import org.jetbrains.skia.Image as SkiaImage
 
 private val trackerLogoCache = ConcurrentHashMap<String, ImageBitmap?>()
 
@@ -160,13 +160,16 @@ fun TrackLogoIcon(
     ) {
         when {
             logoContent != null -> Box(Modifier.padding(4.dp)) { logoContent() }
+
             resolvedId == TrackerIds.HIKKA -> HikkaVectorLogo()
+
             bitmap != null -> Image(
                 bitmap = bitmap,
                 contentDescription = name,
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize().padding(4.dp),
             )
+
             else -> {
                 val monogram = name.trim().take(2).uppercase()
                 Text(

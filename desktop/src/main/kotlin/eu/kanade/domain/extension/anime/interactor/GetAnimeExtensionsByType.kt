@@ -19,12 +19,19 @@ class GetAnimeExtensionsByType(
             extensionManager.untrustedExtensionsFlow,
         ) { installed, untrusted ->
             val installedPkgs = installed.map { it.pkgName }.toSet()
-            val filteredInstalled = installed.filter { q.isEmpty() || it.name.contains(q, true) || it.pkgName.contains(q, true) }
+            val filteredInstalled = installed.filter {
+                q.isEmpty() || it.name.contains(q, true) ||
+                    it.pkgName.contains(q, true)
+            }
             val filteredUpdates = filteredInstalled.filter { it.hasUpdate }
             val filteredAvailable = available.filter {
-                it.pkgName !in installedPkgs && (q.isEmpty() || it.name.contains(q, true) || it.pkgName.contains(q, true))
+                it.pkgName !in installedPkgs &&
+                    (q.isEmpty() || it.name.contains(q, true) || it.pkgName.contains(q, true))
             }
-            val filteredUntrusted = untrusted.filter { q.isEmpty() || it.name.contains(q, true) || it.pkgName.contains(q, true) }
+            val filteredUntrusted = untrusted.filter {
+                q.isEmpty() || it.name.contains(q, true) ||
+                    it.pkgName.contains(q, true)
+            }
             AnimeExtensions(
                 updates = filteredUpdates,
                 installed = filteredInstalled,

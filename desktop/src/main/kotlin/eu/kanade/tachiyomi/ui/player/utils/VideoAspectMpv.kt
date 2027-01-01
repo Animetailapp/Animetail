@@ -11,10 +11,12 @@ object VideoAspectMpv {
             "panscan" to "1.0",
             "video-aspect-override" to "no",
         )
+
         PlayerAspectMode.STRETCH -> mapOf(
             "panscan" to "0.0",
             "video-aspect-override" to surfaceAspect.toString(),
         )
+
         else -> mapOf(
             "panscan" to "0.0",
             "video-aspect-override" to "no",

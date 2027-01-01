@@ -43,8 +43,6 @@ import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.MoreVert
-import mihon.icons.materialsymbols.MaterialSymbols
-import mihon.icons.materialsymbols.rounded.FlipToBack
 import androidx.compose.material.icons.filled.NewReleases
 import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.Refresh
@@ -95,10 +93,10 @@ import com.animetail.desktop.data.EpisodeItem
 import com.animetail.desktop.data.MediaEntry
 import com.animetail.desktop.data.MediaStatus
 import com.animetail.desktop.data.MediaType
+import com.animetail.desktop.data.UpdateEntryItem
 import com.animetail.desktop.data.getAllAiringTimesByEntryId
 import com.animetail.desktop.data.getChapterItems
 import com.animetail.desktop.data.getEpisodeItems
-import com.animetail.desktop.data.UpdateEntryItem
 import com.animetail.desktop.download.DownloadStatus
 import com.animetail.desktop.download.DownloadTask
 import com.animetail.desktop.extensions.LibraryUpdateProgress
@@ -122,6 +120,19 @@ import com.animetail.desktop.ui.components.formatDuration
 import com.animetail.desktop.ui.theme.DISABLED_ALPHA
 import com.animetail.desktop.ui.theme.SECONDARY_ALPHA
 import com.animetail.desktop.ui.theme.active
+import eu.kanade.presentation.library.anime.SecretCategoryLock
+import eu.kanade.presentation.updates.LibraryUpdateBanner
+import eu.kanade.presentation.updates.UpdateTriState
+import eu.kanade.presentation.updates.UpdatesFilterDialog
+import eu.kanade.presentation.updates.UpdatesFilterState
+import eu.kanade.presentation.updates.UpdatesSectionMode
+import eu.kanade.presentation.updates.manga.MangaUpdatesUiItem
+import eu.kanade.presentation.updates.matchesUpdateTriState
+import mihon.feature.upcoming.anime.UpcomingAnimeScreen
+import mihon.feature.upcoming.manga.UpcomingMangaScreen
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.FlipToBack
+import tachiyomi.presentation.core.components.material.PullRefresh
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -129,17 +140,6 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.time.temporal.ChronoUnit
 import java.util.Locale
-import eu.kanade.presentation.library.anime.SecretCategoryLock
-import eu.kanade.presentation.updates.UpdatesFilterDialog
-import eu.kanade.presentation.updates.UpdatesFilterState
-import eu.kanade.presentation.updates.manga.MangaUpdatesUiItem
-import mihon.feature.upcoming.anime.UpcomingAnimeScreen
-import mihon.feature.upcoming.manga.UpcomingMangaScreen
-import tachiyomi.presentation.core.components.material.PullRefresh
-import eu.kanade.presentation.updates.UpdatesSectionMode
-import eu.kanade.presentation.updates.UpdateTriState
-import eu.kanade.presentation.updates.matchesUpdateTriState
-import eu.kanade.presentation.updates.LibraryUpdateBanner
 
 data class UpcomingReleaseEntry(
     val entry: MediaEntry,
@@ -296,21 +296,25 @@ fun formatUpcomingDayLabel(
     val diff = ChronoUnit.DAYS.between(today, date).toInt()
     return when {
         diff == 0 -> strings.getOrDefault("relative_time_today", "Today")
+
         diff == 1 -> {
             val weekday = date.format(DateTimeFormatter.ofPattern("EEEE", strings.locale))
                 .replaceFirstChar { it.titlecase(strings.locale) }
             "${strings.getOrDefault("desktop_tomorrow", "Tomorrow")} · $weekday"
         }
+
         diff in 2..6 -> {
             date.format(DateTimeFormatter.ofPattern("EEEE, d MMM", strings.locale))
                 .replaceFirstChar { it.titlecase(strings.locale) }
         }
+
         settings.dateFormat.isNotBlank() -> {
             runCatching { date.format(DateTimeFormatter.ofPattern(settings.dateFormat, strings.locale)) }
                 .getOrElse {
                     date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(strings.locale))
                 }
         }
+
         else -> {
             date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(strings.locale))
         }
@@ -341,7 +345,6 @@ data class UpdateRowMeta(
 ) {
     val isFillermark: Boolean get() = episode?.fillermark == true
 }
-
 
 @Composable
 fun UpcomingEntryRow(
@@ -807,7 +810,6 @@ fun UpdateEntryRow(
 }
 
 @OptIn(ExperimentalLayoutApi::class)
-
 fun groupUpdatesByDay(
     items: List<UpdateEntryItem>,
     settings: AppSettings,
@@ -829,7 +831,6 @@ fun groupUpdatesByDay(
     }
     return map.entries.map { it.key to it.value }
 }
-
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
@@ -932,54 +933,55 @@ fun UpdatesScreen(
         groupUpdatesByDay(filteredUpdates, settings, strings)
     }
 
-    val upcomingGrouped = remember(dbVersion, activeType, filterState.includedCategoryIds, filterState.excludedCategoryIds) {
-        val zone = ZoneId.systemDefault()
-        val today = LocalDate.now(zone)
-        val until = today.plusDays(30)
-        val nowMillis = System.currentTimeMillis()
-        val airingTimes = runCatching {
-            appState.sqlDelight.getAllAiringTimesByEntryId(activeType, appState.extrasStore)
-        }.getOrDefault(emptyMap())
-        val entries = appState.sqlDelight.getLibraryEntries(activeType, appState.extrasStore).filter { entry ->
-            if (!secretUnlocked && SecretCategoryLock.isEntryLocked(entry, secretCategoryIds)) return@filter false
-            if (!filterState.matchesCategories(entry.categoryIds)) return@filter false
-            entry.status == MediaStatus.ONGOING ||
-                entry.status == MediaStatus.UPCOMING ||
-                entry.status == MediaStatus.COMPLETED ||
-                entry.status == MediaStatus.PUBLISHING_FINISHED ||
-                (airingTimes[entry.id]?.nextAiringTime ?: 0L) > 0L
-        }
-        val scheduled = entries.flatMap { entry ->
-            val releases = if (activeType == MediaType.ANIME) {
-                appState.sqlDelight.getEpisodeItems(entry.id).map { ep ->
-                    ep.episodeNumber to (
-                        ep.dateUploadOverride.takeIf { it > 0L } ?: ep.dateUpload.takeIf { it > 0L } ?: ep.dateFetch
-                        )
-                }
-            } else {
-                appState.sqlDelight.getChapterItems(entry.id).map { ch ->
-                    ch.chapterNumber to (
-                        ch.dateUploadOverride.takeIf { it > 0L } ?: ch.dateUpload.takeIf { it > 0L } ?: ch.dateFetch
-                        )
-                }
+    val upcomingGrouped =
+        remember(dbVersion, activeType, filterState.includedCategoryIds, filterState.excludedCategoryIds) {
+            val zone = ZoneId.systemDefault()
+            val today = LocalDate.now(zone)
+            val until = today.plusDays(30)
+            val nowMillis = System.currentTimeMillis()
+            val airingTimes = runCatching {
+                appState.sqlDelight.getAllAiringTimesByEntryId(activeType, appState.extrasStore)
+            }.getOrDefault(emptyMap())
+            val entries = appState.sqlDelight.getLibraryEntries(activeType, appState.extrasStore).filter { entry ->
+                if (!secretUnlocked && SecretCategoryLock.isEntryLocked(entry, secretCategoryIds)) return@filter false
+                if (!filterState.matchesCategories(entry.categoryIds)) return@filter false
+                entry.status == MediaStatus.ONGOING ||
+                    entry.status == MediaStatus.UPCOMING ||
+                    entry.status == MediaStatus.COMPLETED ||
+                    entry.status == MediaStatus.PUBLISHING_FINISHED ||
+                    (airingTimes[entry.id]?.nextAiringTime ?: 0L) > 0L
             }
-            val total = appState.sqlDelight.getTracksByEntryId(entry.mediaType, entry.id)
-                .maxOfOrNull { it.totalCount.toInt() }
-            val airing = airingTimes[entry.id]
-            computeUpcomingReleases(
-                entry = entry,
-                releases = releases,
-                total = total?.takeIf { it > 0 },
-                today = today,
-                until = until,
-                zoneId = zone,
-                nowMillis = nowMillis,
-                trackerAiringTimeRaw = airing?.nextAiringTime ?: 0L,
-                trackerNextEpisode = airing?.nextAiringEpisode ?: 0,
-            )
+            val scheduled = entries.flatMap { entry ->
+                val releases = if (activeType == MediaType.ANIME) {
+                    appState.sqlDelight.getEpisodeItems(entry.id).map { ep ->
+                        ep.episodeNumber to (
+                            ep.dateUploadOverride.takeIf { it > 0L } ?: ep.dateUpload.takeIf { it > 0L } ?: ep.dateFetch
+                            )
+                    }
+                } else {
+                    appState.sqlDelight.getChapterItems(entry.id).map { ch ->
+                        ch.chapterNumber to (
+                            ch.dateUploadOverride.takeIf { it > 0L } ?: ch.dateUpload.takeIf { it > 0L } ?: ch.dateFetch
+                            )
+                    }
+                }
+                val total = appState.sqlDelight.getTracksByEntryId(entry.mediaType, entry.id)
+                    .maxOfOrNull { it.totalCount.toInt() }
+                val airing = airingTimes[entry.id]
+                computeUpcomingReleases(
+                    entry = entry,
+                    releases = releases,
+                    total = total?.takeIf { it > 0 },
+                    today = today,
+                    until = until,
+                    zoneId = zone,
+                    nowMillis = nowMillis,
+                    trackerAiringTimeRaw = airing?.nextAiringTime ?: 0L,
+                    trackerNextEpisode = airing?.nextAiringEpisode ?: 0,
+                )
+            }
+            groupUpcomingByDay(scheduled)
         }
-        groupUpcomingByDay(scheduled)
-    }
 
     val upcomingCount = remember(upcomingGrouped) { upcomingGrouped.sumOf { it.second.size } }
 
@@ -1118,7 +1120,11 @@ fun UpdatesScreen(
                         IconButton(
                             onClick = {
                                 val entry = metaByItemId[single.itemId]?.entry
-                                    ?: appState.sqlDelight.getEntryById(single.entryId, single.mediaType, appState.extrasStore)
+                                    ?: appState.sqlDelight.getEntryById(
+                                        single.entryId,
+                                        single.mediaType,
+                                        appState.extrasStore,
+                                    )
                                 val ep = metaByItemId[single.itemId]?.episode
                                 if (entry != null && ep != null) {
                                     appState.openVideoPicker(entry, ep, appState.sqlDelight.getEpisodeItems(entry.id))
@@ -1520,161 +1526,169 @@ fun UpdatesScreen(
                 onRefresh = { appState.libraryUpdater.startGlobalUpdate(activeType) },
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             ) {
-            Box(modifier = Modifier.fillMaxSize()) {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = 24.dp),
-                ) {
-                    groupedUpdates.forEach { (dayLabel, itemsForDay) ->
-                        stickyHeader(key = "header_$dayLabel") {
-                            Surface(
-                                color = MaterialTheme.colorScheme.surface,
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                ListGroupHeader(text = dayLabel)
-                            }
-                        }
-                        items(itemsForDay, key = { "${it.mediaType.name}_${it.itemId}" }) { item ->
-                            val meta = metaByItemId[item.itemId]
-                            val task = queueByKey["${item.mediaType.name}_${item.entryId}_${item.itemId}"]
-                            val isSelected = item.itemId in selectedItemIds
-                            val onToggleSelect: () -> Unit = {
-                                selectedItemIds = if (isSelected) {
-                                    selectedItemIds - item.itemId
-                                } else {
-                                    selectedItemIds + item.itemId
-                                }
-                            }
-                            val onOpenDetail: () -> Unit = {
-                                val entry = meta?.entry
-                                    ?: appState.sqlDelight.getEntryById(item.entryId, item.mediaType, appState.extrasStore)
-                                if (entry != null) {
-                                    appState.push(DesktopRoute.Detail(entry))
-                                }
-                            }
-                            val onPlayOrRead: () -> Unit = onPlay@{
-                                if (
-                                    item.mediaType == MediaType.ANIME &&
-                                    settings.castTappedEpisodes &&
-                                    CastSessionManager.state.value.connectedDevice != null
+                Box(modifier = Modifier.fillMaxSize()) {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(bottom = 24.dp),
+                    ) {
+                        groupedUpdates.forEach { (dayLabel, itemsForDay) ->
+                            stickyHeader(key = "header_$dayLabel") {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.surface,
+                                    modifier = Modifier.fillMaxWidth(),
                                 ) {
-                                    castUpdates(listOf(item))
-                                    return@onPlay
+                                    ListGroupHeader(text = dayLabel)
                                 }
-                                val entry = meta?.entry
-                                    ?: appState.sqlDelight.getEntryById(item.entryId, item.mediaType, appState.extrasStore)
-                                if (entry != null) {
-                                    if (item.mediaType == MediaType.ANIME) {
-                                        val eps = appState.sqlDelight.getEpisodeItems(entry.id)
-                                        val ep = eps.firstOrNull { it.id == item.itemId }
-                                        if (ep != null) {
-                                            appState.openPlayer(entry, ep, eps)
-                                        } else {
-                                            appState.push(DesktopRoute.Detail(entry))
-                                        }
+                            }
+                            items(itemsForDay, key = { "${it.mediaType.name}_${it.itemId}" }) { item ->
+                                val meta = metaByItemId[item.itemId]
+                                val task = queueByKey["${item.mediaType.name}_${item.entryId}_${item.itemId}"]
+                                val isSelected = item.itemId in selectedItemIds
+                                val onToggleSelect: () -> Unit = {
+                                    selectedItemIds = if (isSelected) {
+                                        selectedItemIds - item.itemId
                                     } else {
-                                        val chs = appState.sqlDelight.getChapterItems(entry.id)
-                                        val ch = chs.firstOrNull { it.id == item.itemId }
-                                        if (ch != null) {
-                                            appState.push(DesktopRoute.Reader(entry, ch, chs))
-                                        } else {
-                                            appState.push(DesktopRoute.Detail(entry))
-                                        }
+                                        selectedItemIds + item.itemId
                                     }
                                 }
-                            }
-                            val onToggleCompleted: () -> Unit = {
-                                if (item.mediaType == MediaType.ANIME) {
-                                    appState.sqlDelight.updateEpisodeById(item.itemId, seen = !item.completed)
-                                } else {
-                                    appState.sqlDelight.updateChapterById(item.itemId, read = !item.completed)
-                                }
-                            }
-                            val onToggleBookmark: () -> Unit = {
-                                if (item.mediaType == MediaType.ANIME) {
-                                    appState.sqlDelight.updateEpisodeById(item.itemId, bookmark = !item.bookmark)
-                                } else {
-                                    appState.sqlDelight.updateChapterById(item.itemId, bookmark = !item.bookmark)
-                                }
-                            }
-                            val onDownloadClick: () -> Unit = onDl@{
-                                val entry = meta?.entry ?: return@onDl
-                                if (meta.isDownloaded) {
-                                    val deleted = if (item.mediaType == MediaType.ANIME) {
-                                        meta.episode?.let {
-                                            appState.downloadManager.deleteEpisodeDownload(entry, it)
-                                        } == true
-                                    } else {
-                                        meta.chapter?.let {
-                                            appState.downloadManager.deleteChapterDownload(entry, it)
-                                        } == true
-                                    }
-                                    if (deleted) {
-                                        downloadRevision++
-                                        appState.showMessage(strings.getOrDefault("action_delete", "Delete"))
-                                    }
-                                } else if (task != null && task.status != DownloadStatus.ERROR) {
-                                    appState.downloadManager.cancelTask(task.id)
-                                    appState.showMessage(strings.getOrDefault("action_cancel", "Cancel"))
-                                } else {
-                                    if (item.mediaType == MediaType.ANIME) {
-                                        meta.episode?.let {
-                                            appState.downloadManager.enqueueEpisodes(entry, listOf(it))
-                                            val qLabel = strings.getOrDefault("download_state_queued", "Queued")
-                                            appState.showMessage("$qLabel: ${it.name}")
-                                        }
-                                    } else {
-                                        meta.chapter?.let {
-                                            appState.downloadManager.enqueueChapters(entry, listOf(it))
-                                            val qLabel = strings.getOrDefault("download_state_queued", "Queued")
-                                            appState.showMessage("$qLabel: ${it.name}")
-                                        }
-                                    }
-                                }
-                            }
-
-                            if (item.mediaType == MediaType.ANIME) {
-                                AnimeUpdatesUiItem(
-                                    item = item,
-                                    meta = meta,
-                                    downloadTask = task,
-                                    selected = isSelected,
-                                    selectionMode = isSelectionMode,
-                                    onToggleSelect = onToggleSelect,
-                                    onOpenDetail = onOpenDetail,
-                                    onPlayOrRead = onPlayOrRead,
-                                    onToggleCompleted = onToggleCompleted,
-                                    onToggleBookmark = onToggleBookmark,
-                                    onToggleFiller = {
-                                        appState.sqlDelight.updateEpisodeById(
-                                            item.itemId,
-                                            fillermark = meta?.isFillermark != true,
+                                val onOpenDetail: () -> Unit = {
+                                    val entry = meta?.entry
+                                        ?: appState.sqlDelight.getEntryById(
+                                            item.entryId,
+                                            item.mediaType,
+                                            appState.extrasStore,
                                         )
-                                    },
-                                    onCast = { castUpdates(listOf(item)) },
-                                    onDownloadClick = onDownloadClick,
-                                )
-                            } else {
-                                MangaUpdatesUiItem(
-                                    item = item,
-                                    meta = meta,
-                                    downloadTask = task,
-                                    selected = isSelected,
-                                    selectionMode = isSelectionMode,
-                                    onToggleSelect = onToggleSelect,
-                                    onOpenDetail = onOpenDetail,
-                                    onPlayOrRead = onPlayOrRead,
-                                    onToggleCompleted = onToggleCompleted,
-                                    onToggleBookmark = onToggleBookmark,
-                                    onDownloadClick = onDownloadClick,
-                                )
+                                    if (entry != null) {
+                                        appState.push(DesktopRoute.Detail(entry))
+                                    }
+                                }
+                                val onPlayOrRead: () -> Unit = onPlay@{
+                                    if (
+                                        item.mediaType == MediaType.ANIME &&
+                                        settings.castTappedEpisodes &&
+                                        CastSessionManager.state.value.connectedDevice != null
+                                    ) {
+                                        castUpdates(listOf(item))
+                                        return@onPlay
+                                    }
+                                    val entry = meta?.entry
+                                        ?: appState.sqlDelight.getEntryById(
+                                            item.entryId,
+                                            item.mediaType,
+                                            appState.extrasStore,
+                                        )
+                                    if (entry != null) {
+                                        if (item.mediaType == MediaType.ANIME) {
+                                            val eps = appState.sqlDelight.getEpisodeItems(entry.id)
+                                            val ep = eps.firstOrNull { it.id == item.itemId }
+                                            if (ep != null) {
+                                                appState.openPlayer(entry, ep, eps)
+                                            } else {
+                                                appState.push(DesktopRoute.Detail(entry))
+                                            }
+                                        } else {
+                                            val chs = appState.sqlDelight.getChapterItems(entry.id)
+                                            val ch = chs.firstOrNull { it.id == item.itemId }
+                                            if (ch != null) {
+                                                appState.push(DesktopRoute.Reader(entry, ch, chs))
+                                            } else {
+                                                appState.push(DesktopRoute.Detail(entry))
+                                            }
+                                        }
+                                    }
+                                }
+                                val onToggleCompleted: () -> Unit = {
+                                    if (item.mediaType == MediaType.ANIME) {
+                                        appState.sqlDelight.updateEpisodeById(item.itemId, seen = !item.completed)
+                                    } else {
+                                        appState.sqlDelight.updateChapterById(item.itemId, read = !item.completed)
+                                    }
+                                }
+                                val onToggleBookmark: () -> Unit = {
+                                    if (item.mediaType == MediaType.ANIME) {
+                                        appState.sqlDelight.updateEpisodeById(item.itemId, bookmark = !item.bookmark)
+                                    } else {
+                                        appState.sqlDelight.updateChapterById(item.itemId, bookmark = !item.bookmark)
+                                    }
+                                }
+                                val onDownloadClick: () -> Unit = onDl@{
+                                    val entry = meta?.entry ?: return@onDl
+                                    if (meta.isDownloaded) {
+                                        val deleted = if (item.mediaType == MediaType.ANIME) {
+                                            meta.episode?.let {
+                                                appState.downloadManager.deleteEpisodeDownload(entry, it)
+                                            } == true
+                                        } else {
+                                            meta.chapter?.let {
+                                                appState.downloadManager.deleteChapterDownload(entry, it)
+                                            } == true
+                                        }
+                                        if (deleted) {
+                                            downloadRevision++
+                                            appState.showMessage(strings.getOrDefault("action_delete", "Delete"))
+                                        }
+                                    } else if (task != null && task.status != DownloadStatus.ERROR) {
+                                        appState.downloadManager.cancelTask(task.id)
+                                        appState.showMessage(strings.getOrDefault("action_cancel", "Cancel"))
+                                    } else {
+                                        if (item.mediaType == MediaType.ANIME) {
+                                            meta.episode?.let {
+                                                appState.downloadManager.enqueueEpisodes(entry, listOf(it))
+                                                val qLabel = strings.getOrDefault("download_state_queued", "Queued")
+                                                appState.showMessage("$qLabel: ${it.name}")
+                                            }
+                                        } else {
+                                            meta.chapter?.let {
+                                                appState.downloadManager.enqueueChapters(entry, listOf(it))
+                                                val qLabel = strings.getOrDefault("download_state_queued", "Queued")
+                                                appState.showMessage("$qLabel: ${it.name}")
+                                            }
+                                        }
+                                    }
+                                }
+
+                                if (item.mediaType == MediaType.ANIME) {
+                                    AnimeUpdatesUiItem(
+                                        item = item,
+                                        meta = meta,
+                                        downloadTask = task,
+                                        selected = isSelected,
+                                        selectionMode = isSelectionMode,
+                                        onToggleSelect = onToggleSelect,
+                                        onOpenDetail = onOpenDetail,
+                                        onPlayOrRead = onPlayOrRead,
+                                        onToggleCompleted = onToggleCompleted,
+                                        onToggleBookmark = onToggleBookmark,
+                                        onToggleFiller = {
+                                            appState.sqlDelight.updateEpisodeById(
+                                                item.itemId,
+                                                fillermark = meta?.isFillermark != true,
+                                            )
+                                        },
+                                        onCast = { castUpdates(listOf(item)) },
+                                        onDownloadClick = onDownloadClick,
+                                    )
+                                } else {
+                                    MangaUpdatesUiItem(
+                                        item = item,
+                                        meta = meta,
+                                        downloadTask = task,
+                                        selected = isSelected,
+                                        selectionMode = isSelectionMode,
+                                        onToggleSelect = onToggleSelect,
+                                        onOpenDetail = onOpenDetail,
+                                        onPlayOrRead = onPlayOrRead,
+                                        onToggleCompleted = onToggleCompleted,
+                                        onToggleBookmark = onToggleBookmark,
+                                        onDownloadClick = onDownloadClick,
+                                    )
+                                }
                             }
                         }
                     }
+                    DesktopVerticalScrollbar(listState)
                 }
-                DesktopVerticalScrollbar(listState)
-            }
             }
         }
     }
@@ -1704,4 +1718,3 @@ fun UpdatesScreen(
         )
     }
 }
-

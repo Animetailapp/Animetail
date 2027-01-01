@@ -3,7 +3,6 @@ package tachiyomi.data.items.chapter
 import com.animetail.desktop.data.AndroidSqlDelightStore
 import com.animetail.desktop.data.ChapterItem
 import com.animetail.desktop.data.DesktopExtrasStore
-import data.Chapter as DbChapter
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import mihon.domain.upcoming.model.Release
@@ -12,6 +11,7 @@ import tachiyomi.domain.items.chapter.model.Chapter
 import tachiyomi.domain.items.chapter.model.ChapterRemoteUpdate
 import tachiyomi.domain.items.chapter.model.ChapterUpdate
 import tachiyomi.domain.items.chapter.repository.ChapterRepository
+import data.Chapter as DbChapter
 
 class ChapterRepositoryImpl(
     private val sqlDelight: AndroidSqlDelightStore,
@@ -88,7 +88,9 @@ class ChapterRepositoryImpl(
     override fun getRecentReleasesOfLibrary(since: Long): Flow<Map<Long, List<Release>>> =
         sqlDelight.changes.map {
             sqlDelight.getRecentChapterReleases(since)
-                .groupBy({ it.manga_id }) { Release(number = it.remote_chapter_number, uploadedAt = it.remote_date_upload) }
+                .groupBy({
+                    it.manga_id
+                }) { Release(number = it.remote_chapter_number, uploadedAt = it.remote_date_upload) }
         }
 
     override fun getChapterByMangaIdAsFlow(mangaId: Long, applyScanlatorFilter: Boolean): Flow<List<Chapter>> =

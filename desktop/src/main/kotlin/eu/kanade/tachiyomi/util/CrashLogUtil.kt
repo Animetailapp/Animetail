@@ -56,9 +56,15 @@ class CrashLogUtil(
         val now = DateTimeFormatter.ISO_INSTANT.withZone(ZoneOffset.UTC).format(Instant.now())
         val rt = Runtime.getRuntime()
         return buildString {
-            appendLine("OS: ${System.getProperty("os.name")} ${System.getProperty("os.version")} (${System.getProperty("os.arch")})")
+            appendLine(
+                "OS: ${System.getProperty(
+                    "os.name",
+                )} ${System.getProperty("os.version")} (${System.getProperty("os.arch")})",
+            )
             appendLine("Java: ${System.getProperty("java.version")} (${System.getProperty("java.vendor")})")
-            appendLine("Memory: ${(rt.totalMemory() - rt.freeMemory()) / (1024 * 1024)}MB used / ${rt.maxMemory() / (1024 * 1024)}MB max")
+            appendLine(
+                "Memory: ${(rt.totalMemory() - rt.freeMemory()) / (1024 * 1024)}MB used / ${rt.maxMemory() / (1024 * 1024)}MB max",
+            )
             appendLine("Current time: $now")
             appendLine("MPV version: ${NativeLibraryVersions.mpv}")
             appendLine("Libplacebo version: ${NativeLibraryVersions.libPlacebo}")

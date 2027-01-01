@@ -70,6 +70,7 @@ internal fun PreferenceItem(
                     onPreferenceClick = item.onClick,
                 )
             }
+
             is Preference.PreferenceItem.SwitchPreference -> {
                 val checked by item.value.collectAsState()
                 SwitchPreferenceWidget(
@@ -87,6 +88,7 @@ internal fun PreferenceItem(
                     },
                 )
             }
+
             is Preference.PreferenceItem.SliderPreference -> {
                 BaseSliderItem(
                     label = item.title,
@@ -104,12 +106,15 @@ internal fun PreferenceItem(
                     ),
                 )
             }
+
             is Preference.PreferenceItem.ListPreference<*> -> {
                 renderListPreference(item) { block -> scope.launch { block() } }
             }
+
             is Preference.PreferenceItem.MultiSelectListPreference<*> -> {
                 renderMultiSelectPreference(item) { block -> scope.launch { block() } }
             }
+
             is Preference.PreferenceItem.EditTextPreference -> {
                 EditTextPreferenceWidget(
                     title = item.title,
@@ -123,6 +128,7 @@ internal fun PreferenceItem(
                     onConfirm = { newValue -> item.onValueChanged(newValue) },
                 )
             }
+
             is Preference.PreferenceItem.EditTextInfoPreference -> {
                 EditTextPreferenceWidget(
                     title = item.title,
@@ -138,6 +144,7 @@ internal fun PreferenceItem(
                     onConfirm = { newValue -> item.onValueChanged(newValue) },
                 )
             }
+
             is Preference.PreferenceItem.MultiLineEditTextPreference -> {
                 EditTextPreferenceWidget(
                     title = item.title,
@@ -150,6 +157,7 @@ internal fun PreferenceItem(
                     onConfirm = { newValue -> item.onValueChanged(newValue) },
                 )
             }
+
             is Preference.PreferenceItem.TrackerPreference -> {
                 TrackingPreferenceWidget(
                     trackerName = item.tracker.name,
@@ -167,6 +175,7 @@ internal fun PreferenceItem(
                     onClick = { if (item.isLoggedIn) item.logout() else item.login() },
                 )
             }
+
             is Preference.PreferenceItem.ConnectionsPreference -> {
                 TrackingPreferenceWidget(
                     trackerName = item.title,
@@ -179,9 +188,11 @@ internal fun PreferenceItem(
                     onClick = item.onClick,
                 )
             }
+
             is Preference.PreferenceItem.InfoPreference -> {
                 InfoWidget(text = item.title)
             }
+
             is Preference.PreferenceItem.CustomPreference -> {
                 item.content()
             }
@@ -211,7 +222,8 @@ private fun <T> renderMultiSelectPreference(
     item: Preference.PreferenceItem.MultiSelectListPreference<T>,
     launch: (suspend () -> Unit) -> Unit,
 ) {
-    val summary = item.subtitle ?: item.values.mapNotNull { item.entries[it] }.joinToString(", ").takeIf { it.isNotBlank() }
+    val summary =
+        item.subtitle ?: item.values.mapNotNull { item.entries[it] }.joinToString(", ").takeIf { it.isNotBlank() }
     MultiSelectListPreferenceWidget(
         values = item.values,
         title = item.title,

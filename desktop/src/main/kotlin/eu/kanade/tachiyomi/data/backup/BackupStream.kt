@@ -81,13 +81,17 @@ class BackupReader(
             metadata.writeVarint(tag)
             when (wireType) {
                 WIRE_TYPE_VARINT -> metadata.writeVarint(source.readVarint())
+
                 WIRE_TYPE_FIXED64 -> metadata.write(source, 8)
+
                 WIRE_TYPE_LENGTH_DELIMITED -> {
                     val length = source.readLength()
                     metadata.writeVarint(length)
                     metadata.write(source, length)
                 }
+
                 WIRE_TYPE_FIXED32 -> metadata.write(source, 4)
+
                 else -> throw IOException("Unsupported wire type $wireType")
             }
         }

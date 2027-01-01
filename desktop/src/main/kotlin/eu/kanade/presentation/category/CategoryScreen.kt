@@ -134,6 +134,16 @@ import com.animetail.desktop.ui.components.LogoHeader
 import com.animetail.desktop.ui.components.SwitchPreferenceWidget
 import com.animetail.desktop.ui.components.TextPreferenceWidget
 import com.animetail.desktop.ui.components.formatRelativeDateTime
+import eu.kanade.presentation.category.components.CategoryCreateDialog
+import eu.kanade.presentation.category.components.CategoryDeleteDialog
+import eu.kanade.presentation.category.components.CategoryFloatingActionButton
+import eu.kanade.presentation.category.components.CategoryListItem
+import eu.kanade.presentation.category.components.CategoryRenameDialog
+import eu.kanade.presentation.more.ToolTopBar
+import eu.kanade.presentation.more.computeFolderBytes
+import eu.kanade.presentation.more.copyTextToClipboard
+import eu.kanade.presentation.more.formatBytes
+import eu.kanade.presentation.more.formatWatchDuration
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -141,22 +151,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import tachiyomi.presentation.core.components.material.TabText
+import tachiyomi.presentation.core.util.shouldExpandFAB
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
 import java.util.Locale
-
-import eu.kanade.presentation.more.ToolTopBar
-import eu.kanade.presentation.more.formatBytes
-import eu.kanade.presentation.category.components.CategoryCreateDialog
-import eu.kanade.presentation.category.components.CategoryDeleteDialog
-import eu.kanade.presentation.category.components.CategoryFloatingActionButton
-import eu.kanade.presentation.category.components.CategoryListItem
-import eu.kanade.presentation.category.components.CategoryRenameDialog
-import eu.kanade.presentation.more.formatWatchDuration
-import eu.kanade.presentation.more.computeFolderBytes
-import eu.kanade.presentation.more.copyTextToClipboard
-import tachiyomi.presentation.core.components.material.TabText
-import tachiyomi.presentation.core.util.shouldExpandFAB
 
 @Composable
 fun CategoriesManagerScreen(

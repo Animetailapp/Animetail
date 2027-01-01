@@ -87,9 +87,21 @@ fun AnimeTrackInfoDialogHome(
                 supportsPrivate = item.supportsPrivateTracking,
                 onStatusClick = { onStatusClick(item) },
                 onProgressClick = { onEpisodeClick(item) },
-                onScoreClick = if (item.supportsScoring) { { onScoreClick(item) } } else null,
-                onStartDateClick = if (item.supportsWatchingDates) { { onStartDateEdit(item) } } else null,
-                onEndDateClick = if (item.supportsWatchingDates) { { onEndDateEdit(item) } } else null,
+                onScoreClick = if (item.supportsScoring) {
+                    { onScoreClick(item) }
+                } else {
+                    null
+                },
+                onStartDateClick = if (item.supportsWatchingDates) {
+                    { onStartDateEdit(item) }
+                } else {
+                    null
+                },
+                onEndDateClick = if (item.supportsWatchingDates) {
+                    { onEndDateEdit(item) }
+                } else {
+                    null
+                },
                 onNewSearch = { onNewSearch(item) },
                 onOpenInBrowser = { onOpenInBrowser(item) },
                 onRemoved = { onRemoved(item) },

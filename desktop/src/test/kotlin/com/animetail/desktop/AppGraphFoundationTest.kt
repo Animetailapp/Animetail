@@ -112,58 +112,58 @@ class AppGraphFoundationTest {
         sqlDelight.use {
             extrasStore.use {
                 AppGraph.isInitialized shouldBe true
-            AppGraph.registeredPreferencesCount shouldBeGreaterThanOrEqual 25
-            AppGraph.registeredRepositoriesCount shouldBeGreaterThanOrEqual 30
-            AppGraph.registeredInteractorsCount shouldBeGreaterThanOrEqual 150
+                AppGraph.registeredPreferencesCount shouldBeGreaterThanOrEqual 25
+                AppGraph.registeredRepositoriesCount shouldBeGreaterThanOrEqual 30
+                AppGraph.registeredInteractorsCount shouldBeGreaterThanOrEqual 150
 
-            // Preferences
-            AppGraph.resolve<PreferenceStore>().shouldNotBeNull()
-            AppGraph.resolve<BasePreferences>().shouldNotBeNull()
-            AppGraph.resolve<UiPreferences>().shouldNotBeNull()
-            AppGraph.resolve<TrackPreferences>().shouldNotBeNull()
-            AppGraph.resolve<ReaderPreferences>().shouldNotBeNull()
-            AppGraph.resolve<PlayerPreferences>().shouldNotBeNull()
-            AppGraph.resolve<AudioPreferences>().shouldNotBeNull()
-            AppGraph.resolve<SubtitlePreferences>().shouldNotBeNull()
-            AppGraph.resolve<DecoderPreferences>().shouldNotBeNull()
-            AppGraph.resolve<GesturePreferences>().shouldNotBeNull()
-            AppGraph.resolve<CastSubtitlePreferences>().shouldNotBeNull()
-            AppGraph.resolve<AdvancedPlayerPreferences>().shouldNotBeNull()
-            AppGraph.resolve<LibraryPreferences>().shouldNotBeNull()
-            AppGraph.resolve<DownloadPreferences>().shouldNotBeNull()
-            AppGraph.resolve<BackupPreferences>().shouldNotBeNull()
-            AppGraph.resolve<StoragePreferences>().shouldNotBeNull()
-            AppGraph.resolve<NetworkPreferences>().shouldNotBeNull()
-            AppGraph.resolve<SecurityPreferences>().shouldNotBeNull()
-            AppGraph.resolve<PrivacyPreferences>().shouldNotBeNull()
-            AppGraph.resolve<TorrentPreferences>().shouldNotBeNull()
-            AppGraph.resolve<SourcePreferences>().shouldNotBeNull()
-            AppGraph.resolve<ConnectionsPreferences>().shouldNotBeNull()
-            AppGraph.resolve<SyncPreferences>().shouldNotBeNull()
-            AppGraph.resolve<UpcomingPreferences>().shouldNotBeNull()
-            AppGraph.resolve<UpdatesPreferences>().shouldNotBeNull()
+                // Preferences
+                AppGraph.resolve<PreferenceStore>().shouldNotBeNull()
+                AppGraph.resolve<BasePreferences>().shouldNotBeNull()
+                AppGraph.resolve<UiPreferences>().shouldNotBeNull()
+                AppGraph.resolve<TrackPreferences>().shouldNotBeNull()
+                AppGraph.resolve<ReaderPreferences>().shouldNotBeNull()
+                AppGraph.resolve<PlayerPreferences>().shouldNotBeNull()
+                AppGraph.resolve<AudioPreferences>().shouldNotBeNull()
+                AppGraph.resolve<SubtitlePreferences>().shouldNotBeNull()
+                AppGraph.resolve<DecoderPreferences>().shouldNotBeNull()
+                AppGraph.resolve<GesturePreferences>().shouldNotBeNull()
+                AppGraph.resolve<CastSubtitlePreferences>().shouldNotBeNull()
+                AppGraph.resolve<AdvancedPlayerPreferences>().shouldNotBeNull()
+                AppGraph.resolve<LibraryPreferences>().shouldNotBeNull()
+                AppGraph.resolve<DownloadPreferences>().shouldNotBeNull()
+                AppGraph.resolve<BackupPreferences>().shouldNotBeNull()
+                AppGraph.resolve<StoragePreferences>().shouldNotBeNull()
+                AppGraph.resolve<NetworkPreferences>().shouldNotBeNull()
+                AppGraph.resolve<SecurityPreferences>().shouldNotBeNull()
+                AppGraph.resolve<PrivacyPreferences>().shouldNotBeNull()
+                AppGraph.resolve<TorrentPreferences>().shouldNotBeNull()
+                AppGraph.resolve<SourcePreferences>().shouldNotBeNull()
+                AppGraph.resolve<ConnectionsPreferences>().shouldNotBeNull()
+                AppGraph.resolve<SyncPreferences>().shouldNotBeNull()
+                AppGraph.resolve<UpcomingPreferences>().shouldNotBeNull()
+                AppGraph.resolve<UpdatesPreferences>().shouldNotBeNull()
 
-            // Storage & DB Handlers & Repositories
-            AppGraph.resolve<FolderProvider>().shouldNotBeNull()
-            AppGraph.resolve<StorageManager>().shouldNotBeNull()
-            AppGraph.resolve<DatabaseBindings>().sqlDelight shouldBe sqlDelight
-            AppGraph.resolve<DatabaseBindings>().extrasStore shouldBe extrasStore
-            AppGraph.resolve<DatabaseRepository>().shouldNotBeNull()
-            AppGraph.resolve<AnimeRepository>().shouldNotBeNull()
-            AppGraph.resolve<MangaRepository>().shouldNotBeNull()
-            AppGraph.resolve<EpisodeRepository>().shouldNotBeNull()
-            AppGraph.resolve<ChapterRepository>().shouldNotBeNull()
-            AppGraph.resolve<AnimeCategoryRepository>().shouldNotBeNull()
-            AppGraph.resolve<MangaCategoryRepository>().shouldNotBeNull()
-            AppGraph.resolve<AnimeHistoryRepository>().shouldNotBeNull()
-            AppGraph.resolve<MangaHistoryRepository>().shouldNotBeNull()
-            AppGraph.resolve<AnimeTrackRepository>().shouldNotBeNull()
-            AppGraph.resolve<MangaTrackRepository>().shouldNotBeNull()
-            AppGraph.resolve<AnimeUpdatesRepository>().shouldNotBeNull()
-            AppGraph.resolve<MangaUpdatesRepository>().shouldNotBeNull()
-            AppGraph.resolve<CustomButtonRepository>().shouldNotBeNull()
-            AppGraph.resolve<EpisodeSegmentRepository>().shouldNotBeNull()
-            AppGraph.resolve<GetApplicationRelease>().shouldNotBeNull()
+                // Storage & DB Handlers & Repositories
+                AppGraph.resolve<FolderProvider>().shouldNotBeNull()
+                AppGraph.resolve<StorageManager>().shouldNotBeNull()
+                AppGraph.resolve<DatabaseBindings>().sqlDelight shouldBe sqlDelight
+                AppGraph.resolve<DatabaseBindings>().extrasStore shouldBe extrasStore
+                AppGraph.resolve<DatabaseRepository>().shouldNotBeNull()
+                AppGraph.resolve<AnimeRepository>().shouldNotBeNull()
+                AppGraph.resolve<MangaRepository>().shouldNotBeNull()
+                AppGraph.resolve<EpisodeRepository>().shouldNotBeNull()
+                AppGraph.resolve<ChapterRepository>().shouldNotBeNull()
+                AppGraph.resolve<AnimeCategoryRepository>().shouldNotBeNull()
+                AppGraph.resolve<MangaCategoryRepository>().shouldNotBeNull()
+                AppGraph.resolve<AnimeHistoryRepository>().shouldNotBeNull()
+                AppGraph.resolve<MangaHistoryRepository>().shouldNotBeNull()
+                AppGraph.resolve<AnimeTrackRepository>().shouldNotBeNull()
+                AppGraph.resolve<MangaTrackRepository>().shouldNotBeNull()
+                AppGraph.resolve<AnimeUpdatesRepository>().shouldNotBeNull()
+                AppGraph.resolve<MangaUpdatesRepository>().shouldNotBeNull()
+                AppGraph.resolve<CustomButtonRepository>().shouldNotBeNull()
+                AppGraph.resolve<EpisodeSegmentRepository>().shouldNotBeNull()
+                AppGraph.resolve<GetApplicationRelease>().shouldNotBeNull()
             }
         }
     }
@@ -174,88 +174,88 @@ class AppGraphFoundationTest {
         db.use {
             extras.use {
                 val animeId = db.upsertEntry(
-                MediaEntry(
-                    mediaType = MediaType.ANIME,
-                    sourceId = 100L,
-                    url = "/anime/frieren",
-                    title = "Frieren",
-                    favorite = true,
-                ),
-            )
-            val mangaId = db.upsertEntry(
-                MediaEntry(
-                    mediaType = MediaType.MANGA,
-                    sourceId = 200L,
-                    url = "/manga/berserk",
-                    title = "Berserk",
-                    favorite = true,
-                ),
-            )
-
-            // Anime & Manga interactors
-            AppGraph.resolve<GetAnime>().await(animeId).shouldNotBeNull().title shouldBe "Frieren"
-            AppGraph.resolve<GetManga>().await(mangaId).shouldNotBeNull().title shouldBe "Berserk"
-            AppGraph.resolve<GetLibraryAnime>().await().shouldHaveSize(1)
-            AppGraph.resolve<GetLibraryManga>().await().shouldHaveSize(1)
-
-            // Categories
-            AppGraph.resolve<CreateAnimeCategoryWithName>().await("Watching")
-            AppGraph.resolve<CreateMangaCategoryWithName>().await("Reading")
-            AppGraph.resolve<GetAnimeCategories>().await().any { it.name == "Watching" } shouldBe true
-            AppGraph.resolve<GetMangaCategories>().await().any { it.name == "Reading" } shouldBe true
-
-            // Custom Buttons
-            val initialBtnCount = AppGraph.resolve<GetCustomButtons>().getAll().size
-            AppGraph.resolve<CreateCustomButton>().await(
-                name = "Skip OP",
-                content = "seek 85",
-                longPressContent = "",
-                onStartup = "",
-            )
-            val buttons = AppGraph.resolve<GetCustomButtons>().getAll()
-            buttons.shouldHaveSize(initialBtnCount + 1)
-            val skipBtn = buttons.first { it.name == "Skip OP" }
-            AppGraph.resolve<DeleteCustomButton>().await(skipBtn.id)
-            AppGraph.resolve<GetCustomButtons>().getAll().shouldHaveSize(initialBtnCount)
-
-            // Tracks
-            AppGraph.resolve<UpsertAnimeTrack>().await(
-                AnimeTrack(
-                    id = 0L,
-                    animeId = animeId,
-                    trackerId = 1L,
-                    remoteId = 52991L,
-                    libraryId = null,
-                    title = "Sousou no Frieren",
-                    lastEpisodeSeen = 12.0,
-                    totalEpisodes = 28L,
-                    status = 1L,
-                    score = 9.0,
-                    remoteUrl = "",
-                    startDate = 0L,
-                    finishDate = 0L,
-                    private = false,
-                ),
-            )
-            AppGraph.resolve<GetAnimeTracks>().await(animeId).shouldHaveSize(1)
-
-            // Episode segments
-            AppGraph.resolve<SetEpisodeSegments>().await(
-                episodeId = 42L,
-                source = EpisodeSegment.Source.Detected,
-                segments = listOf(
-                    EpisodeSegment(
-                        episodeId = 42L,
-                        type = EpisodeSegment.Type.Opening,
-                        source = EpisodeSegment.Source.Detected,
-                        startMs = 10_000L,
-                        endMs = 95_000L,
-                        fileSize = 1024L,
-                        updatedAt = System.currentTimeMillis(),
+                    MediaEntry(
+                        mediaType = MediaType.ANIME,
+                        sourceId = 100L,
+                        url = "/anime/frieren",
+                        title = "Frieren",
+                        favorite = true,
                     ),
-                ),
-            )
-            AppGraph.resolve<GetEpisodeSegments>().await(42L).shouldHaveSize(1)
+                )
+                val mangaId = db.upsertEntry(
+                    MediaEntry(
+                        mediaType = MediaType.MANGA,
+                        sourceId = 200L,
+                        url = "/manga/berserk",
+                        title = "Berserk",
+                        favorite = true,
+                    ),
+                )
+
+                // Anime & Manga interactors
+                AppGraph.resolve<GetAnime>().await(animeId).shouldNotBeNull().title shouldBe "Frieren"
+                AppGraph.resolve<GetManga>().await(mangaId).shouldNotBeNull().title shouldBe "Berserk"
+                AppGraph.resolve<GetLibraryAnime>().await().shouldHaveSize(1)
+                AppGraph.resolve<GetLibraryManga>().await().shouldHaveSize(1)
+
+                // Categories
+                AppGraph.resolve<CreateAnimeCategoryWithName>().await("Watching")
+                AppGraph.resolve<CreateMangaCategoryWithName>().await("Reading")
+                AppGraph.resolve<GetAnimeCategories>().await().any { it.name == "Watching" } shouldBe true
+                AppGraph.resolve<GetMangaCategories>().await().any { it.name == "Reading" } shouldBe true
+
+                // Custom Buttons
+                val initialBtnCount = AppGraph.resolve<GetCustomButtons>().getAll().size
+                AppGraph.resolve<CreateCustomButton>().await(
+                    name = "Skip OP",
+                    content = "seek 85",
+                    longPressContent = "",
+                    onStartup = "",
+                )
+                val buttons = AppGraph.resolve<GetCustomButtons>().getAll()
+                buttons.shouldHaveSize(initialBtnCount + 1)
+                val skipBtn = buttons.first { it.name == "Skip OP" }
+                AppGraph.resolve<DeleteCustomButton>().await(skipBtn.id)
+                AppGraph.resolve<GetCustomButtons>().getAll().shouldHaveSize(initialBtnCount)
+
+                // Tracks
+                AppGraph.resolve<UpsertAnimeTrack>().await(
+                    AnimeTrack(
+                        id = 0L,
+                        animeId = animeId,
+                        trackerId = 1L,
+                        remoteId = 52991L,
+                        libraryId = null,
+                        title = "Sousou no Frieren",
+                        lastEpisodeSeen = 12.0,
+                        totalEpisodes = 28L,
+                        status = 1L,
+                        score = 9.0,
+                        remoteUrl = "",
+                        startDate = 0L,
+                        finishDate = 0L,
+                        private = false,
+                    ),
+                )
+                AppGraph.resolve<GetAnimeTracks>().await(animeId).shouldHaveSize(1)
+
+                // Episode segments
+                AppGraph.resolve<SetEpisodeSegments>().await(
+                    episodeId = 42L,
+                    source = EpisodeSegment.Source.Detected,
+                    segments = listOf(
+                        EpisodeSegment(
+                            episodeId = 42L,
+                            type = EpisodeSegment.Type.Opening,
+                            source = EpisodeSegment.Source.Detected,
+                            startMs = 10_000L,
+                            endMs = 95_000L,
+                            fileSize = 1024L,
+                            updatedAt = System.currentTimeMillis(),
+                        ),
+                    ),
+                )
+                AppGraph.resolve<GetEpisodeSegments>().await(42L).shouldHaveSize(1)
             }
         }
     }

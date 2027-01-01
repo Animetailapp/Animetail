@@ -11,6 +11,12 @@ class RemoveOneTwoHourUpdateMigration(
 
     override suspend fun invoke(migrationContext: MigrationContext): Boolean {
         if (migrationContext.dryrun) return true
-        val interval = preferenceStore.getInt("pref_library_update_interval_key", 0); if (interval.get() in 1..2) interval.set(0); return true
+        val interval = preferenceStore.getInt("pref_library_update_interval_key", 0)
+        if (interval.get() in
+            1..2
+        ) {
+            interval.set(0)
+        }
+        return true
     }
 }

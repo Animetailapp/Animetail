@@ -27,6 +27,7 @@ object AnimeStorageTab {
                 onCategorySelected = viewModel::setSelectedCategory,
                 onDelete = viewModel::delete,
             )
+
             StorageScreenState.Loading -> LoadingScreen()
         }
     }

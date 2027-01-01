@@ -11,6 +11,8 @@ class VerticalNavigatorMigration(
 
     override suspend fun invoke(migrationContext: MigrationContext): Boolean {
         if (migrationContext.dryrun) return true
-        val old = preferenceStore.getBoolean("pref_webtoon_vertical_navigator_on_left", false); if (old.isSet()) preferenceStore.getBoolean("pref_webtoon_vertical_navigator", false).set(old.get()); return true
+        val old = preferenceStore.getBoolean("pref_webtoon_vertical_navigator_on_left", false)
+        if (old.isSet()) preferenceStore.getBoolean("pref_webtoon_vertical_navigator", false).set(old.get())
+        return true
     }
 }

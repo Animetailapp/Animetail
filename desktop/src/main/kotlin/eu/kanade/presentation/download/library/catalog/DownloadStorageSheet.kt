@@ -96,7 +96,10 @@ fun DownloadStorageSheet(
                 ) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(
-                            text = "${stringRes("downloads_volume_total", "Total")}: ${DownloadTexts.formatFileSize(volumeTotalBytes)}",
+                            text = "${stringRes(
+                                "downloads_volume_total",
+                                "Total",
+                            )}: ${DownloadTexts.formatFileSize(volumeTotalBytes)}",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
                         )

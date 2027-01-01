@@ -672,7 +672,9 @@ object BackupManager {
             extensionsDir.mkdirs()
             payload.backupExtensions.forEach { ext ->
                 val pkg = ext.pkgName.trim()
-                if (pkg.isNotEmpty() && !pkg.contains("..") && !pkg.contains('/') && !pkg.contains('\\') && ext.apk.isNotEmpty()) {
+                if (pkg.isNotEmpty() && !pkg.contains("..") && !pkg.contains('/') && !pkg.contains('\\') &&
+                    ext.apk.isNotEmpty()
+                ) {
                     runCatching {
                         File(extensionsDir, "$pkg.apk").writeBytes(ext.apk)
                         extensionsImported++
@@ -1084,10 +1086,15 @@ object BackupManager {
 
     private fun toPreferenceValue(raw: Any?): PreferenceValue = when (raw) {
         is Boolean -> BooleanPreferenceValue(raw)
+
         is Int -> IntPreferenceValue(raw)
+
         is Long -> LongPreferenceValue(raw)
+
         is Float -> FloatPreferenceValue(raw)
+
         is Double -> FloatPreferenceValue(raw.toFloat())
+
         is JSONArray -> {
             val set = buildSet {
                 for (i in 0 until raw.length()) {
@@ -1096,6 +1103,7 @@ object BackupManager {
             }
             StringSetPreferenceValue(set)
         }
+
         else -> StringPreferenceValue(raw?.toString().orEmpty())
     }
 

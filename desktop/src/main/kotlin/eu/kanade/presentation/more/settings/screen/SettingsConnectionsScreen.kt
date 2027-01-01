@@ -373,7 +373,9 @@ private fun DiscordSettingsSubscreen(
                         checked = enableDRPC,
                         title = stringRes("pref_enable_discord_rpc", "Enable Discord Rich Presence"),
                         onSet = { v ->
-                            appState.settingsStore.update { it.copy(appExtra = it.appExtra.copy(discordRpcEnabled = v)) }
+                            appState.settingsStore.update {
+                                it.copy(appExtra = it.appExtra.copy(discordRpcEnabled = v))
+                            }
                             if (!v) appState.discordRpc.clear()
                         },
                     ),

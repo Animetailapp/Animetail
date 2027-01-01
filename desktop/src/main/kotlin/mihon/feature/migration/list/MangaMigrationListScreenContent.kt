@@ -174,6 +174,7 @@ private fun MangaMigrationListRow(
                     MigratingManga.SearchResult.Searching -> {
                         CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.5.dp)
                     }
+
                     MigratingManga.SearchResult.NotFound -> {
                         Text(
                             text = stringRes("migrationListScreen.noMatchFoundText", "No alternatives found"),
@@ -183,6 +184,7 @@ private fun MangaMigrationListRow(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
+
                     is MigratingManga.SearchResult.Success -> {
                         MigrationEntryThumbnail(
                             entry = result.manga,

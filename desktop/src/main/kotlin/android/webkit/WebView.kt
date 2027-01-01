@@ -68,12 +68,24 @@ open class WebSettings {
     var allowFileAccess: Boolean = false
     var allowContentAccess: Boolean = false
 
-    fun setJavaScriptEnabled(flag: Boolean) { jsEnabled = flag }
-    fun setDomStorageEnabled(flag: Boolean) { domStorage = flag }
-    fun setDatabaseEnabled(flag: Boolean) { dbEnabled = flag }
-    fun setUseWideViewPort(use: Boolean) { wideViewPort = use }
-    fun setLoadWithOverviewMode(overview: Boolean) { overviewMode = overview }
-    fun setUserAgentString(ua: String?) { uaString = ua.orEmpty() }
+    fun setJavaScriptEnabled(flag: Boolean) {
+        jsEnabled = flag
+    }
+    fun setDomStorageEnabled(flag: Boolean) {
+        domStorage = flag
+    }
+    fun setDatabaseEnabled(flag: Boolean) {
+        dbEnabled = flag
+    }
+    fun setUseWideViewPort(use: Boolean) {
+        wideViewPort = use
+    }
+    fun setLoadWithOverviewMode(overview: Boolean) {
+        overviewMode = overview
+    }
+    fun setUserAgentString(ua: String?) {
+        uaString = ua.orEmpty()
+    }
     fun getUserAgentString(): String = uaString
     fun getJavaScriptEnabled(): Boolean = jsEnabled
     fun getDomStorageEnabled(): Boolean = domStorage
@@ -110,10 +122,13 @@ open class WebViewClient {
 open class WebView(private val context: Context) {
 
     private val settings = WebSettings()
+
     @Volatile
     private var webViewClient: WebViewClient = WebViewClient()
+
     @Volatile
     private var webChromeClient: WebChromeClient? = null
+
     @Volatile
     private var currentUrl: String? = null
 
@@ -126,10 +141,13 @@ open class WebView(private val context: Context) {
 
     @Volatile
     private var browserProcess: Process? = null
+
     @Volatile
     private var profileDir: File? = null
+
     @Volatile
     private var webSocket: WebSocket? = null
+
     @Volatile
     private var wsReady: CompletableFuture<WebSocket>? = null
 

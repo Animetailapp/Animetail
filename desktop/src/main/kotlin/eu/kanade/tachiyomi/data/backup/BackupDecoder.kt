@@ -33,10 +33,12 @@ class BackupDecoder(
                         reader.skipEntry()
                         mangaCount++
                     }
+
                     BackupReader.EntryType.ANIME -> {
                         reader.skipEntry()
                         animeCount++
                     }
+
                     BackupReader.EntryType.NONE -> Unit
                 }
             }

@@ -237,4 +237,3 @@ fun EditNotesDialog(appState: DesktopAppState, entry: MediaEntry, onDismiss: () 
         },
     )
 }
-

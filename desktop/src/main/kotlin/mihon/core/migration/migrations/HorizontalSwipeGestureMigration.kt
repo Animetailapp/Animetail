@@ -11,6 +11,13 @@ class HorizontalSwipeGestureMigration(
 
     override suspend fun invoke(migrationContext: MigrationContext): Boolean {
         if (migrationContext.dryrun) return true
-        if (!preferenceStore.getBoolean("pref_gesture_horizontal_seek", true).isSet()) preferenceStore.getBoolean("pref_gesture_horizontal_seek", true).set(true); return true
+        if (!preferenceStore.getBoolean(
+                "pref_gesture_horizontal_seek",
+                true,
+            ).isSet()
+        ) {
+            preferenceStore.getBoolean("pref_gesture_horizontal_seek", true).set(true)
+        }
+        return true
     }
 }

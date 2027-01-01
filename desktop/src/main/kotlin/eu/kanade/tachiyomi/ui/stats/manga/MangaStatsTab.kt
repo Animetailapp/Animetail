@@ -26,6 +26,7 @@ object MangaStatsTab {
                 paddingValues = contentPadding,
                 totalPagesRead = totalPagesRead,
             )
+
             else -> LoadingScreen()
         }
     }

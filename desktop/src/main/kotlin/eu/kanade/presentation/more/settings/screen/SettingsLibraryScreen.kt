@@ -223,7 +223,10 @@ internal fun LibrarySettingsPane(
                 rememberSwitchPref(
                     key = "pref_secret_categories_require_auth",
                     checked = settings.secretCategoriesRequireAuth,
-                    title = stringRes("pref_secret_categories_require_auth", "Unlock secret categories with screen lock"),
+                    title = stringRes(
+                        "pref_secret_categories_require_auth",
+                        "Unlock secret categories with screen lock",
+                    ),
                     subtitle = stringRes(
                         "pref_secret_categories_require_auth_summary",
                         "Require unlocking to view hidden categories",
@@ -791,10 +794,12 @@ internal fun CategoryIncludeExcludeDialog(
                                                 incSet = incSet + cat.id
                                                 excSet = excSet - cat.id
                                             }
+
                                             ToggleableState.On -> {
                                                 incSet = incSet - cat.id
                                                 excSet = excSet + cat.id
                                             }
+
                                             ToggleableState.Indeterminate -> {
                                                 incSet = incSet - cat.id
                                                 excSet = excSet - cat.id

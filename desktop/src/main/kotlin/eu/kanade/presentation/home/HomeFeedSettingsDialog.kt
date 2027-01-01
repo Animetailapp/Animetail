@@ -371,4 +371,3 @@ fun SectionCheckboxRow(
         Text(text = label, style = MaterialTheme.typography.bodyMedium)
     }
 }
-

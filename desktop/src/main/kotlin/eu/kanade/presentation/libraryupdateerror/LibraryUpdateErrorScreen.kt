@@ -134,6 +134,11 @@ import com.animetail.desktop.ui.components.LogoHeader
 import com.animetail.desktop.ui.components.SwitchPreferenceWidget
 import com.animetail.desktop.ui.components.TextPreferenceWidget
 import com.animetail.desktop.ui.components.formatRelativeDateTime
+import eu.kanade.presentation.more.ToolTopBar
+import eu.kanade.presentation.more.computeFolderBytes
+import eu.kanade.presentation.more.copyTextToClipboard
+import eu.kanade.presentation.more.formatBytes
+import eu.kanade.presentation.more.formatWatchDuration
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -144,12 +149,6 @@ import kotlinx.coroutines.withContext
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
 import java.util.Locale
-
-import eu.kanade.presentation.more.ToolTopBar
-import eu.kanade.presentation.more.formatBytes
-import eu.kanade.presentation.more.formatWatchDuration
-import eu.kanade.presentation.more.computeFolderBytes
-import eu.kanade.presentation.more.copyTextToClipboard
 
 @Composable
 fun LibraryUpdateErrorsScreen(appState: DesktopAppState) {
@@ -275,4 +274,3 @@ fun LibraryUpdateErrorsScreen(appState: DesktopAppState) {
         }
     }
 }
-

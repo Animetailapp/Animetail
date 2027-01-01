@@ -14,7 +14,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -98,6 +97,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -346,10 +346,18 @@ fun HeroCarousel(
                 targetState = current,
                 transitionSpec = {
                     val dir = slideDirection
-                    (fadeIn(tween(380, delayMillis = 80)) +
-                        slideInHorizontally(tween(420, easing = FastOutSlowInEasing)) { full -> dir * (full / 12) }) togetherWith
-                        (fadeOut(tween(220)) +
-                            slideOutHorizontally(tween(260, easing = FastOutSlowInEasing)) { full -> -dir * (full / 16) })
+                    (
+                        fadeIn(tween(380, delayMillis = 80)) +
+                            slideInHorizontally(tween(420, easing = FastOutSlowInEasing)) { full ->
+                                dir * (full / 12)
+                            }
+                        ) togetherWith
+                        (
+                            fadeOut(tween(220)) +
+                                slideOutHorizontally(tween(260, easing = FastOutSlowInEasing)) { full ->
+                                    -dir * (full / 16)
+                                }
+                            )
                 },
                 modifier = Modifier
                     .align(Alignment.BottomStart)
@@ -360,93 +368,93 @@ fun HeroCarousel(
                 Column(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    MediaFormatBadge(format = itemFormat)
-                    Surface(
-                        color = COLOR_GOLD,
-                        contentColor = Color.Black,
-                        shape = RoundedCornerShape(8.dp),
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            text = stringRes("label_featured", "FEATURED"),
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
-                        )
-                    }
-                    if (!current.ratingText.isNullOrBlank()) {
+                        MediaFormatBadge(format = itemFormat)
                         Surface(
-                            color = Color.Black.copy(alpha = 0.6f),
+                            color = COLOR_GOLD,
+                            contentColor = Color.Black,
                             shape = RoundedCornerShape(8.dp),
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
+                            Text(
+                                text = stringRes("label_featured", "FEATURED"),
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                            )
+                        }
+                        if (!current.ratingText.isNullOrBlank()) {
+                            Surface(
+                                color = Color.Black.copy(alpha = 0.6f),
+                                shape = RoundedCornerShape(8.dp),
                             ) {
-                                Icon(
-                                    Icons.Default.Star,
-                                    contentDescription = null,
-                                    tint = COLOR_GOLD,
-                                    modifier = Modifier.size(12.dp),
-                                )
-                                Spacer(Modifier.width(3.dp))
-                                Text(
-                                    text = current.ratingText,
-                                    color = Color.White,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 10.sp,
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                                ) {
+                                    Icon(
+                                        Icons.Default.Star,
+                                        contentDescription = null,
+                                        tint = COLOR_GOLD,
+                                        modifier = Modifier.size(12.dp),
+                                    )
+                                    Spacer(Modifier.width(3.dp))
+                                    Text(
+                                        text = current.ratingText,
+                                        color = Color.White,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 10.sp,
+                                    )
+                                }
                             }
                         }
                     }
-                }
-                Text(
-                    text = current.title,
-                    style = MaterialTheme.typography.headlineSmall.copy(fontSize = 24.sp, lineHeight = 29.sp),
-                    fontWeight = FontWeight.ExtraBold,
-                    color = Color.White,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (!current.description.isNullOrBlank()) {
                     Text(
-                        text = current.description,
-                        style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 19.sp),
-                        color = Color.White.copy(alpha = 0.86f),
+                        text = current.title,
+                        style = MaterialTheme.typography.headlineSmall.copy(fontSize = 24.sp, lineHeight = 29.sp),
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color.White,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
-                }
-                Spacer(Modifier.height(4.dp))
-                Button(
-                    onClick = { onOpen(current) },
-                    shape = RoundedCornerShape(10.dp),
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = itemFormat.color,
-                        contentColor = Color.White,
-                    ),
-                ) {
-                    Icon(
-                        imageVector = if (current.mediaType == MediaType.MANGA) {
-                            Icons.AutoMirrored.Filled.MenuBook
-                        } else {
-                            Icons.Default.PlayArrow
-                        },
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        when {
-                            current.libraryEntry == null -> stringRes("action_open_in_browser", "Open")
-                            else -> tr("desktop_resume")
-                        },
-                    )
-                }
+                    if (!current.description.isNullOrBlank()) {
+                        Text(
+                            text = current.description,
+                            style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 19.sp),
+                            color = Color.White.copy(alpha = 0.86f),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Button(
+                        onClick = { onOpen(current) },
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = itemFormat.color,
+                            contentColor = Color.White,
+                        ),
+                    ) {
+                        Icon(
+                            imageVector = if (current.mediaType == MediaType.MANGA) {
+                                Icons.AutoMirrored.Filled.MenuBook
+                            } else {
+                                Icons.Default.PlayArrow
+                            },
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            when {
+                                current.libraryEntry == null -> stringRes("action_open_in_browser", "Open")
+                                else -> tr("desktop_resume")
+                            },
+                        )
+                    }
                 }
             }
 

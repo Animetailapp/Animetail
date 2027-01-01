@@ -81,7 +81,8 @@ fun MiddlePlayerControls(
             gestureSeekAmount != null -> {
                 val sign = if (gestureSeekAmount.second >= 0) "+" else "-"
                 val deltaText = formatSeekSeconds(abs(gestureSeekAmount.second))
-                val targetText = formatSeekSeconds((gestureSeekAmount.first + gestureSeekAmount.second).coerceAtLeast(0))
+                val targetText =
+                    formatSeekSeconds((gestureSeekAmount.first + gestureSeekAmount.second).coerceAtLeast(0))
                 Text(
                     text = stringRes(
                         "player_gesture_seek_indicator",

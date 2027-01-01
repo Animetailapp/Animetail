@@ -102,7 +102,8 @@ fun HistoryScreen(appState: DesktopAppState) {
     var deleteTarget by remember { mutableStateOf<HistoryItem?>(null) }
     var showClearAllDialog by remember { mutableStateOf(false) }
 
-    val allHistory = remember(dbVersion) { appState.sqlDelight.getHistory(limit = 500, extrasStore = appState.extrasStore) }
+    val allHistory =
+        remember(dbVersion) { appState.sqlDelight.getHistory(limit = 500, extrasStore = appState.extrasStore) }
     val secretUnlocked by SecretCategoryLock.unlocked.collectAsState()
     val secretCategoryIds = remember(dbVersion, activeType) {
         runCatching { appState.sqlDelight.getSecretCategoryIds(activeType) }.getOrDefault(emptySet())
@@ -214,7 +215,8 @@ fun HistoryScreen(appState: DesktopAppState) {
                         entriesMap = entriesMap,
                         timeFormat = settings.timeFormat,
                         onResume = { h, entry ->
-                            val target = entry ?: appState.sqlDelight.getEntryById(h.entryId, h.mediaType, appState.extrasStore)
+                            val target =
+                                entry ?: appState.sqlDelight.getEntryById(h.entryId, h.mediaType, appState.extrasStore)
                             if (target != null) {
                                 val eps = appState.sqlDelight.getEpisodeItems(target.id)
                                 val ep = eps.firstOrNull { it.id == h.itemId }
@@ -226,7 +228,8 @@ fun HistoryScreen(appState: DesktopAppState) {
                             }
                         },
                         onOpenDetail = { h, entry ->
-                            val target = entry ?: appState.sqlDelight.getEntryById(h.entryId, h.mediaType, appState.extrasStore)
+                            val target =
+                                entry ?: appState.sqlDelight.getEntryById(h.entryId, h.mediaType, appState.extrasStore)
                             if (target != null) appState.push(DesktopRoute.Detail(target))
                         },
                         onAddToLibrary = { entry ->
@@ -266,7 +269,8 @@ fun HistoryScreen(appState: DesktopAppState) {
                         entriesMap = entriesMap,
                         timeFormat = settings.timeFormat,
                         onResume = { h, entry ->
-                            val target = entry ?: appState.sqlDelight.getEntryById(h.entryId, h.mediaType, appState.extrasStore)
+                            val target =
+                                entry ?: appState.sqlDelight.getEntryById(h.entryId, h.mediaType, appState.extrasStore)
                             if (target != null) {
                                 val chs = appState.sqlDelight.getChapterItems(target.id)
                                 val ch = chs.firstOrNull { it.id == h.itemId }
@@ -278,7 +282,8 @@ fun HistoryScreen(appState: DesktopAppState) {
                             }
                         },
                         onOpenDetail = { h, entry ->
-                            val target = entry ?: appState.sqlDelight.getEntryById(h.entryId, h.mediaType, appState.extrasStore)
+                            val target =
+                                entry ?: appState.sqlDelight.getEntryById(h.entryId, h.mediaType, appState.extrasStore)
                             if (target != null) appState.push(DesktopRoute.Detail(target))
                         },
                         onAddToLibrary = { entry ->

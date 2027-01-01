@@ -34,8 +34,6 @@ import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
-import mihon.icons.materialsymbols.MaterialSymbols
-import mihon.icons.materialsymbols.rounded.RocketLaunch
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -72,6 +70,8 @@ import com.animetail.desktop.ui.DesktopAppState
 import com.animetail.desktop.ui.components.AnimetailLogoVector
 import com.animetail.desktop.ui.components.pickDirectoryAsync
 import com.animetail.desktop.ui.theme.resolveColorScheme
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.RocketLaunch
 import tachiyomi.presentation.core.components.material.padding
 
 @Composable

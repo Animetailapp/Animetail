@@ -19,7 +19,7 @@ val MaterialSymbols.AutoMirroredRounded.ArrowForward: ImageVector
             defaultHeight = 24.dp,
             viewportWidth = 960f,
             viewportHeight = 960f,
-            autoMirror = true
+            autoMirror = true,
         ).apply {
             path(fill = SolidColor(Color.Black)) {
                 moveTo(647f, 520f)

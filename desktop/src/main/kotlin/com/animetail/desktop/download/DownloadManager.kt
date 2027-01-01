@@ -821,7 +821,10 @@ class DownloadManager(
             is ReaderPageData.Remote -> {
                 val lowerUrl = page.imageUrl.substringBefore('?').lowercase(Locale.ROOT)
                 val skipDataSaver =
-                    (settingsStore.current.dataSaverIgnoreJpeg && (lowerUrl.endsWith(".jpg") || lowerUrl.endsWith(".jpeg"))) ||
+                    (
+                        settingsStore.current.dataSaverIgnoreJpeg &&
+                            (lowerUrl.endsWith(".jpg") || lowerUrl.endsWith(".jpeg"))
+                        ) ||
                         (settingsStore.current.dataSaverIgnoreGif && lowerUrl.endsWith(".gif"))
                 val effectiveUrl = if (dataSaverKind != DataSaverKind.NONE && !skipDataSaver) {
                     val base = dataSaverService.transformUrl(
@@ -1272,7 +1275,11 @@ class DownloadManager(
                         }
 
                         else -> throw IOException(
-                            LocaleManager.trOrDefault("desktop_err_hls_crypto", "Unsupported HLS encryption: %s", method),
+                            LocaleManager.trOrDefault(
+                                "desktop_err_hls_crypto",
+                                "Unsupported HLS encryption: %s",
+                                method,
+                            ),
                         )
                     }
                 }

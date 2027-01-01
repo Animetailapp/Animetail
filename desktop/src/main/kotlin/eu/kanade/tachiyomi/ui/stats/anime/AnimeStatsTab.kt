@@ -24,6 +24,7 @@ object AnimeStatsTab {
                 state = current,
                 paddingValues = contentPadding,
             )
+
             else -> LoadingScreen()
         }
     }

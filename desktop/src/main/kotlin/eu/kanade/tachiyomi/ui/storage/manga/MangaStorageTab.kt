@@ -27,6 +27,7 @@ object MangaStorageTab {
                 onCategorySelected = viewModel::setSelectedCategory,
                 onDelete = viewModel::delete,
             )
+
             StorageScreenState.Loading -> LoadingScreen()
         }
     }

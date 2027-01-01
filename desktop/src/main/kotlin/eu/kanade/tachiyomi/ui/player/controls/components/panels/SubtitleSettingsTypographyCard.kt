@@ -99,7 +99,11 @@ fun SubtitleSettingsTypographyCard(
                     checked = style.italic,
                     onCheckedChange = { onStyleChange(style.copy(italic = it)) },
                 ) {
-                    Icon(MaterialSymbols.Rounded.FormatItalic, contentDescription = null, modifier = Modifier.size(28.dp))
+                    Icon(
+                        MaterialSymbols.Rounded.FormatItalic,
+                        contentDescription = null,
+                        modifier = Modifier.size(28.dp),
+                    )
                 }
                 Spacer(Modifier.weight(1f))
                 TextButton(onClick = onResetTypography) {

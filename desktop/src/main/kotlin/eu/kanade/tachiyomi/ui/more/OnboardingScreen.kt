@@ -1,8 +1,8 @@
 package eu.kanade.tachiyomi.ui.more
 
 import androidx.compose.runtime.Composable
-import eu.kanade.presentation.more.onboarding.OnboardingScreen as OnboardingPresentationScreen
 import eu.kanade.presentation.more.onboarding.OnboardingStep
+import eu.kanade.presentation.more.onboarding.OnboardingScreen as OnboardingPresentationScreen
 
 internal class OnboardingScreen(
     private val steps: List<OnboardingStep> = emptyList(),

@@ -133,17 +133,6 @@ import com.animetail.desktop.ui.components.LogoHeader
 import com.animetail.desktop.ui.components.SwitchPreferenceWidget
 import com.animetail.desktop.ui.components.TextPreferenceWidget
 import com.animetail.desktop.ui.components.formatRelativeDateTime
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
-import kotlinx.coroutines.withContext
-import java.awt.Toolkit
-import java.awt.datatransfer.StringSelection
-import java.util.Locale
-
 import eu.kanade.presentation.download.DownloadQueueList
 import eu.kanade.presentation.download.DownloadQueueListEntry
 import eu.kanade.presentation.download.library.catalog.DeleteDownloadedTitlesDialog
@@ -155,10 +144,10 @@ import eu.kanade.presentation.download.library.catalog.DownloadedTitlesOverflowM
 import eu.kanade.presentation.download.library.catalog.DownloadedTitlesSearchBar
 import eu.kanade.presentation.download.library.catalog.downloadSortLabel
 import eu.kanade.presentation.download.library.components.DownloadSelectionToolbar
+import eu.kanade.presentation.download.library.components.DownloadedItemTexts
 import eu.kanade.presentation.download.library.components.DownloadsCastMiniPlayer
 import eu.kanade.presentation.download.library.components.DownloadsLoadError
 import eu.kanade.presentation.download.library.components.DownloadsSectionHeader
-import eu.kanade.presentation.download.library.components.DownloadedItemTexts
 import eu.kanade.presentation.download.library.title.DownloadItemActions
 import eu.kanade.presentation.download.library.title.DownloadItemMetadataReader
 import eu.kanade.presentation.download.library.title.DownloadedFile
@@ -166,14 +155,24 @@ import eu.kanade.presentation.download.library.title.DownloadedItem
 import eu.kanade.presentation.download.library.title.DownloadedItems
 import eu.kanade.presentation.download.library.title.DownloadedTitleDetails
 import eu.kanade.presentation.more.ToolTopBar
-import eu.kanade.presentation.more.formatBytes
-import eu.kanade.presentation.more.formatWatchDuration
 import eu.kanade.presentation.more.computeFolderBytes
 import eu.kanade.presentation.more.copyTextToClipboard
+import eu.kanade.presentation.more.formatBytes
+import eu.kanade.presentation.more.formatWatchDuration
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.DeleteSweep
 import mihon.icons.materialsymbols.rounded.SortByAlpha
 import mihon.icons.materialsymbols.roundedfilled.CheckCircle
+import java.awt.Toolkit
+import java.awt.datatransfer.StringSelection
+import java.util.Locale
 
 @Composable
 fun DownloadQueueScreen(appState: DesktopAppState) {
@@ -343,20 +342,27 @@ fun DownloadQueueScreen(appState: DesktopAppState) {
                 EmptyState(
                     icon = Icons.Default.Download,
                     title = stringRes("information_no_downloads", "No downloads"),
-                    subtitle = stringRes("desktop_download_queue_empty", "Queued episodes and chapters will appear here."),
+                    subtitle = stringRes(
+                        "desktop_download_queue_empty",
+                        "Queued episodes and chapters will appear here.",
+                    ),
                 )
             } else {
                 val queueEntries = remember(queue, isPaused) {
                     queue.map { task ->
                         val statusText = when (task.status) {
                             DownloadStatus.QUEUED -> "Queued"
+
                             DownloadStatus.DOWNLOADING -> if (task.totalBytes > 0L) {
                                 "${formatBytes(task.bytesDownloaded)} / ${formatBytes(task.totalBytes)}"
                             } else {
                                 "${(task.progress * 100).toInt()}%"
                             }
+
                             DownloadStatus.PAUSED -> "Paused"
+
                             DownloadStatus.COMPLETED -> "Completed"
+
                             DownloadStatus.ERROR -> task.errorMessage ?: "Error"
                         }
                         DownloadQueueListEntry(
@@ -712,7 +718,8 @@ fun DownloadsLibraryScreen(appState: DesktopAppState) {
         val isAnime = activeTitleEntry.mediaType == MediaType.ANIME
         val mappedItems = if (isAnime) {
             allEpisodesForTitle.mapNotNull { ep ->
-                val f = appState.downloadManager.getDownloadedEpisodeFile(activeTitleEntry, ep) ?: return@mapNotNull null
+                val f =
+                    appState.downloadManager.getDownloadedEpisodeFile(activeTitleEntry, ep) ?: return@mapNotNull null
                 val bytes = computeFolderBytes(f)
                 DownloadedItem(
                     id = ep.id,
@@ -735,7 +742,8 @@ fun DownloadsLibraryScreen(appState: DesktopAppState) {
             }
         } else {
             allChaptersForTitle.mapNotNull { ch ->
-                val f = appState.downloadManager.getDownloadedChapterPath(activeTitleEntry, ch) ?: return@mapNotNull null
+                val f =
+                    appState.downloadManager.getDownloadedChapterPath(activeTitleEntry, ch) ?: return@mapNotNull null
                 val bytes = computeFolderBytes(f)
                 DownloadedItem(
                     id = ch.id,
@@ -785,7 +793,10 @@ fun DownloadsLibraryScreen(appState: DesktopAppState) {
                 if (activeTitleEntry == null) {
                     Box {
                         IconButton(onClick = { showSortMenu = true }) {
-                            Icon(MaterialSymbols.Rounded.SortByAlpha, contentDescription = stringRes("action_sort", "Sort"))
+                            Icon(
+                                MaterialSymbols.Rounded.SortByAlpha,
+                                contentDescription = stringRes("action_sort", "Sort"),
+                            )
                         }
                         DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
                             DownloadSortMode.entries.forEach { mode ->
@@ -932,7 +943,9 @@ fun DownloadsLibraryScreen(appState: DesktopAppState) {
                         {
                             DownloadFeatureCarousel(
                                 titles = featuredTitles,
-                                sourceNameResolver = { sid -> appState.extensionManager.getSourceName(activeType, sid) },
+                                sourceNameResolver = { sid ->
+                                    appState.extensionManager.getSourceName(activeType, sid)
+                                },
                                 anime = activeType == MediaType.ANIME,
                                 selected = selectedTitleIds,
                                 onTitle = { id ->
@@ -990,7 +1003,9 @@ fun DownloadsLibraryScreen(appState: DesktopAppState) {
                         }
                         selectedItemIds = emptySet()
                         refreshTick++
-                        appState.showMessage("${strings.getOrDefault("action_delete", "Deleted")}: ${formatBytes(freed)}")
+                        appState.showMessage(
+                            "${strings.getOrDefault("action_delete", "Deleted")}: ${formatBytes(freed)}",
+                        )
                     },
                     onClearSelection = { selectedItemIds = emptySet() },
                 )
@@ -1048,7 +1063,9 @@ fun DownloadsLibraryScreen(appState: DesktopAppState) {
                         }
                         selectedItemIds = selectedItemIds - ids
                         refreshTick++
-                        appState.showMessage("${strings.getOrDefault("action_delete", "Deleted")}: ${formatBytes(freed)}")
+                        appState.showMessage(
+                            "${strings.getOrDefault("action_delete", "Deleted")}: ${formatBytes(freed)}",
+                        )
                     },
                 )
             }

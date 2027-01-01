@@ -1,7 +1,5 @@
 package eu.kanade.tachiyomi.ui.player.controls
 
-import eu.kanade.tachiyomi.ui.player.controls.components.dialogs.EpisodeListDialog
-import eu.kanade.tachiyomi.ui.player.controls.components.dialogs.EpisodeListEntry
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -60,6 +58,8 @@ import com.animetail.desktop.ui.components.DesktopVerticalScrollbar
 import com.animetail.desktop.ui.components.LoadingState
 import com.animetail.desktop.ui.components.formatDuration
 import eu.kanade.tachiyomi.animesource.model.Video
+import eu.kanade.tachiyomi.ui.player.controls.components.dialogs.EpisodeListDialog
+import eu.kanade.tachiyomi.ui.player.controls.components.dialogs.EpisodeListEntry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -304,7 +304,7 @@ fun PlayerOverlayDialog(appState: DesktopAppState, picker: ActiveVideoPicker) {
                     OutlinedButton(
                         onClick = {
                             val item = CastQueueItem(
-                                id = "${picker.entry.id}:${picker.episode.id}:${selectedVideoIdx}",
+                                id = "${picker.entry.id}:${picker.episode.id}:$selectedVideoIdx",
                                 title = "${picker.entry.effectiveTitle} - ${picker.episode.name}",
                                 subtitle = activeVideo.videoTitle,
                                 streamUrl = activeVideo.videoUrl,

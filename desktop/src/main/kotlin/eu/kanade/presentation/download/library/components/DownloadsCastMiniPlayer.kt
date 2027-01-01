@@ -30,9 +30,9 @@ import com.animetail.desktop.i18n.stringRes
 import com.animetail.desktop.player.CastPlaybackStatus
 import com.animetail.desktop.player.CastSessionManager
 import mihon.icons.materialsymbols.MaterialSymbols
-import mihon.icons.materialsymbols.roundedfilled.Pause
 import mihon.icons.materialsymbols.rounded.SkipNext
 import mihon.icons.materialsymbols.rounded.SkipPrevious
+import mihon.icons.materialsymbols.roundedfilled.Pause
 
 /**
  * 1:1 desktop port of Android's `DownloadsCastMiniPlayer`, wired directly to [CastSessionManager].

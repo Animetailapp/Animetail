@@ -20,7 +20,10 @@ class MangaHistoryRepositoryImpl(
         sqlDelight.changes.map {
             val q = query.trim()
             val historyItems = sqlDelight.getHistory(MediaType.MANGA, limit = 500, extrasStore = extrasStore)
-                .filter { q.isEmpty() || it.entryTitle.contains(q, ignoreCase = true) || it.itemName.contains(q, ignoreCase = true) }
+                .filter {
+                    q.isEmpty() || it.entryTitle.contains(q, ignoreCase = true) ||
+                        it.itemName.contains(q, ignoreCase = true)
+                }
             val mangasById = sqlDelight.getAllMangaRows().associateBy { it.id }
             val chsByManga = sqlDelight.getChaptersByMangaIds(historyItems.map { it.entryId }.distinct())
             val durationsByChapter = sqlDelight.getMangaHistoryByMangaIds(historyItems.map { it.entryId }.distinct())

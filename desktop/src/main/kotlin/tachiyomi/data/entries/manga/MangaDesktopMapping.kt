@@ -3,11 +3,11 @@ package tachiyomi.data.entries.manga
 import com.animetail.desktop.data.DesktopExtrasStore
 import com.animetail.desktop.data.MediaEntry
 import com.animetail.desktop.data.MediaType
-import data.Manga as DbManga
 import eu.kanade.tachiyomi.source.model.UpdateStrategy
 import kotlinx.serialization.json.JsonObject
 import mihon.core.common.extensions.EMPTY
 import tachiyomi.domain.entries.manga.model.Manga
+import data.Manga as DbManga
 
 internal fun DbManga.toDomainManga(extrasStore: DesktopExtrasStore? = null): Manga {
     val extras = extrasStore?.getEntryExtras(MediaType.MANGA, source_id, remote_url)
@@ -69,13 +69,15 @@ internal fun MediaEntry.toDomainManga(
     stateInitialized = initialized,
 )
 
-internal fun Manga.toDesktopEntry(existing: MediaEntry? = null): MediaEntry = (existing ?: MediaEntry(
-    id = if (id > 0L) id else 0L,
-    mediaType = MediaType.MANGA,
-    sourceId = source,
-    url = url,
-    title = ogTitle,
-)).copy(
+internal fun Manga.toDesktopEntry(existing: MediaEntry? = null): MediaEntry = (
+    existing ?: MediaEntry(
+        id = if (id > 0L) id else 0L,
+        mediaType = MediaType.MANGA,
+        sourceId = source,
+        url = url,
+        title = ogTitle,
+    )
+    ).copy(
     sourceId = source,
     url = url,
     title = ogTitle,

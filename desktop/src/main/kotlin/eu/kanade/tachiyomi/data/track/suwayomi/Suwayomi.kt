@@ -211,4 +211,3 @@ class SuwayomiTracker(
         runCatching { client.newCall(mutReq).execute().use { it.isSuccessful } }.getOrDefault(false)
     }
 }
-

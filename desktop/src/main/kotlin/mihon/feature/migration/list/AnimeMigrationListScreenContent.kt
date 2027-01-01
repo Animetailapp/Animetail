@@ -183,6 +183,7 @@ private fun AnimeMigrationListRow(
                     MigratingAnime.SearchResult.Searching -> {
                         CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.5.dp)
                     }
+
                     MigratingAnime.SearchResult.NotFound -> {
                         Text(
                             text = stringRes("migrationListScreen.noMatchFoundText", "No alternatives found"),
@@ -192,6 +193,7 @@ private fun AnimeMigrationListRow(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
+
                     is MigratingAnime.SearchResult.Success -> {
                         MigrationEntryThumbnail(
                             entry = result.anime,

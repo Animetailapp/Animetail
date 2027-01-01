@@ -444,4 +444,3 @@ fun formatLanguageGroupLabel(lang: String, strings: DesktopStrings): String {
         else -> LocaleManager.getSourceLanguageDisplayName(clean, strings)
     }
 }
-

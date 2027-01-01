@@ -30,6 +30,7 @@ enum class TrackStatus(val int: Long, val labelKey: String) {
                     17L -> REWATCHING
                     else -> null
                 }
+
                 TrackerIds.ANILIST -> when (statusLong) {
                     1L -> READING
                     2L -> REPEATING
@@ -42,6 +43,7 @@ enum class TrackStatus(val int: Long, val labelKey: String) {
                     17L -> REWATCHING
                     else -> null
                 }
+
                 TrackerIds.KITSU,
                 TrackerIds.SHIKIMORI,
                 TrackerIds.BANGUMI,
@@ -54,6 +56,7 @@ enum class TrackStatus(val int: Long, val labelKey: String) {
                 TrackerIds.SUWAYOMI,
                 TrackerIds.JELLYFIN,
                 -> entries.firstOrNull { it.int == statusLong }
+
                 else -> null
             }
         }

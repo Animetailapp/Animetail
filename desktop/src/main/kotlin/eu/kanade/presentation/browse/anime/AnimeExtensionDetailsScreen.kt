@@ -503,4 +503,3 @@ fun ExtensionDetailsScreen(
         }
     }
 }
-

@@ -169,4 +169,3 @@ class MangaBakaTracker(
         runCatching { client.newCall(req).execute().use { it.isSuccessful } }.getOrDefault(false)
     }
 }
-

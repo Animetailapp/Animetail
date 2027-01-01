@@ -215,4 +215,3 @@ internal fun applyTappingInvert(nx: Float, ny: Float, mode: TappingInvertMode): 
     TappingInvertMode.VERTICAL -> nx to (1f - ny)
     TappingInvertMode.BOTH -> (1f - nx) to (1f - ny)
 }
-

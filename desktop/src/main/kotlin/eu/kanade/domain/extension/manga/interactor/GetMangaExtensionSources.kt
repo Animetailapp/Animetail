@@ -10,7 +10,10 @@ data class MangaExtensionSourceItem(
 )
 
 class GetMangaExtensionSources {
-    fun subscribe(extension: MangaExtension.Installed, disabledSources: Set<String> = emptySet()): List<MangaExtensionSourceItem> =
+    fun subscribe(
+        extension: MangaExtension.Installed,
+        disabledSources: Set<String> = emptySet(),
+    ): List<MangaExtensionSourceItem> =
         extension.sources.map { src ->
             MangaExtensionSourceItem(
                 source = src,

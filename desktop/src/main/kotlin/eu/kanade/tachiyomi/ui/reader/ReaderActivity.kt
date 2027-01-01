@@ -1628,4 +1628,3 @@ fun MangaReaderScreen(
         )
     }
 }
-

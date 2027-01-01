@@ -1,8 +1,6 @@
 package eu.kanade.presentation.browse.anime.components
 
 import androidx.compose.foundation.ExperimentalFoundationApi
-import com.animetail.desktop.data.MediaType
-import eu.kanade.presentation.browse.manga.components.BrowseMangaInLibraryBadge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
@@ -28,10 +26,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.animetail.desktop.data.MediaEntry
+import com.animetail.desktop.data.MediaType
 import com.animetail.desktop.i18n.stringRes
 import com.animetail.desktop.ui.components.BadgeGroup
 import com.animetail.desktop.ui.components.BadgeIconBox
 import com.animetail.desktop.ui.components.ItemCoverBook
+import eu.kanade.presentation.browse.manga.components.BrowseMangaInLibraryBadge
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable

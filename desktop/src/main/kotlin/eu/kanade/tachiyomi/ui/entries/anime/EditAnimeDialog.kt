@@ -318,4 +318,3 @@ fun EditInfoDialog(appState: DesktopAppState, entry: MediaEntry, onDismiss: () -
         },
     )
 }
-

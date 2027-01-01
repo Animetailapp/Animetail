@@ -43,7 +43,11 @@ import okhttp3.Request
 
 private sealed interface TrackerSettingsDialog {
     data class Credentials(val tracker: Tracker, val userLabel: String) : TrackerSettingsDialog
-    data class OAuthToken(val tracker: Tracker, val authUrl: String?, val isMalCode: Boolean = false) : TrackerSettingsDialog
+    data class OAuthToken(
+        val tracker: Tracker,
+        val authUrl: String?,
+        val isMalCode: Boolean = false,
+    ) : TrackerSettingsDialog
     data class ApiKey(val tracker: Tracker) : TrackerSettingsDialog
     data class ServerConfig(val tracker: Tracker) : TrackerSettingsDialog
     data class Logout(val tracker: Tracker) : TrackerSettingsDialog
@@ -64,10 +68,26 @@ internal fun TrackersSettingsPane(
 
     dialog?.let { d ->
         when (d) {
-            is TrackerSettingsDialog.Credentials -> CredentialsLoginDialog(appState, d.tracker, d.userLabel) { dialog = null }
-            is TrackerSettingsDialog.OAuthToken -> OAuthTokenLoginDialog(appState, d.tracker, d.authUrl, d.isMalCode) { dialog = null }
-            is TrackerSettingsDialog.ApiKey -> TmdbApiKeyDialog(appState, d.tracker, settings.tmdbApiKey) { dialog = null }
-            is TrackerSettingsDialog.ServerConfig -> ServerTrackerLoginDialog(appState, d.tracker, settings) { dialog = null }
+            is TrackerSettingsDialog.Credentials -> CredentialsLoginDialog(appState, d.tracker, d.userLabel) {
+                dialog =
+                    null
+            }
+
+            is TrackerSettingsDialog.OAuthToken -> OAuthTokenLoginDialog(appState, d.tracker, d.authUrl, d.isMalCode) {
+                dialog =
+                    null
+            }
+
+            is TrackerSettingsDialog.ApiKey -> TmdbApiKeyDialog(appState, d.tracker, settings.tmdbApiKey) {
+                dialog =
+                    null
+            }
+
+            is TrackerSettingsDialog.ServerConfig -> ServerTrackerLoginDialog(appState, d.tracker, settings) {
+                dialog =
+                    null
+            }
+
             is TrackerSettingsDialog.Logout -> TrackerLogoutDialog(appState, d.tracker) { dialog = null }
         }
     }
@@ -189,19 +209,27 @@ internal fun TrackersSettingsPane(
             key = "pref_auto_update_manga_sync",
             checked = settings.autoSyncTrackers,
             title = stringRes("pref_auto_update_manga_sync", "Update progress automatically"),
-            onSet = { v -> appState.settingsStore.update { it.copy(appExtra = it.appExtra.copy(autoSyncTrackers = v)) } },
+            onSet = { v ->
+                appState.settingsStore.update { it.copy(appExtra = it.appExtra.copy(autoSyncTrackers = v)) }
+            },
         ),
         rememberSwitchPref(
             key = "pref_track_on_add_library",
             checked = settings.trackOnAddLibrary,
             title = stringRes("pref_track_on_add_library", "Track when adding to library"),
-            onSet = { v -> appState.settingsStore.update { it.copy(libraryExtra = it.libraryExtra.copy(trackOnAddLibrary = v)) } },
+            onSet = { v ->
+                appState.settingsStore.update { it.copy(libraryExtra = it.libraryExtra.copy(trackOnAddLibrary = v)) }
+            },
         ),
         rememberSwitchPref(
             key = "pref_show_next_episode_airing_time",
             checked = settings.showNextEpisodeAiringTime,
             title = stringRes("pref_show_next_episode_airing_time", "Show next episode airing time"),
-            onSet = { v -> appState.settingsStore.update { it.copy(libraryExtra = it.libraryExtra.copy(showNextEpisodeAiringTime = v)) } },
+            onSet = { v ->
+                appState.settingsStore.update {
+                    it.copy(libraryExtra = it.libraryExtra.copy(showNextEpisodeAiringTime = v))
+                }
+            },
         ),
         Preference.PreferenceItem.ListPreference(
             value = settings.autoUpdateTrackOnMarkReadState,
@@ -223,14 +251,21 @@ internal fun TrackersSettingsPane(
             key = "pref_tracking_sync_enhanced",
             checked = settings.trackingSyncEnhanced,
             title = stringRes("pref_tracking_sync_enhanced", "Sync progress from enhanced trackers"),
-            onSet = { v -> appState.settingsStore.update { it.copy(libraryExtra = it.libraryExtra.copy(trackingSyncEnhanced = v)) } },
+            onSet = { v ->
+                appState.settingsStore.update { it.copy(libraryExtra = it.libraryExtra.copy(trackingSyncEnhanced = v)) }
+            },
         ),
         rememberSwitchPref(
             key = "pref_smart_sync_tracker",
             checked = settings.smartSyncTracker,
             title = stringRes("pref_smart_sync_tracker", "Smart sync seasons"),
-            subtitle = stringRes("pref_smart_sync_tracker_summary", "Sync season progress intelligently across trackers"),
-            onSet = { v -> appState.settingsStore.update { it.copy(libraryExtra = it.libraryExtra.copy(smartSyncTracker = v)) } },
+            subtitle = stringRes(
+                "pref_smart_sync_tracker_summary",
+                "Sync season progress intelligently across trackers",
+            ),
+            onSet = { v ->
+                appState.settingsStore.update { it.copy(libraryExtra = it.libraryExtra.copy(smartSyncTracker = v)) }
+            },
         ),
         Preference.PreferenceGroup(
             title = stringRes("services", "Services"),
@@ -288,7 +323,12 @@ private fun CredentialsLoginDialog(
                         runCatching {
                             when (tracker.id) {
                                 TrackerManager.KITSU -> appState.trackerManager.loginKitsu(user.trim(), pass)
-                                TrackerManager.MANGA_UPDATES -> appState.trackerManager.loginMangaUpdates(user.trim(), pass)
+
+                                TrackerManager.MANGA_UPDATES -> appState.trackerManager.loginMangaUpdates(
+                                    user.trim(),
+                                    pass,
+                                )
+
                                 else -> {
                                     tracker.login(user.trim(), pass)
                                     tracker.name
@@ -528,14 +568,29 @@ private fun ServerTrackerLoginDialog(
                     appState.settingsStore.update {
                         when (tracker.id) {
                             TrackerManager.KOMGA -> it.copy(
-                                appExtra = it.appExtra.copy(komgaUrl = cleanUrl, komgaUsername = cleanUser, komgaPassword = secret),
+                                appExtra = it.appExtra.copy(
+                                    komgaUrl = cleanUrl,
+                                    komgaUsername = cleanUser,
+                                    komgaPassword = secret,
+                                ),
                             )
+
                             TrackerManager.KAVITA -> it.copy(
-                                appExtra = it.appExtra.copy(kavitaUrl = cleanUrl, kavitaUsername = cleanUser, kavitaApiKey = secret.trim()),
+                                appExtra = it.appExtra.copy(
+                                    kavitaUrl = cleanUrl,
+                                    kavitaUsername = cleanUser,
+                                    kavitaApiKey = secret.trim(),
+                                ),
                             )
+
                             TrackerManager.SUWAYOMI -> it.copy(
-                                appExtra = it.appExtra.copy(suwayomiUrl = cleanUrl, suwayomiUsername = cleanUser, suwayomiPassword = secret),
+                                appExtra = it.appExtra.copy(
+                                    suwayomiUrl = cleanUrl,
+                                    suwayomiUsername = cleanUser,
+                                    suwayomiPassword = secret,
+                                ),
                             )
+
                             TrackerManager.JELLYFIN -> it.copy(
                                 appExtra = it.appExtra.copy(
                                     jellyfinUrl = cleanUrl,
@@ -544,6 +599,7 @@ private fun ServerTrackerLoginDialog(
                                     jellyfinUserId = userId.trim(),
                                 ),
                             )
+
                             else -> it
                         }
                     }

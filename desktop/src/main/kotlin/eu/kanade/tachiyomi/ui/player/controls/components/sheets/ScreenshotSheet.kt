@@ -41,7 +41,10 @@ fun ScreenshotSheetActions(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(stringRes("desktop_include_subtitles", "Include subtitles"), color = MaterialTheme.colorScheme.onSurface)
+            Text(
+                stringRes("desktop_include_subtitles", "Include subtitles"),
+                color = MaterialTheme.colorScheme.onSurface,
+            )
             Switch(checked = includeSubtitles, onCheckedChange = onToggleSubtitles)
         }
         Button(onClick = onSave, enabled = enabled, modifier = Modifier.fillMaxWidth()) {

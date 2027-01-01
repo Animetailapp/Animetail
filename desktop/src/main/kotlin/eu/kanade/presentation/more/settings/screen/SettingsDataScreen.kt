@@ -14,8 +14,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
-import mihon.icons.materialsymbols.MaterialSymbols
-import mihon.icons.materialsymbols.rounded.Code
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.AlertDialog
@@ -43,8 +41,6 @@ import com.animetail.desktop.core.AppSettings
 import com.animetail.desktop.core.DesktopSyncServiceType
 import com.animetail.desktop.data.BackupManager
 import com.animetail.desktop.data.BackupPreview
-import eu.kanade.tachiyomi.data.backup.create.BackupOptions as AndroidBackupOptions
-import eu.kanade.tachiyomi.data.backup.restore.RestoreOptions as AndroidRestoreOptions
 import com.animetail.desktop.i18n.LocalStrings
 import com.animetail.desktop.i18n.stringRes
 import com.animetail.desktop.network.LibraryCsvExporter
@@ -63,9 +59,13 @@ import eu.kanade.presentation.more.settings.screen.player.rememberSwitchPref
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Code
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
 import java.io.File
+import eu.kanade.tachiyomi.data.backup.create.BackupOptions as AndroidBackupOptions
+import eu.kanade.tachiyomi.data.backup.restore.RestoreOptions as AndroidRestoreOptions
 
 @Composable
 internal fun TrackerStatusRow(username: String?, onLogout: () -> Unit) {
@@ -265,7 +265,9 @@ internal fun DataSettingsPane(
                         scope.launch {
                             runCatching {
                                 withContext(Dispatchers.IO) {
-                                    val entries = appState.sqlDelight.getLibraryEntries(extrasStore = appState.extrasStore)
+                                    val entries = appState.sqlDelight.getLibraryEntries(
+                                        extrasStore = appState.extrasStore,
+                                    )
                                     LibraryCsvExporter.exportCsv(entries, file) {
                                         appState.resolveEntrySourceName(it)
                                     }
@@ -335,12 +337,18 @@ internal fun DataSettingsPane(
         )
         when (activeSyncService) {
             DesktopSyncServiceType.NONE -> Unit
+
             DesktopSyncServiceType.SYNCYOMI -> {
                 add(
                     Preference.PreferenceItem.EditTextPreference(
                         value = settings.syncYomiUrl,
                         title = stringRes("pref_sync_host", "Host URL"),
-                        subtitle = stringRes("pref_sync_host_summ", settings.syncYomiUrl.ifBlank { "http://localhost:8282" }),
+                        subtitle = stringRes(
+                            "pref_sync_host_summ",
+                            settings.syncYomiUrl.ifBlank {
+                                "http://localhost:8282"
+                            },
+                        ),
                         canBeBlank = true,
                         onValueChanged = { v ->
                             appState.settingsStore.update {
@@ -354,7 +362,14 @@ internal fun DataSettingsPane(
                     Preference.PreferenceItem.EditTextPreference(
                         value = settings.syncYomiApiKey,
                         title = stringRes("pref_sync_api_key", "API Key"),
-                        subtitle = if (settings.syncYomiApiKey.isNotBlank()) "••••••" else stringRes("pref_sync_api_key_summ", ""),
+                        subtitle = if (settings.syncYomiApiKey.isNotBlank()) {
+                            "••••••"
+                        } else {
+                            stringRes(
+                                "pref_sync_api_key_summ",
+                                "",
+                            )
+                        },
                         canBeBlank = true,
                         onValueChanged = { v ->
                             appState.settingsStore.update {
@@ -383,6 +398,7 @@ internal fun DataSettingsPane(
                     ),
                 )
             }
+
             DesktopSyncServiceType.GOOGLE_DRIVE -> {
                 add(
                     Preference.PreferenceItem.CustomPreference(
@@ -399,7 +415,9 @@ internal fun DataSettingsPane(
                                     },
                                 ) {
                                     appState.settingsStore.update {
-                                        it.copy(appExtra = it.appExtra.copy(googleDriveToken = "", googleDriveEmail = ""))
+                                        it.copy(
+                                            appExtra = it.appExtra.copy(googleDriveToken = "", googleDriveEmail = ""),
+                                        )
                                     }
                                 }
                                 Row(
@@ -426,7 +444,9 @@ internal fun DataSettingsPane(
                                                 appState.gdriveSyncService.fetchAccountEmail(tok)
                                                     .onSuccess { email ->
                                                         appState.settingsStore.update {
-                                                            it.copy(appExtra = it.appExtra.copy(googleDriveEmail = email))
+                                                            it.copy(
+                                                                appExtra = it.appExtra.copy(googleDriveEmail = email),
+                                                            )
                                                         }
                                                         appState.showMessage("Google Drive: $email")
                                                     }
@@ -454,7 +474,11 @@ internal fun DataSettingsPane(
                                         ),
                                         modifier = Modifier.fillMaxWidth(),
                                     ) {
-                                        Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Icon(
+                                            Icons.Default.Delete,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                        )
                                         Spacer(Modifier.width(8.dp))
                                         Text(purgeGdriveLabel)
                                     }
@@ -509,7 +533,10 @@ internal fun DataSettingsPane(
                     rememberSwitchPref(
                         key = "pref_show_downloaded_episode_file_size",
                         checked = settings.showDownloadedEpisodeFileSize,
-                        title = stringRes("pref_show_downloaded_episode_file_size", "Show downloaded episode file size"),
+                        title = stringRes(
+                            "pref_show_downloaded_episode_file_size",
+                            "Show downloaded episode file size",
+                        ),
                         onSet = { v ->
                             appState.settingsStore.update {
                                 it.copy(appExtra = it.appExtra.copy(showDownloadedEpisodeFileSize = v))
@@ -685,13 +712,41 @@ internal fun DataSettingsPane(
 
     if (showSyncTriggersDialog) {
         val syncOptions = listOf(
-            SyncSettingsOption("sync_on_app_start", stringRes("sync_on_app_start", "Sync on app start"), settings.syncOnAppStart),
-            SyncSettingsOption("sync_on_app_resume", stringRes("sync_on_app_resume", "Sync on app resume"), settings.syncOnAppResume),
-            SyncSettingsOption("sync_on_chapter_read", stringRes("sync_on_chapter_read", "Sync on chapter read"), settings.syncOnChapterRead),
-            SyncSettingsOption("sync_on_episode_seen", stringRes("sync_on_episode_seen", "Sync on episode watched"), settings.syncOnEpisodeSeen),
-            SyncSettingsOption("sync_on_library_update", stringRes("sync_on_library_update", "Sync before library update"), settings.syncOnLibraryUpdate),
-            SyncSettingsOption("sync_after_library_update", stringRes("sync_after_library_update", "Sync after library update"), settings.syncAfterLibraryUpdate),
-            SyncSettingsOption("desktop_sync_on_backup", stringRes("desktop_sync_on_backup", "Sync on backup"), settings.syncOnBackup),
+            SyncSettingsOption(
+                "sync_on_app_start",
+                stringRes("sync_on_app_start", "Sync on app start"),
+                settings.syncOnAppStart,
+            ),
+            SyncSettingsOption(
+                "sync_on_app_resume",
+                stringRes("sync_on_app_resume", "Sync on app resume"),
+                settings.syncOnAppResume,
+            ),
+            SyncSettingsOption(
+                "sync_on_chapter_read",
+                stringRes("sync_on_chapter_read", "Sync on chapter read"),
+                settings.syncOnChapterRead,
+            ),
+            SyncSettingsOption(
+                "sync_on_episode_seen",
+                stringRes("sync_on_episode_seen", "Sync on episode watched"),
+                settings.syncOnEpisodeSeen,
+            ),
+            SyncSettingsOption(
+                "sync_on_library_update",
+                stringRes("sync_on_library_update", "Sync before library update"),
+                settings.syncOnLibraryUpdate,
+            ),
+            SyncSettingsOption(
+                "sync_after_library_update",
+                stringRes("sync_after_library_update", "Sync after library update"),
+                settings.syncAfterLibraryUpdate,
+            ),
+            SyncSettingsOption(
+                "desktop_sync_on_backup",
+                stringRes("desktop_sync_on_backup", "Sync on backup"),
+                settings.syncOnBackup,
+            ),
         )
         SyncSettingsSelector(
             options = syncOptions,

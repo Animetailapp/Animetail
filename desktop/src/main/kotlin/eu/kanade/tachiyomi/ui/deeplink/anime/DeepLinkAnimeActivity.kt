@@ -32,10 +32,12 @@ object DeepLinkAnimeActivity {
         model.resolve(query)
         return when (val state = model.state.value) {
             is DeepLinkAnimeState.Resolved -> true
+
             is DeepLinkAnimeState.Search -> {
                 appState.navigateRoot(DesktopRoute.Browse(initialQuery = state.query, initialTab = 0))
                 true
             }
+
             DeepLinkAnimeState.NotFound, DeepLinkAnimeState.Loading -> false
         }
     }

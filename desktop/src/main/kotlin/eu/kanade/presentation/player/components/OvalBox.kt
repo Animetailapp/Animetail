@@ -34,7 +34,14 @@ object LeftSideOvalShape : Shape {
             moveTo(0f, 0f)
             lineTo(0f, size.height)
             lineTo(size.width - size.width / 10, size.height)
-            cubicTo(size.width - size.width / 10, size.height, size.width, size.height / 2, size.width - size.width / 10, 0f)
+            cubicTo(
+                size.width - size.width / 10,
+                size.height,
+                size.width,
+                size.height / 2,
+                size.width - size.width / 10,
+                0f,
+            )
             close()
         }
         return Outline.Generic(path)

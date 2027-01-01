@@ -107,4 +107,3 @@ class AniListTracker(
         }.getOrDefault(false)
     }
 }
-

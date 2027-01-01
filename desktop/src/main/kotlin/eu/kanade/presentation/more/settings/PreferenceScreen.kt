@@ -61,6 +61,7 @@ fun PreferenceScreen(
                         }
                     }
                 }
+
                 is Preference.PreferenceItem<*> -> item {
                     PreferenceItem(
                         item = preference,

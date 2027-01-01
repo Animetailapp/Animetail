@@ -56,7 +56,9 @@ class DirectCastController(
                             isPlaying = st.isPlaying,
                             receiverRate = media?.playbackRate ?: 1.0,
                         )
-                        if (media != null && endTracker.isEnd(media.contentId, st.isFinished || st.wasCancelled, st.failed)) {
+                        if (media != null &&
+                            endTracker.isEnd(media.contentId, st.isFinished || st.wasCancelled, st.failed)
+                        ) {
                             val next = _queue.value.next
                             if (next != null) {
                                 val prevKey = episodeKey
@@ -102,12 +104,24 @@ class DirectCastController(
         }
     }
 
-    fun play() { scope.launch { runCatching { activeSession?.play() } } }
-    fun pause() { scope.launch { runCatching { activeSession?.pause() } } }
-    fun seek(seconds: Double) { scope.launch { runCatching { activeSession?.seek(seconds) } } }
-    fun setVolume(level: Double) { scope.launch { runCatching { activeSession?.setVolume(level) } } }
-    fun setMuted(muted: Boolean) { scope.launch { runCatching { activeSession?.setMuted(muted) } } }
-    fun setPlaybackRate(rate: Double) { scope.launch { runCatching { activeSession?.setPlaybackRate(rate) } } }
+    fun play() {
+        scope.launch { runCatching { activeSession?.play() } }
+    }
+    fun pause() {
+        scope.launch { runCatching { activeSession?.pause() } }
+    }
+    fun seek(seconds: Double) {
+        scope.launch { runCatching { activeSession?.seek(seconds) } }
+    }
+    fun setVolume(level: Double) {
+        scope.launch { runCatching { activeSession?.setVolume(level) } }
+    }
+    fun setMuted(muted: Boolean) {
+        scope.launch { runCatching { activeSession?.setMuted(muted) } }
+    }
+    fun setPlaybackRate(rate: Double) {
+        scope.launch { runCatching { activeSession?.setPlaybackRate(rate) } }
+    }
 
     fun disconnect() {
         val session = activeSession

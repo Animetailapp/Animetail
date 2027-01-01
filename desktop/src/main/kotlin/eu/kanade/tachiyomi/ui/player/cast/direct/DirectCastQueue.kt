@@ -80,7 +80,13 @@ data class DirectCastQueue(
     fun replace(item: DirectCastItem): DirectCastQueue = copy(items = items.map { if (it.id == item.id) item else it })
 
     fun forget(id: Int): DirectCastQueue =
-        if (id == currentId) this else copy(items = items.filterNot { it.id == id }, removed = removed.filterNot { it.id == id })
+        if (id ==
+            currentId
+        ) {
+            this
+        } else {
+            copy(items = items.filterNot { it.id == id }, removed = removed.filterNot { it.id == id })
+        }
 
     fun restore(id: Int): DirectCastQueue {
         val item = removed.firstOrNull { it.id == id } ?: return this

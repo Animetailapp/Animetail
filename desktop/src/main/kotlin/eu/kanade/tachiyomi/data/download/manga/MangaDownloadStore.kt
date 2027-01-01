@@ -62,15 +62,15 @@ class MangaDownloadStore(
             )
         }
         return loadRaw().values.map {
-        MangaDownload(
-            sourceId = it.sourceId,
-            sourceName = it.sourceName,
-            mangaId = it.mangaId,
-            mangaTitle = it.mangaTitle,
-            chapterId = it.chapterId,
-            chapterName = it.chapterName,
-            chapterNumber = it.chapterNumber,
-        )
+            MangaDownload(
+                sourceId = it.sourceId,
+                sourceName = it.sourceName,
+                mangaId = it.mangaId,
+                mangaTitle = it.mangaTitle,
+                chapterId = it.chapterId,
+                chapterName = it.chapterName,
+                chapterNumber = it.chapterNumber,
+            )
         }
     }
 

@@ -101,7 +101,10 @@ fun AnimeMigrationConfigScreenSheet(
                     )
                 }
                 MigrationSheetSwitchItem(
-                    title = stringRes("migrationConfigScreen.removeDownloadsTitle", "Delete downloads of current entry after migration"),
+                    title = stringRes(
+                        "migrationConfigScreen.removeDownloadsTitle",
+                        "Delete downloads of current entry after migration",
+                    ),
                     subtitle = null,
                     checked = flags.removeOriginal,
                     onClick = { onFlagsChange(flags.copy(removeOriginal = !flags.removeOriginal)) },
@@ -111,7 +114,12 @@ fun AnimeMigrationConfigScreenSheet(
                     value = extraSearchQuery,
                     onValueChange = { extraSearchQuery = it },
                     label = {
-                        Text(stringRes("migrationConfigScreen.additionalSearchQueryLabel", "Additional keywords (optional)"))
+                        Text(
+                            stringRes(
+                                "migrationConfigScreen.additionalSearchQueryLabel",
+                                "Additional keywords (optional)",
+                            ),
+                        )
                     },
                     supportingText = {
                         Text(

@@ -52,7 +52,11 @@ fun BottomLeftPlayerControls(
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         IconButton(onClick = onPrevious, enabled = hasPrevious) {
-            Icon(Icons.Default.SkipPrevious, contentDescription = stringRes("action_previous_episode", "Previous"), tint = Color.White)
+            Icon(
+                Icons.Default.SkipPrevious,
+                contentDescription = stringRes("action_previous_episode", "Previous"),
+                tint = Color.White,
+            )
         }
         IconButton(onClick = onRewind10) {
             Icon(Icons.Default.Replay10, contentDescription = "-10s", tint = Color.White)
@@ -67,7 +71,11 @@ fun BottomLeftPlayerControls(
             Icon(Icons.Default.Forward10, contentDescription = "+10s", tint = Color.White)
         }
         IconButton(onClick = onNext, enabled = hasNext) {
-            Icon(Icons.Default.SkipNext, contentDescription = stringRes("action_next_episode", "Next"), tint = Color.White)
+            Icon(
+                Icons.Default.SkipNext,
+                contentDescription = stringRes("action_next_episode", "Next"),
+                tint = Color.White,
+            )
         }
         OutlinedButton(onClick = onSkipIntro) {
             Icon(Icons.Default.FastForward, contentDescription = null, modifier = Modifier.size(16.dp))

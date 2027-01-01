@@ -560,4 +560,3 @@ fun BrowseScreen(
         }
     }
 }
-

@@ -129,7 +129,9 @@ internal fun SecuritySettingsPane(
                     onClick = {
                         when {
                             pin.length < 4 -> error = "Min 4 characters"
+
                             pin != confirm -> error = "Mismatch"
+
                             else -> {
                                 appState.setAppLockPin(pin)
                                 showSetPinDialog = false

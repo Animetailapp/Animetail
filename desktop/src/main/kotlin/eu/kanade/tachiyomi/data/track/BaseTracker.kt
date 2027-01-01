@@ -309,68 +309,108 @@ abstract class BaseTracker(
                         anilistUsername = username ?: e.anilistUsername,
                         anilistToken = secret ?: e.anilistToken,
                     )
+
                     TrackerIds.MY_ANIME_LIST -> e.copy(
                         malUsername = username ?: e.malUsername,
                         malAccessToken = secret ?: e.malAccessToken,
                     )
+
                     TrackerIds.KITSU -> e.copy(
                         kitsuUsername = username ?: e.kitsuUsername,
                         kitsuToken = secret ?: e.kitsuToken,
                     )
+
                     TrackerIds.SHIKIMORI -> e.copy(
                         shikimoriUsername = username ?: e.shikimoriUsername,
                         shikimoriToken = secret ?: e.shikimoriToken,
                     )
+
                     TrackerIds.BANGUMI -> e.copy(
                         bangumiUsername = username ?: e.bangumiUsername,
                         bangumiToken = secret ?: e.bangumiToken,
                     )
+
                     TrackerIds.MANGA_UPDATES -> e.copy(
                         mangaUpdatesUsername = username ?: e.mangaUpdatesUsername,
                         mangaUpdatesToken = secret ?: e.mangaUpdatesToken,
                     )
+
                     TrackerIds.SIMKL -> e.copy(
                         simklUsername = username ?: e.simklUsername,
                         simklToken = secret ?: e.simklToken,
                     )
+
                     TrackerIds.TRAKT -> e.copy(
                         traktUsername = username ?: e.traktUsername,
                         traktToken = secret ?: e.traktToken,
                     )
+
                     TrackerIds.HIKKA -> e.copy(
                         hikkaUsername = username ?: e.hikkaUsername,
                         hikkaToken = secret ?: e.hikkaToken,
                     )
+
                     TrackerIds.TMDB -> e.copy(
                         tmdbUsername = username ?: e.tmdbUsername,
                         tmdbApiKey = secret ?: e.tmdbApiKey,
                     )
+
                     TrackerIds.COMICK -> e.copy(
                         comickUsername = username ?: e.comickUsername,
                         comickToken = secret ?: e.comickToken,
                     )
+
                     TrackerIds.MANGA_BAKA -> e.copy(
                         mangaBakaUsername = username ?: e.mangaBakaUsername,
                         mangaBakaToken = secret ?: e.mangaBakaToken,
                     )
+
                     TrackerIds.KOMGA -> e.copy(
                         komgaUsername = username ?: e.komgaUsername,
-                        komgaUrl = if (secret != null && (secret.startsWith("http://") || secret.startsWith("https://"))) secret else e.komgaUrl,
-                        komgaPassword = if (secret != null && !secret.startsWith("http://") && !secret.startsWith("https://")) secret else e.komgaPassword,
+                        komgaUrl = if (secret != null &&
+                            (secret.startsWith("http://") || secret.startsWith("https://"))
+                        ) {
+                            secret
+                        } else {
+                            e.komgaUrl
+                        },
+                        komgaPassword = if (secret != null && !secret.startsWith("http://") &&
+                            !secret.startsWith("https://")
+                        ) {
+                            secret
+                        } else {
+                            e.komgaPassword
+                        },
                     )
+
                     TrackerIds.KAVITA -> e.copy(
                         kavitaUsername = username ?: e.kavitaUsername,
                         kavitaApiKey = secret ?: e.kavitaApiKey,
                     )
+
                     TrackerIds.SUWAYOMI -> e.copy(
                         suwayomiUsername = username ?: e.suwayomiUsername,
-                        suwayomiUrl = if (secret != null && (secret.startsWith("http://") || secret.startsWith("https://"))) secret else e.suwayomiUrl,
-                        suwayomiPassword = if (secret != null && !secret.startsWith("http://") && !secret.startsWith("https://")) secret else e.suwayomiPassword,
+                        suwayomiUrl = if (secret != null &&
+                            (secret.startsWith("http://") || secret.startsWith("https://"))
+                        ) {
+                            secret
+                        } else {
+                            e.suwayomiUrl
+                        },
+                        suwayomiPassword = if (secret != null && !secret.startsWith("http://") &&
+                            !secret.startsWith("https://")
+                        ) {
+                            secret
+                        } else {
+                            e.suwayomiPassword
+                        },
                     )
+
                     TrackerIds.JELLYFIN -> e.copy(
                         jellyfinUsername = username ?: e.jellyfinUsername,
                         jellyfinApiKey = secret ?: e.jellyfinApiKey,
                     )
+
                     else -> e
                 }
                 cur.copy(appExtra = nextExtra)
@@ -382,21 +422,42 @@ abstract class BaseTracker(
                 val e = cur.appExtra
                 val nextExtra = when (trackerId) {
                     TrackerIds.ANILIST -> e.copy(anilistToken = "", anilistUsername = "")
+
                     TrackerIds.MY_ANIME_LIST -> e.copy(malAccessToken = "", malRefreshToken = "", malUsername = "")
+
                     TrackerIds.KITSU -> e.copy(kitsuToken = "", kitsuUsername = "")
+
                     TrackerIds.SHIKIMORI -> e.copy(shikimoriToken = "", shikimoriUsername = "")
+
                     TrackerIds.BANGUMI -> e.copy(bangumiToken = "", bangumiUsername = "")
+
                     TrackerIds.MANGA_UPDATES -> e.copy(mangaUpdatesToken = "", mangaUpdatesUsername = "")
+
                     TrackerIds.SIMKL -> e.copy(simklToken = "", simklUsername = "")
+
                     TrackerIds.TRAKT -> e.copy(traktToken = "", traktUsername = "")
+
                     TrackerIds.HIKKA -> e.copy(hikkaToken = "", hikkaUsername = "")
+
                     TrackerIds.TMDB -> e.copy(tmdbApiKey = "", tmdbSessionId = "", tmdbUsername = "")
+
                     TrackerIds.COMICK -> e.copy(comickToken = "", comickUsername = "")
+
                     TrackerIds.MANGA_BAKA -> e.copy(mangaBakaToken = "", mangaBakaUsername = "")
+
                     TrackerIds.KOMGA -> e.copy(komgaUrl = "", komgaUsername = "", komgaPassword = "")
+
                     TrackerIds.KAVITA -> e.copy(kavitaUrl = "", kavitaApiKey = "", kavitaUsername = "")
+
                     TrackerIds.SUWAYOMI -> e.copy(suwayomiUrl = "", suwayomiUsername = "", suwayomiPassword = "")
-                    TrackerIds.JELLYFIN -> e.copy(jellyfinUrl = "", jellyfinApiKey = "", jellyfinUserId = "", jellyfinUsername = "")
+
+                    TrackerIds.JELLYFIN -> e.copy(
+                        jellyfinUrl = "",
+                        jellyfinApiKey = "",
+                        jellyfinUserId = "",
+                        jellyfinUsername = "",
+                    )
+
                     else -> e
                 }
                 cur.copy(appExtra = nextExtra)

@@ -147,7 +147,10 @@ class LocalTorrentHandlerTest {
             val enMsg = error!!.formattedMessage
             assertTrue(enMsg.isNotBlank())
             assertEquals(
-                LocaleManager.trOrDefault(AYMR.strings.torrserver_disabled.key, AYMR.strings.torrserver_disabled.defaultValue),
+                LocaleManager.trOrDefault(
+                    AYMR.strings.torrserver_disabled.key,
+                    AYMR.strings.torrserver_disabled.defaultValue,
+                ),
                 enMsg,
             )
 
@@ -155,7 +158,10 @@ class LocalTorrentHandlerTest {
             val esMsg = error.formattedMessage
             assertTrue(esMsg.isNotBlank())
             assertEquals(
-                LocaleManager.trOrDefault(AYMR.strings.torrserver_disabled.key, AYMR.strings.torrserver_disabled.defaultValue),
+                LocaleManager.trOrDefault(
+                    AYMR.strings.torrserver_disabled.key,
+                    AYMR.strings.torrserver_disabled.defaultValue,
+                ),
                 esMsg,
             )
         } finally {

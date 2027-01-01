@@ -2786,4 +2786,3 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
         )
     }
 }
-

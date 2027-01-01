@@ -26,9 +26,9 @@ import coil3.compose.AsyncImage
 import com.animetail.desktop.extensions.DesktopSourceDescriptor
 import com.animetail.desktop.i18n.LocalStrings
 import com.animetail.desktop.i18n.stringRes
-import eu.kanade.presentation.browse.SOURCE_BADGE_COLORS
 import com.animetail.desktop.ui.theme.SECONDARY_ALPHA
 import eu.kanade.presentation.browse.BaseBrowseItem
+import eu.kanade.presentation.browse.SOURCE_BADGE_COLORS
 import eu.kanade.presentation.browse.anime.formatLanguageGroupLabel
 import java.io.File
 import java.util.Locale

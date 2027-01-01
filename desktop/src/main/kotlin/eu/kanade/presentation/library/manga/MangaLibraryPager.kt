@@ -51,6 +51,7 @@ fun MangaLibraryPager(
             onMigrate = onMigrate,
             onRemoveFromLibrary = onRemoveFromLibrary,
         )
+
         LibraryDisplayMode.COMFORTABLE_GRID -> MangaLibraryComfortableGrid(
             groups = groups,
             showHeaders = showHeaders,
@@ -71,6 +72,7 @@ fun MangaLibraryPager(
             onMigrate = onMigrate,
             onRemoveFromLibrary = onRemoveFromLibrary,
         )
+
         else -> MangaLibraryCompactGrid(
             groups = groups,
             showHeaders = showHeaders,

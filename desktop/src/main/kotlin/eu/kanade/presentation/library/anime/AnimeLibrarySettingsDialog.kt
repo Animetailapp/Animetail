@@ -148,17 +148,17 @@ import com.animetail.desktop.ui.components.EmptyState
 import com.animetail.desktop.ui.components.ItemCoverBook
 import com.animetail.desktop.ui.components.SearchTopAppBar
 import com.animetail.desktop.ui.theme.active
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import java.util.Locale
-import kotlin.random.Random
-import kotlin.math.roundToInt
 import eu.kanade.presentation.library.DeleteLibraryEntryDialog
 import eu.kanade.presentation.library.components.BulkActionButton
 import eu.kanade.presentation.library.components.LibraryGroupHeader
 import eu.kanade.presentation.library.components.LibraryOverflowMenu
 import eu.kanade.presentation.library.components.NothingDueBanner
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import java.util.Locale
+import kotlin.math.roundToInt
+import kotlin.random.Random
 
 enum class TriState {
     OFF,
@@ -201,7 +201,6 @@ fun matchesTriState(state: TriState, value: Boolean): Boolean = when (state) {
     TriState.INCLUDE -> value
     TriState.EXCLUDE -> !value
 }
-
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -354,7 +353,10 @@ fun LibrarySettingsDialog(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                 ) {
                                     DialogCheckboxRow(
-                                        label = "${stringRes("categorized_display_settings", "Per-category settings")} ($selectedCategoryName)",
+                                        label = "${stringRes(
+                                            "categorized_display_settings",
+                                            "Per-category settings",
+                                        )} ($selectedCategoryName)",
                                         checked = usePerCategory,
                                     ) { enabled ->
                                         usePerCategory = enabled
@@ -362,7 +364,7 @@ fun LibrarySettingsDialog(
                                             onUpdateSettings { s ->
                                                 s.copy(
                                                     categorizedDisplaySettings =
-                                                        s.categorizedDisplaySettings - selectedCategoryId,
+                                                    s.categorizedDisplaySettings - selectedCategoryId,
                                                 )
                                             }
                                         }
@@ -412,16 +414,22 @@ fun LibrarySettingsDialog(
                                 val sortLabel = when {
                                     mode == LibrarySortMode.FETCH_DATE && mediaType == MediaType.MANGA ->
                                         stringRes("action_sort_chapter_fetch_date", mode.displayName)
+
                                     mode == LibrarySortMode.LAST_READ && mediaType == MediaType.ANIME ->
                                         stringRes("action_sort_last_seen", mode.displayName)
+
                                     mode == LibrarySortMode.LAST_UPDATE && mediaType == MediaType.ANIME ->
                                         stringRes("action_sort_last_anime_update", mode.displayName)
+
                                     mode == LibrarySortMode.UNREAD_COUNT && mediaType == MediaType.ANIME ->
                                         stringRes("action_sort_unseen_count", mode.displayName)
+
                                     mode == LibrarySortMode.TOTAL_COUNT && mediaType == MediaType.ANIME ->
                                         stringRes("action_sort_total_episodes", mode.displayName)
+
                                     mode == LibrarySortMode.LATEST_CHAPTER && mediaType == MediaType.ANIME ->
                                         stringRes("action_sort_latest_episode", mode.displayName)
+
                                     else -> mode.localizedLabel()
                                 }
                                 Row(
@@ -455,7 +463,10 @@ fun LibrarySettingsDialog(
                         2 -> {
                             if (selectedCategoryId != null && !selectedCategoryName.isNullOrBlank()) {
                                 DialogCheckboxRow(
-                                    label = "${stringRes("categorized_display_settings", "Per-category settings")} ($selectedCategoryName)",
+                                    label = "${stringRes(
+                                        "categorized_display_settings",
+                                        "Per-category settings",
+                                    )} ($selectedCategoryName)",
                                     checked = usePerCategory,
                                 ) { enabled ->
                                     usePerCategory = enabled
@@ -463,7 +474,7 @@ fun LibrarySettingsDialog(
                                         onUpdateSettings { s ->
                                             s.copy(
                                                 categorizedDisplaySettings =
-                                                    s.categorizedDisplaySettings - selectedCategoryId,
+                                                s.categorizedDisplaySettings - selectedCategoryId,
                                             )
                                         }
                                     }

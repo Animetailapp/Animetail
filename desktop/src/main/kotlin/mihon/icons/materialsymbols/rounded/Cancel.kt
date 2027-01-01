@@ -18,7 +18,7 @@ val MaterialSymbols.Rounded.Cancel: ImageVector
             defaultWidth = 24.dp,
             defaultHeight = 24.dp,
             viewportWidth = 960f,
-            viewportHeight = 960f
+            viewportHeight = 960f,
         ).apply {
             path(fill = SolidColor(Color.Black)) {
                 moveToRelative(480f, 536f)

@@ -61,6 +61,7 @@ class EpubReader(private val reader: ArchiveReader) : Closeable by reader {
                         val src = it.attr("src")
                         if (src.isNotBlank()) result.add(resolveZipPath(imageBasePath, src))
                     }
+
                     "image" -> {
                         val href = it.attr("xlink:href").ifBlank { it.attr("href") }
                         if (href.isNotBlank()) result.add(resolveZipPath(imageBasePath, href))

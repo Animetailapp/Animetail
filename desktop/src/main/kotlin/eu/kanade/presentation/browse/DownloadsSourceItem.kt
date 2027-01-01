@@ -214,4 +214,3 @@ fun DownloadsSourceItemRow(onClick: () -> Unit) {
         )
     }
 }
-

@@ -52,6 +52,7 @@ fun AnimeLibraryPager(
             onMigrate = onMigrate,
             onRemoveFromLibrary = onRemoveFromLibrary,
         )
+
         LibraryDisplayMode.COMFORTABLE_GRID -> AnimeLibraryComfortableGrid(
             groups = groups,
             showHeaders = showHeaders,
@@ -73,6 +74,7 @@ fun AnimeLibraryPager(
             onMigrate = onMigrate,
             onRemoveFromLibrary = onRemoveFromLibrary,
         )
+
         else -> AnimeLibraryCompactGrid(
             groups = groups,
             showHeaders = showHeaders,

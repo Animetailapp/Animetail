@@ -48,7 +48,10 @@ fun DownloadSelectionToolbar(
                 modifier = Modifier.weight(1f),
             )
             IconButton(onClick = onSelectAll) {
-                Icon(MaterialSymbols.Rounded.SelectAll, contentDescription = stringRes("action_select_all", "Select all"))
+                Icon(
+                    MaterialSymbols.Rounded.SelectAll,
+                    contentDescription = stringRes("action_select_all", "Select all"),
+                )
             }
             IconButton(onClick = onDeleteSelected) {
                 Icon(Icons.Default.Delete, contentDescription = stringRes("delete_downloaded", "Delete"))

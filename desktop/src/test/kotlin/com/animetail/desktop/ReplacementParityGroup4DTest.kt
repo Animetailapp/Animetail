@@ -186,7 +186,9 @@ class ReplacementParityGroup4DTest {
             announce = "https://tracker.example/announce",
             extraTrackers = listOf("udp://tracker2.example:6969/announce"),
         )
-        val helperSingle = TorrentHelpers.parseTorrentDetailsFromTorrentFileContent(ByteArrayInputStream(singleFileBytes))
+        val helperSingle = TorrentHelpers.parseTorrentDetailsFromTorrentFileContent(
+            ByteArrayInputStream(singleFileBytes),
+        )
         val desktopSingle = TorrentUtils.parseTorrentBytes(singleFileBytes)
 
         assertEquals(helperSingle.hash, desktopSingle.hash)
@@ -388,7 +390,10 @@ class ReplacementParityGroup4DTest {
             name = "Anime Store",
             badgeLabel = "AS",
             signingKey = "def456",
-            contact = NetworkAnimeExtensionStore.Contact(website = "https://anime.example", discord = "https://discord.gg/x"),
+            contact = NetworkAnimeExtensionStore.Contact(
+                website = "https://anime.example",
+                discord = "https://discord.gg/x",
+            ),
             extensionList = NetworkAnimeExtensionStore.ExtensionList(
                 extensions = listOf(
                     NetworkAnimeExtensionStore.Extension(
@@ -438,7 +443,9 @@ class ReplacementParityGroup4DTest {
         )
         var redirectedUrl: String? = null
         val bomPrefix = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte())
-        val redirectJson = bomPrefix + Json.encodeToString(NetworkLegacyExtensionRepo.serializer(), legacyRepo).toByteArray(Charsets.UTF_8)
+        val redirectJson =
+            bomPrefix +
+                Json.encodeToString(NetworkLegacyExtensionRepo.serializer(), legacyRepo).toByteArray(Charsets.UTF_8)
         val redirectResult = service.decodeIndexBytesForTest(
             rawBytes = redirectJson,
             url = "https://legacy.example/repo.json",

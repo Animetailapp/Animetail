@@ -51,7 +51,14 @@ object FetchTypeColumnAdapter : ColumnAdapter<FetchType, Long> {
 
 object CastColumnAdapter : ColumnAdapter<List<Credit>, String> {
     override fun decode(databaseValue: String): List<Credit> = runCatching {
-        if (databaseValue.isEmpty()) emptyList() else Json.decodeFromString(ListSerializer(Credit.serializer()), databaseValue)
+        if (databaseValue.isEmpty()) {
+            emptyList()
+        } else {
+            Json.decodeFromString(
+                ListSerializer(Credit.serializer()),
+                databaseValue,
+            )
+        }
     }.getOrDefault(emptyList())
 
     override fun encode(value: List<Credit>): String = runCatching {

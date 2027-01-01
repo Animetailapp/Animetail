@@ -15,11 +15,21 @@ data class BGMCollectionResponse(
     val subject: BGMSlimSubject? = null,
 ) {
     fun getStatus(): Long = when (type) {
-        1 -> 3L // PLAN_TO_READ
-        2 -> 5L // COMPLETED
-        3 -> 1L // READING
-        4 -> 4L // ON_HOLD
-        5 -> 6L // DROPPED
+        1 -> 3L
+
+        // PLAN_TO_READ
+        2 -> 5L
+
+        // COMPLETED
+        3 -> 1L
+
+        // READING
+        4 -> 4L
+
+        // ON_HOLD
+        5 -> 6L
+
+        // DROPPED
         else -> 7L // OTHER
     }
 }

@@ -246,4 +246,3 @@ fun PlayerPrefsDialog(appState: DesktopAppState, entry: MediaEntry, onDismiss: (
         },
     )
 }
-

@@ -48,7 +48,9 @@ object TorrentUtils {
             }
             TorrentInfo(
                 title = title,
-                files = listOf(TorrentFile(path = title, indexFile = 0, size = -1L, torrentHash = hash, trackers = trackers)),
+                files = listOf(
+                    TorrentFile(path = title, indexFile = 0, size = -1L, torrentHash = hash, trackers = trackers),
+                ),
                 hash = hash,
                 size = -1L,
                 trackers = trackers,

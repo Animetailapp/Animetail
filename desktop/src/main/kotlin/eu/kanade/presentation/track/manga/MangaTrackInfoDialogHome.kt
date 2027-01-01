@@ -109,9 +109,21 @@ fun MangaTrackInfoDialogHome(
                 supportsPrivate = item.supportsPrivateTracking,
                 onStatusClick = { onStatusClick(item) },
                 onProgressClick = { onChapterClick(item) },
-                onScoreClick = if (item.supportsScoring) { { onScoreClick(item) } } else null,
-                onStartDateClick = if (item.supportsReadingDates) { { onStartDateEdit(item) } } else null,
-                onEndDateClick = if (item.supportsReadingDates) { { onEndDateEdit(item) } } else null,
+                onScoreClick = if (item.supportsScoring) {
+                    { onScoreClick(item) }
+                } else {
+                    null
+                },
+                onStartDateClick = if (item.supportsReadingDates) {
+                    { onStartDateEdit(item) }
+                } else {
+                    null
+                },
+                onEndDateClick = if (item.supportsReadingDates) {
+                    { onEndDateEdit(item) }
+                } else {
+                    null
+                },
                 onNewSearch = { onNewSearch(item) },
                 onOpenInBrowser = { onOpenInBrowser(item) },
                 onRemoved = { onRemoved(item) },

@@ -23,7 +23,9 @@ fun Throwable.isVideoFailure(): Boolean = when (this) {
     is IncompleteVideoException,
     is StreamRelayException,
     -> true
+
     is FFmpegFailedException -> LOCAL_FFMPEG_ERRORS.none { reason.contains(it, ignoreCase = true) }
+
     else -> javaClass.simpleName == "HttpException"
 }
 

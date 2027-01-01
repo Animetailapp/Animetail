@@ -9,9 +9,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Audiotrack
 import androidx.compose.material.icons.outlined.Gesture
-import mihon.icons.materialsymbols.MaterialSymbols
-import mihon.icons.materialsymbols.rounded.Code
-import mihon.icons.materialsymbols.rounded.EditNote
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.PlayCircleOutline
 import androidx.compose.material.icons.outlined.Subtitles
@@ -24,16 +21,18 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.animetail.desktop.core.AppSettings
+import com.animetail.desktop.data.CustomButtonItem
 import com.animetail.desktop.i18n.stringRes
 import com.animetail.desktop.player.MpvConfigManager
 import com.animetail.desktop.ui.DesktopAppState
 import com.animetail.desktop.ui.DesktopRoute
 import eu.kanade.presentation.more.settings.PreferenceScreen
-import com.animetail.desktop.data.CustomButtonItem
 import eu.kanade.presentation.more.settings.screen.player.custombutton.CustomButtonEntry
 import eu.kanade.presentation.more.settings.screen.player.custombutton.PlayerSettingsCustomButtonScreen
 import eu.kanade.presentation.more.settings.screen.player.custombutton.PlayerSettingsCustomButtonScreenModel
@@ -43,10 +42,11 @@ import eu.kanade.presentation.more.settings.screen.player.editor.components.Edit
 import eu.kanade.presentation.more.settings.screen.player.editor.components.EditorDeleteFileDialog
 import eu.kanade.presentation.more.settings.screen.player.editor.components.EditorScreen
 import eu.kanade.presentation.more.settings.widget.TextPreferenceWidget
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Code
+import mihon.icons.materialsymbols.rounded.EditNote
 import tachiyomi.presentation.core.icons.CustomIcons
 import tachiyomi.presentation.core.icons.Magnet
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 
 internal enum class PlayerSettingsSection(
     val titleKey: String,
@@ -177,30 +177,35 @@ internal fun PlayerSettingsDetailPane(
                     modifier = Modifier.weight(1f),
                 )
             }
+
             PlayerSettingsSection.GESTURES -> {
                 PreferenceScreen(
                     items = playerSettingsGesturesItems(appState, settings),
                     modifier = Modifier.weight(1f),
                 )
             }
+
             PlayerSettingsSection.DECODER -> {
                 PreferenceScreen(
                     items = playerSettingsDecoderItems(appState, settings),
                     modifier = Modifier.weight(1f),
                 )
             }
+
             PlayerSettingsSection.SUBTITLE -> {
                 PreferenceScreen(
                     items = playerSettingsSubtitleItems(appState, settings),
                     modifier = Modifier.weight(1f),
                 )
             }
+
             PlayerSettingsSection.AUDIO -> {
                 PreferenceScreen(
                     items = playerSettingsAudioItems(appState, settings),
                     modifier = Modifier.weight(1f),
                 )
             }
+
             PlayerSettingsSection.CUSTOM_BUTTON -> {
                 val vm = remember(appState) {
                     val initial = appState.sqlDelight.getCustomButtons().map { btn ->
@@ -243,6 +248,7 @@ internal fun PlayerSettingsDetailPane(
                     navigateUp = onBack,
                 )
             }
+
             PlayerSettingsSection.EDITOR -> {
                 val configDir = remember(appState.paths.rootDir) {
                     MpvConfigManager.mpvConfigDir(appState.paths.rootDir)
@@ -282,12 +288,14 @@ internal fun PlayerSettingsDetailPane(
                     )
                 }
             }
+
             PlayerSettingsSection.TORRENTS -> {
                 PreferenceScreen(
                     items = playerSettingsTorrentItems(appState, settings),
                     modifier = Modifier.weight(1f),
                 )
             }
+
             PlayerSettingsSection.ADVANCED -> {
                 PreferenceScreen(
                     items = playerSettingsAdvancedItems(appState, settings),

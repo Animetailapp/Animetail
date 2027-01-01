@@ -479,4 +479,3 @@ fun AddFeedItemDialog(
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringRes("action_cancel", "Cancel")) } },
     )
 }
-

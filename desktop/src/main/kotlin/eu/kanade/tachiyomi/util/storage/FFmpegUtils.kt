@@ -12,11 +12,21 @@ fun String.toFFmpegString(@Suppress("UNUSED_PARAMETER") context: Context? = null
     return File(this).absolutePath.replace("\"", "\\\"")
 }
 
-fun URI.toFFmpegString(@Suppress("UNUSED_PARAMETER") context: Context? = null, @Suppress("UNUSED_PARAMETER") mode: String = "rw"): String {
+fun URI.toFFmpegString(
+    @Suppress(
+        "UNUSED_PARAMETER",
+    ) context: Context? = null,
+    @Suppress("UNUSED_PARAMETER") mode: String = "rw",
+): String {
     val resolved = if (scheme == "file") File(this).absolutePath else toString()
     return resolved.replace("\"", "\\\"")
 }
 
-fun UniFile.toFFmpegString(@Suppress("UNUSED_PARAMETER") context: Context? = null, @Suppress("UNUSED_PARAMETER") mode: String = "rw"): String {
+fun UniFile.toFFmpegString(
+    @Suppress(
+        "UNUSED_PARAMETER",
+    ) context: Context? = null,
+    @Suppress("UNUSED_PARAMETER") mode: String = "rw",
+): String {
     return filePath.replace("\"", "\\\"")
 }

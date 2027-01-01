@@ -137,9 +137,6 @@ import eu.kanade.presentation.more.computeFolderBytes
 import eu.kanade.presentation.more.copyTextToClipboard
 import eu.kanade.presentation.more.formatBytes
 import eu.kanade.presentation.more.formatWatchDuration
-import java.awt.Toolkit
-import java.awt.datatransfer.StringSelection
-import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -154,6 +151,9 @@ import mihon.feature.migration.list.models.MigratingAnime
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Deselect
 import mihon.icons.materialsymbols.rounded.Numbers
+import java.awt.Toolkit
+import java.awt.datatransfer.StringSelection
+import java.util.Locale
 
 @Composable
 fun AnimeMigrationListScreen(

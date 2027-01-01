@@ -42,7 +42,10 @@ fun PlaybackSpeedSheetContent(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                "${stringRes("player_sheets_speed_slider_label", "Speed")}: ${String.format(Locale.US, "%.2f", speed)}x",
+                "${stringRes(
+                    "player_sheets_speed_slider_label",
+                    "Speed",
+                )}: ${String.format(Locale.US, "%.2f", speed)}x",
                 color = MaterialTheme.colorScheme.onSurface,
                 fontWeight = FontWeight.Bold,
             )

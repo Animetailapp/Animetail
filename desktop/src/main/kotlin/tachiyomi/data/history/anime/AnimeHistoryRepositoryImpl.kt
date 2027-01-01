@@ -20,7 +20,10 @@ class AnimeHistoryRepositoryImpl(
         sqlDelight.changes.map {
             val q = query.trim()
             val historyItems = sqlDelight.getHistory(MediaType.ANIME, limit = 500, extrasStore = extrasStore)
-                .filter { q.isEmpty() || it.entryTitle.contains(q, ignoreCase = true) || it.itemName.contains(q, ignoreCase = true) }
+                .filter {
+                    q.isEmpty() || it.entryTitle.contains(q, ignoreCase = true) ||
+                        it.itemName.contains(q, ignoreCase = true)
+                }
             val animesById = sqlDelight.getAllAnimeRows().associateBy { it._id }
             val epsByAnime = sqlDelight.getEpisodesByAnimeIds(historyItems.map { it.entryId }.distinct())
             historyItems.map { item ->

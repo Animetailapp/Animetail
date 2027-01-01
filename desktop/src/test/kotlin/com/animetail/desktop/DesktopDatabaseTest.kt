@@ -7,13 +7,13 @@ import com.animetail.desktop.data.CustomButtonItem
 import com.animetail.desktop.data.DesktopExtrasStore
 import com.animetail.desktop.data.EntryExtrasRecord
 import com.animetail.desktop.data.EpisodeItem
-import com.animetail.desktop.data.getChapterItems
-import com.animetail.desktop.data.getEpisodeItems
 import com.animetail.desktop.data.ExtensionRepo
 import com.animetail.desktop.data.MediaEntry
 import com.animetail.desktop.data.MediaType
 import com.animetail.desktop.data.TrackItem
 import com.animetail.desktop.data.TrackerIds
+import com.animetail.desktop.data.getChapterItems
+import com.animetail.desktop.data.getEpisodeItems
 import com.animetail.desktop.ui.DesktopAppState
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
@@ -214,8 +214,20 @@ class DesktopDatabaseTest {
                 db.upsertEpisodesByAnimeId(
                     animeId,
                     listOf(
-                        EpisodeItem(animeId = animeId, url = "/e1", name = "Ep 1", episodeNumber = 1.0, dateFetch = 1000L),
-                        EpisodeItem(animeId = animeId, url = "/e2", name = "Ep 2", episodeNumber = 2.0, dateFetch = 5000L),
+                        EpisodeItem(
+                            animeId = animeId,
+                            url = "/e1",
+                            name = "Ep 1",
+                            episodeNumber = 1.0,
+                            dateFetch = 1000L,
+                        ),
+                        EpisodeItem(
+                            animeId = animeId,
+                            url = "/e2",
+                            name = "Ep 2",
+                            episodeNumber = 2.0,
+                            dateFetch = 5000L,
+                        ),
                     ),
                 )
                 extras.upsertEntryExtras(
@@ -311,10 +323,22 @@ class DesktopDatabaseTest {
                 db.getSecretCategoryIds(MediaType.ANIME) shouldBe emptySet()
 
                 val parentId = db.upsertEntry(
-                    MediaEntry(mediaType = MediaType.ANIME, sourceId = 1L, url = "/p", title = "Parent", favorite = true),
+                    MediaEntry(
+                        mediaType = MediaType.ANIME,
+                        sourceId = 1L,
+                        url = "/p",
+                        title = "Parent",
+                        favorite = true,
+                    ),
                 )
                 val childId = db.upsertEntry(
-                    MediaEntry(mediaType = MediaType.ANIME, sourceId = 1L, url = "/c", title = "Child", favorite = true),
+                    MediaEntry(
+                        mediaType = MediaType.ANIME,
+                        sourceId = 1L,
+                        url = "/c",
+                        title = "Child",
+                        favorite = true,
+                    ),
                 )
                 db.updateEntryUpdateStrategy(MediaType.ANIME, 1L, "/p", 1)
                 db.getEntryUpdateStrategies(MediaType.ANIME) shouldBe mapOf(parentId to 1)
@@ -336,9 +360,17 @@ class DesktopDatabaseTest {
 
     @Test
     fun `chapter and episode recognition match android behavior`() {
-        ChapterRecognition.parseChapterNumber("Mokushiroku Alice", "Mokushiroku Alice Vol.1 Ch. 4: Misrepresentation") shouldBe 4.0
+        ChapterRecognition.parseChapterNumber(
+            "Mokushiroku Alice",
+            "Mokushiroku Alice Vol.1 Ch. 4: Misrepresentation",
+        ) shouldBe
+            4.0
         ChapterRecognition.parseChapterNumber("Bleach", "Bleach 567: Down With Snowwhite") shouldBe 567.0
-        ChapterRecognition.parseChapterNumber("Prison School", "Prison School 12 v.1 vol004 version1243 volume64") shouldBe 12.0
+        ChapterRecognition.parseChapterNumber(
+            "Prison School",
+            "Prison School 12 v.1 vol004 version1243 volume64",
+        ) shouldBe
+            12.0
         ChapterRecognition.parseChapterNumber("One Piece", "One Piece 12 special") shouldBe 12.97
         ChapterRecognition.parseChapterNumber("One Piece", "One Piece 12 omake") shouldBe 12.98
         ChapterRecognition.parseChapterNumber("One Piece", "One Piece 12 extra") shouldBe 12.99

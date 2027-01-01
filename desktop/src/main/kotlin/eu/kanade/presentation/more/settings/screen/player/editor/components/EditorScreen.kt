@@ -63,6 +63,7 @@ fun EditorScreen(
     ) { contentPadding ->
         when (state) {
             PlayerEditorScreenState.Loading -> LoadingScreen(modifier = Modifier.padding(contentPadding))
+
             is PlayerEditorScreenState.Success -> {
                 val filtered = state.files.filter { it.type == state.selectedType }
                 if (filtered.isEmpty()) {

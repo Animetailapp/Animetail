@@ -587,4 +587,3 @@ fun GlobalSearchCard(
         )
     }
 }
-

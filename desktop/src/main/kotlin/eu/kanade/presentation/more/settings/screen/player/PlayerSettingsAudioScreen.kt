@@ -54,7 +54,10 @@ internal fun playerSettingsAudioItems(
             title = stringRes("pref_player_audio_default_language", "Default audio language"),
             subtitleProvider = { value, entries ->
                 val lbl = entries[value] ?: value.ifBlank { stringRes("label_default", "Default") }
-                "$lbl\n${stringRes("pref_player_audio_default_language_summary", "Preferred default track when available")}"
+                "$lbl\n${stringRes(
+                    "pref_player_audio_default_language_summary",
+                    "Preferred default track when available",
+                )}"
             },
             onValueChanged = { v ->
                 appState.settingsStore.update {

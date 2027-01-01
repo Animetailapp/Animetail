@@ -64,8 +64,11 @@ import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.VerticalAlignTop
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.outlined.CollectionsBookmark
+import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.LocalLibrary
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.SyncProblem
+import androidx.compose.material.icons.outlined.VideoSettings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -139,6 +142,13 @@ import com.animetail.desktop.ui.components.TextPreferenceWidget
 import com.animetail.desktop.ui.components.formatRelativeDateTime
 import eu.kanade.tachiyomi.core.common.Constants
 import eu.kanade.tachiyomi.ui.more.DownloadQueueState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 import mihon.feature.support.SupportUsScreen
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.Help
@@ -151,22 +161,11 @@ import mihon.icons.materialsymbols.rounded.QueryStats
 import mihon.icons.materialsymbols.rounded.Settings
 import mihon.icons.materialsymbols.rounded.Storage
 import mihon.icons.materialsymbols.rounded.VolunteerActivism
-import androidx.compose.material.icons.outlined.Link
-import androidx.compose.material.icons.outlined.SyncProblem
-import androidx.compose.material.icons.outlined.VideoSettings
 import java.awt.Desktop
-import java.net.URI
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
-import kotlinx.coroutines.withContext
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
+import java.net.URI
 import java.util.Locale
-
 
 private val IncognitoGlassesIcon: ImageVector by lazy {
     ImageVector.Builder(
@@ -255,7 +254,10 @@ fun MoreScreen(
                         if (pending == 0) {
                             stringRes("paused", "Paused")
                         } else {
-                            "${stringRes("paused", "Paused")} • ${pluralRes("download_queue_summary", pending, pending)}"
+                            "${stringRes(
+                                "paused",
+                                "Paused",
+                            )} • ${pluralRes("download_queue_summary", pending, pending)}"
                         }
                     }
 
@@ -325,7 +327,9 @@ fun MoreScreen(
                     icon = MaterialSymbols.AutoMirroredRounded.Help,
                     onClick = {
                         runCatching {
-                            if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
+                            if (Desktop.isDesktopSupported() &&
+                                Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)
+                            ) {
                                 Desktop.getDesktop().browse(URI(Constants.URL_HELP))
                             }
                         }

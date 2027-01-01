@@ -3,7 +3,6 @@ package tachiyomi.data.items.episode
 import com.animetail.desktop.data.AndroidSqlDelightStore
 import com.animetail.desktop.data.DesktopExtrasStore
 import com.animetail.desktop.data.EpisodeItem
-import dataanime.Episodes as DbEpisode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import mihon.domain.upcoming.model.Release
@@ -11,6 +10,7 @@ import tachiyomi.data.items.episode.EpisodeSanitizer.sanitize
 import tachiyomi.domain.items.episode.model.Episode
 import tachiyomi.domain.items.episode.model.EpisodeUpdate
 import tachiyomi.domain.items.episode.repository.EpisodeRepository
+import dataanime.Episodes as DbEpisode
 
 class EpisodeRepositoryImpl(
     private val sqlDelight: AndroidSqlDelightStore,

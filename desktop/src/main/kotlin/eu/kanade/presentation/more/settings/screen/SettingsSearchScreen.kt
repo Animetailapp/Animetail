@@ -1,9 +1,6 @@
 package eu.kanade.presentation.more.settings.screen
 
 import androidx.compose.animation.animateColorAsState
-import mihon.icons.simpleicons.Discord
-import mihon.icons.simpleicons.Github
-import mihon.icons.simpleicons.SimpleIcons
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -168,46 +165,47 @@ import com.animetail.desktop.ui.components.pickDirectoryAsync
 import com.animetail.desktop.ui.components.pickFileAsync
 import com.animetail.desktop.ui.theme.palerSurface
 import com.animetail.desktop.ui.theme.resolveColorScheme
+import eu.kanade.presentation.more.settings.screen.AdvancedSettingsPane
+import eu.kanade.presentation.more.settings.screen.AppearanceSettingsPane
+import eu.kanade.presentation.more.settings.screen.BackupCheckRow
+import eu.kanade.presentation.more.settings.screen.BrowseSettingsPane
+import eu.kanade.presentation.more.settings.screen.CategoryIncludeExcludeDialog
+import eu.kanade.presentation.more.settings.screen.ConnectionsSettingsPane
+import eu.kanade.presentation.more.settings.screen.DataSettingsPane
+import eu.kanade.presentation.more.settings.screen.DownloadsSettingsPane
+import eu.kanade.presentation.more.settings.screen.HighlightableSection
+import eu.kanade.presentation.more.settings.screen.LibrarySettingsPane
+import eu.kanade.presentation.more.settings.screen.ReaderSettingsPane
+import eu.kanade.presentation.more.settings.screen.SecuritySettingsPane
+import eu.kanade.presentation.more.settings.screen.SettingsCategory
+import eu.kanade.presentation.more.settings.screen.SettingsGroupBlock
+import eu.kanade.presentation.more.settings.screen.SettingsSearchEntry
+import eu.kanade.presentation.more.settings.screen.TrackersSettingsPane
+import eu.kanade.presentation.more.settings.screen.about.AboutSettingsPane
+import eu.kanade.presentation.more.settings.screen.advanced.ClearDatabaseDialog
+import eu.kanade.presentation.more.settings.screen.appearance.AppLanguagePickerDialog
+import eu.kanade.presentation.more.settings.screen.appearance.CustomThemeColorPickerDialog
+import eu.kanade.presentation.more.settings.screen.buildSettingsSearchIndex
+import eu.kanade.presentation.more.settings.screen.debug.BackupSchemaViewerDialog
+import eu.kanade.presentation.more.settings.screen.debug.WorkerInfoDialog
+import eu.kanade.presentation.more.settings.screen.debug.WorkerStatusCard
+import eu.kanade.presentation.more.settings.screen.debug.buildDebugInfoText
+import eu.kanade.presentation.more.settings.screen.formatBytes
+import eu.kanade.presentation.more.settings.screen.formatCategoryFilterSummary
+import eu.kanade.presentation.more.settings.screen.player.custombuttons.CustomButtonsManagerDialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import mihon.icons.simpleicons.Discord
+import mihon.icons.simpleicons.Github
+import mihon.icons.simpleicons.SimpleIcons
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
 import java.io.File
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
-
-
-import eu.kanade.presentation.more.settings.screen.HighlightableSection
-import eu.kanade.presentation.more.settings.screen.SettingsCategory
-import eu.kanade.presentation.more.settings.screen.SettingsGroupBlock
-import eu.kanade.presentation.more.settings.screen.formatBytes
-import eu.kanade.presentation.more.settings.screen.buildSettingsSearchIndex
-import eu.kanade.presentation.more.settings.screen.SettingsSearchEntry
-import eu.kanade.presentation.more.settings.screen.AppearanceSettingsPane
-import eu.kanade.presentation.more.settings.screen.appearance.AppLanguagePickerDialog
-import eu.kanade.presentation.more.settings.screen.appearance.CustomThemeColorPickerDialog
-import eu.kanade.presentation.more.settings.screen.LibrarySettingsPane
-import eu.kanade.presentation.more.settings.screen.formatCategoryFilterSummary
-import eu.kanade.presentation.more.settings.screen.CategoryIncludeExcludeDialog
-import eu.kanade.presentation.more.settings.screen.player.custombuttons.CustomButtonsManagerDialog
-import eu.kanade.presentation.more.settings.screen.ReaderSettingsPane
-import eu.kanade.presentation.more.settings.screen.DownloadsSettingsPane
-import eu.kanade.presentation.more.settings.screen.TrackersSettingsPane
-import eu.kanade.presentation.more.settings.screen.ConnectionsSettingsPane
-import eu.kanade.presentation.more.settings.screen.BrowseSettingsPane
-import eu.kanade.presentation.more.settings.screen.DataSettingsPane
-import eu.kanade.presentation.more.settings.screen.BackupCheckRow
-import eu.kanade.presentation.more.settings.screen.debug.BackupSchemaViewerDialog
-import eu.kanade.presentation.more.settings.screen.SecuritySettingsPane
-import eu.kanade.presentation.more.settings.screen.AdvancedSettingsPane
-import eu.kanade.presentation.more.settings.screen.advanced.ClearDatabaseDialog
-import eu.kanade.presentation.more.settings.screen.about.AboutSettingsPane
-import eu.kanade.presentation.more.settings.screen.debug.buildDebugInfoText
-import eu.kanade.presentation.more.settings.screen.debug.WorkerInfoDialog
-import eu.kanade.presentation.more.settings.screen.debug.WorkerStatusCard
 
 internal data class SettingsSearchEntry(
     val key: String,
@@ -229,8 +227,6 @@ internal val CUSTOM_COLOR_PRESETS = listOf(
     0xFFFF6D00L,
     0xFFEC407AL,
 )
-
-
 
 internal fun buildSettingsSearchIndex(strings: DesktopStrings): List<SettingsSearchEntry> {
     fun s(key: String, fallback: String) = strings.getOrDefault(key, fallback)
@@ -265,62 +261,276 @@ internal fun buildSettingsSearchIndex(strings: DesktopStrings): List<SettingsSea
         e("theme_mode", SettingsCategory.APPEARANCE, s("pref_app_theme", "App theme"), themeGrp, "dark light system"),
         e("amoled", SettingsCategory.APPEARANCE, s("pref_dark_theme_pure_black", "Pure black"), themeGrp, "amoled"),
         e("custom_color", SettingsCategory.APPEARANCE, s("pref_custom_color", "Custom color"), themeGrp, "hex rgb hsv"),
-        e("cover_theme", SettingsCategory.APPEARANCE, s("pref_theme_cover_based", "Cover theme"), themeGrp, "dynamic panorama overflow merge search filters"),
-        e("app_language", SettingsCategory.APPEARANCE, s("pref_app_language", "App language"), displayGrp, "locale rtl"),
-        e("date_format", SettingsCategory.APPEARANCE, s("pref_date_format", "Date format"), displayGrp, "date time 12h 24h"),
+        e(
+            "cover_theme",
+            SettingsCategory.APPEARANCE,
+            s("pref_theme_cover_based", "Cover theme"),
+            themeGrp,
+            "dynamic panorama overflow merge search filters",
+        ),
+        e(
+            "app_language",
+            SettingsCategory.APPEARANCE,
+            s("pref_app_language", "App language"),
+            displayGrp,
+            "locale rtl",
+        ),
+        e(
+            "date_format",
+            SettingsCategory.APPEARANCE,
+            s("pref_date_format", "Date format"),
+            displayGrp,
+            "date time 12h 24h",
+        ),
         e("relative_time", SettingsCategory.APPEARANCE, s("pref_relative_format", "Relative"), displayGrp, "today"),
-        e("nav_tabs", SettingsCategory.APPEARANCE, s("pref_show_home_tab", "Navigation"), displayGrp, "home updates labels"),
-        e("nav_tabs", SettingsCategory.APPEARANCE, s("desktop_minimize_to_tray", "Minimize to tray"), displayGrp, "tray exit"),
+        e(
+            "nav_tabs",
+            SettingsCategory.APPEARANCE,
+            s("pref_show_home_tab", "Navigation"),
+            displayGrp,
+            "home updates labels",
+        ),
+        e(
+            "nav_tabs",
+            SettingsCategory.APPEARANCE,
+            s("desktop_minimize_to_tray", "Minimize to tray"),
+            displayGrp,
+            "tray exit",
+        ),
         // Library
-        e("lib_display", SettingsCategory.LIBRARY, s("action_display_mode", "Display mode"), displayGrp, "grid list categorized"),
-        e("lib_display", SettingsCategory.LIBRARY, s("desktop_group_by", "Group by"), displayGrp, "group category source swipe"),
-        e("lib_categories", SettingsCategory.LIBRARY, s("categories", "Categories"), s("categories", "Cat"), "default secret"),
-        e("lib_updates", SettingsCategory.LIBRARY, s("pref_library_update_interval", "Updates"), displayGrp, "auto badge banner seasons duplicate"),
-        e("lib_updates", SettingsCategory.LIBRARY, s("desktop_smart_airing_updates", "Smart airing updates"), displayGrp, "airing interval ongoing"),
-        e("lib_badges", SettingsCategory.LIBRARY, s("action_display_download_badge", "Badges"), displayGrp, "unread local"),
+        e(
+            "lib_display",
+            SettingsCategory.LIBRARY,
+            s("action_display_mode", "Display mode"),
+            displayGrp,
+            "grid list categorized",
+        ),
+        e(
+            "lib_display",
+            SettingsCategory.LIBRARY,
+            s("desktop_group_by", "Group by"),
+            displayGrp,
+            "group category source swipe",
+        ),
+        e(
+            "lib_categories",
+            SettingsCategory.LIBRARY,
+            s("categories", "Categories"),
+            s("categories", "Cat"),
+            "default secret",
+        ),
+        e(
+            "lib_updates",
+            SettingsCategory.LIBRARY,
+            s("pref_library_update_interval", "Updates"),
+            displayGrp,
+            "auto badge banner seasons duplicate",
+        ),
+        e(
+            "lib_updates",
+            SettingsCategory.LIBRARY,
+            s("desktop_smart_airing_updates", "Smart airing updates"),
+            displayGrp,
+            "airing interval ongoing",
+        ),
+        e(
+            "lib_badges",
+            SettingsCategory.LIBRARY,
+            s("action_display_download_badge", "Badges"),
+            displayGrp,
+            "unread local",
+        ),
         // Player
-        e("player_decoder", SettingsCategory.PLAYER, s("desktop_player_hwdec", "Decoder"), "libmpv", "hwdec gpu deband yuv420p cache"),
-        e("player_decoder", SettingsCategory.PLAYER, s("pref_deinterlace", "Deinterlace"), "libmpv", "deinterlace interpolation"),
-        e("player_decoder", SettingsCategory.PLAYER, s("desktop_clear_hoster_cache", "Clear hoster cache"), "libmpv", "hoster cache switching failure empty"),
-        e("player_aniskip", SettingsCategory.PLAYER, "AniSkip", playerGrp, "opening ending recap skip intro autoplay volume track media double tap"),
-        e("player_cast", SettingsCategory.PLAYER, s("desktop_always_play_cast", "Always play on cast"), playerGrp, "cast dlna speed queue av1"),
-        e("player_subs", SettingsCategory.PLAYER, s("desktop_subtitles", "Subtitles & audio"), playerGrp, "sub font ass pitch volume whitelist blacklist"),
-        e("player_mpv_conf", SettingsCategory.PLAYER, s("desktop_mpv_config_editor", "mpv.conf & input.conf"), playerGrp, "external custom buttons lua user files"),
-        e("player_torrent", SettingsCategory.PLAYER, s("pref_player_torrents_enable", "TorrServer"), torrentGrp, "torrent magnet port cache preload proxy trackers"),
+        e(
+            "player_decoder",
+            SettingsCategory.PLAYER,
+            s("desktop_player_hwdec", "Decoder"),
+            "libmpv",
+            "hwdec gpu deband yuv420p cache",
+        ),
+        e(
+            "player_decoder",
+            SettingsCategory.PLAYER,
+            s("pref_deinterlace", "Deinterlace"),
+            "libmpv",
+            "deinterlace interpolation",
+        ),
+        e(
+            "player_decoder",
+            SettingsCategory.PLAYER,
+            s("desktop_clear_hoster_cache", "Clear hoster cache"),
+            "libmpv",
+            "hoster cache switching failure empty",
+        ),
+        e(
+            "player_aniskip",
+            SettingsCategory.PLAYER,
+            "AniSkip",
+            playerGrp,
+            "opening ending recap skip intro autoplay volume track media double tap",
+        ),
+        e(
+            "player_cast",
+            SettingsCategory.PLAYER,
+            s("desktop_always_play_cast", "Always play on cast"),
+            playerGrp,
+            "cast dlna speed queue av1",
+        ),
+        e(
+            "player_subs",
+            SettingsCategory.PLAYER,
+            s("desktop_subtitles", "Subtitles & audio"),
+            playerGrp,
+            "sub font ass pitch volume whitelist blacklist",
+        ),
+        e(
+            "player_mpv_conf",
+            SettingsCategory.PLAYER,
+            s("desktop_mpv_config_editor", "mpv.conf & input.conf"),
+            playerGrp,
+            "external custom buttons lua user files",
+        ),
+        e(
+            "player_torrent",
+            SettingsCategory.PLAYER,
+            s("pref_player_torrents_enable", "TorrServer"),
+            torrentGrp,
+            "torrent magnet port cache preload proxy trackers",
+        ),
         // Reader
-        e("reader_mode", SettingsCategory.READER, s("pref_viewer_type", "Reading mode"), readerGrp, "webtoon ltr rtl zoom margin layout"),
-        e("reader_tap_zones", SettingsCategory.READER, s("desktop_tap_zone_mode", "Tap zones"), readerGrp, "scroll invert double tap navigator"),
-        e("reader_filters", SettingsCategory.READER, s("pref_custom_color_filter", "Filters"), readerGrp, "brightness split tall"),
+        e(
+            "reader_mode",
+            SettingsCategory.READER,
+            s("pref_viewer_type", "Reading mode"),
+            readerGrp,
+            "webtoon ltr rtl zoom margin layout",
+        ),
+        e(
+            "reader_tap_zones",
+            SettingsCategory.READER,
+            s("desktop_tap_zone_mode", "Tap zones"),
+            readerGrp,
+            "scroll invert double tap navigator",
+        ),
+        e(
+            "reader_filters",
+            SettingsCategory.READER,
+            s("pref_custom_color_filter", "Filters"),
+            readerGrp,
+            "brightness split tall",
+        ),
         // Downloads
-        e("dl_location", SettingsCategory.DOWNLOADS, s("pref_storage_location", "Downloads"), dlGrp, "cbz local slots ahead speed limit hash filler exclude unseen unread external"),
+        e(
+            "dl_location",
+            SettingsCategory.DOWNLOADS,
+            s("pref_storage_location", "Downloads"),
+            dlGrp,
+            "cbz local slots ahead speed limit hash filler exclude unseen unread external",
+        ),
         // Trackers
-        e("trackers_sync", SettingsCategory.TRACKERS, s("pref_category_tracking", "Trackers"), trackGrp, "anilist mal kitsu tmdb komga kavita jellyfin"),
+        e(
+            "trackers_sync",
+            SettingsCategory.TRACKERS,
+            s("pref_category_tracking", "Trackers"),
+            trackGrp,
+            "anilist mal kitsu tmdb komga kavita jellyfin",
+        ),
         // Connections
-        e("discord_rpc", SettingsCategory.CONNECTIONS, discordGrp, discordGrp, "discord rpc presence buttons timestamps"),
-        e("discord_accounts", SettingsCategory.CONNECTIONS, s("desktop_discord_accounts", "Discord accounts"), discordGrp, "account profile switch"),
+        e(
+            "discord_rpc",
+            SettingsCategory.CONNECTIONS,
+            discordGrp,
+            discordGrp,
+            "discord rpc presence buttons timestamps",
+        ),
+        e(
+            "discord_accounts",
+            SettingsCategory.CONNECTIONS,
+            s("desktop_discord_accounts", "Discord accounts"),
+            discordGrp,
+            "account profile switch",
+        ),
         // Browse
-        e("browse_ext", SettingsCategory.BROWSE, s("label_extensions", "Extensions"), browseGrp, "nsfw pinned repos feed filtering navigation hide library content warnings"),
+        e(
+            "browse_ext",
+            SettingsCategory.BROWSE,
+            s("label_extensions", "Extensions"),
+            browseGrp,
+            "nsfw pinned repos feed filtering navigation hide library content warnings",
+        ),
         // Data & Storage
         e("data_backup", SettingsCategory.DATA, s("label_backup", "Backup and restore"), backupGrp, "tachibk csv"),
         e("data_schema", SettingsCategory.DATA, s("desktop_backup_schema", "Backup schema"), backupGrp, "protobuf"),
         e("data_autobackup", SettingsCategory.DATA, s("pref_backup_interval", "Auto backup"), backupGrp, "interval"),
         e("data_syncyomi", SettingsCategory.DATA, "SyncYomi", syncGrp, "sync host api key trigger device gdrive"),
-        e("data_sync_triggers", SettingsCategory.DATA, s("pref_sync_options", "Sync trigger options"), syncGrp, "start resume backup"),
-        e("data_storage", SettingsCategory.DATA, s("label_storage", "Storage"), storageGrp, "disk space downloads reindex covers"),
+        e(
+            "data_sync_triggers",
+            SettingsCategory.DATA,
+            s("pref_sync_options", "Sync trigger options"),
+            syncGrp,
+            "start resume backup",
+        ),
+        e(
+            "data_storage",
+            SettingsCategory.DATA,
+            s("label_storage", "Storage"),
+            storageGrp,
+            "disk space downloads reindex covers",
+        ),
         // Security
-        e("sec_pin", SettingsCategory.SECURITY, s("lock_with_biometrics", "App lock (PIN)"), secGrp, "pin password notification"),
+        e(
+            "sec_pin",
+            SettingsCategory.SECURITY,
+            s("lock_with_biometrics", "App lock (PIN)"),
+            secGrp,
+            "pin password notification",
+        ),
         e("sec_privacy", SettingsCategory.SECURITY, s("pref_incognito_mode", "Incognito"), secGrp, "secret hidden"),
         // Advanced
-        e("adv_cookies", SettingsCategory.ADVANCED, s("desktop_clear_cookies", "Clear cookies"), dataGrp, "cookies webview"),
-        e("adv_cache", SettingsCategory.ADVANCED, s("pref_clear_chapter_cache", "Clear cache"), dataGrp, "cache dex auto"),
-        e("adv_clear_db", SettingsCategory.ADVANCED, s("pref_clear_anime_database", "Clear database"), dataGrp, "database anime manga reset viewer"),
-        e("adv_logs", SettingsCategory.ADVANCED, s("desktop_log_viewer", "Log viewer"), diagGrp, "crash debug worker verbose redact"),
-        e("adv_network", SettingsCategory.ADVANCED, s("pref_dns_over_https", "DoH & Network"), netGrp, "flaresolverr user agent custom bootstrap"),
-        e("adv_datasaver", SettingsCategory.ADVANCED, s("data_saver", "Data saver"), netGrp, "bandwidth hero wsrv jpeg gif"),
+        e(
+            "adv_cookies",
+            SettingsCategory.ADVANCED,
+            s("desktop_clear_cookies", "Clear cookies"),
+            dataGrp,
+            "cookies webview",
+        ),
+        e(
+            "adv_cache",
+            SettingsCategory.ADVANCED,
+            s("pref_clear_chapter_cache", "Clear cache"),
+            dataGrp,
+            "cache dex auto",
+        ),
+        e(
+            "adv_clear_db",
+            SettingsCategory.ADVANCED,
+            s("pref_clear_anime_database", "Clear database"),
+            dataGrp,
+            "database anime manga reset viewer",
+        ),
+        e(
+            "adv_logs",
+            SettingsCategory.ADVANCED,
+            s("desktop_log_viewer", "Log viewer"),
+            diagGrp,
+            "crash debug worker verbose redact",
+        ),
+        e(
+            "adv_network",
+            SettingsCategory.ADVANCED,
+            s("pref_dns_over_https", "DoH & Network"),
+            netGrp,
+            "flaresolverr user agent custom bootstrap",
+        ),
+        e(
+            "adv_datasaver",
+            SettingsCategory.ADVANCED,
+            s("data_saver", "Data saver"),
+            netGrp,
+            "bandwidth hero wsrv jpeg gif",
+        ),
         // About
         e("about_updates", SettingsCategory.ABOUT, s("check_for_updates", "Updates"), aboutGrp, "version changelog"),
         e("about_licenses", SettingsCategory.ABOUT, s("desktop_licenses", "Licenses"), aboutGrp, "privacy discord web"),
     )
 }
-
-

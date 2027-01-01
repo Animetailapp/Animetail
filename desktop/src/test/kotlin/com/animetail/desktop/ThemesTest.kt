@@ -42,9 +42,13 @@ class ThemesTest {
 
     @Test
     fun `android colorscheme objects match resolved hex colors verbatim`() {
-        resolveColorScheme(DesktopColorTheme.DEFAULT, isDark = true).primary shouldBe TachiyomiColorScheme.darkScheme.primary
-        resolveColorScheme(DesktopColorTheme.DEFAULT, isDark = false).primary shouldBe TachiyomiColorScheme.lightScheme.primary
-        resolveColorScheme(DesktopColorTheme.TEAL_TURQUOISE, isDark = true).primary shouldBe TealTurqoiseColorScheme.darkScheme.primary
-        resolveColorScheme(DesktopColorTheme.TEAL_TURQUOISE, isDark = false).primary shouldBe TealTurqoiseColorScheme.lightScheme.primary
+        resolveColorScheme(DesktopColorTheme.DEFAULT, isDark = true).primary shouldBe
+            TachiyomiColorScheme.darkScheme.primary
+        resolveColorScheme(DesktopColorTheme.DEFAULT, isDark = false).primary shouldBe
+            TachiyomiColorScheme.lightScheme.primary
+        resolveColorScheme(DesktopColorTheme.TEAL_TURQUOISE, isDark = true).primary shouldBe
+            TealTurqoiseColorScheme.darkScheme.primary
+        resolveColorScheme(DesktopColorTheme.TEAL_TURQUOISE, isDark = false).primary shouldBe
+            TealTurqoiseColorScheme.lightScheme.primary
     }
 }

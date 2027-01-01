@@ -27,7 +27,10 @@ internal class GuidesStep(
             verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
         ) {
             Text(
-                text = stringRes("onboarding_guides_new_user", "New to %s? We recommend checking out the getting started guide.").format("Animetail"),
+                text = stringRes(
+                    "onboarding_guides_new_user",
+                    "New to %s? We recommend checking out the getting started guide.",
+                ).format("Animetail"),
                 style = MaterialTheme.typography.bodyMedium,
             )
             Button(

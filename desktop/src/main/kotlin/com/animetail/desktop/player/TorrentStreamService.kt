@@ -199,7 +199,8 @@ class TorrentStreamService(
 
         if (config.preloadEnabled) {
             runCatching {
-                val preloadUrl = buildStreamUrl(config, hash = hash, index = fileIndex, title = title, play = false, preload = true)
+                val preloadUrl =
+                    buildStreamUrl(config, hash = hash, index = fileIndex, title = title, play = false, preload = true)
                 val preloadReq = requestBuilder(config, preloadUrl).get().build()
                 client.newCall(preloadReq).execute().close()
             }

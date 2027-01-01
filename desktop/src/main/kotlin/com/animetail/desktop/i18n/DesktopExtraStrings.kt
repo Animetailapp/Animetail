@@ -14,6 +14,7 @@ internal object DesktopExtraStrings {
                 "other" to "Faltan %1\$s episodios",
             ),
         )
+
         else -> emptyMap()
     }
 
@@ -209,11 +210,17 @@ internal object DesktopExtraStrings {
         put("desktop_tracker_removed", "Tracking removed from %s")
         put("desktop_tracker_linked", "Linked on %1\$s: %2\$s")
         put("desktop_no_trackers_connected", "No trackers connected")
-        put("desktop_no_trackers_connected_desc", "Connect AniList, MyAnimeList, Kitsu or another service to sync your progress.")
+        put(
+            "desktop_no_trackers_connected_desc",
+            "Connect AniList, MyAnimeList, Kitsu or another service to sync your progress.",
+        )
         put("desktop_search_in_tracker", "Search on %s…")
         put("desktop_no_results_in_tracker", "No results on %s")
         put("desktop_refresh_error", "Failed to refresh: %s")
-        put("desktop_ext_android_api_unsupported", "An extension tried to use an unavailable Android API (%s). See crash.log.")
+        put(
+            "desktop_ext_android_api_unsupported",
+            "An extension tried to use an unavailable Android API (%s). See crash.log.",
+        )
         put("desktop_custom_cover_applied", "Custom cover applied")
         put("desktop_select_cover", "Select cover")
         put("desktop_select_background", "Select background")
@@ -229,7 +236,10 @@ internal object DesktopExtraStrings {
         put("desktop_repo_too_many_redirects", "Too many indexV2 redirects in repository %s")
         put("desktop_repo_http_error", "HTTP error %1\$d reading repository %2\$s")
         put("desktop_repo_invalid_json", "Invalid JSON format in repository index")
-        put("desktop_repo_missing_index", "Repository JSON object is missing 'indexV2', 'extensionList', or 'extensions'")
+        put(
+            "desktop_repo_missing_index",
+            "Repository JSON object is missing 'indexV2', 'extensionList', or 'extensions'",
+        )
         put("desktop_repo_protobuf_error", "Could not decode protobuf index (%1\$s): unknown schema (%2\$s)")
         put("desktop_repo_protobuf_empty", "Protobuf index (%s) produced no extensions: incompatible or empty schema")
         put("desktop_repo_download_error", "HTTP error %1\$d downloading %2\$s")
@@ -599,11 +609,17 @@ internal object DesktopExtraStrings {
         put("desktop_tracker_removed", "Seguimiento eliminado de %s")
         put("desktop_tracker_linked", "Vinculado en %1\$s: %2\$s")
         put("desktop_no_trackers_connected", "No hay trackers conectados")
-        put("desktop_no_trackers_connected_desc", "Conecta AniList, MyAnimeList, Kitsu u otro servicio para sincronizar tu progreso.")
+        put(
+            "desktop_no_trackers_connected_desc",
+            "Conecta AniList, MyAnimeList, Kitsu u otro servicio para sincronizar tu progreso.",
+        )
         put("desktop_search_in_tracker", "Buscar en %s…")
         put("desktop_no_results_in_tracker", "Sin resultados en %s")
         put("desktop_refresh_error", "Error al actualizar: %s")
-        put("desktop_ext_android_api_unsupported", "Una extensión intentó usar una API de Android no disponible (%s). Revisa crash.log.")
+        put(
+            "desktop_ext_android_api_unsupported",
+            "Una extensión intentó usar una API de Android no disponible (%s). Revisa crash.log.",
+        )
         put("desktop_custom_cover_applied", "Portada personalizada aplicada")
         put("desktop_select_cover", "Seleccionar portada")
         put("desktop_select_background", "Seleccionar fondo")
@@ -619,9 +635,18 @@ internal object DesktopExtraStrings {
         put("desktop_repo_too_many_redirects", "Demasiadas redirecciones indexV2 en el repositorio %s")
         put("desktop_repo_http_error", "Error HTTP %1\$d leyendo el repositorio %2\$s")
         put("desktop_repo_invalid_json", "Formato JSON inválido en el índice del repositorio")
-        put("desktop_repo_missing_index", "El JSON del repositorio no contiene 'indexV2', 'extensionList' ni 'extensions'")
-        put("desktop_repo_protobuf_error", "No se pudo decodificar el índice protobuf (%1\$s): esquema desconocido (%2\$s)")
-        put("desktop_repo_protobuf_empty", "El índice protobuf (%s) no produjo extensiones: esquema incompatible o vacío")
+        put(
+            "desktop_repo_missing_index",
+            "El JSON del repositorio no contiene 'indexV2', 'extensionList' ni 'extensions'",
+        )
+        put(
+            "desktop_repo_protobuf_error",
+            "No se pudo decodificar el índice protobuf (%1\$s): esquema desconocido (%2\$s)",
+        )
+        put(
+            "desktop_repo_protobuf_empty",
+            "El índice protobuf (%s) no produjo extensiones: esquema incompatible o vacío",
+        )
         put("desktop_repo_download_error", "Error HTTP %1\$d descargando %2\$s")
         put("desktop_repo_default_name", "Repositorio")
         put("desktop_ext_missing_class_meta", "No se encontraron metadatos de clase en AndroidManifest.xml")
@@ -1081,7 +1106,10 @@ internal object DesktopExtraStrings {
         put("desktop_tracker_removed", "Rastreamento removido de %s")
         put("desktop_tracker_linked", "Vinculado em %1\$s: %2\$s")
         put("desktop_no_trackers_connected", "Nenhum rastreador conectado")
-        put("desktop_no_trackers_connected_desc", "Conecte AniList, MyAnimeList, Kitsu ou outro serviço para sincronizar seu progresso.")
+        put(
+            "desktop_no_trackers_connected_desc",
+            "Conecte AniList, MyAnimeList, Kitsu ou outro serviço para sincronizar seu progresso.",
+        )
         put("desktop_search_in_tracker", "Pesquisar em %s…")
         put("desktop_no_results_in_tracker", "Sem resultados em %s")
         put("desktop_refresh_error", "Falha ao atualizar: %s")
@@ -1101,7 +1129,10 @@ internal object DesktopExtraStrings {
         put("desktop_repo_http_error", "Erro HTTP %1\$d ao ler repositório %2\$s")
         put("desktop_repo_invalid_json", "Formato JSON inválido no índice do repositório")
         put("desktop_repo_missing_index", "O JSON do repositório não contém 'indexV2', 'extensionList' ou 'extensions'")
-        put("desktop_repo_protobuf_error", "Não foi possível decodificar índice protobuf (%1\$s): esquema desconhecido (%2\$s)")
+        put(
+            "desktop_repo_protobuf_error",
+            "Não foi possível decodificar índice protobuf (%1\$s): esquema desconhecido (%2\$s)",
+        )
         put("desktop_repo_protobuf_empty", "Índice protobuf (%s) não gerou extensões: esquema incompatível ou vazio")
         put("desktop_repo_download_error", "Erro HTTP %1\$d ao baixar %2\$s")
         put("desktop_repo_default_name", "Repositório")
@@ -1469,7 +1500,10 @@ internal object DesktopExtraStrings {
         put("desktop_tracker_removed", "Suivi retiré de %s")
         put("desktop_tracker_linked", "Lié sur %1\$s : %2\$s")
         put("desktop_no_trackers_connected", "Aucun tracker connecté")
-        put("desktop_no_trackers_connected_desc", "Connectez AniList, MyAnimeList, Kitsu ou un autre service pour synchroniser.")
+        put(
+            "desktop_no_trackers_connected_desc",
+            "Connectez AniList, MyAnimeList, Kitsu ou un autre service pour synchroniser.",
+        )
         put("desktop_search_in_tracker", "Rechercher sur %s…")
         put("desktop_no_results_in_tracker", "Aucun résultat sur %s")
         put("desktop_refresh_error", "Échec de l'actualisation : %s")
@@ -1490,7 +1524,10 @@ internal object DesktopExtraStrings {
         put("desktop_repo_invalid_json", "Format JSON invalide dans l'index du dépôt")
         put("desktop_repo_missing_index", "Le JSON du dépôt ne contient pas 'indexV2', 'extensionList' ou 'extensions'")
         put("desktop_repo_protobuf_error", "Impossible de décoder l'index protobuf (%1\$s) : schéma inconnu (%2\$s)")
-        put("desktop_repo_protobuf_empty", "L'index protobuf (%s) n'a produit aucune extension : schéma incompatible ou vide")
+        put(
+            "desktop_repo_protobuf_empty",
+            "L'index protobuf (%s) n'a produit aucune extension : schéma incompatible ou vide",
+        )
         put("desktop_repo_download_error", "Erreur HTTP %1\$d lors du téléchargement de %2\$s")
         put("desktop_repo_default_name", "Dépôt")
         put("desktop_ext_missing_class_meta", "Métadonnées de classe introuvables dans AndroidManifest.xml")
@@ -2264,8 +2301,14 @@ internal object DesktopExtraStrings {
         put("desktop_repo_too_many_redirects", "Troppi reindirizzamenti indexV2 nel repository %s")
         put("desktop_repo_http_error", "Errore HTTP %1\$d leggendo il repository %2\$s")
         put("desktop_repo_invalid_json", "Formato JSON non valido nell'indice del repository")
-        put("desktop_repo_missing_index", "Il JSON del repository non contiene 'indexV2', 'extensionList' o 'extensions'")
-        put("desktop_repo_protobuf_error", "Impossibile decodificare l'indice protobuf (%1\$s): schema sconosciuto (%2\$s)")
+        put(
+            "desktop_repo_missing_index",
+            "Il JSON del repository non contiene 'indexV2', 'extensionList' o 'extensions'",
+        )
+        put(
+            "desktop_repo_protobuf_error",
+            "Impossibile decodificare l'indice protobuf (%1\$s): schema sconosciuto (%2\$s)",
+        )
         put("desktop_repo_protobuf_empty", "L'indice protobuf (%s) non ha prodotto estensioni")
         put("desktop_repo_download_error", "Errore HTTP %1\$d scaricando %2\$s")
         put("desktop_repo_default_name", "Repository")
@@ -4204,7 +4247,10 @@ internal object DesktopExtraStrings {
         put("desktop_repo_too_many_redirects", "Terlalu banyak pengalihan indexV2 di repositori %s")
         put("desktop_repo_http_error", "Galat HTTP %1\$d membaca repositori %2\$s")
         put("desktop_repo_invalid_json", "Format JSON indeks repositori tidak valid")
-        put("desktop_repo_missing_index", "JSON repositori tidak memiliki 'indexV2', 'extensionList', atau 'extensions'")
+        put(
+            "desktop_repo_missing_index",
+            "JSON repositori tidak memiliki 'indexV2', 'extensionList', atau 'extensions'",
+        )
         put("desktop_repo_protobuf_error", "Gagal mendekode indeks protobuf (%1\$s): skema tidak dikenal (%2\$s)")
         put("desktop_repo_protobuf_empty", "Indeks protobuf (%s) tidak menghasilkan ekstensi")
         put("desktop_repo_download_error", "Galat HTTP %1\$d mengunduh %2\$s")
@@ -4573,7 +4619,10 @@ internal object DesktopExtraStrings {
         put("desktop_tracker_removed", "%s takibi kaldırıldı")
         put("desktop_tracker_linked", "%1\$s üzerinde bağlandı: %2\$s")
         put("desktop_no_trackers_connected", "Bağlı izleyici yok")
-        put("desktop_no_trackers_connected_desc", "İlerlemenizi senkronize etmek için AniList, MyAnimeList veya Kitsu bağlayın.")
+        put(
+            "desktop_no_trackers_connected_desc",
+            "İlerlemenizi senkronize etmek için AniList, MyAnimeList veya Kitsu bağlayın.",
+        )
         put("desktop_search_in_tracker", "%s içinde ara…")
         put("desktop_no_results_in_tracker", "%s içinde sonuç yok")
         put("desktop_refresh_error", "Yenileme başarısız: %s")
@@ -5961,5 +6010,4 @@ internal object DesktopExtraStrings {
         put("desktop_window_maximize", "Phóng to")
         put("desktop_window_restore", "Khôi phục")
     }
-
 }

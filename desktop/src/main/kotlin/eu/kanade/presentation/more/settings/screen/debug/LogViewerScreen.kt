@@ -1,9 +1,6 @@
 package eu.kanade.presentation.more.settings.screen.debug
 
 import androidx.compose.animation.animateColorAsState
-import mihon.icons.simpleicons.Discord
-import mihon.icons.simpleicons.Github
-import mihon.icons.simpleicons.SimpleIcons
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -168,49 +165,50 @@ import com.animetail.desktop.ui.components.pickDirectoryAsync
 import com.animetail.desktop.ui.components.pickFileAsync
 import com.animetail.desktop.ui.theme.palerSurface
 import com.animetail.desktop.ui.theme.resolveColorScheme
+import eu.kanade.presentation.more.settings.screen.AdvancedSettingsPane
+import eu.kanade.presentation.more.settings.screen.AppearanceSettingsPane
+import eu.kanade.presentation.more.settings.screen.BackupCheckRow
+import eu.kanade.presentation.more.settings.screen.BrowseSettingsPane
+import eu.kanade.presentation.more.settings.screen.CategoryIncludeExcludeDialog
+import eu.kanade.presentation.more.settings.screen.ConnectionsSettingsPane
+import eu.kanade.presentation.more.settings.screen.DataSettingsPane
+import eu.kanade.presentation.more.settings.screen.DownloadsSettingsPane
+import eu.kanade.presentation.more.settings.screen.HighlightableSection
+import eu.kanade.presentation.more.settings.screen.LibrarySettingsPane
+import eu.kanade.presentation.more.settings.screen.ReaderSettingsPane
+import eu.kanade.presentation.more.settings.screen.SecuritySettingsPane
+import eu.kanade.presentation.more.settings.screen.SettingsCategory
+import eu.kanade.presentation.more.settings.screen.SettingsGroupBlock
+import eu.kanade.presentation.more.settings.screen.SettingsSearchEntry
+import eu.kanade.presentation.more.settings.screen.TrackersSettingsPane
+import eu.kanade.presentation.more.settings.screen.about.AboutSettingsPane
+import eu.kanade.presentation.more.settings.screen.advanced.ClearDatabaseDialog
+import eu.kanade.presentation.more.settings.screen.appearance.AppLanguagePickerDialog
+import eu.kanade.presentation.more.settings.screen.appearance.CustomThemeColorPickerDialog
+import eu.kanade.presentation.more.settings.screen.buildSettingsSearchIndex
+import eu.kanade.presentation.more.settings.screen.debug.BackupSchemaViewerDialog
+import eu.kanade.presentation.more.settings.screen.debug.LogViewerFilter
+import eu.kanade.presentation.more.settings.screen.debug.WorkerInfoDialog
+import eu.kanade.presentation.more.settings.screen.debug.WorkerStatusCard
+import eu.kanade.presentation.more.settings.screen.debug.buildDebugInfoText
+import eu.kanade.presentation.more.settings.screen.debug.matchesLogFilter
+import eu.kanade.presentation.more.settings.screen.formatBytes
+import eu.kanade.presentation.more.settings.screen.formatCategoryFilterSummary
+import eu.kanade.presentation.more.settings.screen.player.custombuttons.CustomButtonsManagerDialog
+import eu.kanade.tachiyomi.util.system.AppLogEntryParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import mihon.icons.simpleicons.Discord
+import mihon.icons.simpleicons.Github
+import mihon.icons.simpleicons.SimpleIcons
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
 import java.io.File
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
-
-
-import eu.kanade.presentation.more.settings.screen.HighlightableSection
-import eu.kanade.presentation.more.settings.screen.SettingsCategory
-import eu.kanade.presentation.more.settings.screen.SettingsGroupBlock
-import eu.kanade.presentation.more.settings.screen.formatBytes
-import eu.kanade.presentation.more.settings.screen.buildSettingsSearchIndex
-import eu.kanade.presentation.more.settings.screen.SettingsSearchEntry
-import eu.kanade.presentation.more.settings.screen.AppearanceSettingsPane
-import eu.kanade.presentation.more.settings.screen.appearance.AppLanguagePickerDialog
-import eu.kanade.presentation.more.settings.screen.appearance.CustomThemeColorPickerDialog
-import eu.kanade.presentation.more.settings.screen.LibrarySettingsPane
-import eu.kanade.presentation.more.settings.screen.formatCategoryFilterSummary
-import eu.kanade.presentation.more.settings.screen.CategoryIncludeExcludeDialog
-import eu.kanade.presentation.more.settings.screen.player.custombuttons.CustomButtonsManagerDialog
-import eu.kanade.presentation.more.settings.screen.ReaderSettingsPane
-import eu.kanade.presentation.more.settings.screen.DownloadsSettingsPane
-import eu.kanade.presentation.more.settings.screen.TrackersSettingsPane
-import eu.kanade.presentation.more.settings.screen.ConnectionsSettingsPane
-import eu.kanade.presentation.more.settings.screen.BrowseSettingsPane
-import eu.kanade.presentation.more.settings.screen.DataSettingsPane
-import eu.kanade.presentation.more.settings.screen.BackupCheckRow
-import eu.kanade.presentation.more.settings.screen.debug.BackupSchemaViewerDialog
-import eu.kanade.presentation.more.settings.screen.debug.LogViewerFilter
-import eu.kanade.presentation.more.settings.screen.debug.matchesLogFilter
-import eu.kanade.tachiyomi.util.system.AppLogEntryParser
-import eu.kanade.presentation.more.settings.screen.SecuritySettingsPane
-import eu.kanade.presentation.more.settings.screen.AdvancedSettingsPane
-import eu.kanade.presentation.more.settings.screen.advanced.ClearDatabaseDialog
-import eu.kanade.presentation.more.settings.screen.about.AboutSettingsPane
-import eu.kanade.presentation.more.settings.screen.debug.buildDebugInfoText
-import eu.kanade.presentation.more.settings.screen.debug.WorkerInfoDialog
-import eu.kanade.presentation.more.settings.screen.debug.WorkerStatusCard
 
 @Composable
 fun LogViewerScreen(appState: DesktopAppState, onDismiss: () -> Unit) {
@@ -278,10 +276,18 @@ fun LogViewerScreen(appState: DesktopAppState, onDismiss: () -> Unit) {
                                 Text(
                                     when (filter) {
                                         LogViewerFilter.ALL -> stringRes("label_default", "All")
+
                                         LogViewerFilter.ERRORS -> stringRes("log_viewer_filter_errors", "Errors")
-                                        LogViewerFilter.DOWNLOADS -> stringRes("log_viewer_filter_downloads", "Downloads")
+
+                                        LogViewerFilter.DOWNLOADS -> stringRes(
+                                            "log_viewer_filter_downloads",
+                                            "Downloads",
+                                        )
+
                                         LogViewerFilter.CAST -> stringRes("log_viewer_filter_cast", "Cast")
+
                                         LogViewerFilter.PLAYER -> stringRes("log_viewer_filter_player", "Player")
+
                                         LogViewerFilter.NETWORK -> stringRes("log_viewer_filter_network", "Network")
                                     },
                                 )

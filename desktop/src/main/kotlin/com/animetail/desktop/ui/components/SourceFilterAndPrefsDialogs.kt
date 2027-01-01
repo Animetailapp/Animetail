@@ -36,9 +36,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TriStateCheckbox
-import tachiyomi.presentation.core.components.CollapsibleBox
-import tachiyomi.presentation.core.components.material.Button
-import tachiyomi.presentation.core.components.material.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -77,10 +74,13 @@ import eu.kanade.tachiyomi.source.ConfigurableSource
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.Filter
 import eu.kanade.tachiyomi.source.model.FilterList
-import java.util.Locale
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.ExpandLess
 import mihon.icons.materialsymbols.rounded.Save
+import tachiyomi.presentation.core.components.CollapsibleBox
+import tachiyomi.presentation.core.components.material.Button
+import tachiyomi.presentation.core.components.material.TextButton
+import java.util.Locale
 
 @Composable
 fun SourceFilterDialog(
@@ -193,7 +193,11 @@ fun SourceFilterDialog(
                         }
                         if (onSaveToFeed != null) {
                             TextButton(onClick = { showSaveFeedDialog = true }) {
-                                Icon(MaterialSymbols.Rounded.Save, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Icon(
+                                    MaterialSymbols.Rounded.Save,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
                                 Spacer(Modifier.width(4.dp))
                                 Text(stringRes("desktop_save_search", "Save search"))
                             }
@@ -1097,7 +1101,10 @@ fun SourcePreferencesDialog(
                                     appState.extensionManager.hosterCache.clearSource(sourceId)
                                     cacheRefreshTick++
                                     appState.showMessage(
-                                        "${LocaleManager.trOrDefault("pref_hoster_cache_cleared", "Link cache cleared")} ($sourceName)",
+                                        "${LocaleManager.trOrDefault(
+                                            "pref_hoster_cache_cleared",
+                                            "Link cache cleared",
+                                        )} ($sourceName)",
                                     )
                                 },
                             )
@@ -1110,7 +1117,10 @@ fun SourcePreferencesDialog(
                                     clearAnimeSourceDownloadCache(appState, sourceId)
                                     cacheRefreshTick++
                                     appState.showMessage(
-                                        "${LocaleManager.trOrDefault("desktop_video_cache_cleared", "Video cache cleared")} ($sourceName)",
+                                        "${LocaleManager.trOrDefault(
+                                            "desktop_video_cache_cleared",
+                                            "Video cache cleared",
+                                        )} ($sourceName)",
                                     )
                                 },
                             )

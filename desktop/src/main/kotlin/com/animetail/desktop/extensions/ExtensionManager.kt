@@ -1,8 +1,8 @@
 package com.animetail.desktop.extensions
 
 import com.animetail.desktop.core.AppPaths
-import com.animetail.desktop.data.ChapterItem
 import com.animetail.desktop.data.AndroidSqlDelightStore
+import com.animetail.desktop.data.ChapterItem
 import com.animetail.desktop.data.DesktopExtrasStore
 import com.animetail.desktop.data.EpisodeItem
 import com.animetail.desktop.data.InstalledExtensionRecord
@@ -90,6 +90,7 @@ class ExtensionManager(
     private val reloadLock = Any()
     private val animeSourcesMap = mutableMapOf<Long, AnimeSource>()
     private val mangaSourcesMap = mutableMapOf<Long, Source>()
+
     // Serialize per-(mediaType, sourceId, url) update calls because newer extensions reject concurrent getMangaUpdate/getAnimeEpisodeUpdate on the same entry.
     private val entryUpdateLocks = ConcurrentHashMap<String, Mutex>()
 
@@ -633,8 +634,17 @@ class ExtensionManager(
      */
     suspend fun fetchSourceRelated(entry: MediaEntry): List<RelatedMediaItem> = withContext(Dispatchers.IO) {
         if (entry.sourceId == 0L) return@withContext emptyList()
-        val src: Any = (if (entry.mediaType == MediaType.ANIME) animeSourcesMap[entry.sourceId] else mangaSourcesMap[entry.sourceId])
-            ?: return@withContext emptyList()
+        val src: Any =
+            (
+                if (entry.mediaType ==
+                    MediaType.ANIME
+                ) {
+                    animeSourcesMap[entry.sourceId]
+                } else {
+                    mangaSourcesMap[entry.sourceId]
+                }
+                )
+                ?: return@withContext emptyList()
         val methodName = if (entry.mediaType == MediaType.ANIME) "getRelatedAnimeList" else "getRelatedMangaList"
         val arg = if (entry.mediaType == MediaType.ANIME) entry.toSAnime() else entry.toSManga()
         runCatching {
@@ -655,6 +665,7 @@ class ExtensionManager(
                                 mediaType = MediaType.ANIME,
                             ),
                         )
+
                         is SManga -> add(
                             RelatedMediaItem(
                                 id = -(++idx).toLong(),
@@ -664,6 +675,7 @@ class ExtensionManager(
                                 mediaType = MediaType.MANGA,
                             ),
                         )
+
                         else -> if (item != null) {
                             val relName = runCatching {
                                 item.javaClass.getMethod("getName").invoke(item) as? String

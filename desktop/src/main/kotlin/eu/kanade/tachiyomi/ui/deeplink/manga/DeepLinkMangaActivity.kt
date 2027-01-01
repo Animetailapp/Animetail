@@ -32,10 +32,12 @@ object DeepLinkMangaActivity {
         model.resolve(query)
         return when (val state = model.state.value) {
             is DeepLinkMangaState.Resolved -> true
+
             is DeepLinkMangaState.Search -> {
                 appState.navigateRoot(DesktopRoute.Browse(initialQuery = state.query, initialTab = 1))
                 true
             }
+
             DeepLinkMangaState.NotFound, DeepLinkMangaState.Loading -> false
         }
     }

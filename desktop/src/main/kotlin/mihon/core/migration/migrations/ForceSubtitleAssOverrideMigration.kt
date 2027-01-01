@@ -11,6 +11,7 @@ class ForceSubtitleAssOverrideMigration(
 
     override suspend fun invoke(migrationContext: MigrationContext): Boolean {
         if (migrationContext.dryrun) return true
-        preferenceStore.getInt("pref_override_subtitles_ass_enum", 0).set(1); return true
+        preferenceStore.getInt("pref_override_subtitles_ass_enum", 0).set(1)
+        return true
     }
 }

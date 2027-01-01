@@ -195,11 +195,13 @@ fun AnimeTrackerSearch(
     ) { contentPadding ->
         when {
             queryResult == null -> LoadingScreen(modifier = Modifier.padding(contentPadding))
+
             queryResult.isFailure -> EmptyScreen(
                 message = queryResult.exceptionOrNull()?.message
                     ?: stringRes("no_results_found", "No results found"),
                 modifier = Modifier.padding(contentPadding),
             )
+
             else -> {
                 val results = queryResult.getOrDefault(emptyList())
                 if (results.isEmpty()) {

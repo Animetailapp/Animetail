@@ -50,6 +50,7 @@ fun ExtensionStoresScreen(
     ) { contentPadding ->
         when (state) {
             ExtensionStoresScreenState.Loading -> LoadingScreen()
+
             is ExtensionStoresScreenState.Success -> {
                 if (state.stores.isEmpty()) {
                     EmptyScreen(

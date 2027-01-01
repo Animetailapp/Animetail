@@ -11,6 +11,21 @@ class MigrateTriStateMigration(
 
     override suspend fun invoke(migrationContext: MigrationContext): Boolean {
         if (migrationContext.dryrun) return true
-        listOf("pref_filter_library_downloaded", "pref_filter_library_unread", "pref_filter_library_unseen", "pref_filter_library_started", "pref_filter_library_bookmarked", "pref_filter_library_completed").forEach { key -> val b = preferenceStore.getBoolean(key, false); if (b.isSet() && b.get()) preferenceStore.getInt(key, 0).set(1) }; return true
+        listOf(
+            "pref_filter_library_downloaded",
+            "pref_filter_library_unread",
+            "pref_filter_library_unseen",
+            "pref_filter_library_started",
+            "pref_filter_library_bookmarked",
+            "pref_filter_library_completed",
+        ).forEach { key ->
+            val b = preferenceStore.getBoolean(key, false)
+            if (b.isSet() &&
+                b.get()
+            ) {
+                preferenceStore.getInt(key, 0).set(1)
+            }
+        }
+        return true
     }
 }

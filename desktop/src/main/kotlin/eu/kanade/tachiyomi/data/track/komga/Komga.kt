@@ -145,4 +145,3 @@ class KomgaTracker(
         runCatching { client.newCall(reqV1).execute().use { it.isSuccessful } }.getOrDefault(false)
     }
 }
-

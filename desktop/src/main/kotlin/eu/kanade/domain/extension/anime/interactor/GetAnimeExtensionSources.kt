@@ -10,7 +10,10 @@ data class AnimeExtensionSourceItem(
 )
 
 class GetAnimeExtensionSources {
-    fun subscribe(extension: AnimeExtension.Installed, disabledSources: Set<String> = emptySet()): List<AnimeExtensionSourceItem> =
+    fun subscribe(
+        extension: AnimeExtension.Installed,
+        disabledSources: Set<String> = emptySet(),
+    ): List<AnimeExtensionSourceItem> =
         extension.sources.map { src ->
             AnimeExtensionSourceItem(
                 source = src,

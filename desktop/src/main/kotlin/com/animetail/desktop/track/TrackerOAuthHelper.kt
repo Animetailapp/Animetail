@@ -211,7 +211,13 @@ object TrackerOAuthHelper {
         val params = queryAndFragment.split('&')
             .mapNotNull { part ->
                 val idx = part.indexOf('=')
-                if (idx <= 0) null else part.substring(0, idx) to URLDecoder.decode(part.substring(idx + 1), Charsets.UTF_8)
+                if (idx <=
+                    0
+                ) {
+                    null
+                } else {
+                    part.substring(0, idx) to URLDecoder.decode(part.substring(idx + 1), Charsets.UTF_8)
+                }
             }
             .toMap()
         return params["code"]

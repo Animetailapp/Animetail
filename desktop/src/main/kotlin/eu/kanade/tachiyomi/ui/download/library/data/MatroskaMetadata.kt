@@ -62,10 +62,12 @@ private class EbmlReader(private val input: InputStream) {
                         videoTrackCount++
                         if (video == null) video = track
                     }
+
                     2L -> {
                         audioTrackCount++
                         if (audio == null) audio = track
                     }
+
                     17L -> subtitleTrackCount++
                 }
             }

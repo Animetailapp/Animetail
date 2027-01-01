@@ -18,7 +18,7 @@ val MaterialSymbols.Rounded.ScreenRotation: ImageVector
             defaultWidth = 24.dp,
             defaultHeight = 24.dp,
             viewportWidth = 960f,
-            viewportHeight = 960f
+            viewportHeight = 960f,
         ).apply {
             path(fill = SolidColor(Color.Black)) {
                 moveToRelative(559f, 87f)

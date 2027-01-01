@@ -188,7 +188,9 @@ internal fun playerSettingsPlayerItems(
             checked = settings.preserveWatchingPosition,
             title = stringRes("pref_preserve_watching_position", "Preserve watch position on seen episodes"),
             onSet = { v ->
-                appState.settingsStore.update { it.copy(playerExtra = it.playerExtra.copy(preserveWatchingPosition = v)) }
+                appState.settingsStore.update {
+                    it.copy(playerExtra = it.playerExtra.copy(preserveWatchingPosition = v))
+                }
             },
         ),
         Preference.PreferenceGroup(
@@ -220,7 +222,9 @@ internal fun playerSettingsPlayerItems(
                     title = stringRes("pref_dlna_autoplay_next", "Auto-play next queued episode on DLNA"),
                     enabled = castEnabled && dlnaEnabled,
                     onSet = { v ->
-                        appState.settingsStore.update { it.copy(playerExtra = it.playerExtra.copy(dlnaAutoplayNext = v)) }
+                        appState.settingsStore.update {
+                            it.copy(playerExtra = it.playerExtra.copy(dlnaAutoplayNext = v))
+                        }
                     },
                 ),
                 Preference.PreferenceItem.ListPreference(
@@ -240,7 +244,9 @@ internal fun playerSettingsPlayerItems(
                     title = stringRes("pref_cast_tapped_episodes", "Cast tapped episodes"),
                     enabled = castEnabled,
                     onSet = { v ->
-                        appState.settingsStore.update { it.copy(playerExtra = it.playerExtra.copy(castTappedEpisodes = v)) }
+                        appState.settingsStore.update {
+                            it.copy(playerExtra = it.playerExtra.copy(castTappedEpisodes = v))
+                        }
                     },
                 ),
                 Preference.PreferenceItem.ListPreference(
@@ -249,7 +255,9 @@ internal fun playerSettingsPlayerItems(
                     title = stringRes("pref_cast_send_mode", "Cast send mode"),
                     enabled = castEnabled,
                     onValueChanged = { mode ->
-                        appState.settingsStore.update { it.copy(playerExtra = it.playerExtra.copy(castSendMode = mode)) }
+                        appState.settingsStore.update {
+                            it.copy(playerExtra = it.playerExtra.copy(castSendMode = mode))
+                        }
                         true
                     },
                 ),
@@ -259,7 +267,9 @@ internal fun playerSettingsPlayerItems(
                     title = stringRes("pref_cast_skip_av1_videos", "Avoid AV1 videos"),
                     enabled = castEnabled,
                     onSet = { v ->
-                        appState.settingsStore.update { it.copy(playerExtra = it.playerExtra.copy(castSkipAv1Videos = v)) }
+                        appState.settingsStore.update {
+                            it.copy(playerExtra = it.playerExtra.copy(castSkipAv1Videos = v))
+                        }
                     },
                 ),
                 rememberSwitchPref(
@@ -268,7 +278,9 @@ internal fun playerSettingsPlayerItems(
                     title = stringRes("pref_cast_queue_autoplay", "Auto-play cast queue"),
                     enabled = castEnabled,
                     onSet = { v ->
-                        appState.settingsStore.update { it.copy(playerExtra = it.playerExtra.copy(castQueueAutoplay = v)) }
+                        appState.settingsStore.update {
+                            it.copy(playerExtra = it.playerExtra.copy(castQueueAutoplay = v))
+                        }
                     },
                 ),
                 rememberSwitchPref(
@@ -277,7 +289,9 @@ internal fun playerSettingsPlayerItems(
                     title = stringRes("pref_cast_retry_other_server", "Retry episodes that fail"),
                     enabled = castEnabled,
                     onSet = { v ->
-                        appState.settingsStore.update { it.copy(playerExtra = it.playerExtra.copy(castRetryOtherServer = v)) }
+                        appState.settingsStore.update {
+                            it.copy(playerExtra = it.playerExtra.copy(castRetryOtherServer = v))
+                        }
                     },
                 ),
                 rememberSwitchPref(
@@ -286,7 +300,9 @@ internal fun playerSettingsPlayerItems(
                     title = stringRes("pref_cast_keep_queue_on_drop", "Keep queue when connection drops"),
                     enabled = castEnabled,
                     onSet = { v ->
-                        appState.settingsStore.update { it.copy(playerExtra = it.playerExtra.copy(castKeepQueueOnDrop = v)) }
+                        appState.settingsStore.update {
+                            it.copy(playerExtra = it.playerExtra.copy(castKeepQueueOnDrop = v))
+                        }
                     },
                 ),
                 rememberSwitchPref(
@@ -305,7 +321,9 @@ internal fun playerSettingsPlayerItems(
                     title = stringRes("pref_cast_remember_speed", "Remember cast speed"),
                     enabled = castEnabled,
                     onSet = { v ->
-                        appState.settingsStore.update { it.copy(playerExtra = it.playerExtra.copy(castRememberSpeed = v)) }
+                        appState.settingsStore.update {
+                            it.copy(playerExtra = it.playerExtra.copy(castRememberSpeed = v))
+                        }
                     },
                 ),
                 Preference.PreferenceItem.ListPreference(
@@ -370,7 +388,9 @@ internal fun playerSettingsPlayerItems(
                     checked = settings.rememberPlayerBrightness,
                     title = stringRes("pref_remember_brightness", "Remember brightness"),
                     onSet = { v ->
-                        appState.settingsStore.update { it.copy(playerExtra = it.playerExtra.copy(rememberPlayerBrightness = v)) }
+                        appState.settingsStore.update {
+                            it.copy(playerExtra = it.playerExtra.copy(rememberPlayerBrightness = v))
+                        }
                     },
                 ),
                 rememberSwitchPref(
@@ -378,7 +398,9 @@ internal fun playerSettingsPlayerItems(
                     checked = settings.rememberPlayerVolume,
                     title = stringRes("pref_remember_volume", "Remember volume"),
                     onSet = { v ->
-                        appState.settingsStore.update { it.copy(playerExtra = it.playerExtra.copy(rememberPlayerVolume = v)) }
+                        appState.settingsStore.update {
+                            it.copy(playerExtra = it.playerExtra.copy(rememberPlayerVolume = v))
+                        }
                     },
                 ),
             ),
@@ -391,7 +413,9 @@ internal fun playerSettingsPlayerItems(
                     checked = settings.hostersShowFailure,
                     title = stringRes("pref_hosters_show_failure", "Show failed hosters"),
                     onSet = { v ->
-                        appState.settingsStore.update { it.copy(playerExtra = it.playerExtra.copy(hostersShowFailure = v)) }
+                        appState.settingsStore.update {
+                            it.copy(playerExtra = it.playerExtra.copy(hostersShowFailure = v))
+                        }
                     },
                 ),
                 rememberSwitchPref(
@@ -399,7 +423,9 @@ internal fun playerSettingsPlayerItems(
                     checked = settings.hostersShowEmpty,
                     title = stringRes("pref_hosters_show_empty", "Show empty hosters"),
                     onSet = { v ->
-                        appState.settingsStore.update { it.copy(playerExtra = it.playerExtra.copy(hostersShowEmpty = v)) }
+                        appState.settingsStore.update {
+                            it.copy(playerExtra = it.playerExtra.copy(hostersShowEmpty = v))
+                        }
                     },
                 ),
                 rememberSwitchPref(
@@ -407,7 +433,9 @@ internal fun playerSettingsPlayerItems(
                     checked = settings.rememberLastVideo,
                     title = stringRes("pref_remember_last_video", "Remember last server of each episode"),
                     onSet = { v ->
-                        appState.settingsStore.update { it.copy(playerExtra = it.playerExtra.copy(rememberLastVideo = v)) }
+                        appState.settingsStore.update {
+                            it.copy(playerExtra = it.playerExtra.copy(rememberLastVideo = v))
+                        }
                     },
                 ),
                 rememberSwitchPref(
@@ -415,7 +443,9 @@ internal fun playerSettingsPlayerItems(
                     checked = settings.rememberTrackChoices,
                     title = stringRes("pref_remember_track_choices", "Remember track choices"),
                     onSet = { v ->
-                        appState.settingsStore.update { it.copy(playerExtra = it.playerExtra.copy(rememberTrackChoices = v)) }
+                        appState.settingsStore.update {
+                            it.copy(playerExtra = it.playerExtra.copy(rememberTrackChoices = v))
+                        }
                     },
                 ),
                 rememberSwitchPref(
@@ -423,7 +453,9 @@ internal fun playerSettingsPlayerItems(
                     checked = settings.playFinishedDownload,
                     title = stringRes("pref_play_finished_download", "Play downloads once finished"),
                     onSet = { v ->
-                        appState.settingsStore.update { it.copy(playerExtra = it.playerExtra.copy(playFinishedDownload = v)) }
+                        appState.settingsStore.update {
+                            it.copy(playerExtra = it.playerExtra.copy(playFinishedDownload = v))
+                        }
                     },
                 ),
                 rememberSwitchPref(
@@ -431,7 +463,9 @@ internal fun playerSettingsPlayerItems(
                     checked = settings.hostersSwitchOnError,
                     title = stringRes("pref_hosters_switch_on_error", "Switch hoster on error"),
                     onSet = { v ->
-                        appState.settingsStore.update { it.copy(playerExtra = it.playerExtra.copy(hostersSwitchOnError = v)) }
+                        appState.settingsStore.update {
+                            it.copy(playerExtra = it.playerExtra.copy(hostersSwitchOnError = v))
+                        }
                     },
                 ),
                 rememberSwitchPref(
@@ -439,7 +473,9 @@ internal fun playerSettingsPlayerItems(
                     checked = settings.treatEarlyEndAsError,
                     title = stringRes("pref_treat_early_end_as_error", "Treat early end as error"),
                     onSet = { v ->
-                        appState.settingsStore.update { it.copy(playerExtra = it.playerExtra.copy(treatEarlyEndAsError = v)) }
+                        appState.settingsStore.update {
+                            it.copy(playerExtra = it.playerExtra.copy(treatEarlyEndAsError = v))
+                        }
                     },
                 ),
                 Preference.PreferenceItem.TextPreference(
@@ -494,7 +530,9 @@ internal fun playerSettingsPlayerItems(
                     checked = settings.preloadNextEpisode,
                     title = stringRes("pref_preload_next_episode", "Preload next episode"),
                     onSet = { v ->
-                        appState.settingsStore.update { it.copy(playerExtra = it.playerExtra.copy(preloadNextEpisode = v)) }
+                        appState.settingsStore.update {
+                            it.copy(playerExtra = it.playerExtra.copy(preloadNextEpisode = v))
+                        }
                     },
                 ),
                 rememberSwitchPref(
@@ -502,7 +540,9 @@ internal fun playerSettingsPlayerItems(
                     checked = settings.clearVideoCacheWhenDone,
                     title = stringRes("pref_clear_video_cache_when_done", "Clear episode video cache when done"),
                     onSet = { v ->
-                        appState.settingsStore.update { it.copy(playerExtra = it.playerExtra.copy(clearVideoCacheWhenDone = v)) }
+                        appState.settingsStore.update {
+                            it.copy(playerExtra = it.playerExtra.copy(clearVideoCacheWhenDone = v))
+                        }
                     },
                 ),
                 Preference.PreferenceItem.ListPreference(
@@ -510,7 +550,9 @@ internal fun playerSettingsPlayerItems(
                     entries = bufferEntries,
                     title = stringRes("pref_player_buffer", "Memory buffer"),
                     onValueChanged = { mb ->
-                        appState.settingsStore.update { it.copy(playerExtra = it.playerExtra.copy(playerBufferMb = mb)) }
+                        appState.settingsStore.update {
+                            it.copy(playerExtra = it.playerExtra.copy(playerBufferMb = mb))
+                        }
                         true
                     },
                 ),
@@ -527,7 +569,9 @@ internal fun playerSettingsPlayerItems(
                     checked = settings.retryFailedVideoParts,
                     title = stringRes("pref_retry_failed_video_parts", "Retry failed video parts"),
                     onSet = { v ->
-                        appState.settingsStore.update { it.copy(playerExtra = it.playerExtra.copy(retryFailedVideoParts = v)) }
+                        appState.settingsStore.update {
+                            it.copy(playerExtra = it.playerExtra.copy(retryFailedVideoParts = v))
+                        }
                     },
                 ),
                 Preference.PreferenceItem.ListPreference(
@@ -535,7 +579,9 @@ internal fun playerSettingsPlayerItems(
                     entries = videoCacheEntries,
                     title = stringRes("pref_video_cache_size", "Video cache size"),
                     onValueChanged = { mb ->
-                        appState.settingsStore.update { it.copy(playerExtra = it.playerExtra.copy(videoCacheSizeMb = mb)) }
+                        appState.settingsStore.update {
+                            it.copy(playerExtra = it.playerExtra.copy(videoCacheSizeMb = mb))
+                        }
                         true
                     },
                 ),
@@ -545,7 +591,9 @@ internal fun playerSettingsPlayerItems(
                     title = stringRes("pref_prefetch_video_segments", "Prefetch HLS video segments"),
                     enabled = settings.videoCacheSizeMb > 0,
                     onSet = { v ->
-                        appState.settingsStore.update { it.copy(playerExtra = it.playerExtra.copy(prefetchVideoSegments = v)) }
+                        appState.settingsStore.update {
+                            it.copy(playerExtra = it.playerExtra.copy(prefetchVideoSegments = v))
+                        }
                     },
                 ),
                 Preference.PreferenceItem.TextPreference(
@@ -567,7 +615,9 @@ internal fun playerSettingsPlayerItems(
                     checked = settings.playerHideControls,
                     title = stringRes("pref_player_hide_controls", "Hide controls when opening player"),
                     onSet = { v ->
-                        appState.settingsStore.update { it.copy(playerExtra = it.playerExtra.copy(playerHideControls = v)) }
+                        appState.settingsStore.update {
+                            it.copy(playerExtra = it.playerExtra.copy(playerHideControls = v))
+                        }
                     },
                 ),
                 rememberSwitchPref(
@@ -575,7 +625,9 @@ internal fun playerSettingsPlayerItems(
                     checked = settings.playerDisplayVolumePercent,
                     title = stringRes("pref_controls_display_volume_percentage", "Display volume as percentage"),
                     onSet = { v ->
-                        appState.settingsStore.update { it.copy(playerExtra = it.playerExtra.copy(playerDisplayVolumePercent = v)) }
+                        appState.settingsStore.update {
+                            it.copy(playerExtra = it.playerExtra.copy(playerDisplayVolumePercent = v))
+                        }
                     },
                 ),
                 rememberSwitchPref(
@@ -583,7 +635,9 @@ internal fun playerSettingsPlayerItems(
                     checked = settings.playerReduceMotion,
                     title = stringRes("pref_reduce_motion", "Reduce player animation"),
                     onSet = { v ->
-                        appState.settingsStore.update { it.copy(playerExtra = it.playerExtra.copy(playerReduceMotion = v)) }
+                        appState.settingsStore.update {
+                            it.copy(playerExtra = it.playerExtra.copy(playerReduceMotion = v))
+                        }
                     },
                 ),
                 Preference.PreferenceItem.ListPreference(
@@ -592,7 +646,11 @@ internal fun playerSettingsPlayerItems(
                     title = stringRes("pref_player_time_to_disappear", "Hide controls delay"),
                     onValueChanged = { ms ->
                         appState.settingsStore.update {
-                            it.copy(playerExtra = it.playerExtra.copy(playerTimeToDisappearSec = (ms / 1000).coerceAtLeast(1)))
+                            it.copy(
+                                playerExtra = it.playerExtra.copy(
+                                    playerTimeToDisappearSec = (ms / 1000).coerceAtLeast(1),
+                                ),
+                            )
                         }
                         true
                     },
@@ -604,7 +662,9 @@ internal fun playerSettingsPlayerItems(
                     subtitle = "$panelOpacityPercent%",
                     onValueChanged = { pct ->
                         val alpha255 = (pct.coerceIn(0, 100) * 255 / 100)
-                        appState.settingsStore.update { it.copy(playerExtra = it.playerExtra.copy(playerPanelOpacity = alpha255)) }
+                        appState.settingsStore.update {
+                            it.copy(playerExtra = it.playerExtra.copy(playerPanelOpacity = alpha255))
+                        }
                         true
                     },
                 ),
@@ -637,7 +697,9 @@ internal fun playerSettingsPlayerItems(
                     title = stringRes("pref_chapter_skip_countdown_time", "Skip countdown"),
                     enabled = usesCountdown,
                     onValueChanged = { s ->
-                        appState.settingsStore.update { it.copy(playerExtra = it.playerExtra.copy(skipCountdownSec = s)) }
+                        appState.settingsStore.update {
+                            it.copy(playerExtra = it.playerExtra.copy(skipCountdownSec = s))
+                        }
                         true
                     },
                 ),
@@ -656,7 +718,9 @@ internal fun playerSettingsPlayerItems(
                     title = stringRes("pref_disable_aniskip_chapter", "Disable AniSkip if chapters exist"),
                     enabled = isIntroSkipEnabled && settings.aniSkipEnabled,
                     onSet = { v ->
-                        appState.settingsStore.update { it.copy(playerExtra = it.playerExtra.copy(disableAniSkipWithChapters = v)) }
+                        appState.settingsStore.update {
+                            it.copy(playerExtra = it.playerExtra.copy(disableAniSkipWithChapters = v))
+                        }
                     },
                 ),
                 Preference.PreferenceItem.InfoPreference(
@@ -676,7 +740,9 @@ internal fun playerSettingsPlayerItems(
                     checked = settings.useExternalPlayerByDefault,
                     title = stringRes("pref_always_use_external_player", "Always use external player"),
                     onSet = { v ->
-                        appState.settingsStore.update { it.copy(playerExtra = it.playerExtra.copy(useExternalPlayerByDefault = v)) }
+                        appState.settingsStore.update {
+                            it.copy(playerExtra = it.playerExtra.copy(useExternalPlayerByDefault = v))
+                        }
                     },
                 ),
                 rememberSwitchPref(
@@ -706,7 +772,9 @@ internal fun playerSettingsPlayerItems(
                     checked = settings.castServerAutoStop,
                     title = stringRes("pref_cast_server_auto_stop", "Stop local server when unused"),
                     onSet = { v ->
-                        appState.settingsStore.update { it.copy(playerExtra = it.playerExtra.copy(castServerAutoStop = v)) }
+                        appState.settingsStore.update {
+                            it.copy(playerExtra = it.playerExtra.copy(castServerAutoStop = v))
+                        }
                     },
                 ),
                 Preference.PreferenceItem.EditTextInfoPreference(

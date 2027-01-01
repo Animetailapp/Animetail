@@ -493,4 +493,3 @@ fun ExtensionStoresScreen(
         )
     }
 }
-

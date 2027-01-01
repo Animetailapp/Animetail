@@ -245,7 +245,10 @@ fun LibraryUpdateBanner(
                             )
                             if (progress.currentTitle.isNotBlank()) {
                                 Text(
-                                    text = "${strings.getOrDefault("progress_banner_checking_label", "Checking")}: ${progress.currentTitle}",
+                                    text = "${strings.getOrDefault(
+                                        "progress_banner_checking_label",
+                                        "Checking",
+                                    )}: ${progress.currentTitle}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,

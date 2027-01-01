@@ -103,13 +103,15 @@ internal fun MediaEntry.toDomainAnime(
     autoDownload = 0L,
 )
 
-internal fun Anime.toDesktopEntry(existing: MediaEntry? = null): MediaEntry = (existing ?: MediaEntry(
-    id = if (id > 0L) id else 0L,
-    mediaType = MediaType.ANIME,
-    sourceId = source,
-    url = url,
-    title = ogTitle,
-)).copy(
+internal fun Anime.toDesktopEntry(existing: MediaEntry? = null): MediaEntry = (
+    existing ?: MediaEntry(
+        id = if (id > 0L) id else 0L,
+        mediaType = MediaType.ANIME,
+        sourceId = source,
+        url = url,
+        title = ogTitle,
+    )
+    ).copy(
     sourceId = source,
     url = url,
     title = ogTitle,

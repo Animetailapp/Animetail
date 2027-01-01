@@ -11,6 +11,8 @@ class InstallationIdMigration(
 
     override suspend fun invoke(migrationContext: MigrationContext): Boolean {
         if (migrationContext.dryrun) return true
-        val id = preferenceStore.getString("installation_id", ""); if (id.get().isBlank()) id.set(java.util.UUID.randomUUID().toString()); return true
+        val id = preferenceStore.getString("installation_id", "")
+        if (id.get().isBlank()) id.set(java.util.UUID.randomUUID().toString())
+        return true
     }
 }

@@ -32,7 +32,10 @@ class PlayerSettingsEditorScreenModel(
         refresh()
     }
 
-    fun refresh(selectedType: EditorFileType = (_state.value as? PlayerEditorScreenState.Success)?.selectedType ?: EditorFileType.CONF) {
+    fun refresh(
+        selectedType: EditorFileType = (_state.value as? PlayerEditorScreenState.Success)?.selectedType
+            ?: EditorFileType.CONF,
+    ) {
         if (!configDir.exists()) configDir.mkdirs()
         val allFiles = configDir.listFiles()
             ?.filter { it.isFile }

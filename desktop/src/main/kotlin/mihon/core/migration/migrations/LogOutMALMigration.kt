@@ -11,6 +11,7 @@ class LogOutMALMigration(
 
     override suspend fun invoke(migrationContext: MigrationContext): Boolean {
         if (migrationContext.dryrun) return true
-        preferenceStore.getString("__track_token_mal", "").delete(); return true
+        preferenceStore.getString("__track_token_mal", "").delete()
+        return true
     }
 }

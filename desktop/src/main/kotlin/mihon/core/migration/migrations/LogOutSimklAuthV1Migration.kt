@@ -11,6 +11,7 @@ class LogOutSimklAuthV1Migration(
 
     override suspend fun invoke(migrationContext: MigrationContext): Boolean {
         if (migrationContext.dryrun) return true
-        preferenceStore.getString("__track_token_simkl", "").delete(); return true
+        preferenceStore.getString("__track_token_simkl", "").delete()
+        return true
     }
 }

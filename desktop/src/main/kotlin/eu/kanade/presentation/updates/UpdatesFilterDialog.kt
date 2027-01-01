@@ -210,9 +210,11 @@ fun UpdatesFilterDialog(
                 includedCategories = includedCategories - catId
                 excludedCategories = excludedCategories + catId
             }
+
             catId in excludedCategories -> {
                 excludedCategories = excludedCategories - catId
             }
+
             else -> {
                 includedCategories = includedCategories + catId
             }
@@ -349,9 +351,11 @@ fun UpdateTriStateChip(
             UpdateTriState.INCLUDE -> {
                 { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(15.dp)) }
             }
+
             UpdateTriState.EXCLUDE -> {
                 { Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(15.dp)) }
             }
+
             UpdateTriState.OFF -> null
         },
         label = { Text(label, fontSize = 12.sp) },

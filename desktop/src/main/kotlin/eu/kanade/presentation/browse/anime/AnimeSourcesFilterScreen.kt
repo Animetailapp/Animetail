@@ -413,4 +413,3 @@ fun SourcesFilterScreen(
         }
     }
 }
-

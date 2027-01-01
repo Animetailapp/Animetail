@@ -38,7 +38,9 @@ class UpdateAnime(
             ),
         )
         if (updated && (manualFetch || thumbnailChanged)) {
-            localAnime.thumbnailUrl?.let { coverCache?.deleteFromCache(it, deleteCustom = false, animeId = localAnime.id) }
+            localAnime.thumbnailUrl?.let {
+                coverCache?.deleteFromCache(it, deleteCustom = false, animeId = localAnime.id)
+            }
         }
         return updated
     }

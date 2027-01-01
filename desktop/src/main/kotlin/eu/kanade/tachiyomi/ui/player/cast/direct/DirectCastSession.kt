@@ -150,6 +150,7 @@ class DirectCastSession private constructor(
         }
         when (reply.type) {
             "MEDIA_STATUS" -> _state.update { it.onMediaStatus(CastV2Protocol.mediaStatuses(reply.body), clock()) }
+
             else -> throw IOException(
                 "Cast receiver rejected the video (${reply.type}${reply.body["reason"]?.let { ": $it" } ?: ""})",
             )
@@ -158,8 +159,12 @@ class DirectCastSession private constructor(
 
     suspend fun play() = mediaRequest { CastV2Protocol.play(it, mediaSessionId()) }
     suspend fun pause() = mediaRequest { CastV2Protocol.pause(it, mediaSessionId()) }
-    suspend fun seek(positionSeconds: Double) = mediaRequest { CastV2Protocol.seek(it, mediaSessionId(), positionSeconds) }
-    suspend fun setPlaybackRate(rate: Double) = mediaRequest { CastV2Protocol.setPlaybackRate(it, mediaSessionId(), rate) }
+    suspend fun seek(
+        positionSeconds: Double,
+    ) = mediaRequest { CastV2Protocol.seek(it, mediaSessionId(), positionSeconds) }
+    suspend fun setPlaybackRate(
+        rate: Double,
+    ) = mediaRequest { CastV2Protocol.setPlaybackRate(it, mediaSessionId(), rate) }
     suspend fun stopMedia() = mediaRequest { CastV2Protocol.stopMedia(it, mediaSessionId()) }
 
     suspend fun setTextTracks(style: CastV2Protocol.TextStyle, activeTrackIds: List<Long>) =

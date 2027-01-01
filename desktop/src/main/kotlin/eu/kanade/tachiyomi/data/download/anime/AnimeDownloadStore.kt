@@ -63,16 +63,16 @@ class AnimeDownloadStore(
             )
         }
         return loadRaw().values.map {
-        AnimeDownload(
-            sourceId = it.sourceId,
-            sourceName = it.sourceName,
-            animeId = it.animeId,
-            animeTitle = it.animeTitle,
-            episodeId = it.episodeId,
-            episodeName = it.episodeName,
-            episodeNumber = it.episodeNumber,
-            automatic = it.automatic,
-        )
+            AnimeDownload(
+                sourceId = it.sourceId,
+                sourceName = it.sourceName,
+                animeId = it.animeId,
+                animeTitle = it.animeTitle,
+                episodeId = it.episodeId,
+                episodeName = it.episodeName,
+                episodeNumber = it.episodeNumber,
+                automatic = it.automatic,
+            )
         }
     }
 

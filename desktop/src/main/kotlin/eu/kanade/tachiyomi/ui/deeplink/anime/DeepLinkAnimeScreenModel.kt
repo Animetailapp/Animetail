@@ -26,7 +26,9 @@ class DeepLinkAnimeScreenModel(
             _state.value = DeepLinkAnimeState.NotFound
             return
         }
-        val byId = trimmed.toLongOrNull()?.let { appState.sqlDelight.getEntryById(it, MediaType.ANIME, appState.extrasStore) }
+        val byId = trimmed.toLongOrNull()?.let {
+            appState.sqlDelight.getEntryById(it, MediaType.ANIME, appState.extrasStore)
+        }
         if (byId != null && byId.mediaType == MediaType.ANIME) {
             _state.value = DeepLinkAnimeState.Resolved(byId.id)
             appState.push(DesktopRoute.Detail(byId))

@@ -65,8 +65,6 @@ import androidx.compose.material.icons.filled.VerticalAlignTop
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.outlined.CollectionsBookmark
 import androidx.compose.material.icons.outlined.Schedule
-import mihon.icons.materialsymbols.MaterialSymbols
-import mihon.icons.materialsymbols.rounded.LocalLibrary
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -136,6 +134,13 @@ import com.animetail.desktop.ui.components.LogoHeader
 import com.animetail.desktop.ui.components.SwitchPreferenceWidget
 import com.animetail.desktop.ui.components.TextPreferenceWidget
 import com.animetail.desktop.ui.components.formatRelativeDateTime
+import eu.kanade.presentation.more.ToolTopBar
+import eu.kanade.presentation.more.computeFolderBytes
+import eu.kanade.presentation.more.copyTextToClipboard
+import eu.kanade.presentation.more.formatBytes
+import eu.kanade.presentation.more.formatWatchDuration
+import eu.kanade.tachiyomi.ui.stats.anime.AnimeStatsTab
+import eu.kanade.tachiyomi.ui.stats.manga.MangaStatsTab
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -143,17 +148,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.LocalLibrary
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
 import java.util.Locale
-
-import eu.kanade.presentation.more.ToolTopBar
-import eu.kanade.presentation.more.formatBytes
-import eu.kanade.presentation.more.formatWatchDuration
-import eu.kanade.presentation.more.computeFolderBytes
-import eu.kanade.presentation.more.copyTextToClipboard
-import eu.kanade.tachiyomi.ui.stats.anime.AnimeStatsTab
-import eu.kanade.tachiyomi.ui.stats.manga.MangaStatsTab
 
 @Composable
 fun StatsScreen(appState: DesktopAppState) {
@@ -205,6 +204,7 @@ fun StatsScreen(appState: DesktopAppState) {
             val seenMs = (animeVmState as? StatsScreenState.SuccessAnime)?.overview?.totalSeenDuration ?: 0L
             formatWatchDuration(seenMs / 1000L)
         }
+
         MediaType.MANGA -> mangaPagesRead.toString()
     }
     val topGenres = remember(stats) {
@@ -267,112 +267,112 @@ fun StatsScreen(appState: DesktopAppState) {
             }
         } else {
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(scrollState)
-                    .padding(24.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                StatsOverviewCard(
-                    title = stringRes("label_overview_section", "Overview"),
-                    items = listOf(
-                        Triple(
-                            Icons.Outlined.CollectionsBookmark,
-                            stats.totalEntries.toString(),
-                            stringRes("in_library", "In library"),
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(scrollState)
+                        .padding(24.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    StatsOverviewCard(
+                        title = stringRes("label_overview_section", "Overview"),
+                        items = listOf(
+                            Triple(
+                                Icons.Outlined.CollectionsBookmark,
+                                stats.totalEntries.toString(),
+                                stringRes("in_library", "In library"),
+                            ),
+                            Triple(
+                                Icons.Outlined.Schedule,
+                                durationText,
+                                if (activeType == MediaType.ANIME) {
+                                    stringRes("label_watched_duration", "Watch duration")
+                                } else {
+                                    stringRes("label_read_duration", "Pages read")
+                                },
+                            ),
+                            Triple(
+                                MaterialSymbols.Rounded.LocalLibrary,
+                                stats.completedEntries.toString(),
+                                stringRes("label_completed_titles", "Completed"),
+                            ),
                         ),
-                        Triple(
-                            Icons.Outlined.Schedule,
-                            durationText,
-                            if (activeType == MediaType.ANIME) {
-                                stringRes("label_watched_duration", "Watch duration")
-                            } else {
-                                stringRes("label_read_duration", "Pages read")
+                    )
+                    StatsCard(
+                        title = stringRes("label_titles_section", "Titles"),
+                        metrics = listOf(
+                            stringRes("label_started", "Started") to stats.startedEntries.toString(),
+                            stringRes("label_local", "Local") to localCount.toString(),
+                            stringRes("label_completed_titles", "Completed") to stats.completedEntries.toString(),
+                        ),
+                    )
+                    StatsCard(
+                        title = if (activeType == MediaType.ANIME) {
+                            stringRes("episodes", "Episodes")
+                        } else {
+                            stringRes("chapters", "Chapters")
+                        },
+                        metrics = listOf(
+                            stringRes("label_total_chapters", "Total") to stats.totalItems.toString(),
+                            (
+                                if (activeType == MediaType.ANIME) {
+                                    stringRes("label_watched_episodes", "Watched")
+                                } else {
+                                    stringRes("label_read_chapters", "Read")
+                                }
+                                ) to stats.consumedItems.toString(),
+                            stringRes("label_downloaded", "Downloaded") to downloadedCount.toString(),
+                        ),
+                    )
+                    StatsCard(
+                        title = stringRes("label_tracker_section", "Trackers"),
+                        metrics = listOf(
+                            stringRes("label_tracked_titles", "Tracked") to stats.totalTracked.toString(),
+                            stringRes("label_mean_score", "Mean score") to meanScoreText,
+                            stringRes("label_used", "Used") to loggedInTrackerCount.toString(),
+                        ),
+                    )
+
+                    // Visual Horizontal Progress Bars: Status Distribution
+                    if (statusEntries.isNotEmpty() && stats.totalEntries > 0) {
+                        StatsProgressBarsCard(
+                            title = stringRes("desktop_stats_status_dist", "Status distribution"),
+                            totalBase = stats.totalEntries,
+                            rows = statusEntries.map { (statusCode, count) ->
+                                StatsBarRow(
+                                    label = localizedMediaStatus(statusCode),
+                                    count = count,
+                                    color = statusBarColor(statusCode),
+                                )
                             },
-                        ),
-                        Triple(
-                            MaterialSymbols.Rounded.LocalLibrary,
-                            stats.completedEntries.toString(),
-                            stringRes("label_completed_titles", "Completed"),
-                        ),
-                    ),
-                )
-                StatsCard(
-                    title = stringRes("label_titles_section", "Titles"),
-                    metrics = listOf(
-                        stringRes("label_started", "Started") to stats.startedEntries.toString(),
-                        stringRes("label_local", "Local") to localCount.toString(),
-                        stringRes("label_completed_titles", "Completed") to stats.completedEntries.toString(),
-                    ),
-                )
-                StatsCard(
-                    title = if (activeType == MediaType.ANIME) {
-                        stringRes("episodes", "Episodes")
-                    } else {
-                        stringRes("chapters", "Chapters")
-                    },
-                    metrics = listOf(
-                        stringRes("label_total_chapters", "Total") to stats.totalItems.toString(),
-                        (
-                            if (activeType == MediaType.ANIME) {
-                                stringRes("label_watched_episodes", "Watched")
-                            } else {
-                                stringRes("label_read_chapters", "Read")
-                            }
-                            ) to stats.consumedItems.toString(),
-                        stringRes("label_downloaded", "Downloaded") to downloadedCount.toString(),
-                    ),
-                )
-                StatsCard(
-                    title = stringRes("label_tracker_section", "Trackers"),
-                    metrics = listOf(
-                        stringRes("label_tracked_titles", "Tracked") to stats.totalTracked.toString(),
-                        stringRes("label_mean_score", "Mean score") to meanScoreText,
-                        stringRes("label_used", "Used") to loggedInTrackerCount.toString(),
-                    ),
-                )
+                        )
+                    }
 
-                // Visual Horizontal Progress Bars: Status Distribution
-                if (statusEntries.isNotEmpty() && stats.totalEntries > 0) {
-                    StatsProgressBarsCard(
-                        title = stringRes("desktop_stats_status_dist", "Status distribution"),
-                        totalBase = stats.totalEntries,
-                        rows = statusEntries.map { (statusCode, count) ->
-                            StatsBarRow(
-                                label = localizedMediaStatus(statusCode),
-                                count = count,
-                                color = statusBarColor(statusCode),
-                            )
-                        },
-                    )
-                }
+                    // Visual Horizontal Progress Bars: Top Genres
+                    if (topGenres.isNotEmpty() && stats.totalEntries > 0) {
+                        val primary = MaterialTheme.colorScheme.primary
+                        StatsProgressBarsCard(
+                            title = stringRes("desktop_stats_top_genres", "Top genres"),
+                            totalBase = stats.totalEntries,
+                            rows = topGenres.map { (genre, count) ->
+                                StatsBarRow(label = genre, count = count, color = primary)
+                            },
+                        )
+                    }
 
-                // Visual Horizontal Progress Bars: Top Genres
-                if (topGenres.isNotEmpty() && stats.totalEntries > 0) {
-                    val primary = MaterialTheme.colorScheme.primary
-                    StatsProgressBarsCard(
-                        title = stringRes("desktop_stats_top_genres", "Top genres"),
-                        totalBase = stats.totalEntries,
-                        rows = topGenres.map { (genre, count) ->
-                            StatsBarRow(label = genre, count = count, color = primary)
-                        },
-                    )
+                    // Visual Horizontal Progress Bars: Top Sources
+                    if (topSources.isNotEmpty() && stats.totalEntries > 0) {
+                        val tertiary = MaterialTheme.colorScheme.tertiary
+                        StatsProgressBarsCard(
+                            title = stringRes("desktop_stats_top_sources", "Top sources"),
+                            totalBase = stats.totalEntries,
+                            rows = topSources.map { (sourceName, count) ->
+                                StatsBarRow(label = sourceName, count = count, color = tertiary)
+                            },
+                        )
+                    }
                 }
-
-                // Visual Horizontal Progress Bars: Top Sources
-                if (topSources.isNotEmpty() && stats.totalEntries > 0) {
-                    val tertiary = MaterialTheme.colorScheme.tertiary
-                    StatsProgressBarsCard(
-                        title = stringRes("desktop_stats_top_sources", "Top sources"),
-                        totalBase = stats.totalEntries,
-                        rows = topSources.map { (sourceName, count) ->
-                            StatsBarRow(label = sourceName, count = count, color = tertiary)
-                        },
-                    )
-                }
-            }
-            DesktopVerticalScrollbar(scrollState)
+                DesktopVerticalScrollbar(scrollState)
             }
         }
     }

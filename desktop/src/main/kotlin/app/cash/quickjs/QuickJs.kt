@@ -50,12 +50,16 @@ class QuickJs private constructor() : Closeable {
 
     private fun unwrapResult(value: Any?): Any? = when (value) {
         null, is Undefined -> null
+
         is Boolean, is String, is Int, is Long -> value
+
         is Double -> when {
             value.isFinite() && value == Math.rint(value) &&
                 value >= Int.MIN_VALUE.toDouble() && value <= Int.MAX_VALUE.toDouble() -> value.toInt()
+
             else -> value
         }
+
         is Number -> {
             val d = value.toDouble()
             if (d.isFinite() && d == Math.rint(d) &&
@@ -66,9 +70,11 @@ class QuickJs private constructor() : Closeable {
                 d
             }
         }
+
         is NativeArray -> Array<Any?>(value.length.toInt()) { i ->
             unwrapResult(value.get(i, value))
         }
+
         is NativeObject -> {
             val map = LinkedHashMap<String, Any?>()
             for (id in value.ids) {
@@ -77,6 +83,7 @@ class QuickJs private constructor() : Closeable {
             }
             map
         }
+
         else -> value
     }
 

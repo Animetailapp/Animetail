@@ -89,9 +89,12 @@ class EpisodeAudioReader(private val cacheRootDir: File) {
             val dur = runCatching {
                 val proc = ProcessBuilder(
                     ffprobe,
-                    "-v", "error",
-                    "-show_entries", "format=duration",
-                    "-of", "default=noprint_wrappers=1:nokey=1",
+                    "-v",
+                    "error",
+                    "-show_entries",
+                    "format=duration",
+                    "-of",
+                    "default=noprint_wrappers=1:nokey=1",
                     file.absolutePath,
                 ).redirectErrorStream(true).start()
                 val out = proc.inputStream.bufferedReader().readText()

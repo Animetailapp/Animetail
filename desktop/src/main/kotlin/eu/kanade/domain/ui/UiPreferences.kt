@@ -85,9 +85,14 @@ class UiPreferences(
 
         fun timeFormat(timeFormat: TimeFormat, locale: Locale, is24HourSystem: Boolean): DateTimeFormatter {
             val use24Hours = when (timeFormat) {
-                TimeFormat.FOLLOW_LANGUAGE -> return DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale)
+                TimeFormat.FOLLOW_LANGUAGE -> return DateTimeFormatter.ofLocalizedTime(
+                    FormatStyle.SHORT,
+                ).withLocale(locale)
+
                 TimeFormat.FOLLOW_SYSTEM -> is24HourSystem
+
                 TimeFormat.HOURS_24 -> true
+
                 TimeFormat.HOURS_12 -> false
             }
             val pattern = if (use24Hours) "HH:mm" else "h:mm a"

@@ -69,7 +69,9 @@ class AndroidPreferenceStore(
             store = this,
             key = key,
             defaultValue = defaultValue,
-            reader = { k, d -> synchronized(lock) { if (data.has(k)) data.optDouble(k, d.toDouble()).toFloat() else d } },
+            reader = { k, d ->
+                synchronized(lock) { if (data.has(k)) data.optDouble(k, d.toDouble()).toFloat() else d }
+            },
             writer = { k, v -> putValue(k, v.toDouble()) },
         )
 

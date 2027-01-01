@@ -146,4 +146,3 @@ class BangumiTracker(
         runCatching { client.newCall(req).execute().use { it.isSuccessful } }.getOrDefault(false)
     }
 }
-

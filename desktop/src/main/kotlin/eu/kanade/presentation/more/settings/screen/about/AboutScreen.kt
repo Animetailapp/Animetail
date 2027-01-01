@@ -406,5 +406,3 @@ internal fun AboutSettingsPane(appState: DesktopAppState, highlightedKey: String
         OpenSourceLicensesDialog(onDismiss = { showLicenses = false })
     }
 }
-
-

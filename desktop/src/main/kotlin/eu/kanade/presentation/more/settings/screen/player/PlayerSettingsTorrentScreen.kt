@@ -164,15 +164,21 @@ internal fun playerSettingsTorrentItems(
             enabled = enabled && settings.torrentProxyMode != TorrentProxyMode.NONE,
             validate = { raw ->
                 val uri = runCatching { URI(raw.trim()) }.getOrNull() ?: return@EditTextInfoPreference false
-                uri.scheme in setOf("http", "https", "socks4", "socks4a", "socks5", "socks5h") && !uri.host.isNullOrBlank()
+                uri.scheme in setOf("http", "https", "socks4", "socks4a", "socks5", "socks5h") &&
+                    !uri.host.isNullOrBlank()
             },
             errorMessage = { raw ->
                 val uri = runCatching { URI(raw.trim()) }.getOrNull()
                 when {
                     uri == null || uri.scheme.isNullOrBlank() || uri.host.isNullOrBlank() ->
                         stringRes("pref_player_torrents_proxy_url_invalid_uri", "Invalid URI")
+
                     else ->
-                        stringRes("pref_player_torrents_proxy_url_invalid_protocol", "Unsupported protocol: %s", uri.scheme)
+                        stringRes(
+                            "pref_player_torrents_proxy_url_invalid_protocol",
+                            "Unsupported protocol: %s",
+                            uri.scheme,
+                        )
                 }
             },
             onValueChanged = { v ->

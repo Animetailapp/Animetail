@@ -112,16 +112,16 @@ import com.animetail.desktop.ui.DesktopRoute
 import com.animetail.desktop.ui.components.DesktopVerticalScrollbar
 import com.animetail.desktop.ui.components.LoadingState
 import com.animetail.desktop.ui.components.formatDuration
+import eu.kanade.presentation.library.anime.SecretCategoryLock
+import eu.kanade.presentation.updates.anime.UpcomingReleaseEntry
+import eu.kanade.presentation.updates.anime.computeUpcomingReleases
+import eu.kanade.presentation.updates.anime.formatUpcomingDayLabel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Locale
 import kotlin.random.Random
-import eu.kanade.presentation.library.anime.SecretCategoryLock
-import eu.kanade.presentation.updates.anime.UpcomingReleaseEntry
-import eu.kanade.presentation.updates.anime.computeUpcomingReleases
-import eu.kanade.presentation.updates.anime.formatUpcomingDayLabel
 
 @Composable
 fun HomeUpdateCard(
@@ -218,6 +218,7 @@ fun HomeUpcomingCard(
             val clock = strings.formatTime(item.airingTimeMillis, timeFormat = settings.timeFormat)
             if (clock.isNotBlank()) "$rel · $clock" else rel
         }
+
         else -> dayLabel
     }
 

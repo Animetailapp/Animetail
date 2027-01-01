@@ -3,8 +3,8 @@ package com.animetail.desktop
 import com.animetail.desktop.core.AppPaths
 import com.animetail.desktop.core.InjektBootstrap
 import com.animetail.desktop.core.SettingsStore
-import com.animetail.desktop.data.ChapterItem
 import com.animetail.desktop.data.AndroidSqlDelightStore
+import com.animetail.desktop.data.ChapterItem
 import com.animetail.desktop.data.DesktopExtrasStore
 import com.animetail.desktop.data.DownloadQueueEntity
 import com.animetail.desktop.data.EntryExtrasRecord
@@ -127,7 +127,11 @@ class Group2DataTrackersWiringTest {
             // ImageSaver sanitization + collision avoidance
             val outDir = File(tempRoot, "pictures")
             val firstSaved = imageSaver.saveImage("cover:test?.png", ByteArrayInputStream(byteArrayOf(1, 2, 3)), outDir)
-            val secondSaved = imageSaver.saveImage("cover:test?.png", ByteArrayInputStream(byteArrayOf(4, 5, 6)), outDir)
+            val secondSaved = imageSaver.saveImage(
+                "cover:test?.png",
+                ByteArrayInputStream(byteArrayOf(4, 5, 6)),
+                outDir,
+            )
             assertTrue(firstSaved.exists())
             assertTrue(secondSaved.exists())
             assertTrue(firstSaved.name != secondSaved.name)
@@ -234,7 +238,9 @@ class Group2DataTrackersWiringTest {
             assertEquals("mal-user", settingsStore.current.malUsername)
             assertEquals("mal-secret", settingsStore.current.malAccessToken)
 
-            val malReloaded = buildAndroidTrackers(deps, unified).first { it.id == TrackerIds.MY_ANIME_LIST } as BaseTracker
+            val malReloaded = buildAndroidTrackers(deps, unified).first {
+                it.id == TrackerIds.MY_ANIME_LIST
+            } as BaseTracker
             assertTrue(malReloaded.isLoggedIn)
             assertEquals("mal-user", malReloaded.getUsername())
 

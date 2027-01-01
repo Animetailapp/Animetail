@@ -186,4 +186,3 @@ class ComickTracker(
         return Base64.getUrlEncoder().encodeToString(bytes)
     }
 }
-

@@ -2,18 +2,26 @@ package mihon.app.di
 
 import android.app.Application
 import android.content.Context
+import androidx.compose.ui.graphics.Color
 import aniyomi.core.common.torrent.TorrentPreferences
 import aniyomi.core.common.torrent.TorrentServerApi
 import aniyomi.core.common.torrent.TorrentServerUtils
-import androidx.compose.ui.graphics.Color
 import com.animetail.desktop.core.AppPaths
 import com.animetail.desktop.core.SettingsStore
 import com.animetail.desktop.data.AndroidSqlDelightStore
+import com.animetail.desktop.data.CustomButtonItem
 import com.animetail.desktop.data.DesktopExtrasStore
 import com.animetail.desktop.data.MediaType
 import com.animetail.desktop.download.DownloadManager
 import com.animetail.desktop.extensions.ExtensionManager
 import com.animetail.desktop.extensions.HosterCache
+import com.animetail.desktop.player.CastSessionManager
+import com.animetail.desktop.player.DlnaCastService
+import com.animetail.desktop.player.LanStreamRelay
+import com.animetail.desktop.player.TorrentStreamService
+import com.animetail.desktop.track.AniListService
+import com.animetail.desktop.track.MyAnimeListService
+import com.animetail.desktop.track.UnifiedTrackerManager
 import eu.kanade.domain.base.BasePreferences
 import eu.kanade.domain.base.ExtensionInstallerPreference
 import eu.kanade.domain.connections.service.ConnectionsPreferences
@@ -77,9 +85,14 @@ import eu.kanade.domain.track.manga.service.DelayedMangaTrackingUpdateJob
 import eu.kanade.domain.track.manga.store.DelayedMangaTrackingStore
 import eu.kanade.domain.track.service.TrackPreferences
 import eu.kanade.domain.ui.UiPreferences
+import eu.kanade.presentation.more.settings.screen.browse.ExtensionStoreEntry
+import eu.kanade.presentation.more.settings.screen.browse.ExtensionStoresViewModel
+import eu.kanade.presentation.more.settings.screen.player.custombutton.CustomButtonEntry
+import eu.kanade.presentation.more.settings.screen.player.custombutton.PlayerSettingsCustomButtonScreenModel
+import eu.kanade.presentation.more.settings.screen.player.editor.PlayerSettingsEditorScreenModel
+import eu.kanade.presentation.more.storage.StorageItem
 import eu.kanade.tachiyomi.core.security.PrivacyPreferences
 import eu.kanade.tachiyomi.core.security.SecurityPreferences
-import eu.kanade.presentation.more.storage.StorageItem
 import eu.kanade.tachiyomi.data.backup.BackupDecoder
 import eu.kanade.tachiyomi.data.backup.BackupFileValidator
 import eu.kanade.tachiyomi.data.backup.BackupNotifier
@@ -108,44 +121,29 @@ import eu.kanade.tachiyomi.data.backup.restore.restorers.PreferenceRestorer
 import eu.kanade.tachiyomi.data.cache.AnimeBackgroundCache
 import eu.kanade.tachiyomi.data.cache.AnimeCoverCache
 import eu.kanade.tachiyomi.data.cache.MangaCoverCache
-import eu.kanade.presentation.more.settings.screen.browse.ExtensionStoreEntry
-import eu.kanade.presentation.more.settings.screen.browse.ExtensionStoresViewModel
-import eu.kanade.presentation.more.settings.screen.player.custombutton.CustomButtonEntry
-import eu.kanade.presentation.more.settings.screen.player.custombutton.PlayerSettingsCustomButtonScreenModel
-import eu.kanade.presentation.more.settings.screen.player.editor.PlayerSettingsEditorScreenModel
-import eu.kanade.tachiyomi.ui.stats.anime.AnimeStatsViewModel
-import eu.kanade.tachiyomi.ui.stats.manga.MangaStatsViewModel
-import com.animetail.desktop.data.CustomButtonItem
-import eu.kanade.tachiyomi.data.sync.SyncDataJob
-import eu.kanade.tachiyomi.data.sync.SyncManager
-import eu.kanade.tachiyomi.data.sync.SyncNotifier
-import eu.kanade.tachiyomi.data.sync.service.GoogleDriveSyncService
-import eu.kanade.tachiyomi.data.sync.service.SyncYomiSyncService
-import eu.kanade.tachiyomi.ui.storage.anime.AnimeStorageViewModel
-import eu.kanade.tachiyomi.ui.storage.manga.MangaStorageViewModel
-import kotlinx.serialization.protobuf.ProtoBuf
-import tachiyomi.domain.category.model.Category
+import eu.kanade.tachiyomi.data.connections.ConnectionsManager
+import eu.kanade.tachiyomi.data.connections.discord.Discord
 import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadConditions
 import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadJob
 import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadManager
 import eu.kanade.tachiyomi.data.download.manga.MangaDownloadJob
 import eu.kanade.tachiyomi.data.download.manga.MangaDownloadManager
-import eu.kanade.tachiyomi.ui.download.anime.AnimeDownloadQueueViewModel
-import eu.kanade.tachiyomi.ui.download.manga.MangaDownloadQueueViewModel
 import eu.kanade.tachiyomi.data.library.anime.AnimeLibraryUpdateJob
 import eu.kanade.tachiyomi.data.library.anime.AnimeLibraryUpdateNotifier
 import eu.kanade.tachiyomi.data.library.anime.AnimeMetadataUpdateJob
 import eu.kanade.tachiyomi.data.library.manga.MangaLibraryUpdateJob
 import eu.kanade.tachiyomi.data.library.manga.MangaLibraryUpdateNotifier
 import eu.kanade.tachiyomi.data.library.manga.MangaMetadataUpdateJob
-import eu.kanade.tachiyomi.data.connections.ConnectionsManager
-import eu.kanade.tachiyomi.data.connections.discord.Discord
+import eu.kanade.tachiyomi.data.opdetect.EpisodeAudioReader
+import eu.kanade.tachiyomi.data.opdetect.OpeningEndingDetectionJob
+import eu.kanade.tachiyomi.data.sync.SyncDataJob
+import eu.kanade.tachiyomi.data.sync.SyncManager
+import eu.kanade.tachiyomi.data.sync.SyncNotifier
+import eu.kanade.tachiyomi.data.sync.service.GoogleDriveSyncService
+import eu.kanade.tachiyomi.data.sync.service.SyncYomiSyncService
 import eu.kanade.tachiyomi.data.track.TrackerDependencies
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.data.track.buildAndroidTrackers
-import com.animetail.desktop.track.AniListService
-import com.animetail.desktop.track.MyAnimeListService
-import com.animetail.desktop.track.UnifiedTrackerManager
 import eu.kanade.tachiyomi.extension.ExtensionUpdateNotifier
 import eu.kanade.tachiyomi.extension.anime.AnimeExtensionManager
 import eu.kanade.tachiyomi.extension.anime.installer.DesktopInstallerAnime
@@ -183,13 +181,19 @@ import eu.kanade.tachiyomi.ui.browse.manga.source.MangaSourcesFilterViewModel
 import eu.kanade.tachiyomi.ui.browse.manga.source.MangaSourcesViewModel
 import eu.kanade.tachiyomi.ui.browse.manga.source.globalsearch.GlobalMangaSearchViewModel
 import eu.kanade.tachiyomi.ui.browse.manga.source.globalsearch.MangaSearchViewModel
-import com.animetail.desktop.player.CastSessionManager
-import com.animetail.desktop.player.DlnaCastService
-import com.animetail.desktop.player.LanStreamRelay
-import com.animetail.desktop.player.TorrentStreamService
-import eu.kanade.tachiyomi.data.opdetect.EpisodeAudioReader
-import eu.kanade.tachiyomi.data.opdetect.OpeningEndingDetectionJob
+import eu.kanade.tachiyomi.ui.category.anime.AnimeCategoryScreenModel
+import eu.kanade.tachiyomi.ui.category.manga.MangaCategoryScreenModel
+import eu.kanade.tachiyomi.ui.download.anime.AnimeDownloadQueueViewModel
+import eu.kanade.tachiyomi.ui.download.manga.MangaDownloadQueueViewModel
 import eu.kanade.tachiyomi.ui.entries.anime.cast.AnimeCastController
+import eu.kanade.tachiyomi.ui.history.anime.AnimeHistoryViewModel
+import eu.kanade.tachiyomi.ui.history.manga.MangaHistoryViewModel
+import eu.kanade.tachiyomi.ui.home.HomeFeedScreenModel
+import eu.kanade.tachiyomi.ui.library.anime.AnimeLibrarySettingsViewModel
+import eu.kanade.tachiyomi.ui.library.anime.AnimeLibraryViewModel
+import eu.kanade.tachiyomi.ui.library.manga.MangaLibrarySettingsViewModel
+import eu.kanade.tachiyomi.ui.library.manga.MangaLibraryViewModel
+import eu.kanade.tachiyomi.ui.libraryupdateerror.LibraryUpdateErrorsViewModel
 import eu.kanade.tachiyomi.ui.player.CastManager
 import eu.kanade.tachiyomi.ui.player.PlayerObserver
 import eu.kanade.tachiyomi.ui.player.PlayerViewModel
@@ -218,19 +222,17 @@ import eu.kanade.tachiyomi.ui.reader.SaveImageNotifier
 import eu.kanade.tachiyomi.ui.reader.loader.ChapterLoader
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderSettingsViewModel
-import eu.kanade.tachiyomi.ui.category.anime.AnimeCategoryScreenModel
-import eu.kanade.tachiyomi.ui.category.manga.MangaCategoryScreenModel
-import eu.kanade.tachiyomi.ui.history.anime.AnimeHistoryViewModel
-import eu.kanade.tachiyomi.ui.history.manga.MangaHistoryViewModel
-import eu.kanade.tachiyomi.ui.home.HomeFeedScreenModel
-import eu.kanade.tachiyomi.ui.library.anime.AnimeLibrarySettingsViewModel
-import eu.kanade.tachiyomi.ui.library.anime.AnimeLibraryViewModel
-import eu.kanade.tachiyomi.ui.library.manga.MangaLibrarySettingsViewModel
-import eu.kanade.tachiyomi.ui.library.manga.MangaLibraryViewModel
-import eu.kanade.tachiyomi.ui.libraryupdateerror.LibraryUpdateErrorsViewModel
+import eu.kanade.tachiyomi.ui.stats.anime.AnimeStatsViewModel
+import eu.kanade.tachiyomi.ui.stats.manga.MangaStatsViewModel
+import eu.kanade.tachiyomi.ui.storage.anime.AnimeStorageViewModel
+import eu.kanade.tachiyomi.ui.storage.manga.MangaStorageViewModel
 import eu.kanade.tachiyomi.ui.updates.UpdatesSettingsViewModel
 import eu.kanade.tachiyomi.ui.updates.anime.AnimeUpdatesViewModel
 import eu.kanade.tachiyomi.ui.updates.manga.MangaUpdatesViewModel
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.protobuf.ProtoBuf
+import mihon.app.di.injekt.MetroInjektRegistrar
 import mihon.core.migration.Migration
 import mihon.core.migration.Migrator
 import mihon.core.migration.migrations.AddAllLangMigration
@@ -283,9 +285,6 @@ import mihon.core.migration.migrations.TrustExtensionRepositoryMigration
 import mihon.core.migration.migrations.VerticalNavigatorMigration
 import mihon.core.migration.migrations.VideoOrientationMigration
 import mihon.core.migration.migrations.VideoPlayerPreferenceMigration
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.serialization.json.Json
-import mihon.app.di.injekt.MetroInjektRegistrar
 import mihon.data.cache.ChapterCache
 import mihon.data.database.DatabaseRepositoryImpl
 import mihon.data.extension.repository.AnimeExtensionStoreRepositoryImpl
@@ -374,6 +373,7 @@ import tachiyomi.domain.category.manga.interactor.SetMangaDisplayMode
 import tachiyomi.domain.category.manga.interactor.SetSortModeForMangaCategory
 import tachiyomi.domain.category.manga.interactor.ToggleSecretMangaCategory
 import tachiyomi.domain.category.manga.repository.MangaCategoryRepository
+import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.custombuttons.interactor.CreateCustomButton
 import tachiyomi.domain.custombuttons.interactor.DeleteCustomButton
 import tachiyomi.domain.custombuttons.interactor.GetCustomButtons
@@ -484,8 +484,8 @@ import tachiyomi.domain.track.anime.repository.AnimeTrackRepository
 import tachiyomi.domain.track.manga.interactor.DeleteMangaTrack
 import tachiyomi.domain.track.manga.interactor.GetMangaTracks
 import tachiyomi.domain.track.manga.interactor.GetTracksPerManga
-import tachiyomi.domain.track.manga.repository.MangaTrackRepository
 import tachiyomi.domain.track.manga.interactor.UpsertMangaTrack
+import tachiyomi.domain.track.manga.repository.MangaTrackRepository
 import tachiyomi.domain.upcoming.service.UpcomingPreferences
 import tachiyomi.domain.updates.anime.interactor.GetAnimeUpdates
 import tachiyomi.domain.updates.anime.repository.AnimeUpdatesRepository
@@ -549,7 +549,8 @@ object AppBindings {
         val hosterCache = HosterCache(File(paths.rootDir, "cache/hosters"))
         val aniListService = AniListService(networkHelper.client)
         val malService = MyAnimeListService(networkHelper.client)
-        val unifiedTrackerManager = UnifiedTrackerManager(networkHelper.client, settingsStore, aniListService, malService)
+        val unifiedTrackerManager =
+            UnifiedTrackerManager(networkHelper.client, settingsStore, aniListService, malService)
         val trackerDependencies = TrackerDependencies(networkHelper.client, json, settingsStore)
         val trackerManager = TrackerManager(buildAndroidTrackers(trackerDependencies, unifiedTrackerManager))
         val filterSerializer = FilterSerializer()
@@ -733,39 +734,87 @@ object AppBindings {
         MetroInjektRegistrar.registerSingleton<tachiyomi.data.Database>(sqlDelight.mangaDatabase, "repo")
         MetroInjektRegistrar.registerSingleton<tachiyomi.mi.data.AnimeDatabase>(sqlDelight.animeDatabase, "repo")
         MetroInjektRegistrar.registerSingleton<app.cash.sqldelight.db.SqlDriver>(sqlDelight.mangaDriver, "repo")
-        MetroInjektRegistrar.registerBinding<AnimeDatabaseHandler, AndroidAnimeDatabaseHandler>(animeDatabaseHandler, "repo")
-        MetroInjektRegistrar.registerBinding<MangaDatabaseHandler, AndroidMangaDatabaseHandler>(mangaDatabaseHandler, "repo")
+        MetroInjektRegistrar.registerBinding<AnimeDatabaseHandler, AndroidAnimeDatabaseHandler>(
+            animeDatabaseHandler,
+            "repo",
+        )
+        MetroInjektRegistrar.registerBinding<MangaDatabaseHandler, AndroidMangaDatabaseHandler>(
+            mangaDatabaseHandler,
+            "repo",
+        )
         MetroInjektRegistrar.registerBinding<DatabaseRepository, DatabaseRepositoryImpl>(databaseRepository, "repo")
         MetroInjektRegistrar.registerSingleton(chapterCache, "repo")
         MetroInjektRegistrar.registerSingleton(animeExtStoreService, "repo")
         MetroInjektRegistrar.registerSingleton(mangaExtStoreService, "repo")
-        MetroInjektRegistrar.registerBinding<AnimeExtensionStoreRepository, AnimeExtensionStoreRepositoryImpl>(animeExtStoreRepo, "repo")
-        MetroInjektRegistrar.registerBinding<MangaExtensionStoreRepository, MangaExtensionStoreRepositoryImpl>(mangaExtStoreRepo, "repo")
+        MetroInjektRegistrar.registerBinding<AnimeExtensionStoreRepository, AnimeExtensionStoreRepositoryImpl>(
+            animeExtStoreRepo,
+            "repo",
+        )
+        MetroInjektRegistrar.registerBinding<MangaExtensionStoreRepository, MangaExtensionStoreRepositoryImpl>(
+            mangaExtStoreRepo,
+            "repo",
+        )
         MetroInjektRegistrar.registerBinding<RestoreRepository, RestoreRepositoryImpl>(restoreRepo, "repo")
-        MetroInjektRegistrar.registerBinding<AnimeCategoryRepository, AnimeCategoryRepositoryImpl>(animeCategoryRepo, "repo")
-        MetroInjektRegistrar.registerBinding<MangaCategoryRepository, MangaCategoryRepositoryImpl>(mangaCategoryRepo, "repo")
-        MetroInjektRegistrar.registerBinding<CustomButtonRepository, CustomButtonRepositoryImpl>(customButtonRepo, "repo")
-        MetroInjektRegistrar.registerBinding<AnimeRelationRepository, AnimeRelationRepositoryImpl>(animeRelationRepo, "repo")
+        MetroInjektRegistrar.registerBinding<AnimeCategoryRepository, AnimeCategoryRepositoryImpl>(
+            animeCategoryRepo,
+            "repo",
+        )
+        MetroInjektRegistrar.registerBinding<MangaCategoryRepository, MangaCategoryRepositoryImpl>(
+            mangaCategoryRepo,
+            "repo",
+        )
+        MetroInjektRegistrar.registerBinding<CustomButtonRepository, CustomButtonRepositoryImpl>(
+            customButtonRepo,
+            "repo",
+        )
+        MetroInjektRegistrar.registerBinding<AnimeRelationRepository, AnimeRelationRepositoryImpl>(
+            animeRelationRepo,
+            "repo",
+        )
         MetroInjektRegistrar.registerBinding<AnimeRepository, AnimeRepositoryImpl>(animeRepo, "repo")
         MetroInjektRegistrar.registerBinding<CustomAnimeRepository, CustomAnimeRepositoryImpl>(customAnimeRepo, "repo")
         MetroInjektRegistrar.registerBinding<CustomMangaRepository, CustomMangaRepositoryImpl>(customMangaRepo, "repo")
         MetroInjektRegistrar.registerBinding<MangaRepository, MangaRepositoryImpl>(mangaRepo, "repo")
-        MetroInjektRegistrar.registerBinding<AnimeHistoryRepository, AnimeHistoryRepositoryImpl>(animeHistoryRepo, "repo")
-        MetroInjektRegistrar.registerBinding<MangaHistoryRepository, MangaHistoryRepositoryImpl>(mangaHistoryRepo, "repo")
+        MetroInjektRegistrar.registerBinding<AnimeHistoryRepository, AnimeHistoryRepositoryImpl>(
+            animeHistoryRepo,
+            "repo",
+        )
+        MetroInjektRegistrar.registerBinding<MangaHistoryRepository, MangaHistoryRepositoryImpl>(
+            mangaHistoryRepo,
+            "repo",
+        )
         MetroInjektRegistrar.registerBinding<ChapterRepository, ChapterRepositoryImpl>(chapterRepo, "repo")
         MetroInjektRegistrar.registerBinding<EpisodeRepository, EpisodeRepositoryImpl>(episodeRepo, "repo")
-        MetroInjektRegistrar.registerBinding<EpisodeSegmentRepository, EpisodeSegmentRepositoryImpl>(episodeSegmentRepo, "repo")
+        MetroInjektRegistrar.registerBinding<EpisodeSegmentRepository, EpisodeSegmentRepositoryImpl>(
+            episodeSegmentRepo,
+            "repo",
+        )
         MetroInjektRegistrar.registerBinding<ReleaseService, ReleaseServiceImpl>(releaseService, "repo")
         MetroInjektRegistrar.registerBinding<AnimeSourceRepository, AnimeSourceRepositoryImpl>(animeSourceRepo, "repo")
-        MetroInjektRegistrar.registerBinding<AnimeStubSourceRepository, AnimeStubSourceRepositoryImpl>(animeStubSourceRepo, "repo")
-        MetroInjektRegistrar.registerBinding<FeedSavedSearchRepository, FeedSavedSearchRepositoryImpl>(feedSavedSearchRepo, "repo")
+        MetroInjektRegistrar.registerBinding<AnimeStubSourceRepository, AnimeStubSourceRepositoryImpl>(
+            animeStubSourceRepo,
+            "repo",
+        )
+        MetroInjektRegistrar.registerBinding<FeedSavedSearchRepository, FeedSavedSearchRepositoryImpl>(
+            feedSavedSearchRepo,
+            "repo",
+        )
         MetroInjektRegistrar.registerBinding<SavedSearchRepository, SavedSearchRepositoryImpl>(savedSearchRepo, "repo")
         MetroInjektRegistrar.registerBinding<MangaSourceRepository, MangaSourceRepositoryImpl>(mangaSourceRepo, "repo")
-        MetroInjektRegistrar.registerBinding<MangaStubSourceRepository, MangaStubSourceRepositoryImpl>(mangaStubSourceRepo, "repo")
+        MetroInjektRegistrar.registerBinding<MangaStubSourceRepository, MangaStubSourceRepositoryImpl>(
+            mangaStubSourceRepo,
+            "repo",
+        )
         MetroInjektRegistrar.registerBinding<AnimeTrackRepository, AnimeTrackRepositoryImpl>(animeTrackRepo, "repo")
         MetroInjektRegistrar.registerBinding<MangaTrackRepository, MangaTrackRepositoryImpl>(mangaTrackRepo, "repo")
-        MetroInjektRegistrar.registerBinding<AnimeUpdatesRepository, AnimeUpdatesRepositoryImpl>(animeUpdatesRepo, "repo")
-        MetroInjektRegistrar.registerBinding<MangaUpdatesRepository, MangaUpdatesRepositoryImpl>(mangaUpdatesRepo, "repo")
+        MetroInjektRegistrar.registerBinding<AnimeUpdatesRepository, AnimeUpdatesRepositoryImpl>(
+            animeUpdatesRepo,
+            "repo",
+        )
+        MetroInjektRegistrar.registerBinding<MangaUpdatesRepository, MangaUpdatesRepositoryImpl>(
+            mangaUpdatesRepo,
+            "repo",
+        )
 
         // Delayed tracking stores & jobs
         val delayedAnimeTrackingStore = DelayedAnimeTrackingStore()
@@ -807,7 +856,10 @@ object AppBindings {
             MetroInjektRegistrar.registerSingleton(GetAnimeAudioLanguage(animeRepo), "interactor")
             MetroInjektRegistrar.registerSingleton(SetAnimeAutoDownload(animeRepo), "interactor")
             MetroInjektRegistrar.registerSingleton(SetAnimeViewerFlags(animeRepo), "interactor")
-            MetroInjektRegistrar.registerSingleton(SyncRelatedAnimeWithSource(animeRepo, animeRelationRepo), "interactor")
+            MetroInjektRegistrar.registerSingleton(
+                SyncRelatedAnimeWithSource(animeRepo, animeRelationRepo),
+                "interactor",
+            )
             MetroInjektRegistrar.registerSingleton(SyncSeasonsWithSource(animeRepo), "interactor")
             MetroInjektRegistrar.registerSingleton(UpdateAnime(animeRepo), "interactor")
             MetroInjektRegistrar.registerSingleton(GetExcludedScanlators(mangaRepo), "interactor")
@@ -827,21 +879,48 @@ object AppBindings {
             MetroInjektRegistrar.registerSingleton(SyncChaptersWithSource(chapterRepo), "interactor")
             MetroInjektRegistrar.registerSingleton(SetSeenStatus(episodeRepo, deleteEpisodeDownload), "interactor")
             MetroInjektRegistrar.registerSingleton(SyncEpisodesWithSource(episodeRepo), "interactor")
-            MetroInjektRegistrar.registerSingleton(GetAnimeIncognitoState(basePreferences, sourcePreferences), "interactor")
-            MetroInjektRegistrar.registerSingleton(GetAnimeSourcesWithFavoriteCount(animeSourceRepo, sourcePreferences), "interactor")
-            MetroInjektRegistrar.registerSingleton(GetEnabledAnimeSources(animeSourceRepo, sourcePreferences), "interactor")
-            MetroInjektRegistrar.registerSingleton(GetExhSavedSearch(getSavedSearchById, getSavedSearchBySourceId, filterSerializer), "interactor")
-            MetroInjektRegistrar.registerSingleton(GetLanguagesWithAnimeSources(animeSourceRepo, sourcePreferences), "interactor")
+            MetroInjektRegistrar.registerSingleton(
+                GetAnimeIncognitoState(basePreferences, sourcePreferences),
+                "interactor",
+            )
+            MetroInjektRegistrar.registerSingleton(
+                GetAnimeSourcesWithFavoriteCount(animeSourceRepo, sourcePreferences),
+                "interactor",
+            )
+            MetroInjektRegistrar.registerSingleton(
+                GetEnabledAnimeSources(animeSourceRepo, sourcePreferences),
+                "interactor",
+            )
+            MetroInjektRegistrar.registerSingleton(
+                GetExhSavedSearch(getSavedSearchById, getSavedSearchBySourceId, filterSerializer),
+                "interactor",
+            )
+            MetroInjektRegistrar.registerSingleton(
+                GetLanguagesWithAnimeSources(animeSourceRepo, sourcePreferences),
+                "interactor",
+            )
             MetroInjektRegistrar.registerSingleton(InsertSavedSearch(savedSearchRepo), "interactor")
             MetroInjektRegistrar.registerSingleton(ToggleAnimeIncognito(sourcePreferences), "interactor")
             MetroInjektRegistrar.registerSingleton(ToggleAnimeSource(sourcePreferences), "interactor")
             MetroInjektRegistrar.registerSingleton(ToggleAnimeSourcePin(sourcePreferences), "interactor")
             MetroInjektRegistrar.registerSingleton(SetMigrateSorting(sourcePreferences), "interactor")
             MetroInjektRegistrar.registerSingleton(ToggleLanguage(sourcePreferences), "interactor")
-            MetroInjektRegistrar.registerSingleton(GetEnabledMangaSources(mangaSourceRepo, sourcePreferences), "interactor")
-            MetroInjektRegistrar.registerSingleton(GetLanguagesWithMangaSources(mangaSourceRepo, sourcePreferences), "interactor")
-            MetroInjektRegistrar.registerSingleton(GetMangaIncognitoState(basePreferences, sourcePreferences), "interactor")
-            MetroInjektRegistrar.registerSingleton(GetMangaSourcesWithFavoriteCount(mangaSourceRepo, sourcePreferences), "interactor")
+            MetroInjektRegistrar.registerSingleton(
+                GetEnabledMangaSources(mangaSourceRepo, sourcePreferences),
+                "interactor",
+            )
+            MetroInjektRegistrar.registerSingleton(
+                GetLanguagesWithMangaSources(mangaSourceRepo, sourcePreferences),
+                "interactor",
+            )
+            MetroInjektRegistrar.registerSingleton(
+                GetMangaIncognitoState(basePreferences, sourcePreferences),
+                "interactor",
+            )
+            MetroInjektRegistrar.registerSingleton(
+                GetMangaSourcesWithFavoriteCount(mangaSourceRepo, sourcePreferences),
+                "interactor",
+            )
             MetroInjektRegistrar.registerSingleton(ToggleExcludeFromMangaDataSaver(sourcePreferences), "interactor")
             MetroInjektRegistrar.registerSingleton(ToggleMangaIncognito(sourcePreferences), "interactor")
             MetroInjektRegistrar.registerSingleton(ToggleMangaSource(sourcePreferences), "interactor")
@@ -849,11 +928,17 @@ object AppBindings {
             MetroInjektRegistrar.registerSingleton(AddAnimeTracks(animeTrackRepo), "interactor")
             MetroInjektRegistrar.registerSingleton(RefreshAnimeTracks(animeTrackRepo, trackerManager), "interactor")
             MetroInjektRegistrar.registerSingleton(SyncEpisodeProgressWithTrack(episodeRepo), "interactor")
-            MetroInjektRegistrar.registerSingleton(TrackEpisode(trackPreferences, trackerManager, animeTrackRepo, delayedAnimeTrackingStore), "interactor")
+            MetroInjektRegistrar.registerSingleton(
+                TrackEpisode(trackPreferences, trackerManager, animeTrackRepo, delayedAnimeTrackingStore),
+                "interactor",
+            )
             MetroInjektRegistrar.registerSingleton(AddMangaTracks(mangaTrackRepo), "interactor")
             MetroInjektRegistrar.registerSingleton(RefreshMangaTracks(mangaTrackRepo, trackerManager), "interactor")
             MetroInjektRegistrar.registerSingleton(SyncChapterProgressWithTrack(chapterRepo), "interactor")
-            MetroInjektRegistrar.registerSingleton(TrackChapter(trackPreferences, trackerManager, mangaTrackRepo, delayedMangaTrackingStore), "interactor")
+            MetroInjektRegistrar.registerSingleton(
+                TrackChapter(trackPreferences, trackerManager, mangaTrackRepo, delayedMangaTrackingStore),
+                "interactor",
+            )
 
             // mihon.domain.*
             MetroInjektRegistrar.registerSingleton(AddAnimeExtensionStore(animeExtStoreRepo), "interactor")
@@ -866,36 +951,72 @@ object AppBindings {
             MetroInjektRegistrar.registerSingleton(GetMangaExtensionStores(mangaExtStoreRepo), "interactor")
             MetroInjektRegistrar.registerSingleton(RemoveMangaExtensionStore(mangaExtStoreRepo), "interactor")
             MetroInjektRegistrar.registerSingleton(UpdateMangaExtensionStores(mangaExtStoreRepo), "interactor")
-            MetroInjektRegistrar.registerSingleton(FilterChaptersForDownload(getChaptersByMangaId, downloadPreferences, getMangaCategories), "interactor")
-            MetroInjektRegistrar.registerSingleton(FilterEpisodesForDownload(getEpisodesByAnimeId, downloadPreferences, getAnimeCategories, getAnime), "interactor")
+            MetroInjektRegistrar.registerSingleton(
+                FilterChaptersForDownload(getChaptersByMangaId, downloadPreferences, getMangaCategories),
+                "interactor",
+            )
+            MetroInjektRegistrar.registerSingleton(
+                FilterEpisodesForDownload(getEpisodesByAnimeId, downloadPreferences, getAnimeCategories, getAnime),
+                "interactor",
+            )
             MetroInjektRegistrar.registerSingleton(UpdateAnimeFromRemote(animeRepo, episodeRepo), "interactor")
-            MetroInjektRegistrar.registerSingleton(GetUpcomingAnime(animeRepo, episodeRepo, animeTrackRepo), "interactor")
-            MetroInjektRegistrar.registerSingleton(GetUpcomingManga(mangaRepo, chapterRepo, mangaTrackRepo), "interactor")
+            MetroInjektRegistrar.registerSingleton(
+                GetUpcomingAnime(animeRepo, episodeRepo, animeTrackRepo),
+                "interactor",
+            )
+            MetroInjektRegistrar.registerSingleton(
+                GetUpcomingManga(mangaRepo, chapterRepo, mangaTrackRepo),
+                "interactor",
+            )
 
             // tachiyomi.domain.category.*
-            MetroInjektRegistrar.registerSingleton(CreateAnimeCategoryWithName(animeCategoryRepo, libraryPreferences), "interactor")
-            MetroInjektRegistrar.registerSingleton(DeleteAnimeCategory(animeCategoryRepo, libraryPreferences, downloadPreferences), "interactor")
+            MetroInjektRegistrar.registerSingleton(
+                CreateAnimeCategoryWithName(animeCategoryRepo, libraryPreferences),
+                "interactor",
+            )
+            MetroInjektRegistrar.registerSingleton(
+                DeleteAnimeCategory(animeCategoryRepo, libraryPreferences, downloadPreferences),
+                "interactor",
+            )
             MetroInjektRegistrar.registerSingleton(getAnimeCategories, "interactor")
             MetroInjektRegistrar.registerSingleton(GetVisibleAnimeCategories(animeCategoryRepo), "interactor")
             MetroInjektRegistrar.registerSingleton(HideAnimeCategory(animeCategoryRepo), "interactor")
             MetroInjektRegistrar.registerSingleton(RenameAnimeCategory(animeCategoryRepo), "interactor")
             MetroInjektRegistrar.registerSingleton(ReorderAnimeCategory(animeCategoryRepo), "interactor")
-            MetroInjektRegistrar.registerSingleton(ResetAnimeCategoryFlags(libraryPreferences, animeCategoryRepo), "interactor")
+            MetroInjektRegistrar.registerSingleton(
+                ResetAnimeCategoryFlags(libraryPreferences, animeCategoryRepo),
+                "interactor",
+            )
             MetroInjektRegistrar.registerSingleton(SetAnimeCategories(animeRepo), "interactor")
             MetroInjektRegistrar.registerSingleton(SetAnimeDisplayMode(libraryPreferences), "interactor")
-            MetroInjektRegistrar.registerSingleton(SetSortModeForAnimeCategory(libraryPreferences, animeCategoryRepo), "interactor")
+            MetroInjektRegistrar.registerSingleton(
+                SetSortModeForAnimeCategory(libraryPreferences, animeCategoryRepo),
+                "interactor",
+            )
             MetroInjektRegistrar.registerSingleton(ToggleSecretAnimeCategory(animeCategoryRepo), "interactor")
-            MetroInjektRegistrar.registerSingleton(CreateMangaCategoryWithName(mangaCategoryRepo, libraryPreferences), "interactor")
-            MetroInjektRegistrar.registerSingleton(DeleteMangaCategory(mangaCategoryRepo, libraryPreferences, downloadPreferences), "interactor")
+            MetroInjektRegistrar.registerSingleton(
+                CreateMangaCategoryWithName(mangaCategoryRepo, libraryPreferences),
+                "interactor",
+            )
+            MetroInjektRegistrar.registerSingleton(
+                DeleteMangaCategory(mangaCategoryRepo, libraryPreferences, downloadPreferences),
+                "interactor",
+            )
             MetroInjektRegistrar.registerSingleton(getMangaCategories, "interactor")
             MetroInjektRegistrar.registerSingleton(GetVisibleMangaCategories(mangaCategoryRepo), "interactor")
             MetroInjektRegistrar.registerSingleton(HideMangaCategory(mangaCategoryRepo), "interactor")
             MetroInjektRegistrar.registerSingleton(RenameMangaCategory(mangaCategoryRepo), "interactor")
             MetroInjektRegistrar.registerSingleton(ReorderMangaCategory(mangaCategoryRepo), "interactor")
-            MetroInjektRegistrar.registerSingleton(ResetMangaCategoryFlags(libraryPreferences, mangaCategoryRepo), "interactor")
+            MetroInjektRegistrar.registerSingleton(
+                ResetMangaCategoryFlags(libraryPreferences, mangaCategoryRepo),
+                "interactor",
+            )
             MetroInjektRegistrar.registerSingleton(SetMangaCategories(mangaRepo), "interactor")
             MetroInjektRegistrar.registerSingleton(SetMangaDisplayMode(libraryPreferences), "interactor")
-            MetroInjektRegistrar.registerSingleton(SetSortModeForMangaCategory(libraryPreferences, mangaCategoryRepo), "interactor")
+            MetroInjektRegistrar.registerSingleton(
+                SetSortModeForMangaCategory(libraryPreferences, mangaCategoryRepo),
+                "interactor",
+            )
             MetroInjektRegistrar.registerSingleton(ToggleSecretMangaCategory(mangaCategoryRepo), "interactor")
 
             // tachiyomi.domain.custombuttons.*
@@ -907,7 +1028,10 @@ object AppBindings {
             MetroInjektRegistrar.registerSingleton(UpdateCustomButton(customButtonRepo), "interactor")
 
             // tachiyomi.domain.entries.*
-            MetroInjektRegistrar.registerSingleton(AnimeFetchInterval(getEpisodesByAnimeId, libraryPreferences), "interactor")
+            MetroInjektRegistrar.registerSingleton(
+                AnimeFetchInterval(getEpisodesByAnimeId, libraryPreferences),
+                "interactor",
+            )
             MetroInjektRegistrar.registerSingleton(getAnime, "interactor")
             MetroInjektRegistrar.registerSingleton(GetAnimeByUrlAndSourceId(animeRepo), "interactor")
             MetroInjektRegistrar.registerSingleton(getAnimeFavorites, "interactor")
@@ -938,11 +1062,17 @@ object AppBindings {
 
             // tachiyomi.domain.history.*
             MetroInjektRegistrar.registerSingleton(GetAnimeHistory(animeHistoryRepo), "interactor")
-            MetroInjektRegistrar.registerSingleton(GetNextEpisodes(getEpisodesByAnimeId, getAnime, animeHistoryRepo), "interactor")
+            MetroInjektRegistrar.registerSingleton(
+                GetNextEpisodes(getEpisodesByAnimeId, getAnime, animeHistoryRepo),
+                "interactor",
+            )
             MetroInjektRegistrar.registerSingleton(RemoveAnimeHistory(animeHistoryRepo), "interactor")
             MetroInjektRegistrar.registerSingleton(UpsertAnimeHistory(animeHistoryRepo), "interactor")
             MetroInjektRegistrar.registerSingleton(GetMangaHistory(mangaHistoryRepo), "interactor")
-            MetroInjektRegistrar.registerSingleton(GetNextChapters(getChaptersByMangaId, getManga, mangaHistoryRepo), "interactor")
+            MetroInjektRegistrar.registerSingleton(
+                GetNextChapters(getChaptersByMangaId, getManga, mangaHistoryRepo),
+                "interactor",
+            )
             MetroInjektRegistrar.registerSingleton(GetTotalReadDuration(mangaHistoryRepo), "interactor")
             MetroInjektRegistrar.registerSingleton(RemoveMangaHistory(mangaHistoryRepo), "interactor")
             MetroInjektRegistrar.registerSingleton(UpsertMangaHistory(mangaHistoryRepo), "interactor")
@@ -952,19 +1082,28 @@ object AppBindings {
             MetroInjektRegistrar.registerSingleton(GetChapter(chapterRepo), "interactor")
             MetroInjektRegistrar.registerSingleton(GetChapterByUrlAndMangaId(chapterRepo), "interactor")
             MetroInjektRegistrar.registerSingleton(getChaptersByMangaId, "interactor")
-            MetroInjektRegistrar.registerSingleton(SetMangaDefaultChapterFlags(libraryPreferences, setMangaChapterFlags, getMangaFavorites), "interactor")
+            MetroInjektRegistrar.registerSingleton(
+                SetMangaDefaultChapterFlags(libraryPreferences, setMangaChapterFlags, getMangaFavorites),
+                "interactor",
+            )
             MetroInjektRegistrar.registerSingleton(ShouldUpdateDbChapter(), "interactor")
             MetroInjektRegistrar.registerSingleton(UpdateChapter(chapterRepo), "interactor")
             MetroInjektRegistrar.registerSingleton(GetEpisode(episodeRepo), "interactor")
             MetroInjektRegistrar.registerSingleton(GetEpisodeByUrlAndAnimeId(episodeRepo), "interactor")
             MetroInjektRegistrar.registerSingleton(getEpisodesByAnimeId, "interactor")
-            MetroInjektRegistrar.registerSingleton(SetAnimeDefaultEpisodeFlags(libraryPreferences, setAnimeEpisodeFlags, getAnimeFavorites), "interactor")
+            MetroInjektRegistrar.registerSingleton(
+                SetAnimeDefaultEpisodeFlags(libraryPreferences, setAnimeEpisodeFlags, getAnimeFavorites),
+                "interactor",
+            )
             MetroInjektRegistrar.registerSingleton(ShouldUpdateDbEpisode(), "interactor")
             MetroInjektRegistrar.registerSingleton(UpdateEpisode(episodeRepo), "interactor")
             MetroInjektRegistrar.registerSingleton(GetEpisodeSegments(episodeSegmentRepo), "interactor")
             MetroInjektRegistrar.registerSingleton(SetEpisodeSegments(episodeSegmentRepo), "interactor")
             MetroInjektRegistrar.registerSingleton(GetAnimeSeasonsByParentId(animeRepo), "interactor")
-            MetroInjektRegistrar.registerSingleton(SetAnimeDefaultSeasonFlags(libraryPreferences, setAnimeSeasonFlags, getAnimeFavorites), "interactor")
+            MetroInjektRegistrar.registerSingleton(
+                SetAnimeDefaultSeasonFlags(libraryPreferences, setAnimeSeasonFlags, getAnimeFavorites),
+                "interactor",
+            )
             MetroInjektRegistrar.registerSingleton(ShouldUpdateDbSeason(), "interactor")
 
             // tachiyomi.domain.release.*
@@ -1046,7 +1185,10 @@ object AppBindings {
         )
         MetroInjektRegistrar.registerSingleton(eu.kanade.tachiyomi.data.player.service.HttpServerService, "core")
         MetroInjektRegistrar.registerSingleton(eu.kanade.tachiyomi.data.player.service.SourceServerLeases, "core")
-        MetroInjektRegistrar.registerSingleton(eu.kanade.tachiyomi.data.export.LibraryExporter(sqlDelight, extrasStore), "core")
+        MetroInjektRegistrar.registerSingleton(
+            eu.kanade.tachiyomi.data.export.LibraryExporter(sqlDelight, extrasStore),
+            "core",
+        )
         MetroInjektRegistrar.registerSingleton(eu.kanade.tachiyomi.data.saver.ImageSaver(), "core")
         MetroInjektRegistrar.registerSingleton(
             eu.kanade.tachiyomi.data.updater.AppUpdateChecker(
@@ -1211,14 +1353,18 @@ object AppBindings {
             AnimeStorageViewModel(
                 sqlDelight = sqlDelight,
                 itemsProvider = { category -> buildStorageItems(MediaType.ANIME, category, downloadManager) },
-                onDeleteEntry = { id -> deleteStorageEntry(sqlDelight, extrasStore, MediaType.ANIME, id, downloadManager) },
+                onDeleteEntry = { id ->
+                    deleteStorageEntry(sqlDelight, extrasStore, MediaType.ANIME, id, downloadManager)
+                },
             )
         }
         viewModelFactory.register {
             MangaStorageViewModel(
                 sqlDelight = sqlDelight,
                 itemsProvider = { category -> buildStorageItems(MediaType.MANGA, category, downloadManager) },
-                onDeleteEntry = { id -> deleteStorageEntry(sqlDelight, extrasStore, MediaType.MANGA, id, downloadManager) },
+                onDeleteEntry = { id ->
+                    deleteStorageEntry(sqlDelight, extrasStore, MediaType.MANGA, id, downloadManager)
+                },
             )
         }
 
@@ -1319,7 +1465,12 @@ object AppBindings {
             ExternalRepoMigration(sourcePreferences),
             PrivatePreferenceMigration(preferenceStore),
             PermaTrustExtensionsMigration(context),
-            CategoryPreferencesCleanupMigration(libraryPreferences, downloadPreferences, getAnimeCategories, getMangaCategories),
+            CategoryPreferencesCleanupMigration(
+                libraryPreferences,
+                downloadPreferences,
+                getAnimeCategories,
+                getMangaCategories,
+            ),
             // Ported desktop migrations (35)
             InternalChapterCacheDirMigration(context),
             CoverToExternalFileMigration(context),
@@ -1425,5 +1576,3 @@ object AppBindings {
         manager.deleteAllDownloadsForEntry(entry)
     }
 }
-
-

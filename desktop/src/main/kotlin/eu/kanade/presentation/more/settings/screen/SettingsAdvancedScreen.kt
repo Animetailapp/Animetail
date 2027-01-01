@@ -3,8 +3,6 @@ package eu.kanade.presentation.more.settings.screen
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cookie
-import mihon.icons.materialsymbols.MaterialSymbols
-import mihon.icons.materialsymbols.rounded.BugReport
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Info
@@ -42,6 +40,8 @@ import eu.kanade.tachiyomi.util.CrashLogUtil
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.BugReport
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
 import java.io.File
@@ -180,7 +180,8 @@ internal fun AdvancedSettingsPane(
                 } else {
                     stringRes("data_saver_image_format_summary_off", "Use WebP format")
                 },
-                enabled = settings.dataSaverMode != DataSaverMode.NONE && settings.dataSaverMode != DataSaverMode.RESMUSH_IT,
+                enabled =
+                settings.dataSaverMode != DataSaverMode.NONE && settings.dataSaverMode != DataSaverMode.RESMUSH_IT,
                 onSet = { v ->
                     appState.settingsStore.update {
                         it.copy(appExtra = it.appExtra.copy(dataSaverImageFormat = v))

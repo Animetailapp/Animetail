@@ -42,7 +42,6 @@ fun ReadingModeSelectButton(
     }
 }
 
-
 @Composable
 fun ReadingModeSelectDialog(
     selectedMode: ReaderMode,

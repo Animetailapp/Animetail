@@ -287,16 +287,36 @@ class DesktopAppState(
     val mangaRepository: tachiyomi.domain.entries.manga.repository.MangaRepository by lazy { appGraph.resolve() }
     val episodeRepository: tachiyomi.domain.items.episode.repository.EpisodeRepository by lazy { appGraph.resolve() }
     val chapterRepository: tachiyomi.domain.items.chapter.repository.ChapterRepository by lazy { appGraph.resolve() }
-    val animeCategoryRepository: tachiyomi.domain.category.anime.repository.AnimeCategoryRepository by lazy { appGraph.resolve() }
-    val mangaCategoryRepository: tachiyomi.domain.category.manga.repository.MangaCategoryRepository by lazy { appGraph.resolve() }
-    val animeHistoryRepository: tachiyomi.domain.history.anime.repository.AnimeHistoryRepository by lazy { appGraph.resolve() }
-    val mangaHistoryRepository: tachiyomi.domain.history.manga.repository.MangaHistoryRepository by lazy { appGraph.resolve() }
-    val animeUpdatesRepository: tachiyomi.domain.updates.anime.repository.AnimeUpdatesRepository by lazy { appGraph.resolve() }
-    val mangaUpdatesRepository: tachiyomi.domain.updates.manga.repository.MangaUpdatesRepository by lazy { appGraph.resolve() }
-    val animeTrackRepository: tachiyomi.domain.track.anime.repository.AnimeTrackRepository by lazy { appGraph.resolve() }
-    val mangaTrackRepository: tachiyomi.domain.track.manga.repository.MangaTrackRepository by lazy { appGraph.resolve() }
-    val customButtonRepository: tachiyomi.domain.custombuttons.repository.CustomButtonRepository by lazy { appGraph.resolve() }
-    val episodeSegmentRepository: tachiyomi.domain.items.episode.segment.repository.EpisodeSegmentRepository by lazy { appGraph.resolve() }
+    val animeCategoryRepository: tachiyomi.domain.category.anime.repository.AnimeCategoryRepository by lazy {
+        appGraph.resolve()
+    }
+    val mangaCategoryRepository: tachiyomi.domain.category.manga.repository.MangaCategoryRepository by lazy {
+        appGraph.resolve()
+    }
+    val animeHistoryRepository: tachiyomi.domain.history.anime.repository.AnimeHistoryRepository by lazy {
+        appGraph.resolve()
+    }
+    val mangaHistoryRepository: tachiyomi.domain.history.manga.repository.MangaHistoryRepository by lazy {
+        appGraph.resolve()
+    }
+    val animeUpdatesRepository: tachiyomi.domain.updates.anime.repository.AnimeUpdatesRepository by lazy {
+        appGraph.resolve()
+    }
+    val mangaUpdatesRepository: tachiyomi.domain.updates.manga.repository.MangaUpdatesRepository by lazy {
+        appGraph.resolve()
+    }
+    val animeTrackRepository: tachiyomi.domain.track.anime.repository.AnimeTrackRepository by lazy {
+        appGraph.resolve()
+    }
+    val mangaTrackRepository: tachiyomi.domain.track.manga.repository.MangaTrackRepository by lazy {
+        appGraph.resolve()
+    }
+    val customButtonRepository: tachiyomi.domain.custombuttons.repository.CustomButtonRepository by lazy {
+        appGraph.resolve()
+    }
+    val episodeSegmentRepository: tachiyomi.domain.items.episode.segment.repository.EpisodeSegmentRepository by lazy {
+        appGraph.resolve()
+    }
     val getLibraryAnime: tachiyomi.domain.entries.anime.interactor.GetLibraryAnime by lazy { appGraph.resolve() }
     val getLibraryManga: tachiyomi.domain.entries.manga.interactor.GetLibraryManga by lazy { appGraph.resolve() }
     val getAnimeCategories: tachiyomi.domain.category.anime.interactor.GetAnimeCategories by lazy { appGraph.resolve() }
@@ -307,28 +327,52 @@ class DesktopAppState(
     val mangaExtensionManager: eu.kanade.tachiyomi.extension.manga.MangaExtensionManager by lazy { appGraph.resolve() }
     val extensionUpdateNotifier: eu.kanade.tachiyomi.extension.ExtensionUpdateNotifier by lazy { appGraph.resolve() }
     val viewModelFactory: mihon.app.di.MihonViewModelFactory by lazy { appGraph.resolve() }
-    val getAnimeExtensionsByType: eu.kanade.domain.extension.anime.interactor.GetAnimeExtensionsByType by lazy { appGraph.resolve() }
-    val getMangaExtensionsByType: eu.kanade.domain.extension.manga.interactor.GetMangaExtensionsByType by lazy { appGraph.resolve() }
-    val getAnimeExtensionLanguages: eu.kanade.domain.extension.anime.interactor.GetAnimeExtensionLanguages by lazy { appGraph.resolve() }
-    val getMangaExtensionLanguages: eu.kanade.domain.extension.manga.interactor.GetMangaExtensionLanguages by lazy { appGraph.resolve() }
-    val trustAnimeExtension: eu.kanade.domain.extension.anime.interactor.TrustAnimeExtension by lazy { appGraph.resolve() }
-    val trustMangaExtension: eu.kanade.domain.extension.manga.interactor.TrustMangaExtension by lazy { appGraph.resolve() }
-    val getEnabledAnimeSources: eu.kanade.domain.source.anime.interactor.GetEnabledAnimeSources by lazy { appGraph.resolve() }
-    val getEnabledMangaSources: eu.kanade.domain.source.manga.interactor.GetEnabledMangaSources by lazy { appGraph.resolve() }
-    val animeCastController: eu.kanade.tachiyomi.ui.entries.anime.cast.AnimeCastController by lazy { appGraph.resolve() }
+    val getAnimeExtensionsByType: eu.kanade.domain.extension.anime.interactor.GetAnimeExtensionsByType by lazy {
+        appGraph.resolve()
+    }
+    val getMangaExtensionsByType: eu.kanade.domain.extension.manga.interactor.GetMangaExtensionsByType by lazy {
+        appGraph.resolve()
+    }
+    val getAnimeExtensionLanguages: eu.kanade.domain.extension.anime.interactor.GetAnimeExtensionLanguages by lazy {
+        appGraph.resolve()
+    }
+    val getMangaExtensionLanguages: eu.kanade.domain.extension.manga.interactor.GetMangaExtensionLanguages by lazy {
+        appGraph.resolve()
+    }
+    val trustAnimeExtension: eu.kanade.domain.extension.anime.interactor.TrustAnimeExtension by lazy {
+        appGraph.resolve()
+    }
+    val trustMangaExtension: eu.kanade.domain.extension.manga.interactor.TrustMangaExtension by lazy {
+        appGraph.resolve()
+    }
+    val getEnabledAnimeSources: eu.kanade.domain.source.anime.interactor.GetEnabledAnimeSources by lazy {
+        appGraph.resolve()
+    }
+    val getEnabledMangaSources: eu.kanade.domain.source.manga.interactor.GetEnabledMangaSources by lazy {
+        appGraph.resolve()
+    }
+    val animeCastController: eu.kanade.tachiyomi.ui.entries.anime.cast.AnimeCastController by lazy {
+        appGraph.resolve()
+    }
     val playerPreferences: eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences by lazy { appGraph.resolve() }
     val audioPreferences: eu.kanade.tachiyomi.ui.player.settings.AudioPreferences by lazy { appGraph.resolve() }
     val subtitlePreferences: eu.kanade.tachiyomi.ui.player.settings.SubtitlePreferences by lazy { appGraph.resolve() }
     val decoderPreferences: eu.kanade.tachiyomi.ui.player.settings.DecoderPreferences by lazy { appGraph.resolve() }
     val gesturePreferences: eu.kanade.tachiyomi.ui.player.settings.GesturePreferences by lazy { appGraph.resolve() }
-    val castSubtitlePreferences: eu.kanade.tachiyomi.ui.player.settings.CastSubtitlePreferences by lazy { appGraph.resolve() }
+    val castSubtitlePreferences: eu.kanade.tachiyomi.ui.player.settings.CastSubtitlePreferences by lazy {
+        appGraph.resolve()
+    }
     val castManager: eu.kanade.tachiyomi.ui.player.CastManager by lazy { appGraph.resolve() }
     val dlnaCastService: com.animetail.desktop.player.DlnaCastService by lazy { appGraph.resolve() }
     val lanStreamRelay: com.animetail.desktop.player.LanStreamRelay by lazy { appGraph.resolve() }
     val dlnaPlayback: eu.kanade.tachiyomi.ui.player.cast.dlna.DlnaPlayback by lazy { appGraph.resolve() }
-    val directCastController: eu.kanade.tachiyomi.ui.player.cast.direct.DirectCastController by lazy { appGraph.resolve() }
+    val directCastController: eu.kanade.tachiyomi.ui.player.cast.direct.DirectCastController by lazy {
+        appGraph.resolve()
+    }
     val torrentStreamService: com.animetail.desktop.player.TorrentStreamService by lazy { appGraph.resolve() }
-    val torrentServerService: eu.kanade.tachiyomi.data.torrent.service.TorrentServerService by lazy { appGraph.resolve() }
+    val torrentServerService: eu.kanade.tachiyomi.data.torrent.service.TorrentServerService by lazy {
+        appGraph.resolve()
+    }
     val httpServerService: eu.kanade.tachiyomi.data.player.service.HttpServerService by lazy { appGraph.resolve() }
     val libraryExporter: eu.kanade.tachiyomi.data.export.LibraryExporter by lazy { appGraph.resolve() }
     val imageSaver: eu.kanade.tachiyomi.data.saver.ImageSaver by lazy { appGraph.resolve() }
@@ -390,12 +434,24 @@ class DesktopAppState(
         viewModelFactory.create()
 
     // Flow 6: Library update jobs/notifiers & ViewModels
-    val animeLibraryUpdateNotifier: eu.kanade.tachiyomi.data.library.anime.AnimeLibraryUpdateNotifier by lazy { appGraph.resolve() }
-    val animeLibraryUpdateJob: eu.kanade.tachiyomi.data.library.anime.AnimeLibraryUpdateJob by lazy { appGraph.resolve() }
-    val animeMetadataUpdateJob: eu.kanade.tachiyomi.data.library.anime.AnimeMetadataUpdateJob by lazy { appGraph.resolve() }
-    val mangaLibraryUpdateNotifier: eu.kanade.tachiyomi.data.library.manga.MangaLibraryUpdateNotifier by lazy { appGraph.resolve() }
-    val mangaLibraryUpdateJob: eu.kanade.tachiyomi.data.library.manga.MangaLibraryUpdateJob by lazy { appGraph.resolve() }
-    val mangaMetadataUpdateJob: eu.kanade.tachiyomi.data.library.manga.MangaMetadataUpdateJob by lazy { appGraph.resolve() }
+    val animeLibraryUpdateNotifier: eu.kanade.tachiyomi.data.library.anime.AnimeLibraryUpdateNotifier by lazy {
+        appGraph.resolve()
+    }
+    val animeLibraryUpdateJob: eu.kanade.tachiyomi.data.library.anime.AnimeLibraryUpdateJob by lazy {
+        appGraph.resolve()
+    }
+    val animeMetadataUpdateJob: eu.kanade.tachiyomi.data.library.anime.AnimeMetadataUpdateJob by lazy {
+        appGraph.resolve()
+    }
+    val mangaLibraryUpdateNotifier: eu.kanade.tachiyomi.data.library.manga.MangaLibraryUpdateNotifier by lazy {
+        appGraph.resolve()
+    }
+    val mangaLibraryUpdateJob: eu.kanade.tachiyomi.data.library.manga.MangaLibraryUpdateJob by lazy {
+        appGraph.resolve()
+    }
+    val mangaMetadataUpdateJob: eu.kanade.tachiyomi.data.library.manga.MangaMetadataUpdateJob by lazy {
+        appGraph.resolve()
+    }
 
     fun createAnimeLibraryViewModel(): eu.kanade.tachiyomi.ui.library.anime.AnimeLibraryViewModel =
         viewModelFactory.create()
@@ -861,7 +917,12 @@ class DesktopAppState(
 
     fun setAppLockPin(pin: String) {
         settingsStore.update {
-            it.copy(appExtra = it.appExtra.copy(appLockEnabled = pin.isNotBlank(), appLockPinHash = if (pin.isNotBlank()) hashPin(pin) else ""))
+            it.copy(
+                appExtra = it.appExtra.copy(
+                    appLockEnabled = pin.isNotBlank(),
+                    appLockPinHash = if (pin.isNotBlank()) hashPin(pin) else "",
+                ),
+            )
         }
         if (pin.isBlank()) {
             _isAppLocked.value = false
@@ -877,11 +938,14 @@ class DesktopAppState(
                         versionTag = tag,
                         title = "Animetail $tag",
                         notes = result.releaseNotes
-                            .ifBlank { LocaleManager.trOrDefault("desktop_update_available", "New version available.") },
+                            .ifBlank {
+                                LocaleManager.trOrDefault("desktop_update_available", "New version available.")
+                            },
                         releaseUrl = result.releaseUrl
                             .ifBlank { "https://github.com/Animetailapp/Animetail/releases/latest" },
                     )
                 }
+
                 eu.kanade.tachiyomi.data.updater.AppUpdateResult.NoNewUpdate -> null
             }
         }
@@ -1259,7 +1323,13 @@ class DesktopAppState(
         scope.launch(Dispatchers.IO) {
             val tracks = sqlDelight.getTracksByEntryId(entry.mediaType, entry.id)
             tracks.forEach { tr ->
-                if (!s.trackingSyncEnhanced && (tr.trackerId == TrackerIds.KOMGA || tr.trackerId == TrackerIds.KAVITA || tr.trackerId == TrackerIds.SUWAYOMI || tr.trackerId == TrackerIds.JELLYFIN)) {
+                if (!s.trackingSyncEnhanced &&
+                    (
+                        tr.trackerId == TrackerIds.KOMGA || tr.trackerId == TrackerIds.KAVITA ||
+                            tr.trackerId == TrackerIds.SUWAYOMI ||
+                            tr.trackerId == TrackerIds.JELLYFIN
+                        )
+                ) {
                     return@forEach
                 }
                 if (s.smartSyncTracker && tr.totalCount > 0 && tr.progress >= tr.totalCount) {

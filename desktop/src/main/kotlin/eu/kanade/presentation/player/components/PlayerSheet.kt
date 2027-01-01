@@ -105,7 +105,8 @@ fun buildPlayerShortcutsList(strings: DesktopStrings): List<Pair<String, String>
     val speedLabel = strings.getOrDefault("player_sheets_speed_slider_label", "Speed")
     val volLabel = strings.getOrDefault("pref_player_audio", "Volume")
     return listOf(
-        "Space / K / Click" to "${strings.getOrDefault("action_play", "Play")} / ${strings.getOrDefault("action_pause", "Pause")}",
+        "Space / K / Click" to
+            "${strings.getOrDefault("action_play", "Play")} / ${strings.getOrDefault("action_pause", "Pause")}",
         "Double-click / F" to strings.getOrDefault("desktop_fullscreen", "Fullscreen"),
         "← / →" to "-5s / +5s",
         "J / L" to "-10s / +10s",
@@ -121,7 +122,11 @@ fun buildPlayerShortcutsList(strings: DesktopStrings): List<Pair<String, String>
         "P" to strings.getOrDefault("desktop_screenshot_preview", "Screenshot"),
         "H" to strings.getOrDefault("action_hide", "Hide bars"),
         "I" to strings.getOrDefault("desktop_mpv_stats", "MPV Stats"),
-        "PgUp / PgDn" to "${strings.getOrDefault("action_previous_episode", "Prev")} / ${strings.getOrDefault("action_next_episode", "Next")}",
+        "PgUp / PgDn" to
+            "${strings.getOrDefault(
+                "action_previous_episode",
+                "Prev",
+            )} / ${strings.getOrDefault("action_next_episode", "Next")}",
         "? / F1" to strings.getOrDefault("desktop_shortcuts", "Shortcuts"),
         "Esc" to strings.getOrDefault("action_close", "Close"),
     )

@@ -215,4 +215,3 @@ fun DownloadStatusIcon(
         onClick = onClick,
     )
 }
-

@@ -27,7 +27,10 @@ internal class PermissionStep : OnboardingStep {
                 style = MaterialTheme.typography.titleMedium,
             )
             Text(
-                text = stringRes("onboarding_permission_notifications_description", "Desktop notifications and local storage access are enabled automatically."),
+                text = stringRes(
+                    "onboarding_permission_notifications_description",
+                    "Desktop notifications and local storage access are enabled automatically.",
+                ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

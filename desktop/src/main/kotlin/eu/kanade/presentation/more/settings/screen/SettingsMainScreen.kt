@@ -1,11 +1,6 @@
 package eu.kanade.presentation.more.settings.screen
 
 import androidx.compose.animation.animateColorAsState
-import mihon.icons.materialsymbols.MaterialSymbols
-import mihon.icons.materialsymbols.automirroredrounded.Help
-import mihon.icons.simpleicons.Discord
-import mihon.icons.simpleicons.Github
-import mihon.icons.simpleicons.SimpleIcons
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -170,49 +165,52 @@ import com.animetail.desktop.ui.components.pickDirectoryAsync
 import com.animetail.desktop.ui.components.pickFileAsync
 import com.animetail.desktop.ui.theme.palerSurface
 import com.animetail.desktop.ui.theme.resolveColorScheme
+import eu.kanade.presentation.more.settings.screen.AdvancedSettingsPane
+import eu.kanade.presentation.more.settings.screen.AppearanceSettingsPane
+import eu.kanade.presentation.more.settings.screen.BackupCheckRow
+import eu.kanade.presentation.more.settings.screen.BrowseSettingsPane
+import eu.kanade.presentation.more.settings.screen.CategoryIncludeExcludeDialog
+import eu.kanade.presentation.more.settings.screen.ConnectionsSettingsPane
+import eu.kanade.presentation.more.settings.screen.DataSettingsPane
+import eu.kanade.presentation.more.settings.screen.DownloadsSettingsPane
+import eu.kanade.presentation.more.settings.screen.HighlightableSection
+import eu.kanade.presentation.more.settings.screen.LibrarySettingsPane
+import eu.kanade.presentation.more.settings.screen.ReaderSettingsPane
+import eu.kanade.presentation.more.settings.screen.SecuritySettingsPane
+import eu.kanade.presentation.more.settings.screen.SettingsCategory
+import eu.kanade.presentation.more.settings.screen.SettingsGroupBlock
+import eu.kanade.presentation.more.settings.screen.SettingsSearchEntry
+import eu.kanade.presentation.more.settings.screen.TrackersSettingsPane
+import eu.kanade.presentation.more.settings.screen.about.AboutSettingsPane
+import eu.kanade.presentation.more.settings.screen.advanced.ClearDatabaseDialog
+import eu.kanade.presentation.more.settings.screen.appearance.AppLanguagePickerDialog
+import eu.kanade.presentation.more.settings.screen.appearance.CustomThemeColorPickerDialog
+import eu.kanade.presentation.more.settings.screen.buildSettingsSearchIndex
+import eu.kanade.presentation.more.settings.screen.debug.BackupSchemaViewerDialog
+import eu.kanade.presentation.more.settings.screen.debug.WorkerInfoDialog
+import eu.kanade.presentation.more.settings.screen.debug.WorkerStatusCard
+import eu.kanade.presentation.more.settings.screen.debug.buildDebugInfoText
+import eu.kanade.presentation.more.settings.screen.formatBytes
+import eu.kanade.presentation.more.settings.screen.formatCategoryFilterSummary
+import eu.kanade.presentation.more.settings.screen.player.PlayerSettingsDetailPane
+import eu.kanade.presentation.more.settings.screen.player.PlayerSettingsMainMenu
+import eu.kanade.presentation.more.settings.screen.player.PlayerSettingsSection
+import eu.kanade.presentation.more.settings.screen.player.custombuttons.CustomButtonsManagerDialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.automirroredrounded.Help
+import mihon.icons.simpleicons.Discord
+import mihon.icons.simpleicons.Github
+import mihon.icons.simpleicons.SimpleIcons
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
 import java.io.File
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
-
-
-import eu.kanade.presentation.more.settings.screen.HighlightableSection
-import eu.kanade.presentation.more.settings.screen.SettingsCategory
-import eu.kanade.presentation.more.settings.screen.SettingsGroupBlock
-import eu.kanade.presentation.more.settings.screen.formatBytes
-import eu.kanade.presentation.more.settings.screen.buildSettingsSearchIndex
-import eu.kanade.presentation.more.settings.screen.SettingsSearchEntry
-import eu.kanade.presentation.more.settings.screen.AppearanceSettingsPane
-import eu.kanade.presentation.more.settings.screen.appearance.AppLanguagePickerDialog
-import eu.kanade.presentation.more.settings.screen.appearance.CustomThemeColorPickerDialog
-import eu.kanade.presentation.more.settings.screen.LibrarySettingsPane
-import eu.kanade.presentation.more.settings.screen.formatCategoryFilterSummary
-import eu.kanade.presentation.more.settings.screen.CategoryIncludeExcludeDialog
-import eu.kanade.presentation.more.settings.screen.player.PlayerSettingsDetailPane
-import eu.kanade.presentation.more.settings.screen.player.PlayerSettingsMainMenu
-import eu.kanade.presentation.more.settings.screen.player.PlayerSettingsSection
-import eu.kanade.presentation.more.settings.screen.player.custombuttons.CustomButtonsManagerDialog
-import eu.kanade.presentation.more.settings.screen.ReaderSettingsPane
-import eu.kanade.presentation.more.settings.screen.DownloadsSettingsPane
-import eu.kanade.presentation.more.settings.screen.TrackersSettingsPane
-import eu.kanade.presentation.more.settings.screen.ConnectionsSettingsPane
-import eu.kanade.presentation.more.settings.screen.BrowseSettingsPane
-import eu.kanade.presentation.more.settings.screen.DataSettingsPane
-import eu.kanade.presentation.more.settings.screen.BackupCheckRow
-import eu.kanade.presentation.more.settings.screen.debug.BackupSchemaViewerDialog
-import eu.kanade.presentation.more.settings.screen.SecuritySettingsPane
-import eu.kanade.presentation.more.settings.screen.AdvancedSettingsPane
-import eu.kanade.presentation.more.settings.screen.advanced.ClearDatabaseDialog
-import eu.kanade.presentation.more.settings.screen.about.AboutSettingsPane
-import eu.kanade.presentation.more.settings.screen.debug.buildDebugInfoText
-import eu.kanade.presentation.more.settings.screen.debug.WorkerInfoDialog
-import eu.kanade.presentation.more.settings.screen.debug.WorkerStatusCard
 
 internal enum class SettingsCategory(
     val titleKey: String,
@@ -306,8 +304,6 @@ internal enum class SettingsCategory(
         Icons.Default.Info,
     ),
 }
-
-
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -557,56 +553,67 @@ fun SettingsScreen(appState: DesktopAppState, initialCategory: String? = null) {
                             onSelectSection = { section -> activePlayerSection = section },
                         )
                     }
+
                     SettingsCategory.APPEARANCE -> {
                         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                             AppearanceSettingsPane(appState, settings, highlightedKey)
                         }
                     }
+
                     SettingsCategory.LIBRARY -> {
                         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                             LibrarySettingsPane(appState, settings, highlightedKey)
                         }
                     }
+
                     SettingsCategory.READER -> {
                         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                             ReaderSettingsPane(appState, settings, highlightedKey)
                         }
                     }
+
                     SettingsCategory.DOWNLOADS -> {
                         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                             DownloadsSettingsPane(appState, settings, highlightedKey)
                         }
                     }
+
                     SettingsCategory.TRACKERS -> {
                         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                             TrackersSettingsPane(appState, settings, highlightedKey)
                         }
                     }
+
                     SettingsCategory.CONNECTIONS -> {
                         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                             ConnectionsSettingsPane(appState, settings, highlightedKey)
                         }
                     }
+
                     SettingsCategory.BROWSE -> {
                         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                             BrowseSettingsPane(appState, settings, highlightedKey)
                         }
                     }
+
                     SettingsCategory.DATA -> {
                         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                             DataSettingsPane(appState, settings, highlightedKey)
                         }
                     }
+
                     SettingsCategory.SECURITY -> {
                         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                             SecuritySettingsPane(appState, settings, highlightedKey)
                         }
                     }
+
                     SettingsCategory.ADVANCED -> {
                         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                             AdvancedSettingsPane(appState, settings, highlightedKey)
                         }
                     }
+
                     SettingsCategory.ABOUT -> {
                         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                             AboutSettingsPane(appState, highlightedKey)
@@ -617,8 +624,6 @@ fun SettingsScreen(appState: DesktopAppState, initialCategory: String? = null) {
         }
     }
 }
-
-
 
 @Composable
 internal fun HighlightableSection(
@@ -643,8 +648,6 @@ internal fun HighlightableSection(
     }
 }
 
-
-
 @Composable
 internal fun SettingsGroupBlock(title: String, content: @Composable () -> Unit) {
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -658,8 +661,6 @@ internal fun SettingsGroupBlock(title: String, content: @Composable () -> Unit) 
         Spacer(Modifier.height(10.dp))
     }
 }
-
-
 
 internal fun formatBytes(bytes: Long): String =
     eu.kanade.tachiyomi.util.formatBinarySize(bytes.coerceAtLeast(0L))
@@ -794,5 +795,3 @@ message BackupCustomButtonItem {
   optional string onStartup = 6;
 }
 """.trimIndent()
-
-

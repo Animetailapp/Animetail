@@ -11,6 +11,8 @@ class VideoPlayerPreferenceMigration(
 
     override suspend fun invoke(migrationContext: MigrationContext): Boolean {
         if (migrationContext.dryrun) return true
-        val sub = preferenceStore.getString("pref_sub_select_conf", ""); if (sub.get().isBlank()) sub.delete(); return true
+        val sub = preferenceStore.getString("pref_sub_select_conf", "")
+        if (sub.get().isBlank()) sub.delete()
+        return true
     }
 }

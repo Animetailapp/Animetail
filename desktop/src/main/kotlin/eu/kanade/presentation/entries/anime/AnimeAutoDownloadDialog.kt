@@ -252,4 +252,3 @@ fun CategoriesDialog(appState: DesktopAppState, entry: MediaEntry, onDismiss: ()
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringRes("action_close", "Close")) } },
     )
 }
-

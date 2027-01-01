@@ -10,8 +10,6 @@ import com.animetail.desktop.extensions.ExtensionRepoService
 import com.animetail.desktop.extensions.R8ConstructorRepairReader
 import com.animetail.desktop.extensions.RemoteExtensionEntry
 import com.animetail.desktop.extensions.mergeApkResourcesIntoJar
-import mihon.data.extension.model.NetworkAnimeExtensionStore
-import mihon.data.extension.model.NetworkExtensionStore
 import com.googlecode.d2j.DexConstants
 import com.googlecode.d2j.Field
 import com.googlecode.d2j.Method
@@ -20,12 +18,6 @@ import com.googlecode.d2j.node.DexFileNode
 import com.googlecode.d2j.reader.BaseDexFileReader
 import com.googlecode.d2j.reader.Op
 import com.googlecode.d2j.visitors.DexFileVisitor
-import okhttp3.CompressionInterceptor
-import kotlinx.serialization.encodeToByteArray
-import kotlinx.serialization.protobuf.ProtoBuf
-import okhttp3.OkHttpClient
-import java.io.ByteArrayOutputStream
-import java.util.zip.GZIPOutputStream
 import eu.kanade.tachiyomi.animesource.model.AnimeFilterList
 import eu.kanade.tachiyomi.animesource.model.AnimesPage
 import eu.kanade.tachiyomi.animesource.model.SAnime
@@ -46,18 +38,26 @@ import eu.kanade.tachiyomi.source.online.HttpSource
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.encodeToByteArray
+import kotlinx.serialization.protobuf.ProtoBuf
+import mihon.data.extension.model.NetworkAnimeExtensionStore
+import mihon.data.extension.model.NetworkExtensionStore
+import okhttp3.CompressionInterceptor
+import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.io.TempDir
-import java.io.IOException
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.io.BufferedInputStream
 import java.io.BufferedReader
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import java.io.InputStreamReader
+import java.util.zip.GZIPOutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
@@ -159,12 +159,18 @@ class AndroidCompatTest {
 
         ExtensionClassLoader(arrayOf(outJar.toURI().toURL()), this::class.java.classLoader).use { cl ->
             val withoutSlash = BufferedReader(
-                InputStreamReader(BufferedInputStream(cl.getResourceAsStream("chineseutils/char_mapping.txt")), Charsets.UTF_8),
+                InputStreamReader(
+                    BufferedInputStream(cl.getResourceAsStream("chineseutils/char_mapping.txt")),
+                    Charsets.UTF_8,
+                ),
             ).use { it.readLine() }
             withoutSlash shouldBe "繁=简"
 
             val withSlash = BufferedReader(
-                InputStreamReader(BufferedInputStream(cl.getResourceAsStream("/chineseutils/char_mapping.txt")), Charsets.UTF_8),
+                InputStreamReader(
+                    BufferedInputStream(cl.getResourceAsStream("/chineseutils/char_mapping.txt")),
+                    Charsets.UTF_8,
+                ),
             ).use { it.readLine() }
             withSlash shouldBe "繁=简"
 
@@ -181,7 +187,9 @@ class AndroidCompatTest {
     }
 
     @Test
-    fun `modern NanoSource-style HttpSource works via getMangaUpdate and protected imageRequest`(@TempDir tempDir: File) =
+    fun `modern NanoSource-style HttpSource works via getMangaUpdate and protected imageRequest`(
+        @TempDir tempDir: File,
+    ) =
         runTest {
             InjektBootstrap.initForTest(tempDir)
             val source = object : HttpSource() {

@@ -1,9 +1,6 @@
 package eu.kanade.presentation.more.settings.screen.appearance
 
 import androidx.compose.animation.animateColorAsState
-import mihon.icons.simpleicons.Discord
-import mihon.icons.simpleicons.Github
-import mihon.icons.simpleicons.SimpleIcons
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -168,47 +165,48 @@ import com.animetail.desktop.ui.components.pickDirectoryAsync
 import com.animetail.desktop.ui.components.pickFileAsync
 import com.animetail.desktop.ui.theme.palerSurface
 import com.animetail.desktop.ui.theme.resolveColorScheme
+import eu.kanade.presentation.more.settings.screen.AdvancedSettingsPane
+import eu.kanade.presentation.more.settings.screen.AppearanceSettingsPane
+import eu.kanade.presentation.more.settings.screen.BackupCheckRow
+import eu.kanade.presentation.more.settings.screen.BrowseSettingsPane
+import eu.kanade.presentation.more.settings.screen.CUSTOM_COLOR_PRESETS
+import eu.kanade.presentation.more.settings.screen.CategoryIncludeExcludeDialog
+import eu.kanade.presentation.more.settings.screen.ConnectionsSettingsPane
+import eu.kanade.presentation.more.settings.screen.DataSettingsPane
+import eu.kanade.presentation.more.settings.screen.DownloadsSettingsPane
+import eu.kanade.presentation.more.settings.screen.HighlightableSection
+import eu.kanade.presentation.more.settings.screen.LibrarySettingsPane
+import eu.kanade.presentation.more.settings.screen.ReaderSettingsPane
+import eu.kanade.presentation.more.settings.screen.SecuritySettingsPane
+import eu.kanade.presentation.more.settings.screen.SettingsCategory
+import eu.kanade.presentation.more.settings.screen.SettingsGroupBlock
+import eu.kanade.presentation.more.settings.screen.SettingsSearchEntry
+import eu.kanade.presentation.more.settings.screen.TrackersSettingsPane
+import eu.kanade.presentation.more.settings.screen.about.AboutSettingsPane
+import eu.kanade.presentation.more.settings.screen.advanced.ClearDatabaseDialog
+import eu.kanade.presentation.more.settings.screen.appearance.AppLanguagePickerDialog
+import eu.kanade.presentation.more.settings.screen.appearance.CustomThemeColorPickerDialog
+import eu.kanade.presentation.more.settings.screen.buildSettingsSearchIndex
+import eu.kanade.presentation.more.settings.screen.debug.BackupSchemaViewerDialog
+import eu.kanade.presentation.more.settings.screen.debug.WorkerInfoDialog
+import eu.kanade.presentation.more.settings.screen.debug.WorkerStatusCard
+import eu.kanade.presentation.more.settings.screen.debug.buildDebugInfoText
+import eu.kanade.presentation.more.settings.screen.formatBytes
+import eu.kanade.presentation.more.settings.screen.formatCategoryFilterSummary
+import eu.kanade.presentation.more.settings.screen.player.custombuttons.CustomButtonsManagerDialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import mihon.icons.simpleicons.Discord
+import mihon.icons.simpleicons.Github
+import mihon.icons.simpleicons.SimpleIcons
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
 import java.io.File
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
-
-
-import eu.kanade.presentation.more.settings.screen.HighlightableSection
-import eu.kanade.presentation.more.settings.screen.SettingsCategory
-import eu.kanade.presentation.more.settings.screen.SettingsGroupBlock
-import eu.kanade.presentation.more.settings.screen.formatBytes
-import eu.kanade.presentation.more.settings.screen.buildSettingsSearchIndex
-import eu.kanade.presentation.more.settings.screen.SettingsSearchEntry
-import eu.kanade.presentation.more.settings.screen.AppearanceSettingsPane
-import eu.kanade.presentation.more.settings.screen.appearance.AppLanguagePickerDialog
-import eu.kanade.presentation.more.settings.screen.appearance.CustomThemeColorPickerDialog
-import eu.kanade.presentation.more.settings.screen.CUSTOM_COLOR_PRESETS
-import eu.kanade.presentation.more.settings.screen.LibrarySettingsPane
-import eu.kanade.presentation.more.settings.screen.formatCategoryFilterSummary
-import eu.kanade.presentation.more.settings.screen.CategoryIncludeExcludeDialog
-import eu.kanade.presentation.more.settings.screen.player.custombuttons.CustomButtonsManagerDialog
-import eu.kanade.presentation.more.settings.screen.ReaderSettingsPane
-import eu.kanade.presentation.more.settings.screen.DownloadsSettingsPane
-import eu.kanade.presentation.more.settings.screen.TrackersSettingsPane
-import eu.kanade.presentation.more.settings.screen.ConnectionsSettingsPane
-import eu.kanade.presentation.more.settings.screen.BrowseSettingsPane
-import eu.kanade.presentation.more.settings.screen.DataSettingsPane
-import eu.kanade.presentation.more.settings.screen.BackupCheckRow
-import eu.kanade.presentation.more.settings.screen.debug.BackupSchemaViewerDialog
-import eu.kanade.presentation.more.settings.screen.SecuritySettingsPane
-import eu.kanade.presentation.more.settings.screen.AdvancedSettingsPane
-import eu.kanade.presentation.more.settings.screen.advanced.ClearDatabaseDialog
-import eu.kanade.presentation.more.settings.screen.about.AboutSettingsPane
-import eu.kanade.presentation.more.settings.screen.debug.buildDebugInfoText
-import eu.kanade.presentation.more.settings.screen.debug.WorkerInfoDialog
-import eu.kanade.presentation.more.settings.screen.debug.WorkerStatusCard
 
 @Composable
 internal fun CustomThemeColorPickerDialog(
@@ -435,8 +433,6 @@ internal fun CustomThemeColorPickerDialog(
     )
 }
 
-
-
 @Composable
 internal fun ColorChannelSlider(
     label: String,
@@ -461,8 +457,6 @@ internal fun ColorChannelSlider(
     }
 }
 
-
-
 internal fun rgbToHsv(r: Int, g: Int, b: Int): FloatArray {
     val rf = r / 255f
     val gf = g / 255f
@@ -479,8 +473,6 @@ internal fun rgbToHsv(r: Int, g: Int, b: Int): FloatArray {
     val s = if (max == 0f) 0f else delta / max
     return floatArrayOf(h, s, max)
 }
-
-
 
 internal fun hsvToRgb(h: Float, s: Float, v: Float): IntArray {
     val c = v * s
@@ -500,8 +492,6 @@ internal fun hsvToRgb(h: Float, s: Float, v: Float): IntArray {
         ((b1 + m) * 255f).roundToInt().coerceIn(0, 255),
     )
 }
-
-
 
 @Composable
 internal fun ThemePreviewCard(
@@ -628,5 +618,3 @@ internal fun ThemePreviewCard(
         )
     }
 }
-
-

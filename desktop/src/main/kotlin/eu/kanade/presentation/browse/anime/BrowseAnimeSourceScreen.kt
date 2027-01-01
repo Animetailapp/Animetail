@@ -1151,4 +1151,3 @@ fun SourceCatalogListItem(
         }
     }
 }
-

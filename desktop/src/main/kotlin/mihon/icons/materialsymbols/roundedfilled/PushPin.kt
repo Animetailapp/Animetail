@@ -18,7 +18,7 @@ val MaterialSymbols.RoundedFilled.PushPin: ImageVector
             defaultWidth = 24.dp,
             defaultHeight = 24.dp,
             viewportWidth = 960f,
-            viewportHeight = 960f
+            viewportHeight = 960f,
         ).apply {
             path(fill = SolidColor(Color.Black)) {
                 moveTo(640f, 200f)

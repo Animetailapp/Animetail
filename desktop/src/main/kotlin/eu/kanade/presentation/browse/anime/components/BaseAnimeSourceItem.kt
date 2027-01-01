@@ -35,8 +35,8 @@ import com.animetail.desktop.data.MediaType
 import com.animetail.desktop.extensions.DesktopSourceDescriptor
 import com.animetail.desktop.i18n.LocalStrings
 import com.animetail.desktop.i18n.stringRes
-import eu.kanade.presentation.browse.SOURCE_BADGE_COLORS
 import com.animetail.desktop.ui.theme.SECONDARY_ALPHA
+import eu.kanade.presentation.browse.SOURCE_BADGE_COLORS
 import eu.kanade.presentation.browse.anime.formatLanguageGroupLabel
 import java.io.File
 import java.util.Locale
@@ -74,42 +74,42 @@ fun BaseAnimeSourceItem(
     eu.kanade.presentation.browse.BaseBrowseItem(
         onClickItem = onClick,
         icon = {
-        if (iconFile != null) {
-            AsyncImage(
-                model = iconFile,
-                contentDescription = source.name,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.size(48.dp).clip(RoundedCornerShape(8.dp)),
-            )
-        } else {
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(badgeColor.copy(alpha = 0.18f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (source.isLocal) {
-                    Icon(
-                        imageVector = if (source.mediaType == MediaType.ANIME) {
-                            Icons.Default.Movie
-                        } else {
-                            Icons.AutoMirrored.Filled.MenuBook
-                        },
-                        contentDescription = null,
-                        tint = badgeColor,
-                        modifier = Modifier.size(24.dp),
-                    )
-                } else {
-                    Text(
-                        text = monogram,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = badgeColor,
-                    )
+            if (iconFile != null) {
+                AsyncImage(
+                    model = iconFile,
+                    contentDescription = source.name,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.size(48.dp).clip(RoundedCornerShape(8.dp)),
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(badgeColor.copy(alpha = 0.18f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (source.isLocal) {
+                        Icon(
+                            imageVector = if (source.mediaType == MediaType.ANIME) {
+                                Icons.Default.Movie
+                            } else {
+                                Icons.AutoMirrored.Filled.MenuBook
+                            },
+                            contentDescription = null,
+                            tint = badgeColor,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    } else {
+                        Text(
+                            text = monogram,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = badgeColor,
+                        )
+                    }
                 }
             }
-        }
         },
         content = {
             Text(
@@ -128,29 +128,29 @@ fun BaseAnimeSourceItem(
             )
         },
         action = {
-        if (source.supportsLatest && showLatestButton) {
-            TextButton(onClick = onOpenLatest) {
-                Text(
-                    text = stringRes("latest", "Latest"),
-                    color = MaterialTheme.colorScheme.primary,
+            if (source.supportsLatest && showLatestButton) {
+                TextButton(onClick = onOpenLatest) {
+                    Text(
+                        text = stringRes("latest", "Latest"),
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+            IconButton(onClick = onTogglePin) {
+                Icon(
+                    imageVector = if (isPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
+                    contentDescription = if (isPinned) {
+                        stringRes("action_unpin", "Unpin")
+                    } else {
+                        stringRes("action_pin", "Pin")
+                    },
+                    tint = if (isPinned) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurface.copy(alpha = SECONDARY_ALPHA)
+                    },
                 )
             }
-        }
-        IconButton(onClick = onTogglePin) {
-            Icon(
-                imageVector = if (isPinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
-                contentDescription = if (isPinned) {
-                    stringRes("action_unpin", "Unpin")
-                } else {
-                    stringRes("action_pin", "Pin")
-                },
-                tint = if (isPinned) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurface.copy(alpha = SECONDARY_ALPHA)
-                },
-            )
-        }
         },
     )
 }

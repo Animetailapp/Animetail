@@ -691,4 +691,3 @@ fun ExtensionPill(text: String, color: Color) {
             .padding(horizontal = 8.dp, vertical = 2.dp),
     )
 }
-

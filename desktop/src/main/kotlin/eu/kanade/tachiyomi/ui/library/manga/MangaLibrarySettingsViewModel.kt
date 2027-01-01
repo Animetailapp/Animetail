@@ -1,10 +1,10 @@
 package eu.kanade.tachiyomi.ui.library.manga
 
-import tachiyomi.domain.library.manga.model.MangaLibrarySort
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import tachiyomi.domain.library.manga.model.MangaLibrarySort
 
 data class MangaLibrarySettingsState(
     val sortMode: MangaLibrarySort.Type = MangaLibrarySort.Type.Alphabetical,

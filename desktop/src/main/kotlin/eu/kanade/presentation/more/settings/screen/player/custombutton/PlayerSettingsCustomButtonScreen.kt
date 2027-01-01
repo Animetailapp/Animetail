@@ -32,6 +32,7 @@ fun PlayerSettingsCustomButtonScreen(
                 onCreate = screenModel::createCustomButton,
             )
         }
+
         is CustomButtonDialog.Edit -> {
             CustomButtonEditDialog(
                 button = dialog.customButton,
@@ -41,6 +42,7 @@ fun PlayerSettingsCustomButtonScreen(
                 },
             )
         }
+
         is CustomButtonDialog.Delete -> {
             CustomButtonDeleteDialog(
                 button = dialog.customButton,
@@ -48,6 +50,7 @@ fun PlayerSettingsCustomButtonScreen(
                 onDelete = { screenModel.deleteCustomButton(dialog.customButton.id) },
             )
         }
+
         null -> Unit
     }
 }

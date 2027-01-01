@@ -42,6 +42,7 @@ fun CustomButtonScreen(
     ) { contentPadding ->
         when (state) {
             CustomButtonScreenState.Loading -> LoadingScreen(modifier = Modifier.padding(contentPadding))
+
             is CustomButtonScreenState.Success -> {
                 if (state.customButtons.isEmpty()) {
                     EmptyScreen(

@@ -93,6 +93,7 @@ class LocalMangaSource(
         LocalSources.readLocalChapterPages(chapter.url).map { page ->
             when (page) {
                 is LocalMangaPage.FilePage -> Page(index = page.index, imageUrl = page.file.toURI().toString())
+
                 is LocalMangaPage.ZipPage -> Page(
                     index = page.index,
                     imageUrl = "${page.zipFile.toURI()}!/${page.entryName}",

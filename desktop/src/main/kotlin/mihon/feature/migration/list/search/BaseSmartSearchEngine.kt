@@ -95,7 +95,9 @@ abstract class BaseSmartSearchEngine<T>(
             for (char in chars) {
                 when (char) {
                     in openingChars -> depth++
+
                     in closingChars -> if (depth > 0) depth--
+
                     else -> if (depth == 0) {
                         if (readForward) append(char) else insert(0, char)
                     }
