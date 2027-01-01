@@ -14,8 +14,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.animetail.desktop.i18n.stringRes
 import eu.kanade.presentation.components.AppBar
@@ -47,9 +51,22 @@ fun CodeEditScreen(
             )
         },
     ) { contentPadding ->
+        val highlight = remember(state.fileName) {
+            if (state.fileName.endsWith(".lua", ignoreCase = true)) {
+                luaHighlight(githubTheme)
+            } else {
+                confHighlight(githubTheme)
+            }
+        }
+        val syntaxVisualTransformation = remember(highlight) {
+            VisualTransformation { text ->
+                TransformedText(highlight.toAnnotatedString(text.text), OffsetMapping.Identity)
+            }
+        }
         OutlinedTextField(
             value = state.content,
             onValueChange = screenModel::updateContent,
+            visualTransformation = syntaxVisualTransformation,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(contentPadding)
