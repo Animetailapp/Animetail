@@ -46,6 +46,7 @@ import eu.kanade.tachiyomi.ui.watchparty.settings.EntryRules
 import eu.kanade.tachiyomi.ui.watchparty.settings.GuestRules
 import eu.kanade.tachiyomi.ui.watchparty.settings.RoomReach
 import eu.kanade.tachiyomi.ui.watchparty.settings.RoomServers
+import eu.kanade.tachiyomi.ui.watchparty.settings.reach
 import eu.kanade.tachiyomi.ui.watchparty.settings.rememberServerChoices
 import mihon.app.di.appGraph
 import tachiyomi.i18n.MR
@@ -149,13 +150,7 @@ private fun Section(
 
 @Composable
 private fun RoomOptions.reachText(servers: List<ServerChoice>): String {
-    val reach = stringResource(
-        when {
-            invitesOnline && isListed -> TLMR.strings.watch_party_reach_everyone
-            invitesOnline -> TLMR.strings.watch_party_reach_online
-            else -> TLMR.strings.watch_party_reach_network
-        },
-    )
+    val reach = stringResource(reach)
     if (!invitesOnline || servers.isEmpty()) return reach
     val names = servers.map { it.displayName() }.joinToString()
     return "$reach\n$names"
