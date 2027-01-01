@@ -1328,6 +1328,14 @@ fun EmbeddedPlayerScreen(
             val cfg = TorrentServerConfig.fromSettings(settings)
             val resolved = LocalTorrentHandler.resolveVideo(cfg, rawVideo)
             resolved.getOrElse { err ->
+                runCatching {
+                    com.animetail.desktop.core.CrashLogger.log(appState.paths, "TorrentLocal", err)
+                }
+                logcat.LogcatBridge.emit(
+                    logcat.LogPriority.ERROR,
+                    "TorrentLocal",
+                    "url=${rawVideo.videoUrl} server=${cfg.baseUrl}: ${err.message.orEmpty()}",
+                )
                 videoError = err.formattedMessage.ifBlank {
                     LocaleManager.currentStrings.value.getOrDefault(
                         "desktop_torrent_resolve_fail",
@@ -1342,6 +1350,14 @@ fun EmbeddedPlayerScreen(
                 torrentService.resolveVideo(cfg, rawVideo)
             }
             resolved.getOrElse { err ->
+                runCatching {
+                    com.animetail.desktop.core.CrashLogger.log(appState.paths, "TorrentStream", err)
+                }
+                logcat.LogcatBridge.emit(
+                    logcat.LogPriority.ERROR,
+                    "TorrentStream",
+                    "url=${rawVideo.videoUrl} server=${cfg.baseUrl}: ${err.message.orEmpty()}",
+                )
                 videoError = err.formattedMessage.ifBlank {
                     LocaleManager.currentStrings.value.getOrDefault(
                         "desktop_torrent_resolve_fail",

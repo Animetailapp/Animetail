@@ -202,7 +202,10 @@ class TorrentStreamService(
                 val preloadUrl =
                     buildStreamUrl(config, hash = hash, index = fileIndex, title = title, play = false, preload = true)
                 val preloadReq = requestBuilder(config, preloadUrl).get().build()
-                client.newCall(preloadReq).execute().close()
+                http.newBuilder()
+                    .readTimeout(3, TimeUnit.SECONDS)
+                    .build()
+                    .newCall(preloadReq).execute().close()
             }
         }
 
@@ -283,6 +286,7 @@ class TorrentStreamService(
             preload: Boolean = false,
         ): String {
             val encodedTitle = URLEncoder.encode(title.ifBlank { "video.mp4" }, StandardCharsets.UTF_8)
+                .replace("+", "%20")
             val encodedHash = URLEncoder.encode(hash.trim(), StandardCharsets.UTF_8)
             val flag = when {
                 preload -> "preload"
