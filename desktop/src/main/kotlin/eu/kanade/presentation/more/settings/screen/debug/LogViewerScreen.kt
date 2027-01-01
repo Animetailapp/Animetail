@@ -216,17 +216,36 @@ import eu.kanade.presentation.more.settings.screen.debug.WorkerStatusCard
 fun LogViewerScreen(appState: DesktopAppState, onDismiss: () -> Unit) {
     val strings = LocalStrings.current
     val crashLogFile = remember(appState.paths.logsDir) { File(appState.paths.logsDir, "crash.log") }
-    val appLogFile = remember(appState.paths.rootDir) { File(appState.paths.rootDir, "logs/animetail.log") }
+    val appLogFile = remember(appState.paths.logsDir) { File(appState.paths.logsDir, "app.log") }
+    val legacyAppLogFile = remember(appState.paths.rootDir) { File(appState.paths.rootDir, "logs/animetail.log") }
     var logFilter by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf(LogViewerFilter.ALL) }
     var logTick by remember { mutableIntStateOf(0) }
     val rawLog = remember(appState.paths.rootDir, logTick) {
-        when {
-            crashLogFile.isFile -> runCatching { crashLogFile.readText(Charsets.UTF_8).takeLast(30_000) }
-                .getOrDefault("Could not read crash.log")
-            appLogFile.isFile -> runCatching { appLogFile.readText(Charsets.UTF_8).takeLast(30_000) }
-                .getOrDefault("Could not read animetail.log")
-            else -> buildDebugInfoText(appState)
+        buildString {
+            if (crashLogFile.isFile && crashLogFile.length() > 0L) {
+                appendLine("=== crash.log ===")
+                appendLine(
+                    runCatching { crashLogFile.readText(Charsets.UTF_8).takeLast(20_000) }
+                        .getOrDefault("Could not read crash.log"),
+                )
+            }
+            val activeAppLog = when {
+                appLogFile.isFile && appLogFile.length() > 0L -> appLogFile
+                legacyAppLogFile.isFile && legacyAppLogFile.length() > 0L -> legacyAppLogFile
+                else -> null
+            }
+            if (activeAppLog != null) {
+                if (isNotEmpty()) appendLine()
+                appendLine("=== ${activeAppLog.name} ===")
+                appendLine(
+                    runCatching { activeAppLog.readText(Charsets.UTF_8).takeLast(20_000) }
+                        .getOrDefault("Could not read ${activeAppLog.name}"),
+                )
+            }
+            if (isEmpty()) {
+                append(buildDebugInfoText(appState))
+            }
         }
     }
     val parsedEntries = remember(rawLog) {
@@ -304,6 +323,7 @@ fun LogViewerScreen(appState: DesktopAppState, onDismiss: () -> Unit) {
                 TextButton(
                     onClick = {
                         runCatching { if (crashLogFile.exists()) crashLogFile.delete() }
+                        runCatching { if (appLogFile.exists()) appLogFile.delete() }
                         logTick++
                         appState.showMessage(strings.getOrDefault("desktop_clear", "Cleared"))
                     },

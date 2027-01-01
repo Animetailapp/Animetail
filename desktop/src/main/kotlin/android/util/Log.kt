@@ -37,9 +37,28 @@ object Log {
     @JvmStatic fun getStackTraceString(tr: Throwable?): String = tr?.stackTraceToString().orEmpty()
 
     private fun log(level: String, tag: String?, msg: String?, tr: Throwable?): Int {
-        if (level == "E" || level == "WTF") {
-            System.err.println("[$level/${tag ?: "App"}] ${msg.orEmpty()}")
-            tr?.printStackTrace(System.err)
+        val safeTag = tag ?: "App"
+        val priority = when (level) {
+            "V" -> logcat.LogPriority.VERBOSE
+            "D" -> logcat.LogPriority.DEBUG
+            "I" -> logcat.LogPriority.INFO
+            "W" -> logcat.LogPriority.WARN
+            "E" -> logcat.LogPriority.ERROR
+            "WTF" -> logcat.LogPriority.ASSERT
+            else -> logcat.LogPriority.INFO
+        }
+        val text = buildString {
+            if (!msg.isNullOrEmpty()) append(msg)
+            if (tr != null) {
+                if (isNotEmpty()) append('\n')
+                append(tr.stackTraceToString().trimEnd())
+            }
+        }
+        if (text.isNotEmpty()) {
+            runCatching { logcat.LogcatBridge.emit(priority, safeTag, text) }
+        }
+        if ((level == "E" || level == "WTF") && tr != null) {
+            runCatching { com.animetail.desktop.core.CrashLogger.logIfConfigured(safeTag, tr) }
         }
         return 0
     }

@@ -511,6 +511,8 @@ private fun isNonFatalExtensionAndroidApiError(throwable: Throwable): Boolean {
 fun main(args: Array<String>) {
     val paths = AppPaths()
     paths.ensureDirectories()
+    CrashLogger.configure(paths)
+    logcat.LogcatBridge.configure(paths, logcat.LogPriority.INFO)
     val startupArgs = parseStartupArgs(args)
     if (com.animetail.desktop.core.WindowsProtocolHandler.forwardToRunningInstance(startupArgs.deepLinks)) {
         return
@@ -555,6 +557,14 @@ fun main(args: Array<String>) {
 
         val network = Injekt.get<NetworkHelper>()
         val settingsStore = SettingsStore(paths.settingsFile)
+        logcat.LogcatBridge.configure(
+            paths,
+            if (settingsStore.settings.value.verboseLogging) {
+                logcat.LogPriority.VERBOSE
+            } else {
+                logcat.LogPriority.INFO
+            },
+        )
         val dbDir = paths.databaseFile.parentFile ?: paths.rootDir
         val sqlDelight = AndroidSqlDelightStore(dbDir)
         val extrasStore = DesktopExtrasStore(File(dbDir, "desktop_extras.db"))

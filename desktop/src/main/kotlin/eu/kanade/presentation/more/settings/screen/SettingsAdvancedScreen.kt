@@ -236,6 +236,11 @@ internal fun AdvancedSettingsPane(
             title = stringRes("pref_verbose_logging", "Verbose logging"),
             subtitle = stringRes("pref_verbose_logging_summary", "Print verbose logs to file"),
             onSet = { v ->
+                logcat.LogcatBridge.minPriority = if (v) {
+                    logcat.LogPriority.VERBOSE
+                } else {
+                    logcat.LogPriority.INFO
+                }
                 appState.settingsStore.update {
                     it.copy(appExtra = it.appExtra.copy(verboseLogging = v))
                 }

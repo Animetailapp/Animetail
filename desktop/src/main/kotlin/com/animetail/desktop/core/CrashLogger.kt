@@ -10,8 +10,23 @@ object CrashLogger {
     private const val LOG_FILE_NAME = "crash.log"
     private const val ROTATED_LOG_FILE_NAME = "crash.log.1"
 
+    @Volatile
+    private var configuredPaths: AppPaths? = null
+
+    fun configure(paths: AppPaths) {
+        configuredPaths = paths
+        runCatching { paths.logsDir.mkdirs() }
+    }
+
+    @Synchronized
+    fun logIfConfigured(source: String, error: Throwable) {
+        val p = configuredPaths ?: return
+        log(p, source, error)
+    }
+
     @Synchronized
     fun log(paths: AppPaths, source: String, error: Throwable): File {
+        configuredPaths = paths
         val logFile = File(paths.logsDir, LOG_FILE_NAME)
         val timestamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US).format(Date())
         val threadName = Thread.currentThread().name

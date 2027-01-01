@@ -23,10 +23,29 @@ class CrashLogUtil(
                 appendLine(exception.stackTraceToString())
                 appendLine()
             }
+            val crashLog = File(logsDir, "crash.log")
+            if (crashLog.exists() && crashLog.length() > 0L) {
+                appendLine("--- Crash Log (last 500 lines) ---")
+                crashLog.readLines(Charsets.UTF_8).takeLast(500).forEach { appendLine(it) }
+                appendLine()
+            }
+            val crashLog1 = File(logsDir, "crash.log.1")
+            if (crashLog1.exists() && crashLog1.length() > 0L) {
+                appendLine("--- Crash Log Rotated (crash.log.1, last 200 lines) ---")
+                crashLog1.readLines(Charsets.UTF_8).takeLast(200).forEach { appendLine(it) }
+                appendLine()
+            }
             val appLog = File(logsDir, "app.log")
-            if (appLog.exists()) {
-                appendLine("--- App Log (last 200 lines) ---")
-                appLog.readLines(Charsets.UTF_8).takeLast(200).forEach { appendLine(it) }
+            if (appLog.exists() && appLog.length() > 0L) {
+                appendLine("--- App Log (last 500 lines) ---")
+                appLog.readLines(Charsets.UTF_8).takeLast(500).forEach { appendLine(it) }
+                appendLine()
+            }
+            val legacyLog = File(logsDir, "animetail.log")
+            if (!appLog.exists() && legacyLog.exists() && legacyLog.length() > 0L) {
+                appendLine("--- Legacy App Log (last 200 lines) ---")
+                legacyLog.readLines(Charsets.UTF_8).takeLast(200).forEach { appendLine(it) }
+                appendLine()
             }
         }
         file.writeText(text, Charsets.UTF_8)
