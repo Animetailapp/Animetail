@@ -321,12 +321,13 @@ fun SourceCatalogScreen(
                         err,
                     )
                 }
+                val msg = err.message?.takeIf { it.isNotBlank() }
+                    ?: err.javaClass.simpleName.ifBlank { strings.getOrDefault("unknown_error", "Unknown error") }
                 logcat.LogcatBridge.emit(
                     logcat.LogPriority.ERROR,
                     "BrowseSource",
-                    "${source.name}: ${err.message.orEmpty()}",
+                    "${source.name}: $msg",
                 )
-                val msg = err.message ?: strings.getOrDefault("unknown_error", "Unknown error")
                 errorMessage = msg
                 if (items.isNotEmpty()) {
                     appState.showMessage("${source.name}: $msg")
@@ -383,25 +384,25 @@ fun SourceCatalogScreen(
         if (mode != 2 || query.isNotBlank() || hasFilters) load(reset = true)
     }
 
-    LaunchedEffect(gridState, items.size, hasNextPage, loading, displayMode) {
-        if (displayMode == LibraryDisplayMode.LIST) return@LaunchedEffect
+    LaunchedEffect(gridState, items.size, hasNextPage, loading, errorMessage, displayMode) {
+        if (displayMode == LibraryDisplayMode.LIST || errorMessage != null) return@LaunchedEffect
         snapshotFlow {
             val lastVisible = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
             lastVisible >= items.size - 4
         }
             .distinctUntilChanged()
-            .filter { it && items.isNotEmpty() && hasNextPage && !loading }
+            .filter { it && items.isNotEmpty() && hasNextPage && !loading && errorMessage == null }
             .collect { load(reset = false) }
     }
 
-    LaunchedEffect(listState, items.size, hasNextPage, loading, displayMode) {
-        if (displayMode != LibraryDisplayMode.LIST) return@LaunchedEffect
+    LaunchedEffect(listState, items.size, hasNextPage, loading, errorMessage, displayMode) {
+        if (displayMode != LibraryDisplayMode.LIST || errorMessage != null) return@LaunchedEffect
         snapshotFlow {
             val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
             lastVisible >= items.size - 4
         }
             .distinctUntilChanged()
-            .filter { it && items.isNotEmpty() && hasNextPage && !loading }
+            .filter { it && items.isNotEmpty() && hasNextPage && !loading && errorMessage == null }
             .collect { load(reset = false) }
     }
 
