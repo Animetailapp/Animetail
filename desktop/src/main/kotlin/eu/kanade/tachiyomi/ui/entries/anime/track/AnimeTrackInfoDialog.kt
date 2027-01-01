@@ -362,7 +362,7 @@ fun MultiTrackerDialog(
                             Spacer(Modifier.height(4.dp))
                             @OptIn(ExperimentalLayoutApi::class)
                             FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
@@ -880,27 +880,14 @@ fun TrackerLogoSquare(
     size: androidx.compose.ui.unit.Dp = 48.dp,
     isPrivate: Boolean = false,
 ) {
-    val (bg, code) = trackerBrandStyle(tracker.id, tracker.name)
+    val (bg, _) = trackerBrandStyle(tracker.id, tracker.name)
     Box(modifier = Modifier.size(size), contentAlignment = Alignment.Center) {
         TrackLogoIcon(
             name = tracker.name,
             logoColor = bg,
+            trackerId = tracker.id,
+            size = size,
             onClick = onClick,
-            logoContent = {
-                Text(
-                    text = code,
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = if (code.length >= 4) {
-                        10.sp
-                    } else if (size <= 36.dp) {
-                        11.sp
-                    } else {
-                        14.sp
-                    },
-                    maxLines = 1,
-                )
-            },
         )
         if (isPrivate) {
             Box(
