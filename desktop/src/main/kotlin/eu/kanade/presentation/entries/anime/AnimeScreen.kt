@@ -931,44 +931,12 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
                                         expanded = showOverflowMenu,
                                         onDismissRequest = { showOverflowMenu = false },
                                     ) {
-                                        DropdownMenuItem(
-                                            text = { Text(tr("desktop_custom_amount")) },
-                                            leadingIcon = {
-                                                Icon(Icons.Default.Download, contentDescription = null)
-                                            },
-                                            onClick = {
-                                                showOverflowMenu = false
-                                                showCustomDownloadDialog = true
-                                            },
-                                        )
+                                        // Android EntryToolbar.kt exact order
                                         DropdownMenuItem(
                                             text = { Text(stringRes("action_edit_info", "Edit info")) },
-                                            leadingIcon = {
-                                                Icon(Icons.Default.Edit, contentDescription = null)
-                                            },
                                             onClick = {
                                                 showOverflowMenu = false
                                                 showEditInfoDialog = true
-                                            },
-                                        )
-                                        DropdownMenuItem(
-                                            text = { Text(stringRes("custom_cover", "Custom cover")) },
-                                            leadingIcon = {
-                                                Icon(Icons.Default.Image, contentDescription = null)
-                                            },
-                                            onClick = {
-                                                showOverflowMenu = false
-                                                showCoverDialog = true
-                                            },
-                                        )
-                                        DropdownMenuItem(
-                                            text = { Text(stringRes("action_migrate", "Migrate")) },
-                                            leadingIcon = {
-                                                Icon(Icons.Default.SwapHoriz, contentDescription = null)
-                                            },
-                                            onClick = {
-                                                showOverflowMenu = false
-                                                appState.push(DesktopRoute.Migration(entry))
                                             },
                                         )
                                         if (entry.mediaType == MediaType.ANIME) {
@@ -981,22 +949,9 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
                                                     )
                                                     Text(if (intro > 0) "$base (${intro}s)" else base)
                                                 },
-                                                leadingIcon = {
-                                                    Icon(Icons.Default.FastForward, contentDescription = null)
-                                                },
                                                 onClick = {
                                                     showOverflowMenu = false
                                                     showPlayerPrefsDialog = true
-                                                },
-                                            )
-                                            DropdownMenuItem(
-                                                text = { Text(stringRes("desktop_hoster_priority", "Hoster priority")) },
-                                                leadingIcon = {
-                                                    Icon(Icons.Default.SwapVert, contentDescription = null)
-                                                },
-                                                onClick = {
-                                                    showOverflowMenu = false
-                                                    showHosterPriorityDialog = true
                                                 },
                                             )
                                             DropdownMenuItem(
@@ -1008,15 +963,11 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
                                                         else -> ""
                                                     }
                                                     Text(
-                                                        (if (entry.mediaType == MediaType.ANIME) {
-                                                            stringRes("pref_download_new_episodes", "Download new episodes")
-                                                        } else {
-                                                            stringRes("pref_download_new", "Download new chapters")
-                                                        }) + ovLabel,
+                                                        stringRes(
+                                                            "action_auto_download_new_episodes",
+                                                            "Download new episodes",
+                                                        ) + ovLabel,
                                                     )
-                                                },
-                                                leadingIcon = {
-                                                    Icon(Icons.Default.Download, contentDescription = null)
                                                 },
                                                 onClick = {
                                                     showOverflowMenu = false
@@ -1025,36 +976,48 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
                                             )
                                         }
                                         DropdownMenuItem(
-                                            text = { Text(stringRes("action_notes", "Notes")) },
-                                            leadingIcon = {
-                                                Icon(Icons.AutoMirrored.Filled.Note, contentDescription = null)
+                                            text = { Text(stringRes("action_webview_refresh", "Refresh")) },
+                                            onClick = {
+                                                showOverflowMenu = false
+                                                if (!isRefreshing) refreshFromSource()
                                             },
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text(stringRes("action_edit_categories", "Edit categories")) },
+                                            onClick = {
+                                                showOverflowMenu = false
+                                                showCategoriesDialog = true
+                                            },
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text(stringRes("action_migrate", "Migrate")) },
+                                            onClick = {
+                                                showOverflowMenu = false
+                                                appState.push(DesktopRoute.Migration(entry))
+                                            },
+                                        )
+                                        if (entry.url.startsWith("http")) {
+                                            DropdownMenuItem(
+                                                text = { Text(stringRes("action_share", "Share")) },
+                                                onClick = {
+                                                    showOverflowMenu = false
+                                                    copyToClipboard(entry.url)
+                                                    appState.showMessage(
+                                                        strings.getOrDefault("action_copy_to_clipboard", "Copied"),
+                                                    )
+                                                },
+                                            )
+                                        }
+                                        DropdownMenuItem(
+                                            text = { Text(stringRes("action_notes", "Notes")) },
                                             onClick = {
                                                 showOverflowMenu = false
                                                 showNotesDialog = true
                                             },
                                         )
-                                        if (entry.url.startsWith("http")) {
-                                            DropdownMenuItem(
-                                                text = { Text(stringRes("action_open_in_browser", "Open in browser")) },
-                                                leadingIcon = {
-                                                    Icon(
-                                                        Icons.AutoMirrored.Filled.OpenInNew,
-                                                        contentDescription = null,
-                                                    )
-                                                },
-                                                onClick = {
-                                                    showOverflowMenu = false
-                                                    openUrlInBrowser(entry.url)
-                                                },
-                                            )
-                                        }
                                         if (settings.putRelatedAnimesInOverflow && relatedList.isNotEmpty()) {
                                             DropdownMenuItem(
                                                 text = { Text(stringRes("pref_source_relations", "Relations")) },
-                                                leadingIcon = {
-                                                    Icon(Icons.Default.Search, contentDescription = null)
-                                                },
                                                 onClick = {
                                                     showOverflowMenu = false
                                                     showRelatedDialog = true
@@ -1066,35 +1029,54 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
                                                 text = {
                                                     Text(stringRes("pref_source_recommendations", "Recommendations"))
                                                 },
-                                                leadingIcon = {
-                                                    Icon(Icons.Default.FavoriteBorder, contentDescription = null)
-                                                },
                                                 onClick = {
                                                     showOverflowMenu = false
                                                     showRecommendsDialog = true
                                                 },
                                             )
                                         }
-                                        if (entry.url.startsWith("http")) {
+                                        DropdownMenuItem(
+                                            text = { Text(stringRes("settings", "Settings")) },
+                                            onClick = {
+                                                showOverflowMenu = false
+                                                appState.push(DesktopRoute.Settings())
+                                            },
+                                        )
+                                        HorizontalDivider()
+                                        DropdownMenuItem(
+                                            text = { Text(tr("desktop_custom_amount")) },
+                                            onClick = {
+                                                showOverflowMenu = false
+                                                showCustomDownloadDialog = true
+                                            },
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text(stringRes("custom_cover", "Custom cover")) },
+                                            onClick = {
+                                                showOverflowMenu = false
+                                                showCoverDialog = true
+                                            },
+                                        )
+                                        if (entry.mediaType == MediaType.ANIME) {
                                             DropdownMenuItem(
-                                                text = { Text(stringRes("action_share", "Share")) },
-                                                leadingIcon = {
-                                                    Icon(MaterialSymbols.Rounded.Share, contentDescription = null)
-                                                },
+                                                text = { Text(stringRes("desktop_hoster_priority", "Hoster priority")) },
                                                 onClick = {
                                                     showOverflowMenu = false
-                                                    copyToClipboard(entry.url)
-                                                    appState.showMessage(
-                                                        strings.getOrDefault("action_copy_to_clipboard", "Copied"),
-                                                    )
+                                                    showHosterPriorityDialog = true
+                                                },
+                                            )
+                                        }
+                                        if (entry.url.startsWith("http")) {
+                                            DropdownMenuItem(
+                                                text = { Text(stringRes("action_open_in_browser", "Open in browser")) },
+                                                onClick = {
+                                                    showOverflowMenu = false
+                                                    openUrlInBrowser(entry.url)
                                                 },
                                             )
                                         }
                                         DropdownMenuItem(
                                             text = { Text(stringRes("action_copy_to_clipboard", "Copy to clipboard")) },
-                                            leadingIcon = {
-                                                Icon(Icons.Default.ContentCopy, contentDescription = null)
-                                            },
                                             onClick = {
                                                 showOverflowMenu = false
                                                 copyToClipboard(entry.url)

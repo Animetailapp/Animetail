@@ -213,12 +213,12 @@ fun DetailActionButton(
     val tint = if (active) {
         MaterialTheme.colorScheme.primary
     } else {
-        MaterialTheme.colorScheme.onSurface.copy(alpha = SECONDARY_ALPHA)
+        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
     }
     TextButton(
         onClick = onClick,
         modifier = modifier,
-        contentPadding = PaddingValues(vertical = 6.dp, horizontal = 4.dp),
+        contentPadding = PaddingValues(vertical = 8.dp, horizontal = 4.dp),
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(imageVector = icon, contentDescription = label, tint = tint, modifier = Modifier.size(20.dp))
@@ -227,7 +227,10 @@ fun DetailActionButton(
                 text = label,
                 color = tint,
                 fontSize = 12.sp,
-                maxLines = 1,
+                lineHeight = 14.sp,
+                fontWeight = FontWeight.Medium,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
         }
