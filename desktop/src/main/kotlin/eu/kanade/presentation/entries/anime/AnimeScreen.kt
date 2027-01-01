@@ -1705,32 +1705,58 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
                                     if (mins > 0L || hours > 0L || days > 0L) append("${mins}m ")
                                     append("${secs}s")
                                 }.trim()
-                                // 1:1 Android NextEpisodeAiringListItem
-                                Row(
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.18f),
+                                    border = androidx.compose.foundation.BorderStroke(
+                                        1.dp,
+                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.25f),
+                                    ),
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(start = 24.dp, top = 12.dp, end = 24.dp, bottom = 12.dp),
+                                        .padding(horizontal = 24.dp, vertical = 6.dp),
                                 ) {
-                                    Column(modifier = Modifier.weight(1f)) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = MaterialSymbols.Rounded.Schedule,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(18.dp),
+                                        )
                                         Text(
                                             text = stringRes(
                                                 "display_mode_episode",
                                                 "Episode %s",
                                                 airingInfo.nextAiringEpisode.toString(),
                                             ),
-                                            style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 14.sp),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Medium,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
-                                            color = MaterialTheme.colorScheme.primary.copy(alpha = SECONDARY_ALPHA),
+                                            color = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.weight(1f),
                                         )
-                                        Spacer(Modifier.height(6.dp))
-                                        Text(
-                                            text = countdown,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            color = MaterialTheme.colorScheme.primary.copy(alpha = SECONDARY_ALPHA),
-                                        )
+                                        Surface(
+                                            shape = RoundedCornerShape(6.dp),
+                                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                                        ) {
+                                            Text(
+                                                text = countdown,
+                                                style = MaterialTheme.typography.labelMedium.copy(
+                                                    fontFeatureSettings = "tnum",
+                                                ),
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                color = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                            )
+                                        }
                                     }
                                 }
                             }
