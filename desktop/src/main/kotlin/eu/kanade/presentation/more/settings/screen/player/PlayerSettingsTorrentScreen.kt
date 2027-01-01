@@ -15,10 +15,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import aniyomi.core.common.torrent.TorrentPreferences
 import com.animetail.desktop.core.AppSettings
 import com.animetail.desktop.core.TorrentProxyMode
 import com.animetail.desktop.i18n.stringRes
-import com.animetail.desktop.player.TorrentStreamService
 import com.animetail.desktop.ui.DesktopAppState
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.PreferenceScaffold
@@ -47,8 +47,12 @@ internal fun playerSettingsTorrentItems(
     settings: AppSettings,
 ): List<Preference> {
     val enabled = settings.torrentServerEnabled
-    val shownNoticePref = remember(appState) {
-        appState.preferenceStore.getBoolean("torrserver_shown_notice", false)
+    val androidTorrentPrefs = remember(appState) { TorrentPreferences(appState.preferenceStore) }
+    val androidTrackersPref = remember(androidTorrentPrefs) { androidTorrentPrefs.torrServerTrackers() }
+    val defaultTrackers = remember(androidTrackersPref) { androidTrackersPref.defaultValue() }
+    val effectiveTrackers = settings.torrentTrackers.ifBlank { defaultTrackers }
+    val shownNoticePref = remember(androidTorrentPrefs) {
+        androidTorrentPrefs.torrServerShownNotice()
     }
     var isNoticeShown by rememberSaveable { mutableStateOf(false) }
 
@@ -118,15 +122,16 @@ internal fun playerSettingsTorrentItems(
             },
         ),
         Preference.PreferenceItem.MultiLineEditTextPreference(
-            value = settings.torrentTrackers,
+            value = effectiveTrackers,
             title = stringRes("pref_player_torrents_trackers", "Trackers"),
-            subtitle = settings.torrentTrackers.lines().take(2).joinToString(
+            subtitle = effectiveTrackers.lines().take(2).joinToString(
                 separator = "\n",
-                postfix = if (settings.torrentTrackers.lines().size > 2) "\n..." else "",
+                postfix = if (effectiveTrackers.lines().size > 2) "\n..." else "",
             ),
             canBeBlank = true,
             enabled = enabled,
             onValueChanged = { v ->
+                androidTrackersPref.set(v)
                 appState.settingsStore.update {
                     it.copy(playerExtra = it.playerExtra.copy(torrentTrackers = v))
                 }
@@ -135,10 +140,11 @@ internal fun playerSettingsTorrentItems(
         ),
         Preference.PreferenceItem.TextPreference(
             title = stringRes("pref_player_torrents_trackers_reset", "Reset trackers"),
-            enabled = enabled && settings.torrentTrackers.isNotBlank(),
+            enabled = enabled && effectiveTrackers != defaultTrackers,
             onClick = {
+                androidTrackersPref.delete()
                 appState.settingsStore.update {
-                    it.copy(playerExtra = it.playerExtra.copy(torrentTrackers = ""))
+                    it.copy(playerExtra = it.playerExtra.copy(torrentTrackers = defaultTrackers))
                 }
             },
         ),

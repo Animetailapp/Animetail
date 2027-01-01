@@ -484,7 +484,7 @@ data class PlayerExtraSettings(
     val torrentServerCacheSizeMb: Int = 64,
     val torrentServerPreloadEnabled: Boolean = true,
     val torrentServerPreloadPercent: Int = 5,
-    val torrentTrackers: String = "",
+    val torrentTrackers: String = com.animetail.desktop.player.TorrentStreamService.DEFAULT_TRACKERS,
     val torrentProxyMode: TorrentProxyMode = TorrentProxyMode.NONE,
     val torrentProxyUrl: String = "",
     val preserveWatchingPosition: Boolean = false,
