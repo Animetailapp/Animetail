@@ -1240,69 +1240,6 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
                                             }
                                         }
                                     }
-                                    if (!entry.effectiveDescription.isNullOrBlank()) {
-                                        Spacer(Modifier.height(10.dp))
-                                        val inlineImageUrls = remember(
-                                            entry.effectiveDescription,
-                                            settings.displayImagesInDescription,
-                                        ) {
-                                            if (!settings.displayImagesInDescription) {
-                                                emptyList()
-                                            } else {
-                                                val raw = entry.effectiveDescription.orEmpty()
-                                                val htmlImgs = Regex("""<img[^>]*src=["']([^"']+)["'][^>]*>""", RegexOption.IGNORE_CASE)
-                                                    .findAll(raw).map { it.groupValues[1] }.toList()
-                                                val mdImgs = Regex("""!\[[^\]]*]\(([^)\s]+)[^)]*\)""")
-                                                    .findAll(raw).map { it.groupValues[1] }.toList()
-                                                (htmlImgs + mdImgs).filter { it.startsWith("http") }.distinct().take(6)
-                                            }
-                                        }
-                                        val cleanedDesc = remember(entry.effectiveDescription) {
-                                            eu.kanade.presentation.entries.manga.components.stripEmbeddedDescriptionImages(
-                                                entry.effectiveDescription.orEmpty(),
-                                            )
-                                        }
-                                        Column(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clickable { descriptionExpanded = !descriptionExpanded },
-                                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                                        ) {
-                                            if (cleanedDesc.isNotBlank()) {
-                                                eu.kanade.presentation.entries.manga.components.MarkdownRender(
-                                                    content = cleanedDesc,
-                                                    maxLines = if (descriptionExpanded) Int.MAX_VALUE else 3,
-                                                )
-                                            }
-                                            if (descriptionExpanded && inlineImageUrls.isNotEmpty()) {
-                                                inlineImageUrls.forEach { imgUrl ->
-                                                    AsyncImage(
-                                                        model = imgUrl,
-                                                        contentDescription = null,
-                                                        contentScale = ContentScale.FillWidth,
-                                                        modifier = Modifier
-                                                            .fillMaxWidth()
-                                                            .clip(RoundedCornerShape(8.dp)),
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                    if (entry.effectiveGenres.isNotEmpty()) {
-                                        Spacer(Modifier.height(8.dp))
-                                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            entry.effectiveGenres.take(10).forEach { g ->
-                                                SuggestionChip(
-                                                    onClick = {
-                                                        appState.push(
-                                                            DesktopRoute.Browse(initialQuery = g, initialTab = 2),
-                                                        )
-                                                    },
-                                                    label = { Text(g, style = MaterialTheme.typography.bodySmall) },
-                                                )
-                                            }
-                                        }
-                                    }
                                 }
                             if (entry.mediaType == MediaType.MANGA) {
                                 eu.kanade.presentation.entries.manga.components.MangaInfoHeader(
@@ -1316,6 +1253,76 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
                                     coverContent = infoCover,
                                     metadataContent = infoMetadata,
                                 )
+                            }
+
+                            if (!entry.effectiveDescription.isNullOrBlank()) {
+                                Spacer(Modifier.height(12.dp))
+                                val inlineImageUrls = remember(
+                                    entry.effectiveDescription,
+                                    settings.displayImagesInDescription,
+                                ) {
+                                    if (!settings.displayImagesInDescription) {
+                                        emptyList()
+                                    } else {
+                                        val raw = entry.effectiveDescription.orEmpty()
+                                        val htmlImgs = Regex("""<img[^>]*src=["']([^"']+)["'][^>]*>""", RegexOption.IGNORE_CASE)
+                                            .findAll(raw).map { it.groupValues[1] }.toList()
+                                        val mdImgs = Regex("""!\[[^\]]*]\(([^)\s]+)[^)]*\)""")
+                                            .findAll(raw).map { it.groupValues[1] }.toList()
+                                        (htmlImgs + mdImgs).filter { it.startsWith("http") }.distinct().take(6)
+                                    }
+                                }
+                                val cleanedDesc = remember(entry.effectiveDescription) {
+                                    eu.kanade.presentation.entries.manga.components.stripEmbeddedDescriptionImages(
+                                        entry.effectiveDescription.orEmpty(),
+                                    )
+                                }
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 24.dp)
+                                        .clickable { descriptionExpanded = !descriptionExpanded },
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    if (cleanedDesc.isNotBlank()) {
+                                        eu.kanade.presentation.entries.manga.components.MarkdownRender(
+                                            content = cleanedDesc,
+                                            maxLines = if (descriptionExpanded) Int.MAX_VALUE else 3,
+                                        )
+                                    }
+                                    if (descriptionExpanded && inlineImageUrls.isNotEmpty()) {
+                                        inlineImageUrls.forEach { imgUrl ->
+                                            AsyncImage(
+                                                model = imgUrl,
+                                                contentDescription = null,
+                                                contentScale = ContentScale.FillWidth,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clip(RoundedCornerShape(8.dp)),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            if (entry.effectiveGenres.isNotEmpty()) {
+                                Spacer(Modifier.height(8.dp))
+                                FlowRow(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 24.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    entry.effectiveGenres.take(10).forEach { g ->
+                                        SuggestionChip(
+                                            onClick = {
+                                                appState.push(
+                                                    DesktopRoute.Browse(initialQuery = g, initialTab = 2),
+                                                )
+                                            },
+                                            label = { Text(g, style = MaterialTheme.typography.bodySmall) },
+                                        )
+                                    }
+                                }
                             }
 
                             Spacer(Modifier.height(12.dp))
