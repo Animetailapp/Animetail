@@ -18,6 +18,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import mihon.domain.migration.models.MigrationFlag
 
 data class MigrationFlags(
     val copyProgress: Boolean = true,
@@ -25,7 +26,30 @@ data class MigrationFlags(
     val copyCustomCover: Boolean = true,
     val copyNotes: Boolean = true,
     val removeOriginal: Boolean = true,
-)
+) {
+    fun toFlagSet(): Set<MigrationFlag> = buildSet {
+        if (copyProgress) add(MigrationFlag.CHAPTER)
+        if (copyCategories) add(MigrationFlag.CATEGORY)
+        if (copyCustomCover) add(MigrationFlag.CUSTOM_COVER)
+        if (copyNotes) add(MigrationFlag.NOTES)
+        if (removeOriginal) add(MigrationFlag.REMOVE_DOWNLOAD)
+    }
+
+    fun toBit(): Int = MigrationFlag.toBit(toFlagSet())
+
+    companion object {
+        fun fromBit(bit: Int): MigrationFlags {
+            val flags = MigrationFlag.fromBit(bit)
+            return MigrationFlags(
+                copyProgress = MigrationFlag.CHAPTER in flags,
+                copyCategories = MigrationFlag.CATEGORY in flags,
+                copyCustomCover = MigrationFlag.CUSTOM_COVER in flags,
+                copyNotes = MigrationFlag.NOTES in flags,
+                removeOriginal = MigrationFlag.REMOVE_DOWNLOAD in flags,
+            )
+        }
+    }
+}
 
 data class MigrationCandidate(
     val source: DesktopSourceDescriptor,

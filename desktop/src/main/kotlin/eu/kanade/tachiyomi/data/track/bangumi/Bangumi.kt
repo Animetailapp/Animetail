@@ -29,6 +29,8 @@ import com.animetail.desktop.track.TrackerSearchResult
 import com.animetail.desktop.track.UnifiedTrackerManager
 
 import eu.kanade.tachiyomi.data.track.BaseTracker
+import eu.kanade.tachiyomi.data.track.bangumi.dto.BGMSearchResult
+import eu.kanade.tachiyomi.util.defaultJson
 
 class BangumiTracker(
     client: OkHttpClient,
@@ -101,33 +103,19 @@ class BangumiTracker(
         runCatching {
             client.newCall(reqBuilder.build()).execute().use { resp ->
                 if (!resp.isSuccessful) return@withContext emptyList()
-                val data = JSONObject(resp.body.string()).optJSONArray("data") ?: return@withContext emptyList()
-                buildList {
-                    for (i in 0 until data.length()) {
-                        val obj = data.optJSONObject(i) ?: continue
-                        val remoteId = obj.optLong("id", 0L)
-                        if (remoteId <= 0L) continue
-                        val title = obj.optString("name_cn").ifBlank { obj.optString("name") }
-                        val cover = obj.optJSONObject("images")?.optString("large")
-                            ?.ifBlank { obj.optJSONObject("images")?.optString("common") }
-                            ?.takeIf { it.isNotBlank() }
-                        val total = if (mediaType == MediaType.ANIME) {
-                            obj.optLong("eps", 0L)
-                        } else {
-                            obj.optLong("volumes", 0L)
-                        }
-                        add(
-                            TrackerSearchResult(
-                                trackerId = id,
-                                remoteId = remoteId,
-                                title = title,
-                                coverUrl = cover,
-                                totalCount = total,
-                                siteUrl = "https://bgm.tv/subject/$remoteId",
-                                mediaType = mediaType,
-                            ),
-                        )
-                    }
+                val result = defaultJson.decodeFromString<BGMSearchResult>(resp.body.string())
+                result.data.mapNotNull { subject ->
+                    if (subject.id <= 0L) return@mapNotNull null
+                    val total = if (mediaType == MediaType.ANIME) subject.eps else subject.volumes
+                    TrackerSearchResult(
+                        trackerId = id,
+                        remoteId = subject.id,
+                        title = subject.nameCn.ifBlank { subject.name },
+                        coverUrl = subject.images?.common?.takeIf { it.isNotBlank() },
+                        totalCount = total,
+                        siteUrl = "https://bgm.tv/subject/${subject.id}",
+                        mediaType = mediaType,
+                    )
                 }
             }
         }.getOrDefault(emptyList())
