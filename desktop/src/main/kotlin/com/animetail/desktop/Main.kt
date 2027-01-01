@@ -337,7 +337,9 @@ internal fun parseStartupArgs(args: Array<String>): StartupArgs {
     for (raw in args) {
         val trimmed = raw.trim().trim('"')
         if (trimmed.isEmpty()) continue
-        if (trimmed.startsWith("animetail://", ignoreCase = true)) {
+        if (trimmed.startsWith("animetail://", ignoreCase = true) ||
+            trimmed.startsWith("app.animetail:", ignoreCase = true)
+        ) {
             deepLinks.add(trimmed)
         } else {
             val candidate = File(trimmed)
@@ -371,6 +373,9 @@ internal fun parseQueryParams(rawQuery: String?): Map<String, String> {
 }
 
 internal fun handleDeepLinkUri(rawUri: String, appState: DesktopAppState): Boolean {
+    if (com.animetail.desktop.track.TrackerOAuthHelper.isOAuthCallbackUri(rawUri)) {
+        return com.animetail.desktop.track.TrackerOAuthHelper.handleOAuthCallback(rawUri, appState)
+    }
     val uri = runCatching { URI(rawUri) }.getOrNull() ?: return false
     if (!uri.scheme.equals("animetail", ignoreCase = true)) return false
     val host = uri.host.orEmpty().lowercase()
@@ -507,6 +512,9 @@ fun main(args: Array<String>) {
     val paths = AppPaths()
     paths.ensureDirectories()
     val startupArgs = parseStartupArgs(args)
+    if (com.animetail.desktop.core.WindowsProtocolHandler.forwardToRunningInstance(startupArgs.deepLinks)) {
+        return
+    }
     val activeAppState = AtomicReference<DesktopAppState?>(null)
 
     GlobalExceptionHandler.install(paths) { throwable ->
@@ -570,6 +578,10 @@ fun main(args: Array<String>) {
         val windowBoundsStore = WindowBoundsStore(File(paths.rootDir, "window-state.json"))
         val initialBounds = sanitizeWindowBounds(windowBoundsStore.load(), availableScreenBounds())
         activeAppState.set(appState)
+        com.animetail.desktop.core.WindowsProtocolHandler.registerWindowsSchemesIfPackaged()
+        com.animetail.desktop.core.WindowsProtocolHandler.startListener { incomingUri ->
+            handleDeepLinkUri(incomingUri, appState)
+        }
 
         // Dispatch CLI deep links (animetail://...) and file arguments (.apk, .tachibk, .aniyomibk)
         if (startupArgs.files.isNotEmpty()) {
@@ -581,6 +593,7 @@ fun main(args: Array<String>) {
 
         Runtime.getRuntime().addShutdownHook(
             Thread {
+                com.animetail.desktop.core.WindowsProtocolHandler.stopListener()
                 activeAppState.set(null)
                 appState.shutdown()
             },

@@ -1,9 +1,15 @@
 package com.animetail.desktop.track
 
 import com.animetail.desktop.data.TrackerIds
+import com.animetail.desktop.ui.DesktopAppState
+import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.util.PkceUtil
 import eu.kanade.tachiyomi.util.defaultJson
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -27,6 +33,93 @@ import java.util.concurrent.ConcurrentHashMap
 object TrackerOAuthHelper {
 
     private val pkceVerifiers = ConcurrentHashMap<Long, String>()
+
+    private val _authCompleted = MutableSharedFlow<Long>(extraBufferCapacity = 8)
+    val authCompleted: SharedFlow<Long> = _authCompleted.asSharedFlow()
+
+    fun isOAuthCallbackUri(rawUri: String): Boolean {
+        val lower = rawUri.lowercase()
+        return lower.startsWith("app.animetail:/comick-auth") ||
+            lower.startsWith("animetail://mangabaka-auth") ||
+            lower.startsWith("animetail://myanimelist-auth") ||
+            lower.startsWith("animetail://anilist-auth") ||
+            lower.startsWith("animetail://shikimori-auth") ||
+            lower.startsWith("animetail://bangumi-auth") ||
+            lower.startsWith("animetail://simkl-auth") ||
+            lower.startsWith("animetail://trakt-auth") ||
+            lower.startsWith("animetail://hikka-auth")
+    }
+
+    /**
+     * Handles an incoming OAuth redirect URI automatically without manual copy/paste.
+     * Returns `true` if the URI matched a supported tracker OAuth callback.
+     */
+    fun handleOAuthCallback(rawUri: String, appState: DesktopAppState): Boolean {
+        val lower = rawUri.lowercase()
+        val trackerId = when {
+            lower.startsWith("app.animetail:/comick-auth") -> TrackerIds.COMICK
+            lower.startsWith("animetail://mangabaka-auth") -> TrackerIds.MANGA_BAKA
+            lower.startsWith("animetail://myanimelist-auth") -> TrackerIds.MY_ANIME_LIST
+            lower.startsWith("animetail://anilist-auth") -> TrackerIds.ANILIST
+            lower.startsWith("animetail://shikimori-auth") -> TrackerIds.SHIKIMORI
+            lower.startsWith("animetail://bangumi-auth") -> TrackerIds.BANGUMI
+            lower.startsWith("animetail://simkl-auth") -> TrackerIds.SIMKL
+            lower.startsWith("animetail://trakt-auth") -> TrackerIds.TRAKT
+            lower.startsWith("animetail://hikka-auth") -> TrackerIds.HIKKA
+            else -> return false
+        }
+        val codeOrToken = extractCodeOrToken(rawUri)
+        if (codeOrToken.isBlank() || codeOrToken == rawUri.trim()) {
+            appState.showMessage("OAuth callback missing code/token")
+            return true
+        }
+        appState.scope.launch {
+            runCatching {
+                when (trackerId) {
+                    TrackerManager.ANILIST -> {
+                        val user = appState.aniListService.fetchCurrentUser(codeOrToken)
+                        appState.settingsStore.update {
+                            it.copy(appExtra = it.appExtra.copy(anilistToken = codeOrToken, anilistUsername = user))
+                        }
+                        "AniList" to user
+                    }
+
+                    TrackerManager.MY_ANIME_LIST -> {
+                        val tokens = appState.malService.exchangeCode(codeOrToken)
+                        val user = appState.malService.getCurrentUser(tokens.accessToken)
+                        appState.settingsStore.update {
+                            it.copy(
+                                appExtra = it.appExtra.copy(
+                                    malAccessToken = tokens.accessToken,
+                                    malRefreshToken = tokens.refreshToken,
+                                    malUsername = user,
+                                ),
+                            )
+                        }
+                        "MyAnimeList" to user
+                    }
+
+                    else -> {
+                        val tracker = appState.androidTrackerManager.get(trackerId)
+                            ?: error("Tracker $trackerId not registered")
+                        val accessToken = exchangeCodeForToken(
+                            client = appState.networkHelper.client,
+                            trackerId = trackerId,
+                            rawInput = rawUri,
+                        )
+                        tracker.saveCredentials(tracker.name, accessToken)
+                        tracker.name to tracker.name
+                    }
+                }
+            }.onSuccess { (name, user) ->
+                _authCompleted.tryEmit(trackerId)
+                appState.showMessage("$name: $user")
+            }.onFailure { err ->
+                appState.showMessage("OAuth error: ${err.message}")
+            }
+        }
+        return true
+    }
 
     fun buildAuthUrl(trackerId: Long): String? = when (trackerId) {
         TrackerIds.MANGA_BAKA -> {

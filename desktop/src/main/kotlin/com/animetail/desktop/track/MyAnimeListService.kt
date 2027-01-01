@@ -40,7 +40,7 @@ class MyAnimeListService(private val client: OkHttpClient) {
     fun createAuthUrl(): String {
         codeVerifier = PkceUtil.generateCodeVerifier()
         val encoded = URLEncoder.encode(codeVerifier, Charsets.UTF_8)
-        return "$BASE_OAUTH_URL/authorize?client_id=$CLIENT_ID&code_challenge=$encoded&response_type=code"
+        return "$BASE_OAUTH_URL/authorize?client_id=$CLIENT_ID&code_challenge=$encoded&code_challenge_method=plain&response_type=code"
     }
 
     fun startLoopbackListener(port: Int = 8765, onCode: (String) -> Unit) {

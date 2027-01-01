@@ -13,6 +13,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -323,18 +324,29 @@ private fun OAuthTokenLoginDialog(
     var token by remember { mutableStateOf("") }
     var processing by remember { mutableStateOf(false) }
 
+    LaunchedEffect(tracker.id) {
+        TrackerOAuthHelper.authCompleted.collect { completedId ->
+            if (completedId == tracker.id) onDismiss()
+        }
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringRes("login_title", "Log in to %s", tracker.name)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (!authUrl.isNullOrBlank()) {
-                    OutlinedButton(
+                    Button(
                         onClick = { TrackLoginActivity().openAuthorizationUrl(authUrl) },
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(stringRes("action_open_in_browser", "Open in browser"))
                     }
+                    Text(
+                        text = "Autoriza en tu navegador y Animetail se conectará automáticamente (sin pegar código).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
                 OutlinedTextField(
                     value = token,
