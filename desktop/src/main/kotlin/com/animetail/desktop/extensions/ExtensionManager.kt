@@ -34,7 +34,9 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -42,6 +44,7 @@ import org.json.JSONArray
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 
 data class DesktopSourceDescriptor(
     val id: Long,
@@ -87,6 +90,14 @@ class ExtensionManager(
     private val reloadLock = Any()
     private val animeSourcesMap = mutableMapOf<Long, AnimeSource>()
     private val mangaSourcesMap = mutableMapOf<Long, Source>()
+    // Serialize per-(mediaType, sourceId, url) update calls because newer extensions reject concurrent getMangaUpdate/getAnimeEpisodeUpdate on the same entry.
+    private val entryUpdateLocks = ConcurrentHashMap<String, Mutex>()
+
+    private suspend fun <T> withEntryUpdateLock(entry: MediaEntry, block: suspend () -> T): T {
+        val key = "${entry.mediaType.name}:${entry.sourceId}:${entry.url}"
+        val mutex = entryUpdateLocks.computeIfAbsent(key) { Mutex() }
+        return mutex.withLock { block() }
+    }
 
     private val _loadedExtensions = MutableStateFlow<List<LoadedApkExtension>>(emptyList())
     val loadedExtensions: StateFlow<List<LoadedApkExtension>> = _loadedExtensions.asStateFlow()
@@ -420,12 +431,14 @@ class ExtensionManager(
         }
         if (entry.mediaType == MediaType.ANIME) {
             val src = animeSourcesMap[entry.sourceId] ?: return@withContext entry
-            val updated = src.getAnimeEpisodeUpdate(
-                anime = entry.toSAnime(),
-                episodes = emptyList(),
-                fetchDetails = true,
-                fetchEpisodes = false,
-            ).anime
+            val updated = withEntryUpdateLock(entry) {
+                src.getAnimeEpisodeUpdate(
+                    anime = entry.toSAnime(),
+                    episodes = emptyList(),
+                    fetchDetails = true,
+                    fetchEpisodes = false,
+                ).anime
+            }
             entry.copy(
                 title = runCatching { updated.title }.getOrDefault(entry.title).ifBlank { entry.title },
                 artist = updated.artist ?: entry.artist,
@@ -441,12 +454,14 @@ class ExtensionManager(
             )
         } else {
             val src = mangaSourcesMap[entry.sourceId] ?: return@withContext entry
-            val updated = src.getMangaUpdate(
-                manga = entry.toSManga(),
-                chapters = emptyList(),
-                fetchDetails = true,
-                fetchChapters = false,
-            ).manga
+            val updated = withEntryUpdateLock(entry) {
+                src.getMangaUpdate(
+                    manga = entry.toSManga(),
+                    chapters = emptyList(),
+                    fetchDetails = true,
+                    fetchChapters = false,
+                ).manga
+            }
             entry.copy(
                 title = runCatching { updated.title }.getOrDefault(entry.title).ifBlank { entry.title },
                 artist = updated.artist ?: entry.artist,
@@ -465,12 +480,14 @@ class ExtensionManager(
             return@withContext LocalSources.scanLocalEpisodes(entry.url, entry.id)
         }
         val src = animeSourcesMap[entry.sourceId] ?: return@withContext emptyList()
-        val list = src.getAnimeEpisodeUpdate(
-            anime = entry.toSAnime(),
-            episodes = emptyList(),
-            fetchDetails = false,
-            fetchEpisodes = true,
-        ).episodes
+        val list = withEntryUpdateLock(entry) {
+            src.getAnimeEpisodeUpdate(
+                anime = entry.toSAnime(),
+                episodes = emptyList(),
+                fetchDetails = false,
+                fetchEpisodes = true,
+            ).episodes
+        }
         list.mapIndexed { idx, ep ->
             EpisodeItem(
                 animeId = entry.id,
@@ -589,12 +606,14 @@ class ExtensionManager(
             return@withContext LocalSources.scanLocalChapters(entry.url, entry.id)
         }
         val src = mangaSourcesMap[entry.sourceId] ?: return@withContext emptyList()
-        val list = src.getMangaUpdate(
-            manga = entry.toSManga(),
-            chapters = emptyList(),
-            fetchDetails = false,
-            fetchChapters = true,
-        ).chapters
+        val list = withEntryUpdateLock(entry) {
+            src.getMangaUpdate(
+                manga = entry.toSManga(),
+                chapters = emptyList(),
+                fetchDetails = false,
+                fetchChapters = true,
+            ).chapters
+        }
         list.mapIndexed { idx, ch ->
             ChapterItem(
                 mangaId = entry.id,
@@ -697,20 +716,22 @@ class ExtensionManager(
             )
         }
         runCatching {
-            val credits = if (entry.mediaType == MediaType.ANIME) {
-                animeSourcesMap[entry.sourceId]?.getAnimeEpisodeUpdate(
-                    anime = entry.toSAnime(),
-                    episodes = emptyList(),
-                    fetchDetails = true,
-                    fetchEpisodes = false,
-                )?.anime?.cast
-            } else {
-                mangaSourcesMap[entry.sourceId]?.getMangaUpdate(
-                    manga = entry.toSManga(),
-                    chapters = emptyList(),
-                    fetchDetails = true,
-                    fetchChapters = false,
-                )?.manga?.cast
+            val credits = withEntryUpdateLock(entry) {
+                if (entry.mediaType == MediaType.ANIME) {
+                    animeSourcesMap[entry.sourceId]?.getAnimeEpisodeUpdate(
+                        anime = entry.toSAnime(),
+                        episodes = emptyList(),
+                        fetchDetails = true,
+                        fetchEpisodes = false,
+                    )?.anime?.cast
+                } else {
+                    mangaSourcesMap[entry.sourceId]?.getMangaUpdate(
+                        manga = entry.toSManga(),
+                        chapters = emptyList(),
+                        fetchDetails = true,
+                        fetchChapters = false,
+                    )?.manga?.cast
+                }
             }.orEmpty()
             credits.map { c ->
                 CastMember(

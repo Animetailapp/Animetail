@@ -481,6 +481,7 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
     }
 
     fun refreshFromSource() {
+        if (isRefreshing) return
         scope.launch {
             isRefreshing = true
             runCatching {
@@ -495,6 +496,18 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
                     if (chs.isNotEmpty()) appState.sqlDelight.upsertChaptersByMangaId(resolvedId, chs)
                 }
             }.onFailure { err ->
+                runCatching {
+                    com.animetail.desktop.core.CrashLogger.log(
+                        appState.paths,
+                        "DetailRefresh",
+                        err,
+                    )
+                }
+                logcat.LogcatBridge.emit(
+                    logcat.LogPriority.ERROR,
+                    "DetailRefresh",
+                    "${entry.title} (source=${entry.sourceId}): ${err.message.orEmpty()}",
+                )
                 appState.showMessage(
                     strings.getOrDefault("desktop_refresh_error", "Failed to refresh: %s", err.message.orEmpty()),
                 )
