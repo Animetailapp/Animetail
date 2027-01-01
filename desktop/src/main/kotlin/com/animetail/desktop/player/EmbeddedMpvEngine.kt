@@ -115,8 +115,10 @@ class EmbeddedMpvEngine {
 
     @Volatile
     private var lastPlaybackError: String? = null
+
     @Volatile
     private var replacingFile: Boolean = false
+
     @Volatile
     private var lastRequestedUrl: String = ""
 
@@ -185,7 +187,9 @@ class EmbeddedMpvEngine {
             currentHwDec = hwDec
             currentDebandMode = deband
 
-            if (configDir != null && (mpvConfEnabled && mpvConfContent.isNotBlank() || mpvInputConfContent.isNotBlank())) {
+            if (configDir != null &&
+                ((mpvConfEnabled && mpvConfContent.isNotBlank()) || mpvInputConfContent.isNotBlank())
+            ) {
                 runCatching {
                     configDir.mkdirs()
                     if (mpvConfEnabled && mpvConfContent.isNotBlank()) {
@@ -350,9 +354,13 @@ class EmbeddedMpvEngine {
                                         val errText = runCatching { mpv.mpv_error_string(endFile.error) }
                                             .getOrDefault("Error (${endFile.error})")
                                         if (replacingFile) {
-                                            System.err.println("[libmpv] Ignored stale END_FILE error during replace: $errText")
+                                            System.err.println(
+                                                "[libmpv] Ignored stale END_FILE error during replace: $errText",
+                                            )
                                         } else {
-                                            System.err.println("[libmpv] END_FILE error for $lastRequestedUrl: $errText (${endFile.error})")
+                                            System.err.println(
+                                                "[libmpv] END_FILE error for $lastRequestedUrl: $errText (${endFile.error})",
+                                            )
                                             lastPlaybackError = errText
                                             playbackErrorSeq.incrementAndGet()
                                         }

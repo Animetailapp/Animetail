@@ -10,8 +10,6 @@ import com.animetail.desktop.player.CastStatusJoinGuard
 import com.animetail.desktop.player.ChapterSkipPlanner
 import com.animetail.desktop.player.DlnaCastService
 import com.animetail.desktop.player.LanStreamRelay
-import eu.kanade.tachiyomi.ui.player.cast.dlna.DlnaAutoAdvance
-import eu.kanade.tachiyomi.ui.player.cast.dlna.DlnaContentFeatures
 import com.animetail.desktop.player.LastVideoMemory
 import com.animetail.desktop.player.MpvConfigManager
 import com.animetail.desktop.player.MpvPreset
@@ -36,6 +34,8 @@ import eu.kanade.tachiyomi.ui.player.cast.direct.DirectCastEndTracker
 import eu.kanade.tachiyomi.ui.player.cast.direct.DirectCastItem
 import eu.kanade.tachiyomi.ui.player.cast.direct.DirectCastQueue
 import eu.kanade.tachiyomi.ui.player.cast.direct.DirectCastState
+import eu.kanade.tachiyomi.ui.player.cast.dlna.DlnaAutoAdvance
+import eu.kanade.tachiyomi.ui.player.cast.dlna.DlnaContentFeatures
 import eu.kanade.tachiyomi.ui.player.utils.AudioLanguageTarget
 import eu.kanade.tachiyomi.ui.player.utils.EpisodeCompletionTracker
 import eu.kanade.tachiyomi.ui.player.utils.EpisodeProgressSaver
@@ -414,7 +414,8 @@ class PlayerHelpersTest {
         ep1Op.shouldNotBeNull()
         ep2Op.shouldNotBeNull()
         ep1Ed.shouldNotBeNull()
-        // Detected offsets must track the real shifted positions (ep1 OP ~5s, ep2 OP ~12s => exact +7s shift, ep1 ED ~1175s)
+        // Detected offsets must track the real shifted positions
+        // (ep1 OP ~5s, ep2 OP ~12s => exact +7s shift, ep1 ED ~1175s)
         io.kotest.assertions.withClue("ep1Op=$ep1Op ep2Op=$ep2Op ep1Ed=$ep1Ed") {
             (ep1Op.startSeconds in 3.0..7.5) shouldBe true
             (ep2Op.startSeconds in 10.0..14.5) shouldBe true
@@ -432,9 +433,18 @@ class PlayerHelpersTest {
 
         // MpvConfigManager user files discovery
         val userDir = File(tempDir.toFile(), "mpv-user")
-        File(userDir, "scripts").apply { mkdirs(); File(this, "stats.lua").writeText("") }
-        File(userDir, "shaders").apply { mkdirs(); File(this, "Anime4K.glsl").writeText("") }
-        File(userDir, "fonts").apply { mkdirs(); File(this, "font.ttf").writeText("") }
+        File(userDir, "scripts").apply {
+            mkdirs()
+            File(this, "stats.lua").writeText("")
+        }
+        File(userDir, "shaders").apply {
+            mkdirs()
+            File(this, "Anime4K.glsl").writeText("")
+        }
+        File(userDir, "fonts").apply {
+            mkdirs()
+            File(this, "font.ttf").writeText("")
+        }
         val discovered = MpvConfigManager.discoverUserFiles(userDir.absolutePath)
         discovered.scripts.size shouldBe 1
         discovered.shaders.size shouldBe 1
@@ -448,7 +458,8 @@ class PlayerHelpersTest {
             trackers = "udp://tracker.opentrackr.org:1337/announce",
         )
         tCfg.isValidProxyUrl() shouldBe true
-        TorrentStreamService.appendTrackersToMagnet("magnet:?xt=urn:btih:ABC", tCfg.parsedTrackers()) shouldContain "&tr="
+        TorrentStreamService.appendTrackersToMagnet("magnet:?xt=urn:btih:ABC", tCfg.parsedTrackers()) shouldContain
+            "&tr="
 
         // VideoCacheManager clear
         val cacheDir = VideoCacheManager.cacheDir(tempDir.toFile()).apply { mkdirs() }
@@ -462,7 +473,9 @@ class PlayerHelpersTest {
     }
 
     @Test
-    fun `Phase 2 persistence, multi-stream relay, TorrServer settings, and 8 ported Android utils`(@TempDir tempDir: Path) {
+    fun `Phase 2 persistence, multi-stream relay, TorrServer settings, and 8 ported Android utils`(
+        @TempDir tempDir: Path,
+    ) {
         val root = tempDir.toFile()
 
         // 1. LastVideoMemory & PlayerSessionMemory disk persistence
@@ -591,7 +604,9 @@ class PlayerHelpersTest {
 
         // Protocol parsing & LOAD command
         val env = CastV2Protocol.envelope(
-            """{"type":"RECEIVER_STATUS","requestId":7,"status":{"applications":[{"appId":"CC1AD845","sessionId":"s1","transportId":"t1","displayName":"Default Media Receiver"}],"volume":{"level":0.6,"muted":false}}}""",
+            """{"type":"RECEIVER_STATUS","requestId":7,"status":{"applications":""" +
+                """[{"appId":"CC1AD845","sessionId":"s1","transportId":"t1",""" +
+                """"displayName":"Default Media Receiver"}],"volume":{"level":0.6,"muted":false}}}""",
         )
         env.type shouldBe "RECEIVER_STATUS"
         val rxStatus = CastV2Protocol.receiverStatus(env.body)
@@ -601,7 +616,8 @@ class PlayerHelpersTest {
         val loadJson = CastV2Protocol.load(
             requestId = 9,
             sessionId = "s1",
-            loadRequest = """{"media":{"contentId":"http://192.168.1.2:8080/stream/abc","metadata":{"title":"Ep 1"},"customData":{"episodeId":101}}}""",
+            loadRequest = """{"media":{"contentId":"http://192.168.1.2:8080/stream/abc","metadata":""" +
+                """{"title":"Ep 1"},"customData":{"episodeId":101}}}""",
             playbackRate = 1.25,
             startSeconds = 45.0,
         )
@@ -616,11 +632,13 @@ class PlayerHelpersTest {
         // DirectCastQueue semantics
         val item1 = DirectCastItem.fromLoadRequest(
             1,
-            """{"media":{"contentId":"http://192.168.1.2:8080/stream/a","metadata":{"title":"Ep 1"},"customData":{"episodeId":10}}}""",
+            """{"media":{"contentId":"http://192.168.1.2:8080/stream/a",""" +
+                """"metadata":{"title":"Ep 1"},"customData":{"episodeId":10}}}""",
         )
         val item2 = DirectCastItem.fromLoadRequest(
             2,
-            """{"media":{"contentId":"https://cdn.example.com/ep2.mp4","metadata":{"title":"Ep 2"},"customData":{"episodeId":11}}}""",
+            """{"media":{"contentId":"https://cdn.example.com/ep2.mp4",""" +
+                """"metadata":{"title":"Ep 2"},"customData":{"episodeId":11}}}""",
         )
         item1.servedLocally shouldBe true
         item2.servedLocally shouldBe false
@@ -644,7 +662,9 @@ class PlayerHelpersTest {
         val initial = DirectCastState()
             .onAppJoined(rxStatus.app(CastV2Protocol.DEFAULT_MEDIA_RECEIVER_APP_ID)!!)
         val mediaBody = CastV2Protocol.envelope(
-            """{"type":"MEDIA_STATUS","status":[{"mediaSessionId":1,"playerState":"PLAYING","currentTime":10.0,"playbackRate":1.5,"media":{"duration":100.0,"contentId":"http://x/1.mp4","metadata":{"title":"Ep 1"}}}]}""",
+            """{"type":"MEDIA_STATUS","status":[{"mediaSessionId":1,"playerState":"PLAYING",""" +
+                """"currentTime":10.0,"playbackRate":1.5,"media":{"duration":100.0,""" +
+                """"contentId":"http://x/1.mp4","metadata":{"title":"Ep 1"}}}]}""",
         ).body
         val playing = initial.onMediaStatus(CastV2Protocol.mediaStatuses(mediaBody), nowMs = 1000L)
         playing.isPlaying shouldBe true

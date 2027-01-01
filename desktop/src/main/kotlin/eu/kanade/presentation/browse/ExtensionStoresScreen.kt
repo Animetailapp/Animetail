@@ -151,6 +151,7 @@ import com.animetail.desktop.ui.components.pickFileAsync
 import com.animetail.desktop.ui.theme.DISABLED_ALPHA
 import com.animetail.desktop.ui.theme.SECONDARY_ALPHA
 import com.animetail.desktop.ui.theme.active
+import eu.kanade.presentation.browse.SOURCE_BADGE_COLORS
 import eu.kanade.tachiyomi.animesource.model.AnimeFilterList
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.source.model.FilterList
@@ -166,6 +167,13 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Add
+import mihon.icons.materialsymbols.rounded.ContentCopy
+import mihon.icons.materialsymbols.rounded.Delete
+import mihon.icons.materialsymbols.rounded.Public
+import mihon.icons.materialsymbols.rounded.Visibility
+import mihon.icons.materialsymbols.rounded.VisibilityOff
 import org.json.JSONObject
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -175,17 +183,6 @@ import java.awt.datatransfer.StringSelection
 import java.io.File
 import java.util.Locale
 import kotlin.math.abs
-import eu.kanade.presentation.browse.*
-import eu.kanade.presentation.browse.anime.*
-import eu.kanade.presentation.browse.SOURCE_BADGE_COLORS
-import mihon.icons.materialsymbols.MaterialSymbols
-import mihon.icons.materialsymbols.rounded.Add
-import mihon.icons.materialsymbols.rounded.ContentCopy
-import mihon.icons.materialsymbols.rounded.Delete
-import mihon.icons.materialsymbols.rounded.Public
-import mihon.icons.materialsymbols.rounded.Visibility
-import mihon.icons.materialsymbols.rounded.VisibilityOff
-
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

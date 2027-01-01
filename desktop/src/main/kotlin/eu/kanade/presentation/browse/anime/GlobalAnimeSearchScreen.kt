@@ -156,6 +156,12 @@ import com.animetail.desktop.ui.components.pickFileAsync
 import com.animetail.desktop.ui.theme.DISABLED_ALPHA
 import com.animetail.desktop.ui.theme.SECONDARY_ALPHA
 import com.animetail.desktop.ui.theme.active
+import eu.kanade.presentation.browse.GlobalSearchResultItems
+import eu.kanade.presentation.browse.SOURCE_BADGE_COLORS
+import eu.kanade.presentation.browse.anime.components.GlobalAnimeSearchCardRowItem
+import eu.kanade.presentation.browse.anime.components.GlobalAnimeSearchToolbar
+import eu.kanade.presentation.browse.manga.components.GlobalMangaSearchCardRowItem
+import eu.kanade.presentation.browse.manga.components.GlobalMangaSearchToolbar
 import eu.kanade.tachiyomi.animesource.model.AnimeFilterList
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.source.model.FilterList
@@ -171,6 +177,9 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.automirroredrounded.ArrowForward
+import mihon.icons.materialsymbols.rounded.DoneAll
 import org.json.JSONObject
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -180,18 +189,6 @@ import java.awt.datatransfer.StringSelection
 import java.io.File
 import java.util.Locale
 import kotlin.math.abs
-import eu.kanade.presentation.browse.*
-import eu.kanade.presentation.browse.anime.*
-import eu.kanade.presentation.browse.GlobalSearchResultItems
-import eu.kanade.presentation.browse.anime.components.GlobalAnimeSearchCardRowItem
-import eu.kanade.presentation.browse.anime.components.GlobalAnimeSearchToolbar
-import eu.kanade.presentation.browse.manga.components.GlobalMangaSearchCardRowItem
-import eu.kanade.presentation.browse.manga.components.GlobalMangaSearchToolbar
-import eu.kanade.presentation.browse.SOURCE_BADGE_COLORS
-import mihon.icons.materialsymbols.MaterialSymbols
-import mihon.icons.materialsymbols.automirroredrounded.ArrowForward
-import mihon.icons.materialsymbols.rounded.DoneAll
-
 
 sealed interface GlobalSourceResult {
     data object Loading : GlobalSourceResult
@@ -199,12 +196,10 @@ sealed interface GlobalSourceResult {
     data class Error(val message: String) : GlobalSourceResult
 }
 
-
 enum class GlobalSourceScope {
     PINNED_ONLY,
     ALL,
 }
-
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -311,7 +306,9 @@ fun GlobalSearchScreen(
     }
 
     Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
-        if (visibleSources.any { it.mediaType == MediaType.MANGA } && visibleSources.none { it.mediaType == MediaType.ANIME }) {
+        if (visibleSources.any { it.mediaType == MediaType.MANGA } &&
+            visibleSources.none { it.mediaType == MediaType.ANIME }
+        ) {
             GlobalMangaSearchToolbar(
                 query = query,
                 progressDone = progressDone,
@@ -541,7 +538,6 @@ fun GlobalSearchScreen(
         }
     }
 }
-
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable

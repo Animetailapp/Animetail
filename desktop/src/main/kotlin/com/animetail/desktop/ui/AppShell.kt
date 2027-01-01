@@ -59,7 +59,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
-import eu.kanade.presentation.components.SwipeableSnackbar
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -94,23 +93,22 @@ import com.animetail.desktop.i18n.LocalStrings
 import com.animetail.desktop.i18n.stringRes
 import com.animetail.desktop.ui.components.AnimetailLogoVector
 import com.animetail.desktop.ui.components.DesktopVerticalScrollbar
-import eu.kanade.tachiyomi.ui.browse.BrowseTab
-import eu.kanade.tachiyomi.ui.browse.anime.source.browse.BrowseAnimeSourceScreen
-import eu.kanade.tachiyomi.ui.browse.anime.source.feed.SourceFeedScreen
-import eu.kanade.tachiyomi.ui.browse.manga.source.browse.BrowseMangaSourceScreen
 import eu.kanade.presentation.category.CategoriesManagerScreen
+import eu.kanade.presentation.components.AppStateBanners
+import eu.kanade.presentation.components.SwipeableSnackbar
+import eu.kanade.presentation.components.libraryprogress.LibraryProgressBanner
 import eu.kanade.presentation.download.library.DownloadQueueScreen
 import eu.kanade.presentation.download.library.DownloadsLibraryScreen
-import eu.kanade.tachiyomi.ui.entries.anime.AnimeScreen as AnimeMediaDetailScreen
-import eu.kanade.tachiyomi.ui.entries.manga.MangaScreen as MangaMediaDetailScreen
+import eu.kanade.presentation.history.anime.HistoryScreen
 import eu.kanade.presentation.home.HomeFeedScreen
+import eu.kanade.presentation.library.anime.LibraryScreen
 import eu.kanade.presentation.libraryupdateerror.LibraryUpdateErrorsScreen
-import eu.kanade.presentation.components.AppStateBanners
-import eu.kanade.presentation.components.libraryprogress.LibraryProgressBanner
 import eu.kanade.presentation.more.onboarding.OnboardingScreen
 import eu.kanade.presentation.more.settings.screen.SettingsScreen
 import eu.kanade.presentation.more.settings.screen.browse.ExtensionStoresScreen
+import eu.kanade.presentation.more.settings.screen.browse.ExtensionStoresViewModel
 import eu.kanade.presentation.more.settings.screen.player.custombutton.PlayerSettingsCustomButtonScreen
+import eu.kanade.presentation.more.settings.screen.player.custombutton.PlayerSettingsCustomButtonScreenModel
 import eu.kanade.presentation.more.settings.screen.player.editor.PlayerEditorFileItem
 import eu.kanade.presentation.more.settings.screen.player.editor.PlayerEditorScreenState
 import eu.kanade.presentation.more.settings.screen.player.editor.PlayerSettingsEditorScreenModel
@@ -119,25 +117,31 @@ import eu.kanade.presentation.more.settings.screen.player.editor.codeeditor.Code
 import eu.kanade.presentation.more.settings.screen.player.editor.components.EditorCreateFileDialog
 import eu.kanade.presentation.more.settings.screen.player.editor.components.EditorDeleteFileDialog
 import eu.kanade.presentation.more.settings.screen.player.editor.components.EditorScreen
+import eu.kanade.presentation.updates.anime.UpdatesScreen
+import eu.kanade.tachiyomi.ui.browse.BrowseTab
+import eu.kanade.tachiyomi.ui.browse.anime.source.browse.BrowseAnimeSourceScreen
+import eu.kanade.tachiyomi.ui.browse.anime.source.feed.SourceFeedScreen
+import eu.kanade.tachiyomi.ui.browse.manga.source.browse.BrowseMangaSourceScreen
+import eu.kanade.tachiyomi.ui.category.CategoriesTab
 import eu.kanade.tachiyomi.ui.deeplink.DeepLinkScreenType
 import eu.kanade.tachiyomi.ui.deeplink.anime.DeepLinkAnimeScreen
 import eu.kanade.tachiyomi.ui.deeplink.manga.DeepLinkMangaScreen
+import eu.kanade.tachiyomi.ui.libraryupdateerror.LibraryUpdateErrorsScreen
 import eu.kanade.tachiyomi.ui.more.MoreTab
 import eu.kanade.tachiyomi.ui.more.NetworkStreamScreen
 import eu.kanade.tachiyomi.ui.more.NewUpdateScreen
-import eu.kanade.tachiyomi.ui.stats.StatsTab
-import eu.kanade.tachiyomi.ui.storage.StorageTab
-import tachiyomi.domain.library.service.LibraryPreferences.ProgressBannerStyle
 import eu.kanade.tachiyomi.ui.player.EmbeddedPlayerScreen
 import eu.kanade.tachiyomi.ui.player.controls.PlayerOverlayDialog
 import eu.kanade.tachiyomi.ui.reader.MangaReaderScreen
+import eu.kanade.tachiyomi.ui.stats.StatsTab
+import eu.kanade.tachiyomi.ui.storage.StorageTab
 import mihon.feature.migration.list.MigrationScreen
-import eu.kanade.presentation.history.anime.HistoryScreen
-import eu.kanade.presentation.library.anime.LibraryScreen
-import eu.kanade.presentation.updates.anime.UpdatesScreen
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.rounded.Explore
 import mihon.icons.materialsymbols.rounded.NewReleases
+import tachiyomi.domain.library.service.LibraryPreferences.ProgressBannerStyle
+import eu.kanade.tachiyomi.ui.entries.anime.AnimeScreen as AnimeMediaDetailScreen
+import eu.kanade.tachiyomi.ui.entries.manga.MangaScreen as MangaMediaDetailScreen
 
 internal fun routeDisplayLabel(route: DesktopRoute, strings: DesktopStrings): String = when (route) {
     is DesktopRoute.Home -> strings.getOrDefault("label_home", "Home")
@@ -172,7 +176,10 @@ internal fun routeDisplayLabel(route: DesktopRoute, strings: DesktopStrings): St
 
     is DesktopRoute.CategoriesManager -> strings.getOrDefault("categories", "Categories")
 
-    is DesktopRoute.NewUpdate -> strings.getOrDefault("update_check_notification_update_available", "New version available")
+    is DesktopRoute.NewUpdate -> strings.getOrDefault(
+        "update_check_notification_update_available",
+        "New version available",
+    )
 
     is DesktopRoute.NetworkStream -> strings.getOrDefault("network_stream", "Network stream")
 
@@ -439,7 +446,7 @@ fun AppShell(appState: DesktopAppState) {
 
                             is DesktopRoute.CustomButtons -> {
                                 val vm = remember(appState) {
-                                    appState.viewModelFactory.create<eu.kanade.presentation.more.settings.screen.player.custombutton.PlayerSettingsCustomButtonScreenModel>()
+                                    appState.viewModelFactory.create<PlayerSettingsCustomButtonScreenModel>()
                                 }
                                 PlayerSettingsCustomButtonScreen(
                                     screenModel = vm,
@@ -449,7 +456,7 @@ fun AppShell(appState: DesktopAppState) {
 
                             is DesktopRoute.ExtensionStores -> {
                                 val vm = remember(appState) {
-                                    appState.viewModelFactory.create<eu.kanade.presentation.more.settings.screen.browse.ExtensionStoresViewModel>()
+                                    appState.viewModelFactory.create<ExtensionStoresViewModel>()
                                 }
                                 ExtensionStoresScreen(
                                     viewModel = vm,
@@ -520,6 +527,7 @@ fun AppShell(appState: DesktopAppState) {
                                         appState.navigateRoot(DesktopRoute.Browse(initialQuery = q, initialTab = 0))
                                     },
                                 )
+
                                 DeepLinkScreenType.MANGA -> DeepLinkMangaScreen(
                                     query = r.query,
                                     appState = appState,
@@ -533,11 +541,11 @@ fun AppShell(appState: DesktopAppState) {
 
                             is DesktopRoute.DownloadsLibrary -> DownloadsLibraryScreen(appState)
 
-                            is DesktopRoute.LibraryUpdateErrors -> eu.kanade.tachiyomi.ui.libraryupdateerror.LibraryUpdateErrorsScreen(appState)
+                            is DesktopRoute.LibraryUpdateErrors -> LibraryUpdateErrorsScreen(appState)
 
                             is DesktopRoute.Migration -> MigrationScreen(appState, r.entry)
 
-                            is DesktopRoute.CategoriesManager -> eu.kanade.tachiyomi.ui.category.CategoriesTab.Content(appState)
+                            is DesktopRoute.CategoriesManager -> CategoriesTab.Content(appState)
 
                             is DesktopRoute.SourceCatalog -> if (r.source.mediaType == MediaType.MANGA) {
                                 BrowseMangaSourceScreen(appState, r.source, r.initialQuery)
@@ -752,7 +760,11 @@ private fun DesktopNavigationRail(
                                     .clip(RoundedCornerShape(14.dp))
                                     .background(pillColor)
                                     .hoverable(interaction)
-                                    .clickable(interactionSource = interaction, indication = null, onClick = item.onClick)
+                                    .clickable(
+                                        interactionSource = interaction,
+                                        indication = null,
+                                        onClick = item.onClick,
+                                    )
                                     .padding(horizontal = 12.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -784,7 +796,11 @@ private fun DesktopNavigationRail(
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(12.dp))
                                     .hoverable(interaction)
-                                    .clickable(interactionSource = interaction, indication = null, onClick = item.onClick)
+                                    .clickable(
+                                        interactionSource = interaction,
+                                        indication = null,
+                                        onClick = item.onClick,
+                                    )
                                     .padding(vertical = 4.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -802,7 +818,15 @@ private fun DesktopNavigationRail(
                                         BadgedBox(
                                             badge = {
                                                 Badge {
-                                                    Text(if (item.badgeCount > 99) "99+" else item.badgeCount.toString())
+                                                    Text(
+                                                        if (item.badgeCount >
+                                                            99
+                                                        ) {
+                                                            "99+"
+                                                        } else {
+                                                            item.badgeCount.toString()
+                                                        },
+                                                    )
                                                 }
                                             },
                                         ) {

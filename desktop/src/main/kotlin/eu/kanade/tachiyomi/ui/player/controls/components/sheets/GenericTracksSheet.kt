@@ -33,7 +33,11 @@ fun GenericTrackRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
             .background(
-                if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+                if (selected) {
+                    MaterialTheme.colorScheme.primaryContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainer
+                },
             )
             .clickable(onClick = onSelect)
             .padding(horizontal = 10.dp, vertical = 6.dp),

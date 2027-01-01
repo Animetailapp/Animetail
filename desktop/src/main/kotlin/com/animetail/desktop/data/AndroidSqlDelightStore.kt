@@ -554,8 +554,18 @@ class AndroidSqlDelightStore(
         }
 
         migrationMarkerFile.writeText(
-            "migrated=true\nanime=$animeCount\nepisodes=$episodeCount\nmanga=$mangaCount\nchapters=$chapterCount\n" +
-                "categories=$categoryCount\nhistory=$historyCount\ntracks=$trackCount\ncustom_buttons=$customButtonCount\nrepos=$repoCount\n",
+            buildString {
+                appendLine("migrated=true")
+                appendLine("anime=$animeCount")
+                appendLine("episodes=$episodeCount")
+                appendLine("manga=$mangaCount")
+                appendLine("chapters=$chapterCount")
+                appendLine("categories=$categoryCount")
+                appendLine("history=$historyCount")
+                appendLine("tracks=$trackCount")
+                appendLine("custom_buttons=$customButtonCount")
+                appendLine("repos=$repoCount")
+            },
         )
 
         return SqlDelightMigrationReport(
@@ -1018,7 +1028,13 @@ class AndroidSqlDelightStore(
                     mangaDatabase.chapterQueries.update(
                         userRead = if (ch.read) true else null,
                         userBookmark = if (ch.bookmark) true else null,
-                        userLastPageRead = if (ch.lastPageRead > existing.user_last_page_read) ch.lastPageRead else null,
+                        userLastPageRead = if (ch.lastPageRead >
+                            existing.user_last_page_read
+                        ) {
+                            ch.lastPageRead
+                        } else {
+                            null
+                        },
                         stateDateFetch = null,
                         userDateUploadOverride = if (ch.dateUploadOverride > 0L) ch.dateUploadOverride else null,
                         id = existing.id,
@@ -1526,6 +1542,7 @@ class AndroidSqlDelightStore(
                 hidden = row.hidden != 0L,
             )
         }
+
         MediaType.MANGA -> mangaDatabase.categoryQueries.getCategories().executeAsList().map { row ->
             CategoryItem(
                 id = row.id,
@@ -1551,6 +1568,7 @@ class AndroidSqlDelightStore(
                     animeDatabase.animes_categoriesQueries.insert(entryId, catId)
                 }
             }
+
             MediaType.MANGA -> {
                 mangaDatabase.manga_categoryQueries.deleteMangaCategoryByMangaId(entryId)
                 categoryIds.distinct().forEach { catId ->
@@ -1586,6 +1604,7 @@ class AndroidSqlDelightStore(
                 isPrivate = row.private_,
             )
         }
+
         MediaType.MANGA -> mangaDatabase.manga_trackQueries.getTracksByMangaId(entryId).executeAsList().map { row ->
             TrackItem(
                 id = row.id,
@@ -1864,6 +1883,7 @@ class AndroidSqlDelightStore(
     fun getSecretCategoryIds(mediaType: MediaType): Set<Long> = when (mediaType) {
         MediaType.ANIME -> animeDatabase.categoriesQueries.getCategories().executeAsList()
             .filter { it.secret != 0L }.mapTo(mutableSetOf()) { it.id }
+
         MediaType.MANGA -> mangaDatabase.categoryQueries.getCategories().executeAsList()
             .filter { it.secret != 0L }.mapTo(mutableSetOf()) { it.id }
     }
@@ -1879,6 +1899,7 @@ class AndroidSqlDelightStore(
                 hidden = row.hidden != 0L,
             ) to (row.secret != 0L)
         }
+
         MediaType.MANGA -> mangaDatabase.categoryQueries.getCategories().executeAsList().map { row ->
             CategoryItem(
                 id = row.id,
@@ -1953,6 +1974,7 @@ class AndroidSqlDelightStore(
                     if (id > 0L) animeDatabase.categoriesQueries.updateOrder(idx.toLong(), id)
                 }
             }
+
             MediaType.MANGA -> mangaDatabase.categoryQueries.transaction {
                 // `category.order` has a UNIQUE constraint, so shift to negative temps first.
                 orderedIds.forEachIndexed { idx, id ->
@@ -1981,6 +2003,7 @@ class AndroidSqlDelightStore(
             MediaType.ANIME -> animeDatabase.categoriesQueries.getCategoriesByAnimeIds(entryIds)
                 .executeAsList()
                 .groupBy({ it.anime_id }) { it.id }
+
             MediaType.MANGA -> mangaDatabase.categoryQueries.getCategoriesByMangaIds(entryIds)
                 .executeAsList()
                 .groupBy({ it.manga_id }) { it.id }
@@ -2051,6 +2074,7 @@ class AndroidSqlDelightStore(
         MediaType.ANIME -> animeDatabase.animesQueries.getAnimeSourceIdWithFavoriteCount()
             .executeAsList()
             .map { SourceEntryCount(MediaType.ANIME, it.source, it.count.toInt()) }
+
         MediaType.MANGA -> mangaDatabase.mangaQueries.getSourceIdWithFavoriteCount()
             .executeAsList()
             .map { SourceEntryCount(MediaType.MANGA, it.source_id, it.count.toInt()) }
@@ -2066,6 +2090,7 @@ class AndroidSqlDelightStore(
                 .sortedByDescending { it.value }
                 .map { (src, cnt) -> SourceEntryCount(MediaType.ANIME, src, cnt) }
         }
+
         MediaType.MANGA -> mangaDatabase.mangaQueries.getSourceIdsWithNonLibraryManga()
             .executeAsList()
             .map { SourceEntryCount(MediaType.MANGA, it.source_id, it.manga_count.toInt()) }
@@ -2144,13 +2169,18 @@ class AndroidSqlDelightStore(
         triggerRefresh()
     }
 
-    fun upsertEpisodesByAnimeId(animeId: Long, episodes: List<EpisodeItem>, now: Long = System.currentTimeMillis()): List<Episodes> {
+    fun upsertEpisodesByAnimeId(
+        animeId: Long,
+        episodes: List<EpisodeItem>,
+        now: Long = System.currentTimeMillis(),
+    ): List<Episodes> {
         animeDatabase.episodesQueries.transaction {
             episodes.forEach { ep ->
                 val existing = animeDatabase.episodesQueries
                     .getEpisodeByUrlAndAnimeId(ep.url, animeId)
                     .executeAsOneOrNull()
                 if (existing != null) {
+                    val lastSeen = if (ep.lastSecondSeen > existing.last_second_seen) ep.lastSecondSeen else null
                     animeDatabase.episodesQueries.update(
                         animeId = null,
                         url = null,
@@ -2158,7 +2188,7 @@ class AndroidSqlDelightStore(
                         scanlator = ep.scanlator,
                         seen = if (ep.seen) true else null,
                         bookmark = if (ep.bookmark) true else null,
-                        lastSecondSeen = if (ep.lastSecondSeen > existing.last_second_seen) ep.lastSecondSeen else null,
+                        lastSecondSeen = lastSeen,
                         totalSeconds = if (ep.totalSeconds > existing.total_seconds) ep.totalSeconds else null,
                         episodeNumber = ep.episodeNumber,
                         sourceOrder = ep.sourceOrder,
@@ -2265,26 +2295,37 @@ class AndroidSqlDelightStore(
     fun getRecentEpisodeReleases(since: Long, now: Long = System.currentTimeMillis()) =
         animeDatabase.episodesQueries.getRecentReleasesOfLibrary(since, now).executeAsList()
 
-    fun upsertChaptersByMangaId(mangaId: Long, chapters: List<ChapterItem>, now: Long = System.currentTimeMillis()): List<Chapter> {
+    fun upsertChaptersByMangaId(
+        mangaId: Long,
+        chapters: List<ChapterItem>,
+        now: Long = System.currentTimeMillis(),
+    ): List<Chapter> {
         mangaDatabase.chapterQueries.transaction {
             chapters.forEach { ch ->
                 val existing = mangaDatabase.chapterQueries
                     .getChapterByUrlAndMangaId(mangaId, ch.url)
                     .executeAsOneOrNull()
                 if (existing != null) {
+                    val dateUpload = if (ch.dateUpload > 0L) ch.dateUpload else existing.remote_date_upload
                     mangaDatabase.chapterQueries.updateRemote(
                         remoteName = ch.name,
                         remoteScanlator = ch.scanlator,
                         remoteChapterNumber = ch.chapterNumber,
                         remoteOrder = ch.sourceOrder,
-                        remoteDateUpload = if (ch.dateUpload > 0L) ch.dateUpload else existing.remote_date_upload,
+                        remoteDateUpload = dateUpload,
                         remoteMemo = existing.remote_memo,
                         id = existing.id,
                     )
                     mangaDatabase.chapterQueries.update(
                         userRead = if (ch.read) true else null,
                         userBookmark = if (ch.bookmark) true else null,
-                        userLastPageRead = if (ch.lastPageRead > existing.user_last_page_read) ch.lastPageRead else null,
+                        userLastPageRead = if (ch.lastPageRead >
+                            existing.user_last_page_read
+                        ) {
+                            ch.lastPageRead
+                        } else {
+                            null
+                        },
                         stateDateFetch = null,
                         userDateUploadOverride = if (ch.dateUploadOverride > 0L) ch.dateUploadOverride else null,
                         id = existing.id,
@@ -2510,15 +2551,21 @@ class AndroidSqlDelightStore(
         animeDatabase.animehistoryQueries.getHistoryByAnimeId(animeId).executeAsList()
 
     fun getAnimeHistoryByAnimeIds(animeIds: List<Long>) =
-        if (animeIds.isEmpty()) emptyList()
-        else animeDatabase.animehistoryQueries.getHistoryByAnimeIds(animeIds).executeAsList()
+        if (animeIds.isEmpty()) {
+            emptyList()
+        } else {
+            animeDatabase.animehistoryQueries.getHistoryByAnimeIds(animeIds).executeAsList()
+        }
 
     fun getMangaHistoryByMangaId(mangaId: Long) =
         mangaDatabase.historyQueries.getHistoryByMangaId(mangaId).executeAsList()
 
     fun getMangaHistoryByMangaIds(mangaIds: List<Long>) =
-        if (mangaIds.isEmpty()) emptyList()
-        else mangaDatabase.historyQueries.getHistoryByMangaIds(mangaIds).executeAsList()
+        if (mangaIds.isEmpty()) {
+            emptyList()
+        } else {
+            mangaDatabase.historyQueries.getHistoryByMangaIds(mangaIds).executeAsList()
+        }
 
     fun getTotalReadDuration(): Long =
         mangaDatabase.historyQueries.getReadDuration().executeAsOneOrNull() ?: 0L
@@ -2592,7 +2639,8 @@ class AndroidSqlDelightStore(
                             entryTitle = extras?.customTitle?.takeIf { it.isNotBlank() } ?: anime.title,
                             itemName = ep.name,
                             thumbnailUrl = extras?.customCoverPath?.takeIf { it.isNotBlank() } ?: anime.thumbnail_url,
-                            backgroundUrl = extras?.customBackgroundPath?.takeIf { it.isNotBlank() } ?: anime.background_url,
+                            backgroundUrl =
+                            extras?.customBackgroundPath?.takeIf { it.isNotBlank() } ?: anime.background_url,
                             sourceId = anime.source,
                             lastReadAt = ts,
                             progressCurrent = ep.last_second_seen,
@@ -2669,6 +2717,7 @@ class AndroidSqlDelightStore(
                     )
                 }
         }
+
         MediaType.MANGA -> {
             val favorites = getFavoriteMangaRows()
             val favById = favorites.associateBy { it.id }
@@ -2690,7 +2739,13 @@ class AndroidSqlDelightStore(
                         completed = ch.user_read,
                         bookmark = ch.user_bookmark,
                         dateFetch = ch.state_date_fetch,
-                        dateUpload = if (ch.user_date_upload_override > 0L) ch.user_date_upload_override else ch.remote_date_upload,
+                        dateUpload = if (ch.user_date_upload_override >
+                            0L
+                        ) {
+                            ch.user_date_upload_override
+                        } else {
+                            ch.remote_date_upload
+                        },
                         lastSecondOrPage = ch.user_last_page_read,
                         totalSeconds = 0L,
                         scanlator = ch.remote_scanlator,
@@ -2747,6 +2802,7 @@ class AndroidSqlDelightStore(
                 val scores = tracks.map { it.score }.filter { it > 0.0 }
                 meanScore = if (scores.isNotEmpty()) scores.average() else 0.0
             }
+
             MediaType.MANGA -> {
                 val favorites = getFavoriteMangaRows()
                 val ids = favorites.map { it.id }
@@ -2968,6 +3024,7 @@ class AndroidSqlDelightStore(
         MediaType.ANIME -> getAllAnimeRows()
             .filter { it.update_strategy.ordinal != 0 }
             .associate { it._id to it.update_strategy.ordinal }
+
         MediaType.MANGA -> getAllMangaRows()
             .filter { it.remote_update_strategy.ordinal != 0 }
             .associate { it.id to it.remote_update_strategy.ordinal }
@@ -3050,6 +3107,7 @@ class AndroidSqlDelightStore(
                 eps.maxOfOrNull { it.date_fetch }?.let { animeId to it }
             }.toMap()
         }
+
         MediaType.MANGA -> {
             val ids = getAllMangaRows().map { it.id }
             getChaptersByMangaIds(ids).mapNotNull { (mangaId, chs) ->
@@ -3109,6 +3167,7 @@ class AndroidSqlDelightStore(
                 triggerRefresh()
                 toDeleteIds.size
             }
+
             MediaType.MANGA -> {
                 val candidates = getAllMangaRows().filter { it.user_favorite_at == null && it.source_id in sourceSet }
                 if (candidates.isEmpty()) return 0

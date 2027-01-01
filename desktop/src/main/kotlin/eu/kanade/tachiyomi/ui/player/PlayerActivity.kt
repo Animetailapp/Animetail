@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -68,8 +69,8 @@ import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SkipNext
@@ -169,13 +170,22 @@ import com.animetail.desktop.player.SubtitleStyleSettings
 import com.animetail.desktop.player.SubtitleTrackFilter
 import com.animetail.desktop.player.TorrentServerConfig
 import com.animetail.desktop.player.TorrentStreamService
-import com.animetail.desktop.sources.LocalTorrentHandler
-import eu.kanade.presentation.util.formattedMessage
 import com.animetail.desktop.player.VideoCacheManager
 import com.animetail.desktop.player.VideoFilterSettings
+import com.animetail.desktop.sources.LocalTorrentHandler
+import com.animetail.desktop.ui.DesktopAppState
+import com.animetail.desktop.ui.components.DesktopVerticalScrollbar
+import com.animetail.desktop.ui.components.formatDuration
+import com.animetail.desktop.ui.components.pickFileAsync
+import com.animetail.desktop.ui.components.pickFileSuspend
+import com.sun.jna.Native
 import eu.kanade.presentation.player.components.CustomButtonsFlowRow
 import eu.kanade.presentation.player.components.ShortcutRowItem
 import eu.kanade.presentation.player.components.buildPlayerShortcutsList
+import eu.kanade.presentation.util.formattedMessage
+import eu.kanade.tachiyomi.animesource.model.ChapterType
+import eu.kanade.tachiyomi.animesource.model.TimeStamp
+import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.data.opdetect.OpeningEndingDetectionJob
 import eu.kanade.tachiyomi.ui.player.controls.BottomLeftPlayerControls
 import eu.kanade.tachiyomi.ui.player.controls.BottomRightPlayerControls
@@ -197,20 +207,12 @@ import eu.kanade.tachiyomi.ui.player.utils.LanguageTags
 import eu.kanade.tachiyomi.ui.player.utils.PartialSubtitles
 import eu.kanade.tachiyomi.ui.player.utils.PlaybackStallDetector
 import eu.kanade.tachiyomi.ui.player.utils.SubtitlesForAudio
-import com.animetail.desktop.ui.DesktopAppState
-import com.animetail.desktop.ui.components.DesktopVerticalScrollbar
-import com.animetail.desktop.ui.components.formatDuration
-import com.animetail.desktop.ui.components.pickFileAsync
-import com.animetail.desktop.ui.components.pickFileSuspend
-import com.sun.jna.Native
-import eu.kanade.tachiyomi.animesource.model.ChapterType
-import eu.kanade.tachiyomi.animesource.model.TimeStamp
-import eu.kanade.tachiyomi.animesource.model.Video
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import tachiyomi.domain.items.episode.segment.model.EpisodeSegment
 import java.awt.Canvas
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
@@ -295,7 +297,9 @@ fun EmbeddedPlayerScreen(
     allEpisodes: List<EpisodeItem>,
     offlineFileResolver: ((MediaEntry, EpisodeItem) -> File?)? = null,
     skipTimesLoader: (suspend (MediaEntry, EpisodeItem) -> List<TimeStamp>)? = null,
-    onWatchPresence: ((title: String, episode: String, cover: String?, startSec: Long?, endSec: Long?) -> Unit)? = null,
+    onWatchPresence: (
+        (title: String, episode: String, cover: String?, startSec: Long?, endSec: Long?) -> Unit
+    )? = null,
     directStreamVideo: Video? = null,
 ) {
     val strings = LocalStrings.current
@@ -491,10 +495,10 @@ fun EmbeddedPlayerScreen(
         }
         detectedSegments = detectedMap[currentEpisode.id].orEmpty().map { seg ->
             val chType = when (seg.type) {
-                tachiyomi.domain.items.episode.segment.model.EpisodeSegment.Type.Opening -> ChapterType.Opening
-                tachiyomi.domain.items.episode.segment.model.EpisodeSegment.Type.MixedOpening -> ChapterType.MixedOp
-                tachiyomi.domain.items.episode.segment.model.EpisodeSegment.Type.Ending -> ChapterType.Ending
-                tachiyomi.domain.items.episode.segment.model.EpisodeSegment.Type.Recap -> ChapterType.Recap
+                EpisodeSegment.Type.Opening -> ChapterType.Opening
+                EpisodeSegment.Type.MixedOpening -> ChapterType.MixedOp
+                EpisodeSegment.Type.Ending -> ChapterType.Ending
+                EpisodeSegment.Type.Recap -> ChapterType.Recap
             }
             TimeStamp(
                 start = seg.startMs / 1000.0,
@@ -614,11 +618,17 @@ fun EmbeddedPlayerScreen(
                 screenshotPreviewFile = cacheFile
                 screenshotPreviewBitmap = decoded
                 activePanel = PlayerSidePanel.SCREENSHOT
-                showOsd(LocaleManager.currentStrings.value.getOrDefault("desktop_screenshot_preview", "Screenshot"))
-            } else {
-                appState.showMessage(
-                    LocaleManager.currentStrings.value.getOrDefault("error_saving_picture", "Error saving picture"),
+                val shotMsg = LocaleManager.currentStrings.value.getOrDefault(
+                    "desktop_screenshot_preview",
+                    "Screenshot",
                 )
+                showOsd(shotMsg)
+            } else {
+                val errPicMsg = LocaleManager.currentStrings.value.getOrDefault(
+                    "error_saving_picture",
+                    "Error saving picture",
+                )
+                appState.showMessage(errPicMsg)
             }
         }
     }
@@ -693,10 +703,11 @@ fun EmbeddedPlayerScreen(
             }
             val s = LocaleManager.currentStrings.value
             if (ok) {
+                val uriStr = targetFile.toURI().toString()
                 if (asBackground) {
-                    appState.sqlDelight.updateCustomBackground(entry, targetFile.toURI().toString(), appState.extrasStore)
+                    appState.sqlDelight.updateCustomBackground(entry, uriStr, appState.extrasStore)
                 } else {
-                    appState.sqlDelight.updateCustomCover(entry, targetFile.toURI().toString(), appState.extrasStore)
+                    appState.sqlDelight.updateCustomCover(entry, uriStr, appState.extrasStore)
                 }
                 val msg = s.getOrDefault("cover_updated", "Cover updated")
                 appState.showMessage(msg)
@@ -1270,8 +1281,11 @@ fun EmbeddedPlayerScreen(
                 }
             }
         }.onFailure { err ->
-            videoError = err.message
-                ?: LocaleManager.currentStrings.value.getOrDefault("player_hoster_failed", "Failed to load videos")
+            val hosterFailMsg = LocaleManager.currentStrings.value.getOrDefault(
+                "player_hoster_failed",
+                "Failed to load videos",
+            )
+            videoError = err.message ?: hosterFailMsg
             if (settings.hostersShowFailure) {
                 activePanel = PlayerSidePanel.SERVERS
             }
@@ -1298,7 +1312,8 @@ fun EmbeddedPlayerScreen(
 
     // Load AniSkip / external timestamps if available
     LaunchedEffect(currentEpisode.id, settings.aniSkipEnabled) {
-        if (!settings.aniSkipEnabled || directStreamVideo != null || skipTimesLoader == null) return@LaunchedEffect
+        val disabled = !settings.aniSkipEnabled || directStreamVideo != null || skipTimesLoader == null
+        if (disabled) return@LaunchedEffect
         val loaded = withContext(Dispatchers.IO) {
             runCatching { skipTimesLoader.invoke(entry, currentEpisode) }.getOrDefault(emptyList())
         }
@@ -1459,18 +1474,19 @@ fun EmbeddedPlayerScreen(
             val failedVideo = videos.getOrNull(selectedVideoIdx)
             val errDetail = state.errorMessage?.takeIf { it.isNotBlank() }
                 ?: s.getOrDefault("player_hoster_failed", "Failed to load videos")
+            val vidTitle = failedVideo?.videoTitle.orEmpty()
+            val vidUrl = failedVideo?.videoUrl.orEmpty()
             runCatching {
                 com.animetail.desktop.core.CrashLogger.log(
                     appState.paths,
                     "libmpv",
-                    IllegalStateException("Video error [${failedVideo?.videoTitle.orEmpty()}]: $errDetail | url=${failedVideo?.videoUrl.orEmpty()}"),
+                    IllegalStateException("Video error [$vidTitle]: $errDetail | url=$vidUrl"),
                 )
             }
             if (nextIdx != null) {
                 val nextTitle = videos[nextIdx].videoTitle.ifBlank { "#${nextIdx + 1}" }
-                appState.showMessage(
-                    s.getOrDefault("player_hoster_switching", "Playback failed, trying %s", nextTitle) + " ($errDetail)",
-                )
+                val msgPattern = s.getOrDefault("player_hoster_switching", "Playback failed, trying %s", nextTitle)
+                appState.showMessage("$msgPattern ($errDetail)")
                 selectedVideoIdx = nextIdx
             } else {
                 videoError = errDetail
@@ -1500,14 +1516,19 @@ fun EmbeddedPlayerScreen(
             if (snap.fileLoaded) {
                 stallDetector.onPosition(snap.positionSeconds.toFloat())
             }
-            if (tick % 2 == 0 && stallDetector.tick(pausedByUser = !snap.isPlaying || !snap.fileLoaded || snap.loadingFile || snap.isBuffering)) {
+            val isPaused = !snap.isPlaying || !snap.fileLoaded || snap.loadingFile || snap.isBuffering
+            if (tick % 2 == 0 && stallDetector.tick(pausedByUser = isPaused)) {
                 if (settings.hostersSwitchOnError && videos.isNotEmpty()) {
                     val stalledVideo = videos.getOrNull(selectedVideoIdx)
+                    val sTitle = stalledVideo?.videoTitle.orEmpty()
+                    val sUrl = stalledVideo?.videoUrl.orEmpty()
                     runCatching {
                         com.animetail.desktop.core.CrashLogger.log(
                             appState.paths,
                             "libmpv-stall",
-                            IllegalStateException("Playback stalled [${stalledVideo?.videoTitle.orEmpty()}] pos=${snap.positionSeconds}s | url=${stalledVideo?.videoUrl.orEmpty()}"),
+                            IllegalStateException(
+                                "Playback stalled [$sTitle] pos=${snap.positionSeconds}s | url=$sUrl",
+                            ),
                         )
                     }
                     failedVideoIndices[selectedVideoIdx] = true
@@ -1527,7 +1548,10 @@ fun EmbeddedPlayerScreen(
                     }
                 }
             }
-            val positionValid = earlyEndDetector.onPosition(snap.positionSeconds.toFloat(), snap.durationSeconds.toFloat())
+            val positionValid = earlyEndDetector.onPosition(
+                snap.positionSeconds.toFloat(),
+                snap.durationSeconds.toFloat(),
+            )
             val endedEarly = settings.treatEarlyEndAsError &&
                 snap.eofReached &&
                 earlyEndDetector.endedEarly(snap.durationSeconds.toFloat())
@@ -1607,9 +1631,11 @@ fun EmbeddedPlayerScreen(
                 )
             }
 
-            if (autoPlayNext && snap.eofReached && !endedEarly && nextEp != null && autoAdvancedForEpId != currentEpisode.id) {
+            val shouldAutoAdvance = autoPlayNext && snap.eofReached && !endedEarly &&
+                nextEp != null && autoAdvancedForEpId != currentEpisode.id
+            if (shouldAutoAdvance) {
                 autoAdvancedForEpId = currentEpisode.id
-                currentEpisode = nextEp
+                currentEpisode = nextEp!!
             }
 
             delay(500)
@@ -1719,560 +1745,458 @@ fun EmbeddedPlayerScreen(
                 true
             },
     ) {
-    val barEnter = if (settings.playerReduceMotion) EnterTransition.None else fadeIn()
-    val barExit = if (settings.playerReduceMotion) ExitTransition.None else fadeOut()
-    val openCastDialogAction = {
-        val v = activeVideo
-        if (v != null) {
-            CastSessionManager.applySettings(settings)
-            val castableAlternates = playerViewModel.prepareForCast(videos, settings.castSkipAv1Videos)
-            val queue = sortedEpisodes.map { ep ->
-                if (ep.id == currentEpisode.id) {
-                    playerViewModel.buildCastItem(
-                        id = "${entry.id}:${ep.id}",
-                        title = "${entry.effectiveTitle} - ${ep.name}",
-                        subtitle = v.videoTitle,
-                        video = v,
-                        episodeId = ep.id,
-                        entryId = entry.id,
-                        coverUrl = entry.customCoverPath ?: entry.thumbnailUrl,
-                    ).copy(alternateVideos = castableAlternates)
-                } else {
-                    CastQueueItem(
-                        id = "${entry.id}:${ep.id}",
-                        title = "${entry.effectiveTitle} - ${ep.name}",
-                        episodeId = ep.id,
-                        entryId = entry.id,
-                        coverUrl = entry.customCoverPath ?: entry.thumbnailUrl,
-                    )
-                }
-            }.filter { it.video != null }
-            if (queue.isNotEmpty()) {
-                CastSessionManager.enqueue(queue, replace = true)
-            }
-        }
-        showCastDialog = true
-    }
-
-    PlayerControls(
-        controlsShown = !barsHidden,
-        useDockedBars = true,
-        enter = barEnter,
-        exit = barExit,
-        modifier = Modifier.fillMaxSize().background(Color.Black),
-        topLeft = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                TopLeftPlayerControls(
-                    animeTitle = entry.effectiveTitle,
-                    mediaTitle = buildString {
-                        append(currentEpisode.name)
-                        if (sleepRemainingSec > 0) {
-                            append("  ·  ")
-                            append(
-                                strings.getOrDefault(
-                                    "timer_remaining",
-                                    "%s remaining",
-                                    formatDuration(sleepRemainingSec.toLong()),
-                                ),
-                            )
-                        }
-                    },
-                    onTitleClick = { togglePanel(PlayerSidePanel.EPISODES) },
-                    onBackClick = { closePlayer() },
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                osdMessage?.let { msg ->
-                    Surface(
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        shape = RoundedCornerShape(999.dp),
-                    ) {
-                        Text(
-                            text = msg,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+        val barEnter = if (settings.playerReduceMotion) EnterTransition.None else fadeIn()
+        val barExit = if (settings.playerReduceMotion) ExitTransition.None else fadeOut()
+        val openCastDialogAction = {
+            val v = activeVideo
+            if (v != null) {
+                CastSessionManager.applySettings(settings)
+                val castableAlternates = playerViewModel.prepareForCast(videos, settings.castSkipAv1Videos)
+                val queue = sortedEpisodes.map { ep ->
+                    if (ep.id == currentEpisode.id) {
+                        playerViewModel.buildCastItem(
+                            id = "${entry.id}:${ep.id}",
+                            title = "${entry.effectiveTitle} - ${ep.name}",
+                            subtitle = v.videoTitle,
+                            video = v,
+                            episodeId = ep.id,
+                            entryId = entry.id,
+                            coverUrl = entry.customCoverPath ?: entry.thumbnailUrl,
+                        ).copy(alternateVideos = castableAlternates)
+                    } else {
+                        CastQueueItem(
+                            id = "${entry.id}:${ep.id}",
+                            title = "${entry.effectiveTitle} - ${ep.name}",
+                            episodeId = ep.id,
+                            entryId = entry.id,
+                            coverUrl = entry.customCoverPath ?: entry.thumbnailUrl,
                         )
                     }
+                }.filter { it.video != null }
+                if (queue.isNotEmpty()) {
+                    CastSessionManager.enqueue(queue, replace = true)
                 }
-                if (statusText.isNotEmpty()) {
-                    val isErr = engineInitError != null || videoError != null
-                    Surface(
-                        color = if (isErr) MaterialTheme.colorScheme.errorContainer else Color(0xFF2B2B36),
-                        shape = RoundedCornerShape(999.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            if (!isErr) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(12.dp),
-                                    strokeWidth = 1.5.dp,
-                                    color = Color.White,
+            }
+            showCastDialog = true
+        }
+
+        PlayerControls(
+            controlsShown = !barsHidden,
+            useDockedBars = true,
+            enter = barEnter,
+            exit = barExit,
+            modifier = Modifier.fillMaxSize().background(Color.Black),
+            topLeft = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    TopLeftPlayerControls(
+                        animeTitle = entry.effectiveTitle,
+                        mediaTitle = buildString {
+                            append(currentEpisode.name)
+                            if (sleepRemainingSec > 0) {
+                                append("  ·  ")
+                                append(
+                                    strings.getOrDefault(
+                                        "timer_remaining",
+                                        "%s remaining",
+                                        formatDuration(sleepRemainingSec.toLong()),
+                                    ),
                                 )
                             }
+                        },
+                        onTitleClick = { togglePanel(PlayerSidePanel.EPISODES) },
+                        onBackClick = { closePlayer() },
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    osdMessage?.let { msg ->
+                        Surface(
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            shape = RoundedCornerShape(999.dp),
+                        ) {
                             Text(
-                                text = statusText,
-                                fontSize = 11.sp,
-                                color = if (isErr) MaterialTheme.colorScheme.onErrorContainer else Color.White,
+                                text = msg,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                             )
                         }
                     }
+                    if (statusText.isNotEmpty()) {
+                        val isErr = engineInitError != null || videoError != null
+                        Surface(
+                            color = if (isErr) MaterialTheme.colorScheme.errorContainer else Color(0xFF2B2B36),
+                            shape = RoundedCornerShape(999.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                if (!isErr) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(12.dp),
+                                        strokeWidth = 1.5.dp,
+                                        color = Color.White,
+                                    )
+                                }
+                                Text(
+                                    text = statusText,
+                                    fontSize = 11.sp,
+                                    color = if (isErr) MaterialTheme.colorScheme.onErrorContainer else Color.White,
+                                )
+                            }
+                        }
+                    }
                 }
-            }
-        },
-        topRight = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                TopRightPlayerControls(
-                    autoPlayEnabled = autoPlayNext,
-                    onToggleAutoPlay = { next ->
-                        autoPlayNext = next
-                        showOsd(
-                            if (next) {
-                                strings.getOrDefault("enable_auto_play", "Auto-play on")
-                            } else {
-                                strings.getOrDefault("disable_auto_play", "Auto-play off")
-                            },
-                        )
-                    },
-                    onSubtitlesClick = { togglePanel(PlayerSidePanel.SUBTITLES) },
-                    onAudioClick = { togglePanel(PlayerSidePanel.AUDIO) },
-                    onQualityClick = { togglePanel(PlayerSidePanel.SERVERS) },
-                    isEpisodeOnline = videos.isNotEmpty() || videoError != null,
-                    onMoreClick = { togglePanel(PlayerSidePanel.MORE) },
-                    isCastEnabled = true,
-                    isCastConnected = CastSessionManager.state.collectAsState().value.connectedDevice != null,
-                    onCastClick = openCastDialogAction,
-                )
-                if (mergedChapters.isNotEmpty()) {
-                    IconButton(onClick = { togglePanel(PlayerSidePanel.CHAPTERS) }) {
+            },
+            topRight = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    TopRightPlayerControls(
+                        autoPlayEnabled = autoPlayNext,
+                        onToggleAutoPlay = { next ->
+                            autoPlayNext = next
+                            showOsd(
+                                if (next) {
+                                    strings.getOrDefault("enable_auto_play", "Auto-play on")
+                                } else {
+                                    strings.getOrDefault("disable_auto_play", "Auto-play off")
+                                },
+                            )
+                        },
+                        onSubtitlesClick = { togglePanel(PlayerSidePanel.SUBTITLES) },
+                        onAudioClick = { togglePanel(PlayerSidePanel.AUDIO) },
+                        onQualityClick = { togglePanel(PlayerSidePanel.SERVERS) },
+                        isEpisodeOnline = videos.isNotEmpty() || videoError != null,
+                        onMoreClick = { togglePanel(PlayerSidePanel.MORE) },
+                        isCastEnabled = true,
+                        isCastConnected = CastSessionManager.state.collectAsState().value.connectedDevice != null,
+                        onCastClick = openCastDialogAction,
+                    )
+                    if (mergedChapters.isNotEmpty()) {
+                        IconButton(onClick = { togglePanel(PlayerSidePanel.CHAPTERS) }) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.List,
+                                contentDescription = stringRes("player_sheets_chapters_title", "Chapters"),
+                                tint = if (activePanel == PlayerSidePanel.CHAPTERS) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    Color.White
+                                },
+                            )
+                        }
+                    }
+                    IconButton(onClick = { captureScreenshotPreview(screenshotIncludeSubs) }) {
                         Icon(
-                            Icons.AutoMirrored.Filled.List,
-                            contentDescription = stringRes("player_sheets_chapters_title", "Chapters"),
-                            tint = if (activePanel == PlayerSidePanel.CHAPTERS) {
+                            Icons.Default.CameraAlt,
+                            contentDescription = stringRes("desktop_screenshot_preview", "Screenshot"),
+                            tint = if (activePanel == PlayerSidePanel.SCREENSHOT) {
                                 MaterialTheme.colorScheme.primary
                             } else {
                                 Color.White
                             },
                         )
                     }
-                }
-                IconButton(onClick = { captureScreenshotPreview(screenshotIncludeSubs) }) {
-                    Icon(
-                        Icons.Default.CameraAlt,
-                        contentDescription = stringRes("desktop_screenshot_preview", "Screenshot"),
-                        tint = if (activePanel == PlayerSidePanel.SCREENSHOT) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            Color.White
+                    IconButton(
+                        onClick = {
+                            val next = appState.toggleAlwaysOnTop()
+                            val onStr = strings.getOrDefault("on", "ON")
+                            val offStr = strings.getOrDefault("off", "OFF")
+                            val stateLbl = if (next) onStr else offStr
+                            showOsd("${strings.getOrDefault("desktop_always_on_top", "Always on top")}: $stateLbl")
                         },
-                    )
-                }
-                IconButton(
-                    onClick = {
-                        val next = appState.toggleAlwaysOnTop()
-                        val stateLbl = if (next) strings.getOrDefault("on", "ON") else strings.getOrDefault("off", "OFF")
-                        showOsd("${strings.getOrDefault("desktop_always_on_top", "Always on top")}: $stateLbl")
-                    },
-                ) {
-                    Icon(
-                        Icons.Default.PictureInPictureAlt,
-                        contentDescription = stringRes("desktop_always_on_top", "Always on top"),
-                        tint = if (alwaysOnTop) MaterialTheme.colorScheme.primary else Color.White,
-                    )
-                }
-                IconButton(onClick = { togglePanel(PlayerSidePanel.SHORTCUTS) }) {
-                    Icon(
-                        Icons.Default.Keyboard,
-                        contentDescription = stringRes("desktop_shortcuts", "Shortcuts"),
-                        tint = if (activePanel == PlayerSidePanel.SHORTCUTS) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            Color.White
-                        },
-                    )
-                }
-                IconButton(
-                    onClick = {
-                        runMpv { setPaused(true) }
-                        appState.openVideoPicker(entry, currentEpisode, allEpisodes)
-                    },
-                ) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.OpenInNew,
-                        contentDescription = stringRes("pref_category_external_player", "External"),
-                        tint = Color.White,
-                    )
-                }
-                IconButton(onClick = { appState.setFullscreen(!isFullscreen) }) {
-                    Icon(
-                        if (isFullscreen) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
-                        contentDescription = stringRes(
-                            if (isFullscreen) "desktop_exit_fullscreen" else "desktop_fullscreen",
-                            "Fullscreen",
-                        ),
-                        tint = Color.White,
-                    )
-                }
-            }
-        },
-        videoContent = {
-            GestureHandler(
-                onSingleTap = { barsHidden = !barsHidden },
-                onDoubleTapLeft = { seekWithOsd(-10.0) },
-                onDoubleTapCenter = { runMpv { togglePause() } },
-                onDoubleTapRight = { seekWithOsd(10.0) },
-                onHorizontalSwipe = { deltaPx ->
-                    val seekSec = (deltaPx / 12f).toInt()
-                    gestureSeekAmount = state.positionSeconds.toInt() to seekSec
-                },
-                onHorizontalSwipeEnd = {
-                    val target = gestureSeekAmount
-                    gestureSeekAmount = null
-                    if (target != null && target.second != 0) {
-                        runMpv { seekAbsolute((target.first + target.second).toDouble().coerceAtLeast(0.0)) }
-                    }
-                },
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                if (engineInitError != null) {
-                    Column(
-                        modifier = Modifier.align(Alignment.Center).padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Text(
-                            text = engineInitError.orEmpty(),
-                            color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.titleMedium,
+                        Icon(
+                            Icons.Default.PictureInPictureAlt,
+                            contentDescription = stringRes("desktop_always_on_top", "Always on top"),
+                            tint = if (alwaysOnTop) MaterialTheme.colorScheme.primary else Color.White,
                         )
-                        Button(onClick = { appState.openVideoPicker(entry, currentEpisode, allEpisodes) }) {
-                            Text(stringRes("pref_category_external_player", "External player"))
-                        }
                     }
-                } else {
-                    Box(modifier = Modifier.fillMaxSize().clipToBounds()) {
-                        // Heavyweight AWT Canvas paints over Compose in-window AlertDialogs on Windows;
-                        // hide and shift it offscreen while a modal dialog is open without destroying its wid.
-                        SwingPanel(
-                            factory = { videoCanvas },
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .offset(x = if (hasModalOverlay) (-10000).dp else 0.dp),
-                            update = { canvas ->
-                                val shouldShow = !hasModalOverlay
-                                if (canvas.isVisible != shouldShow) {
-                                    canvas.isVisible = shouldShow
-                                }
+                    IconButton(onClick = { togglePanel(PlayerSidePanel.SHORTCUTS) }) {
+                        Icon(
+                            Icons.Default.Keyboard,
+                            contentDescription = stringRes("desktop_shortcuts", "Shortcuts"),
+                            tint = if (activePanel == PlayerSidePanel.SHORTCUTS) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                Color.White
                             },
                         )
                     }
+                    IconButton(
+                        onClick = {
+                            runMpv { setPaused(true) }
+                            appState.openVideoPicker(entry, currentEpisode, allEpisodes)
+                        },
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.OpenInNew,
+                            contentDescription = stringRes("pref_category_external_player", "External"),
+                            tint = Color.White,
+                        )
+                    }
+                    IconButton(onClick = { appState.setFullscreen(!isFullscreen) }) {
+                        Icon(
+                            if (isFullscreen) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
+                            contentDescription = stringRes(
+                                if (isFullscreen) "desktop_exit_fullscreen" else "desktop_fullscreen",
+                                "Fullscreen",
+                            ),
+                            tint = Color.White,
+                        )
+                    }
                 }
-            }
-        },
-        middle = {
-            if (gestureSeekAmount != null || (loadingVideos && !state.fileLoaded)) {
-                MiddlePlayerControls(
-                    hasPrevious = prevEp != null,
-                    onSkipPrevious = { prevEp?.let { currentEpisode = it } },
-                    isLoading = loadingVideos || state.loadingFile,
-                    controlsShown = false,
-                    areControlsLocked = false,
-                    showLoadingCircle = true,
-                    paused = !state.isPlaying,
-                    gestureSeekAmount = gestureSeekAmount,
-                    onPlayPauseClick = { runMpv { togglePause() } },
-                    hasNext = nextEp != null,
-                    onSkipNext = { nextEp?.let { currentEpisode = it } },
-                )
-            }
-        },
-        sidePanelContent = {
-            val panel = activePanel
-            if (panel != null) {
-                Surface(
-                    color = MaterialTheme.colorScheme.surface.copy(
-                        alpha = (settings.playerPanelOpacity.coerceIn(40, 100) / 100f),
-                    ),
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    tonalElevation = 1.dp,
-                    modifier = Modifier.width(370.dp).fillMaxHeight(),
+            },
+            videoContent = {
+                GestureHandler(
+                    onSingleTap = { barsHidden = !barsHidden },
+                    onDoubleTapLeft = { seekWithOsd(-10.0) },
+                    onDoubleTapCenter = { runMpv { togglePause() } },
+                    onDoubleTapRight = { seekWithOsd(10.0) },
+                    onHorizontalSwipe = { deltaPx ->
+                        val seekSec = (deltaPx / 12f).toInt()
+                        gestureSeekAmount = state.positionSeconds.toInt() to seekSec
+                    },
+                    onHorizontalSwipeEnd = {
+                        val target = gestureSeekAmount
+                        gestureSeekAmount = null
+                        if (target != null && target.second != 0) {
+                            runMpv { seekAbsolute((target.first + target.second).toDouble().coerceAtLeast(0.0)) }
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize(),
                 ) {
-                    Column(modifier = Modifier.fillMaxSize()) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                    if (engineInitError != null) {
+                        Column(
+                            modifier = Modifier.align(Alignment.Center).padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             Text(
-                                text = panel.localizedTitle(strings),
+                                text = engineInitError.orEmpty(),
+                                color = MaterialTheme.colorScheme.error,
                                 style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
                             )
-                            IconButton(onClick = { activePanel = null }) {
-                                Icon(
-                                    Icons.Default.Close,
-                                    contentDescription = stringRes("action_close", "Close"),
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                )
+                            Button(onClick = { appState.openVideoPicker(entry, currentEpisode, allEpisodes) }) {
+                                Text(stringRes("pref_category_external_player", "External player"))
                             }
                         }
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
-                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                            LazyColumn(
-                                state = panelListState,
-                                modifier = Modifier.fillMaxSize().padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                when (panel) {
-                                    PlayerSidePanel.SERVERS -> {
-                                        if (videoError != null) {
-                                            item {
-                                                Text(
-                                                    videoError.orEmpty(),
-                                                    color = MaterialTheme.colorScheme.error,
-                                                    fontSize = 13.sp,
-                                                )
-                                            }
-                                        }
-                                        item {
-                                            FlowRow(
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                                            ) {
-                                                OutlinedButton(
-                                                    onClick = {
-                                                        failedVideoIndices.clear()
-                                                        reloadNonce++
-                                                    },
-                                                ) {
-                                                    Icon(
-                                                        Icons.Default.Refresh,
-                                                        contentDescription = null,
-                                                        modifier = Modifier.size(16.dp),
-                                                    )
-                                                    Spacer(Modifier.width(4.dp))
-                                                    Text(stringRes("action_webview_refresh", "Reload"))
-                                                }
-                                                OutlinedButton(
-                                                    onClick = {
-                                                        runMpv { setPaused(true) }
-                                                        appState.openVideoPicker(entry, currentEpisode, allEpisodes)
-                                                    },
-                                                ) {
-                                                    Text(stringRes("pref_category_external_player", "External"))
-                                                }
-                                                if (entry.sourceId != 0L && videos.isNotEmpty()) {
-                                                    OutlinedButton(onClick = { showHosterPriorityDialog = true }) {
-                                                        Text(stringRes("desktop_hoster_priority", "Hoster priority"))
-                                                    }
-                                                }
-                                            }
-                                        }
-                                        item {
-                                            PlayerSheets(
-                                                sheetShown = Sheets.QualityTracks,
-                                                speed = state.speed,
-                                                speedOptions = SPEED_OPTIONS,
-                                                onSpeedChange = { adjustSpeedWithOsd(it) },
-                                                selectedDecoder = state.hwDec,
-                                                onSelectDecoder = { runMpv { applyDecoderMode(it) } },
-                                                statisticsPage = if (statsEnabled) 1 else 0,
-                                                onSelectStatisticsPage = {
-                                                    statsEnabled = it > 0
-                                                    runMpv { toggleStatsOverlay() }
-                                                },
-                                                audioChannels = audioChannels,
-                                                audioChannelOptions = AUDIO_CHANNEL_OPTIONS.map { it to it },
-                                                onSelectAudioChannels = { ch ->
-                                                    audioChannels = ch
-                                                    runMpv { setAudioChannels(ch) }
-                                                },
-                                                remainingTimeSeconds = sleepRemainingSec,
-                                                onStartTimer = { mins -> sleepMinutes = mins },
-                                                onEnterFiltersPanel = {},
-                                                customButtons = customButtons,
-                                                onRunCustomButton = {},
-                                                onDismiss = { activePanel = null },
-                                                videos = videos,
-                                                selectedVideoIndex = selectedVideoIdx,
-                                                failedVideoIndices = failedVideoIndices,
-                                                onSelectVideoIndex = { idx ->
-                                                    failedVideoIndices.remove(idx)
-                                                    videoError = null
-                                                    selectedVideoIdx = idx
-                                                },
-                                            )
-                                        }
+                    } else {
+                        Box(modifier = Modifier.fillMaxSize().clipToBounds()) {
+                            // Heavyweight AWT Canvas paints over Compose in-window AlertDialogs on Windows;
+                            // hide and shift it offscreen while a modal dialog is open without destroying its wid.
+                            SwingPanel(
+                                factory = { videoCanvas },
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .offset(x = if (hasModalOverlay) (-10000).dp else 0.dp),
+                                update = { canvas ->
+                                    val shouldShow = !hasModalOverlay
+                                    if (canvas.isVisible != shouldShow) {
+                                        canvas.isVisible = shouldShow
                                     }
+                                },
+                            )
+                        }
+                    }
+                }
+            },
+            middle = {
+                if (gestureSeekAmount != null || (loadingVideos && !state.fileLoaded)) {
+                    MiddlePlayerControls(
+                        hasPrevious = prevEp != null,
+                        onSkipPrevious = { prevEp?.let { currentEpisode = it } },
+                        isLoading = loadingVideos || state.loadingFile,
+                        controlsShown = false,
+                        areControlsLocked = false,
+                        showLoadingCircle = true,
+                        paused = !state.isPlaying,
+                        gestureSeekAmount = gestureSeekAmount,
+                        onPlayPauseClick = { runMpv { togglePause() } },
+                        hasNext = nextEp != null,
+                        onSkipNext = { nextEp?.let { currentEpisode = it } },
+                    )
+                }
+            },
+            sidePanelContent = {
+                val panel = activePanel
+                if (panel != null) {
+                    val sideSheetsArgs = SidePlayerSheetsArgs(
+                        state = state,
+                        statsEnabled = statsEnabled,
+                        audioChannels = audioChannels,
+                        sleepRemainingSec = sleepRemainingSec,
+                        customButtons = customButtons,
+                        videos = videos,
+                        selectedVideoIdx = selectedVideoIdx,
+                        failedVideoIndices = failedVideoIndices,
+                        onAdjustSpeed = { adjustSpeedWithOsd(it) },
+                        onApplyDecoder = { dec -> runMpv { applyDecoderMode(dec) } },
+                        onToggleStats = { pg ->
+                            statsEnabled = pg > 0
+                            runMpv { toggleStatsOverlay() }
+                        },
+                        onSelectAudioCh = { ch ->
+                            audioChannels = ch
+                            runMpv { setAudioChannels(ch) }
+                        },
+                        onSetSleepMins = { mins -> sleepMinutes = mins },
+                        onDismissPanel = { activePanel = null },
+                        onSelectVideo = { idx ->
+                            failedVideoIndices.remove(idx)
+                            videoError = null
+                            selectedVideoIdx = idx
+                        },
+                    )
+                    Surface(
+                        color = MaterialTheme.colorScheme.surface.copy(
+                            alpha = (settings.playerPanelOpacity.coerceIn(40, 100) / 100f),
+                        ),
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        tonalElevation = 1.dp,
+                        modifier = Modifier.width(370.dp).fillMaxHeight(),
+                    ) {
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    text = panel.localizedTitle(strings),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                IconButton(onClick = { activePanel = null }) {
+                                    Icon(
+                                        Icons.Default.Close,
+                                        contentDescription = stringRes("action_close", "Close"),
+                                        tint = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+                            }
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-                                    PlayerSidePanel.EPISODES -> {
-                                            items(sortedEpisodes, key = { it.id }) { baseEp ->
-                                                val ep = episodeItems[baseEp.id] ?: baseEp
-                                                val isCurrent = ep.id == currentEpisode.id
-                                                val isDownloaded = ep.id in downloadedEpisodeIds
-                                                Surface(
-                                                    color = if (isCurrent) {
-                                                        MaterialTheme.colorScheme.primaryContainer
-                                                    } else {
-                                                        MaterialTheme.colorScheme.surfaceContainer
-                                                    },
-                                                    shape = RoundedCornerShape(10.dp),
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .clickable { currentEpisode = ep },
+                            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                                LazyColumn(
+                                    state = panelListState,
+                                    modifier = Modifier.fillMaxSize().padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    when (panel) {
+                                        PlayerSidePanel.SERVERS -> {
+                                            if (videoError != null) {
+                                                item {
+                                                    Text(
+                                                        videoError.orEmpty(),
+                                                        color = MaterialTheme.colorScheme.error,
+                                                        fontSize = 13.sp,
+                                                    )
+                                                }
+                                            }
+                                            item {
+                                                FlowRow(
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(6.dp),
                                                 ) {
-                                                    Row(
-                                                        modifier = Modifier.padding(
-                                                            horizontal = 10.dp,
-                                                            vertical = 8.dp,
-                                                        ),
-                                                        verticalAlignment = Alignment.CenterVertically,
+                                                    OutlinedButton(
+                                                        onClick = {
+                                                            failedVideoIndices.clear()
+                                                            reloadNonce++
+                                                        },
                                                     ) {
-                                                        Column(modifier = Modifier.weight(1f)) {
-                                                            val baseColor = if (isCurrent) {
-                                                                MaterialTheme.colorScheme.onPrimaryContainer
-                                                            } else {
-                                                                MaterialTheme.colorScheme.onSurface
-                                                            }
+                                                        Icon(
+                                                            Icons.Default.Refresh,
+                                                            contentDescription = null,
+                                                            modifier = Modifier.size(16.dp),
+                                                        )
+                                                        Spacer(Modifier.width(4.dp))
+                                                        Text(stringRes("action_webview_refresh", "Reload"))
+                                                    }
+                                                    OutlinedButton(
+                                                        onClick = {
+                                                            runMpv { setPaused(true) }
+                                                            appState.openVideoPicker(
+                                                                entry,
+                                                                currentEpisode,
+                                                                allEpisodes,
+                                                            )
+                                                        },
+                                                    ) {
+                                                        Text(
+                                                            stringRes(
+                                                                "pref_category_external_player",
+                                                                "External",
+                                                            ),
+                                                        )
+                                                    }
+                                                    if (entry.sourceId != 0L && videos.isNotEmpty()) {
+                                                        OutlinedButton(
+                                                            onClick = { showHosterPriorityDialog = true },
+                                                        ) {
                                                             Text(
-                                                                ep.name,
-                                                                fontWeight = if (isCurrent) {
-                                                                    FontWeight.Bold
-                                                                } else {
-                                                                    FontWeight.Normal
-                                                                },
-                                                                color = if (ep.seen) {
-                                                                    baseColor.copy(alpha = 0.6f)
-                                                                } else {
-                                                                    baseColor
-                                                                },
-                                                                maxLines = 2,
-                                                                overflow = TextOverflow.Ellipsis,
-                                                            )
-                                                            Row(
-                                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                                                verticalAlignment = Alignment.CenterVertically,
-                                                            ) {
-                                                                if (isDownloaded) {
-                                                                    Icon(
-                                                                        Icons.Default.DownloadDone,
-                                                                        contentDescription = stringRes(
-                                                                            "label_downloaded",
-                                                                            "Downloaded",
-                                                                        ),
-                                                                        tint = MaterialTheme.colorScheme.primary,
-                                                                        modifier = Modifier.size(14.dp),
-                                                                    )
-                                                                    Text(
-                                                                        stringRes("label_downloaded", "Downloaded"),
-                                                                        fontSize = 11.sp,
-                                                                        color = MaterialTheme.colorScheme.primary,
-                                                                    )
-                                                                }
-                                                                if (ep.fillermark) {
-                                                                    Text(
-                                                                        "Filler",
-                                                                        fontSize = 11.sp,
-                                                                        color = MaterialTheme.colorScheme.tertiary,
-                                                                    )
-                                                                }
-                                                            }
-                                                        }
-                                                        IconButton(
-                                                            onClick = {
-                                                                val next = !ep.bookmark
-                                                                appState.sqlDelight.updateEpisodeById(ep.id, bookmark = next)
-                                                                episodeItems[ep.id] = ep.copy(bookmark = next)
-                                                            },
-                                                        ) {
-                                                            Icon(
-                                                                if (ep.bookmark) {
-                                                                    Icons.Default.Bookmark
-                                                                } else {
-                                                                    Icons.Default.BookmarkBorder
-                                                                },
-                                                                contentDescription = stringRes(
-                                                                    "action_bookmark",
-                                                                    "Bookmark",
+                                                                stringRes(
+                                                                    "desktop_hoster_priority",
+                                                                    "Hoster priority",
                                                                 ),
-                                                                tint = if (ep.bookmark) {
-                                                                    MaterialTheme.colorScheme.primary
-                                                                } else {
-                                                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                                                },
-                                                            )
-                                                        }
-                                                        IconButton(
-                                                            onClick = {
-                                                                val next = !ep.fillermark
-                                                                appState.sqlDelight.updateEpisodeById(ep.id, fillermark = next)
-                                                                episodeItems[ep.id] = ep.copy(fillermark = next)
-                                                            },
-                                                        ) {
-                                                            Icon(
-                                                                Icons.AutoMirrored.Filled.Label,
-                                                                contentDescription = "Filler",
-                                                                tint = if (ep.fillermark) {
-                                                                    MaterialTheme.colorScheme.tertiary
-                                                                } else {
-                                                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                                                },
                                                             )
                                                         }
                                                     }
                                                 }
                                             }
+                                            item {
+                                                DesktopSidePlayerSheets(sideSheetsArgs)
+                                            }
+                                        }
+
+                                        PlayerSidePanel.EPISODES -> {
+                                            val onSel = { epItem: EpisodeItem -> currentEpisode = epItem }
+                                            val onBkmk = { item: EpisodeItem ->
+                                                val next = !item.bookmark
+                                                val db = appState.sqlDelight
+                                                db.updateEpisodeById(item.id, bookmark = next)
+                                                episodeItems[item.id] = item.copy(bookmark = next)
+                                            }
+                                            val onFil = { item: EpisodeItem ->
+                                                val next = !item.fillermark
+                                                val db = appState.sqlDelight
+                                                db.updateEpisodeById(item.id, fillermark = next)
+                                                episodeItems[item.id] = item.copy(fillermark = next)
+                                            }
+                                            val pData = buildEpisodePanelData(
+                                                episodes = sortedEpisodes,
+                                                episodeItems = episodeItems,
+                                                currentEpisodeId = currentEpisode.id,
+                                                downloadedIds = downloadedEpisodeIds,
+                                                onSelectEpisode = onSel,
+                                                onToggleBookmark = onBkmk,
+                                                onToggleFiller = onFil,
+                                            )
+                                            renderEpisodePanelItems(pData)
                                         }
 
                                         PlayerSidePanel.CHAPTERS -> {
-                                            items(mergedChapters, key = { it.key }) { ch ->
-                                                Row(
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .clip(RoundedCornerShape(8.dp))
-                                                        .background(MaterialTheme.colorScheme.surfaceContainer)
-                                                        .clickable {
-                                                            runMpv { seekAbsolute(ch.startSeconds) }
-                                                            showOsd(ch.title)
-                                                        }
-                                                        .padding(12.dp),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                                ) {
-                                                    Column(modifier = Modifier.weight(1f)) {
-                                                        Text(
-                                                            ch.title,
-                                                            color = MaterialTheme.colorScheme.onSurface,
-                                                            maxLines = 1,
-                                                            overflow = TextOverflow.Ellipsis,
-                                                        )
-                                                        if (ch.isSkipSegment) {
-                                                            Text(
-                                                                ch.localizedKind(strings),
-                                                                fontSize = 11.sp,
-                                                                color = MaterialTheme.colorScheme.tertiary,
-                                                            )
-                                                        }
-                                                    }
-                                                    Text(
-                                                        formatDuration(ch.startSeconds.toLong()),
-                                                        fontSize = 12.sp,
-                                                        color = MaterialTheme.colorScheme.primary,
-                                                    )
-                                                }
+                                            val onSeekChapter = { sec: Double, title: String ->
+                                                runMpv { seekAbsolute(sec) }
+                                                showOsd(title)
+                                            }
+                                            items(
+                                                mergedChapters,
+                                                key = { it.key },
+                                            ) { ch ->
+                                                ChapterItemRow(
+                                                    ch = ch,
+                                                    strings = strings,
+                                                    onSeek = onSeekChapter,
+                                                )
                                             }
                                             item {
                                                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -2287,7 +2211,9 @@ fun EmbeddedPlayerScreen(
                                                         SkipMode.AUTO,
                                                     ),
                                                     onSelect = { m ->
-                                                        appState.settingsStore.update { it.copy(openingSkipMode = m) }
+                                                        appState.settingsStore.update {
+                                                            it.copy(openingSkipMode = m)
+                                                        }
                                                     },
                                                 )
                                                 Spacer(Modifier.height(6.dp))
@@ -2296,7 +2222,9 @@ fun EmbeddedPlayerScreen(
                                                     selected = settings.endingSkipMode,
                                                     options = SkipMode.entries,
                                                     onSelect = { m ->
-                                                        appState.settingsStore.update { it.copy(endingSkipMode = m) }
+                                                        appState.settingsStore.update {
+                                                            it.copy(endingSkipMode = m)
+                                                        }
                                                     },
                                                 )
                                                 Spacer(Modifier.height(6.dp))
@@ -2310,7 +2238,9 @@ fun EmbeddedPlayerScreen(
                                                         SkipMode.AUTO,
                                                     ),
                                                     onSelect = { m ->
-                                                        appState.settingsStore.update { it.copy(recapSkipMode = m) }
+                                                        appState.settingsStore.update {
+                                                            it.copy(recapSkipMode = m)
+                                                        }
                                                     },
                                                 )
                                             }
@@ -2345,20 +2275,23 @@ fun EmbeddedPlayerScreen(
                                                 }
                                             }
                                             item {
+                                                val chanOpts = AUDIO_CHANNEL_OPTIONS.map { it to it }
                                                 PlayerSheets(
                                                     sheetShown = Sheets.AudioTracks,
                                                     speed = state.speed,
                                                     speedOptions = SPEED_OPTIONS,
                                                     onSpeedChange = { adjustSpeedWithOsd(it) },
                                                     selectedDecoder = state.hwDec,
-                                                    onSelectDecoder = { runMpv { applyDecoderMode(it) } },
+                                                    onSelectDecoder = { dec ->
+                                                        runMpv { applyDecoderMode(dec) }
+                                                    },
                                                     statisticsPage = if (statsEnabled) 1 else 0,
-                                                    onSelectStatisticsPage = {
-                                                        statsEnabled = it > 0
+                                                    onSelectStatisticsPage = { pg ->
+                                                        statsEnabled = pg > 0
                                                         runMpv { toggleStatsOverlay() }
                                                     },
                                                     audioChannels = audioChannels,
-                                                    audioChannelOptions = AUDIO_CHANNEL_OPTIONS.map { it to it },
+                                                    audioChannelOptions = chanOpts,
                                                     onSelectAudioChannels = { ch ->
                                                         audioChannels = ch
                                                         runMpv { setAudioChannels(ch) }
@@ -2373,7 +2306,8 @@ fun EmbeddedPlayerScreen(
                                                     onSelectAudioTrack = { tr ->
                                                         runMpv {
                                                             selectAudioTrack(tr.id)
-                                                            val curSub = state.subtitleTracks.firstOrNull { it.selected }
+                                                            val subs = state.subtitleTracks
+                                                            val curSub = subs.firstOrNull { it.selected }
                                                             if (curSub != null) {
                                                                 SubtitlesForAudio.subtitleFor(
                                                                     state.subtitleTracks,
@@ -2551,20 +2485,23 @@ fun EmbeddedPlayerScreen(
                                                 }
                                             }
                                             item {
+                                                val chanOpts = AUDIO_CHANNEL_OPTIONS.map { it to it }
                                                 PlayerSheets(
                                                     sheetShown = Sheets.SubtitleTracks,
                                                     speed = state.speed,
                                                     speedOptions = SPEED_OPTIONS,
                                                     onSpeedChange = { adjustSpeedWithOsd(it) },
                                                     selectedDecoder = state.hwDec,
-                                                    onSelectDecoder = { runMpv { applyDecoderMode(it) } },
+                                                    onSelectDecoder = { dec ->
+                                                        runMpv { applyDecoderMode(dec) }
+                                                    },
                                                     statisticsPage = if (statsEnabled) 1 else 0,
-                                                    onSelectStatisticsPage = {
-                                                        statsEnabled = it > 0
+                                                    onSelectStatisticsPage = { pg ->
+                                                        statsEnabled = pg > 0
                                                         runMpv { toggleStatsOverlay() }
                                                     },
                                                     audioChannels = audioChannels,
-                                                    audioChannelOptions = AUDIO_CHANNEL_OPTIONS.map { it to it },
+                                                    audioChannelOptions = chanOpts,
                                                     onSelectAudioChannels = { ch ->
                                                         audioChannels = ch
                                                         runMpv { setAudioChannels(ch) }
@@ -2655,17 +2592,20 @@ fun EmbeddedPlayerScreen(
 
                                         PlayerSidePanel.SPEED -> {
                                             item {
+                                                val chanOpts = AUDIO_CHANNEL_OPTIONS.map { it to it }
                                                 PlayerSheets(
                                                     sheetShown = Sheets.PlaybackSpeed,
                                                     speed = state.speed,
                                                     speedOptions = SPEED_OPTIONS,
                                                     onSpeedChange = { adjustSpeedWithOsd(it) },
                                                     selectedDecoder = state.hwDec,
-                                                    onSelectDecoder = { runMpv { applyDecoderMode(it) } },
+                                                    onSelectDecoder = { dec ->
+                                                        runMpv { applyDecoderMode(dec) }
+                                                    },
                                                     statisticsPage = if (statsEnabled) 1 else 0,
                                                     onSelectStatisticsPage = {},
                                                     audioChannels = audioChannels,
-                                                    audioChannelOptions = AUDIO_CHANNEL_OPTIONS.map { it to it },
+                                                    audioChannelOptions = chanOpts,
                                                     onSelectAudioChannels = {},
                                                     remainingTimeSeconds = sleepRemainingSec,
                                                     onStartTimer = {},
@@ -2702,6 +2642,7 @@ fun EmbeddedPlayerScreen(
                                                     )
                                                 }
                                                 Spacer(Modifier.height(8.dp))
+                                                val chanOpts = AUDIO_CHANNEL_OPTIONS.map { it to it }
                                                 PlayerSheets(
                                                     sheetShown = Sheets.Screenshot,
                                                     speed = state.speed,
@@ -2712,7 +2653,7 @@ fun EmbeddedPlayerScreen(
                                                     statisticsPage = if (statsEnabled) 1 else 0,
                                                     onSelectStatisticsPage = {},
                                                     audioChannels = audioChannels,
-                                                    audioChannelOptions = AUDIO_CHANNEL_OPTIONS.map { it to it },
+                                                    audioChannelOptions = chanOpts,
                                                     onSelectAudioChannels = {},
                                                     remainingTimeSeconds = sleepRemainingSec,
                                                     onStartTimer = {},
@@ -2852,9 +2793,11 @@ fun EmbeddedPlayerScreen(
                                                             onClick = {
                                                                 videoZoom = 0.0
                                                                 runMpv { setVideoZoom(0.0) }
-                                                                showOsd(
-                                                                    "${strings.getOrDefault("desktop_video_zoom", "Zoom")}: 0.00",
+                                                                val zoomLbl = strings.getOrDefault(
+                                                                    "desktop_video_zoom",
+                                                                    "Zoom",
                                                                 )
+                                                                showOsd("$zoomLbl: 0.00")
                                                             },
                                                         ) { Text(stringRes("action_reset", "Reset")) }
                                                     }
@@ -2914,10 +2857,11 @@ fun EmbeddedPlayerScreen(
                                                             val pos = state.positionSeconds.coerceAtLeast(0.0)
                                                             abLoopA = pos
                                                             runMpv { setAbLoopA(pos) }
-                                                            showOsd(
-                                                                "${strings.getOrDefault("desktop_ab_loop_set_a", "A")}: " +
-                                                                    formatDuration(pos.toLong()),
+                                                            val loopALbl = strings.getOrDefault(
+                                                                "desktop_ab_loop_set_a",
+                                                                "A",
                                                             )
+                                                            showOsd("$loopALbl: ${formatDuration(pos.toLong())}")
                                                         },
                                                         modifier = Modifier.weight(1f),
                                                     ) {
@@ -2932,10 +2876,11 @@ fun EmbeddedPlayerScreen(
                                                             val pos = state.positionSeconds.coerceAtLeast(0.0)
                                                             abLoopB = pos
                                                             runMpv { setAbLoopB(pos) }
-                                                            showOsd(
-                                                                "${strings.getOrDefault("desktop_ab_loop_set_b", "B")}: " +
-                                                                    formatDuration(pos.toLong()),
+                                                            val loopBLbl = strings.getOrDefault(
+                                                                "desktop_ab_loop_set_b",
+                                                                "B",
                                                             )
+                                                            showOsd("$loopBLbl: ${formatDuration(pos.toLong())}")
                                                         },
                                                         modifier = Modifier.weight(1f),
                                                     ) {
@@ -2959,7 +2904,10 @@ fun EmbeddedPlayerScreen(
                                                             modifier = Modifier.size(14.dp),
                                                         )
                                                         Spacer(Modifier.width(4.dp))
-                                                        Text(stringRes("desktop_ab_loop_clear", "Off"), fontSize = 11.sp)
+                                                        Text(
+                                                            stringRes("desktop_ab_loop_clear", "Off"),
+                                                            fontSize = 11.sp,
+                                                        )
                                                     }
                                                 }
                                             }
@@ -3030,10 +2978,12 @@ fun EmbeddedPlayerScreen(
                                                                 }
                                                                 res.onSuccess { url ->
                                                                     lanRelayUrl = url
-                                                                    showOsd(
-                                                                        "${strings.getOrDefault("desktop_cast_lan_url", "LAN Cast")}: " +
-                                                                            strings.getOrDefault("on", "ON"),
+                                                                    val castLbl = strings.getOrDefault(
+                                                                        "desktop_cast_lan_url",
+                                                                        "LAN Cast",
                                                                     )
+                                                                    val onLbl = strings.getOrDefault("on", "ON")
+                                                                    showOsd("$castLbl: $onLbl")
                                                                 }.onFailure { err ->
                                                                     lanRelayError = err.message ?: "Relay error"
                                                                 }
@@ -3096,10 +3046,12 @@ fun EmbeddedPlayerScreen(
                                                                     runCatching { lanRelay.stop() }
                                                                 }
                                                                 lanRelayUrl = null
-                                                                showOsd(
-                                                                    "${strings.getOrDefault("desktop_cast_lan_url", "LAN Cast")}: " +
-                                                                        strings.getOrDefault("off", "OFF"),
+                                                                val castLbl = strings.getOrDefault(
+                                                                    "desktop_cast_lan_url",
+                                                                    "LAN Cast",
                                                                 )
+                                                                val offLbl = strings.getOrDefault("off", "OFF")
+                                                                showOsd("$castLbl: $offLbl")
                                                             },
                                                             modifier = Modifier.weight(1f),
                                                         ) {
@@ -3225,7 +3177,12 @@ fun EmbeddedPlayerScreen(
                                                     onClick = { showMoreSheetDialog = true },
                                                     modifier = Modifier.fillMaxWidth(),
                                                 ) {
-                                                    Text(stringRes("player_sheets_more_title", "Open Android More sheet"))
+                                                    Text(
+                                                        stringRes(
+                                                            "player_sheets_more_title",
+                                                            "Open Android More sheet",
+                                                        ),
+                                                    )
                                                 }
                                             }
                                             item {
@@ -3269,10 +3226,17 @@ fun EmbeddedPlayerScreen(
                                                         } else {
                                                             ""
                                                         }
-                                                        Text(if (toggleLbl.isNotBlank()) "$toggleLbl $statsLbl" else statsLbl)
+                                                        val label = if (toggleLbl.isNotBlank()) {
+                                                            "$toggleLbl $statsLbl"
+                                                        } else {
+                                                            statsLbl
+                                                        }
+                                                        Text(label)
                                                     }
                                                     OutlinedButton(
-                                                        onClick = { captureScreenshotPreview(screenshotIncludeSubs) },
+                                                        onClick = {
+                                                            captureScreenshotPreview(screenshotIncludeSubs)
+                                                        },
                                                     ) {
                                                         Icon(
                                                             Icons.Default.CameraAlt,
@@ -3315,170 +3279,175 @@ fun EmbeddedPlayerScreen(
                     }
                 }
             },
-        skipBarContent = {
-            // Skip Intro / Ending / Recap bar driven by ChapterSkipPlanner (strictly outside SwingPanel)
-            val visibleSkipAction = skipAction.takeIf {
-                it is ChapterSkipPlanner.Action.ShowSkipButton || it is ChapterSkipPlanner.Action.CountingDown
-            }
-            AnimatedVisibility(visible = !barsHidden && visibleSkipAction != null, enter = barEnter, exit = barExit) {
-                visibleSkipAction?.let { act ->
-                    val ch = when (act) {
-                        is ChapterSkipPlanner.Action.ShowSkipButton -> act.chapter
-                        is ChapterSkipPlanner.Action.CountingDown -> act.chapter
-                        else -> null
-                    } ?: return@let
-                    val chLabel = when (ch.kind) {
-                        "opening" -> stringRes("player_chapter_type_opening", "Opening")
-                        "ending" -> stringRes("player_chapter_type_ending", "Ending")
-                        "recap" -> stringRes("player_chapter_type_recap", "Recap")
-                        else -> ch.title
-                    }
-                    Surface(
-                        color = Color(0xFF1F2430),
-                        contentColor = Color.White,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.End,
+            skipBarContent = {
+                // Skip Intro / Ending / Recap bar driven by ChapterSkipPlanner (strictly outside SwingPanel)
+                val visibleSkipAction = skipAction.takeIf {
+                    it is ChapterSkipPlanner.Action.ShowSkipButton || it is ChapterSkipPlanner.Action.CountingDown
+                }
+                AnimatedVisibility(
+                    visible = !barsHidden && visibleSkipAction != null,
+                    enter = barEnter,
+                    exit = barExit,
+                ) {
+                    visibleSkipAction?.let { act ->
+                        val ch = when (act) {
+                            is ChapterSkipPlanner.Action.ShowSkipButton -> act.chapter
+                            is ChapterSkipPlanner.Action.CountingDown -> act.chapter
+                            else -> null
+                        } ?: return@let
+                        val chLabel = when (ch.kind) {
+                            "opening" -> stringRes("player_chapter_type_opening", "Opening")
+                            "ending" -> stringRes("player_chapter_type_ending", "Ending")
+                            "recap" -> stringRes("player_chapter_type_recap", "Recap")
+                            else -> ch.title
+                        }
+                        Surface(
+                            color = Color(0xFF1F2430),
+                            contentColor = Color.White,
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
-                            if (act is ChapterSkipPlanner.Action.CountingDown) {
-                                Text(
-                                    text = if (act.playNext) {
-                                        "${stringRes("desktop_skip_play_next", "Play next")} (${act.secondsLeft}s)"
-                                    } else {
-                                        strings.getOrDefault(
-                                            "player_aniskip_dontskip_toast",
-                                            "Skipping %1\$s in %2\$d seconds",
-                                            chLabel,
-                                            act.secondsLeft,
-                                        )
-                                    },
-                                    fontSize = 13.sp,
-                                    color = Color.White,
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                OutlinedButton(
-                                    onClick = {
-                                        skipAction = skipPlanner.cancelCountdown(
-                                            state.positionSeconds,
-                                            state.durationSeconds,
-                                            plannerChapters,
-                                        )
-                                    },
-                                ) { Text(stringRes("player_aniskip_dontskip", "Don't skip")) }
-                                Spacer(Modifier.width(8.dp))
-                            }
-                            Button(onClick = { performIntroSkip() }) {
-                                Icon(
-                                    Icons.Default.FastForward,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Spacer(Modifier.width(4.dp))
-                                Text(strings.getOrDefault("player_skip_action", "Skip %1\$s", chLabel))
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.End,
+                            ) {
+                                if (act is ChapterSkipPlanner.Action.CountingDown) {
+                                    Text(
+                                        text = if (act.playNext) {
+                                            val nextLabel = stringRes("desktop_skip_play_next", "Play next")
+                                            "$nextLabel (${act.secondsLeft}s)"
+                                        } else {
+                                            strings.getOrDefault(
+                                                "player_aniskip_dontskip_toast",
+                                                "Skipping %1\$s in %2\$d seconds",
+                                                chLabel,
+                                                act.secondsLeft,
+                                            )
+                                        },
+                                        fontSize = 13.sp,
+                                        color = Color.White,
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    OutlinedButton(
+                                        onClick = {
+                                            skipAction = skipPlanner.cancelCountdown(
+                                                state.positionSeconds,
+                                                state.durationSeconds,
+                                                plannerChapters,
+                                            )
+                                        },
+                                    ) { Text(stringRes("player_aniskip_dontskip", "Don't skip")) }
+                                    Spacer(Modifier.width(8.dp))
+                                }
+                                Button(onClick = { performIntroSkip() }) {
+                                    Icon(
+                                        Icons.Default.FastForward,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(strings.getOrDefault("player_skip_action", "Skip %1\$s", chLabel))
+                                }
                             }
                         }
                     }
                 }
-            }
-        },
-        seekBar = {
-            val duration = state.durationSeconds.coerceAtLeast(0.0)
-            val displayPos = if (isDraggingSeek) dragSeekSeconds else state.positionSeconds
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Text(
-                    text = formatDuration(displayPos.toLong()),
-                    fontSize = 12.sp,
-                    color = Color.White.copy(alpha = 0.9f),
-                )
-                SeekBarWithMarkers(
-                    positionSeconds = displayPos,
-                    durationSeconds = duration,
-                    chapters = mergedChapters,
-                    abLoopA = abLoopA,
-                    abLoopB = abLoopB,
-                    onSeekChange = { target ->
-                        registerActivity()
-                        isDraggingSeek = true
-                        dragSeekSeconds = target
-                    },
-                    onSeekFinished = {
-                        val target = dragSeekSeconds
-                        isDraggingSeek = false
-                        runMpv { seekAbsolute(target) }
-                    },
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    text = if (invertDuration && duration > 0) {
-                        "-${formatDuration((duration - displayPos).coerceAtLeast(0.0).toLong())}"
-                    } else {
-                        formatDuration(duration.toLong())
-                    },
-                    fontSize = 12.sp,
-                    color = Color.White.copy(alpha = 0.9f),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
-                        .clickable { invertDuration = !invertDuration }
-                        .padding(horizontal = 4.dp, vertical = 2.dp),
-                )
-            }
-        },
-        bottomLeft = {
-            val displayPos = if (isDraggingSeek) dragSeekSeconds else state.positionSeconds
-            val currentChapter = mergedChapters.firstOrNull { ch ->
-                displayPos >= ch.startSeconds &&
-                    (ch.endSeconds <= ch.startSeconds || displayPos < ch.endSeconds)
-            }
-            BottomLeftPlayerControls(
-                isPlaying = state.isPlaying,
-                hasPrevious = prevEp != null,
-                hasNext = nextEp != null,
-                skipIntroSeconds = settings.playerSkipIntroLength,
-                currentChapter = currentChapter,
-                onPrevious = { prevEp?.let { currentEpisode = it } },
-                onRewind10 = { seekWithOsd(-10.0) },
-                onTogglePause = { runMpv { togglePause() } },
-                onForward10 = { seekWithOsd(10.0) },
-                onNext = { nextEp?.let { currentEpisode = it } },
-                onSkipIntro = { performIntroSkip() },
-                onChapterClick = { togglePanel(PlayerSidePanel.CHAPTERS) },
-            )
-        },
-        bottomRight = {
-            BottomRightPlayerControls(
-                aspectLabel = state.aspectMode.localizedLabel(),
-                speed = state.speed,
-                volume = state.volume,
-                maxVolume = settings.playerVolumeMax,
-                muted = state.muted,
-                showVolumePercent = settings.playerDisplayVolumePercent,
-                onCycleAspect = {
-                    val modes = PlayerAspectMode.entries
-                    val next = modes[(modes.indexOf(state.aspectMode) + 1) % modes.size]
-                    runMpv { applyAspectMode(next) }
-                    showOsd(next.localizedLabel(strings))
-                },
-                onOpenSpeed = { togglePanel(PlayerSidePanel.SPEED) },
-                onToggleMute = {
-                    runMpv { toggleMute() }
-                    showOsd(
-                        if (state.muted) {
-                            "${state.volume}%"
-                        } else {
-                            strings.getOrDefault("player_sheets_tracks_off", "Muted")
-                        },
+            },
+            seekBar = {
+                val duration = state.durationSeconds.coerceAtLeast(0.0)
+                val displayPos = if (isDraggingSeek) dragSeekSeconds else state.positionSeconds
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        text = formatDuration(displayPos.toLong()),
+                        fontSize = 12.sp,
+                        color = Color.White.copy(alpha = 0.9f),
                     )
-                },
-                onVolumeChange = { adjustVolumeWithOsd(it) },
-            )
-        },
-    )
+                    SeekBarWithMarkers(
+                        positionSeconds = displayPos,
+                        durationSeconds = duration,
+                        chapters = mergedChapters,
+                        abLoopA = abLoopA,
+                        abLoopB = abLoopB,
+                        onSeekChange = { target ->
+                            registerActivity()
+                            isDraggingSeek = true
+                            dragSeekSeconds = target
+                        },
+                        onSeekFinished = {
+                            val target = dragSeekSeconds
+                            isDraggingSeek = false
+                            runMpv { seekAbsolute(target) }
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = if (invertDuration && duration > 0) {
+                            "-${formatDuration((duration - displayPos).coerceAtLeast(0.0).toLong())}"
+                        } else {
+                            formatDuration(duration.toLong())
+                        },
+                        fontSize = 12.sp,
+                        color = Color.White.copy(alpha = 0.9f),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .clickable { invertDuration = !invertDuration }
+                            .padding(horizontal = 4.dp, vertical = 2.dp),
+                    )
+                }
+            },
+            bottomLeft = {
+                val displayPos = if (isDraggingSeek) dragSeekSeconds else state.positionSeconds
+                val currentChapter = mergedChapters.firstOrNull { ch ->
+                    displayPos >= ch.startSeconds &&
+                        (ch.endSeconds <= ch.startSeconds || displayPos < ch.endSeconds)
+                }
+                BottomLeftPlayerControls(
+                    isPlaying = state.isPlaying,
+                    hasPrevious = prevEp != null,
+                    hasNext = nextEp != null,
+                    skipIntroSeconds = settings.playerSkipIntroLength,
+                    currentChapter = currentChapter,
+                    onPrevious = { prevEp?.let { currentEpisode = it } },
+                    onRewind10 = { seekWithOsd(-10.0) },
+                    onTogglePause = { runMpv { togglePause() } },
+                    onForward10 = { seekWithOsd(10.0) },
+                    onNext = { nextEp?.let { currentEpisode = it } },
+                    onSkipIntro = { performIntroSkip() },
+                    onChapterClick = { togglePanel(PlayerSidePanel.CHAPTERS) },
+                )
+            },
+            bottomRight = {
+                BottomRightPlayerControls(
+                    aspectLabel = state.aspectMode.localizedLabel(),
+                    speed = state.speed,
+                    volume = state.volume,
+                    maxVolume = settings.playerVolumeMax,
+                    muted = state.muted,
+                    showVolumePercent = settings.playerDisplayVolumePercent,
+                    onCycleAspect = {
+                        val modes = PlayerAspectMode.entries
+                        val next = modes[(modes.indexOf(state.aspectMode) + 1) % modes.size]
+                        runMpv { applyAspectMode(next) }
+                        showOsd(next.localizedLabel(strings))
+                    },
+                    onOpenSpeed = { togglePanel(PlayerSidePanel.SPEED) },
+                    onToggleMute = {
+                        runMpv { toggleMute() }
+                        showOsd(
+                            if (state.muted) {
+                                "${state.volume}%"
+                            } else {
+                                strings.getOrDefault("player_sheets_tracks_off", "Muted")
+                            },
+                        )
+                    },
+                    onVolumeChange = { adjustVolumeWithOsd(it) },
+                )
+            },
+        )
     }
 
     if (showHosterPriorityDialog) {
@@ -3607,6 +3576,260 @@ fun EmbeddedPlayerScreen(
                 showMpvConfigEditor = false
                 appState.showMessage(strings.getOrDefault("action_save", "Saved"))
             },
+        )
+    }
+}
+
+private fun createSideSheetsArgs(
+    state: EmbeddedPlaybackState,
+    statsEnabled: Boolean,
+    audioChannels: String,
+    sleepRemainingSec: Int,
+    customButtons: List<CustomButtonItem>,
+    videos: List<Video>,
+    selectedVideoIdx: Int,
+    failedVideoIndices: Map<Int, Boolean>,
+    onAdjustSpeed: (Double) -> Unit,
+    onApplyDecoder: (DecoderMode) -> Unit,
+    onToggleStats: (Int) -> Unit,
+    onSelectAudioCh: (String) -> Unit,
+    onSetSleepMins: (Int) -> Unit,
+    onDismissPanel: () -> Unit,
+    onSelectVideo: (Int) -> Unit,
+): SidePlayerSheetsArgs = SidePlayerSheetsArgs(
+    state = state,
+    statsEnabled = statsEnabled,
+    audioChannels = audioChannels,
+    sleepRemainingSec = sleepRemainingSec,
+    customButtons = customButtons,
+    videos = videos,
+    selectedVideoIdx = selectedVideoIdx,
+    failedVideoIndices = failedVideoIndices,
+    onAdjustSpeed = onAdjustSpeed,
+    onApplyDecoder = onApplyDecoder,
+    onToggleStats = onToggleStats,
+    onSelectAudioCh = onSelectAudioCh,
+    onSetSleepMins = onSetSleepMins,
+    onDismissPanel = onDismissPanel,
+    onSelectVideo = onSelectVideo,
+)
+
+private class SidePlayerSheetsArgs(
+    val state: EmbeddedPlaybackState,
+    val statsEnabled: Boolean,
+    val audioChannels: String,
+    val sleepRemainingSec: Int,
+    val customButtons: List<CustomButtonItem>,
+    val videos: List<Video>,
+    val selectedVideoIdx: Int,
+    val failedVideoIndices: Map<Int, Boolean>,
+    val onAdjustSpeed: (Double) -> Unit,
+    val onApplyDecoder: (DecoderMode) -> Unit,
+    val onToggleStats: (Int) -> Unit,
+    val onSelectAudioCh: (String) -> Unit,
+    val onSetSleepMins: (Int) -> Unit,
+    val onDismissPanel: () -> Unit,
+    val onSelectVideo: (Int) -> Unit,
+)
+
+@Composable
+private fun DesktopSidePlayerSheets(args: SidePlayerSheetsArgs) {
+    PlayerSheets(
+        sheetShown = Sheets.QualityTracks,
+        speed = args.state.speed,
+        speedOptions = SPEED_OPTIONS,
+        onSpeedChange = args.onAdjustSpeed,
+        selectedDecoder = args.state.hwDec,
+        onSelectDecoder = args.onApplyDecoder,
+        statisticsPage = if (args.statsEnabled) 1 else 0,
+        onSelectStatisticsPage = args.onToggleStats,
+        audioChannels = args.audioChannels,
+        audioChannelOptions = AUDIO_CHANNEL_OPTIONS.map { it to it },
+        onSelectAudioChannels = args.onSelectAudioCh,
+        remainingTimeSeconds = args.sleepRemainingSec,
+        onStartTimer = args.onSetSleepMins,
+        onEnterFiltersPanel = {},
+        customButtons = args.customButtons,
+        onRunCustomButton = {},
+        onDismiss = args.onDismissPanel,
+        videos = args.videos,
+        selectedVideoIndex = args.selectedVideoIdx,
+        failedVideoIndices = args.failedVideoIndices,
+        onSelectVideoIndex = args.onSelectVideo,
+    )
+}
+
+@Composable
+private fun EpisodeItemRow(
+    ep: EpisodeItem,
+    isCurrent: Boolean,
+    isDownloaded: Boolean,
+    onSelectEpisode: (EpisodeItem) -> Unit,
+    onToggleBookmark: (EpisodeItem) -> Unit,
+    onToggleFiller: (EpisodeItem) -> Unit,
+) {
+    Surface(
+        color = if (isCurrent) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainer
+        },
+        shape = RoundedCornerShape(10.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onSelectEpisode(ep) },
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                val baseColor = if (isCurrent) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                }
+                Text(
+                    ep.name,
+                    fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
+                    color = if (ep.seen) baseColor.copy(alpha = 0.6f) else baseColor,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (isDownloaded) {
+                        Icon(
+                            Icons.Default.DownloadDone,
+                            contentDescription = stringRes("label_downloaded", "Downloaded"),
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Text(
+                            stringRes("label_downloaded", "Downloaded"),
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    if (ep.fillermark) {
+                        Text(
+                            "Filler",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.tertiary,
+                        )
+                    }
+                }
+            }
+            IconButton(onClick = { onToggleBookmark(ep) }) {
+                Icon(
+                    if (ep.bookmark) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                    contentDescription = stringRes("action_bookmark", "Bookmark"),
+                    tint = if (ep.bookmark) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                )
+            }
+            IconButton(onClick = { onToggleFiller(ep) }) {
+                Icon(
+                    Icons.AutoMirrored.Filled.Label,
+                    contentDescription = "Filler",
+                    tint = if (ep.fillermark) {
+                        MaterialTheme.colorScheme.tertiary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                )
+            }
+        }
+    }
+}
+
+private fun buildEpisodePanelData(
+    episodes: List<EpisodeItem>,
+    episodeItems: Map<Long, EpisodeItem>,
+    currentEpisodeId: Long,
+    downloadedIds: Set<Long>,
+    onSelectEpisode: (EpisodeItem) -> Unit,
+    onToggleBookmark: (EpisodeItem) -> Unit,
+    onToggleFiller: (EpisodeItem) -> Unit,
+) = EpisodePanelData(
+    episodes = episodes,
+    episodeItems = episodeItems,
+    currentEpisodeId = currentEpisodeId,
+    downloadedIds = downloadedIds,
+    onSelectEpisode = onSelectEpisode,
+    onToggleBookmark = onToggleBookmark,
+    onToggleFiller = onToggleFiller,
+)
+
+private class EpisodePanelData(
+    val episodes: List<EpisodeItem>,
+    val episodeItems: Map<Long, EpisodeItem>,
+    val currentEpisodeId: Long,
+    val downloadedIds: Set<Long>,
+    val onSelectEpisode: (EpisodeItem) -> Unit,
+    val onToggleBookmark: (EpisodeItem) -> Unit,
+    val onToggleFiller: (EpisodeItem) -> Unit,
+)
+
+private fun LazyListScope.renderEpisodePanelItems(data: EpisodePanelData) {
+    items(
+        data.episodes,
+        key = { it.id },
+    ) { baseEp ->
+        val ep = data.episodeItems[baseEp.id] ?: baseEp
+        EpisodeItemRow(
+            ep = ep,
+            // current
+            isCurrent = ep.id == data.currentEpisodeId,
+            isDownloaded = ep.id in data.downloadedIds,
+            // callbacks
+            onSelectEpisode = data.onSelectEpisode,
+            onToggleBookmark = data.onToggleBookmark,
+            onToggleFiller = data.onToggleFiller,
+        )
+    }
+}
+
+@Composable
+private fun ChapterItemRow(
+    ch: MergedChapter,
+    strings: DesktopStrings,
+    onSeek: (Double, String) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .clickable { onSeek(ch.startSeconds, ch.title) }
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                ch.title,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (ch.isSkipSegment) {
+                Text(
+                    ch.localizedKind(strings),
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.tertiary,
+                )
+            }
+        }
+        Text(
+            formatDuration(ch.startSeconds.toLong()),
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.primary,
         )
     }
 }

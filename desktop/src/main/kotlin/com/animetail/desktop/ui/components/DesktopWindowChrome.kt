@@ -115,6 +115,10 @@ import com.sun.jna.Structure
 import com.sun.jna.ptr.IntByReference
 import com.sun.jna.win32.StdCallLibrary
 import kotlinx.coroutines.flow.MutableStateFlow
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Sync
+import mihon.icons.materialsymbols.roundedfilled.PlayArrow
+import mihon.icons.materialsymbols.roundedfilled.PushPin
 import java.awt.Cursor
 import java.awt.Frame
 import java.awt.GraphicsEnvironment
@@ -133,10 +137,6 @@ import java.util.concurrent.atomic.AtomicReference
 import javax.swing.SwingUtilities
 import kotlin.math.abs
 import kotlin.math.roundToInt
-import mihon.icons.materialsymbols.MaterialSymbols
-import mihon.icons.materialsymbols.roundedfilled.PlayArrow
-import mihon.icons.materialsymbols.roundedfilled.PushPin
-import mihon.icons.materialsymbols.rounded.Sync
 
 // Win32 hit-test constants
 internal const val HTTRANSPARENT = -1
@@ -304,6 +304,7 @@ private interface EnumChildProc : StdCallLibrary.StdCallCallback {
     fun callback(hWnd: Pointer, lParam: WinPtrInt): Boolean
 }
 
+@Suppress("ktlint:standard:function-naming")
 private interface User32Api : StdCallLibrary {
     fun SetWindowLongPtrW(hWnd: Pointer, nIndex: Int, dwNewLong: WinWndProc): WinPtrInt
     fun SetWindowLongPtrW(hWnd: Pointer, nIndex: Int, dwNewLong: Pointer): WinPtrInt
@@ -343,6 +344,7 @@ private interface User32Api : StdCallLibrary {
     fun TrackMouseEvent(lpEventTrack: WinTrackMouseEvent): Boolean
 }
 
+@Suppress("ktlint:standard:function-naming")
 private interface DwmApi : StdCallLibrary {
     fun DwmSetWindowAttribute(
         hwnd: Pointer,
@@ -1001,35 +1003,57 @@ fun DesktopWindowFrame(
 
 private fun routeBreadcrumbIcon(route: DesktopRoute): ImageVector = when (route) {
     is DesktopRoute.Home -> Icons.Default.Home
+
     is DesktopRoute.Library -> if (route.mediaType == MediaType.ANIME) {
         Icons.Default.VideoLibrary
     } else {
         Icons.Default.CollectionsBookmark
     }
+
     is DesktopRoute.Updates -> Icons.Default.NewReleases
+
     is DesktopRoute.Browse -> Icons.Default.Explore
+
     is DesktopRoute.History -> Icons.Default.History
+
     is DesktopRoute.More -> Icons.Default.MoreHoriz
+
     is DesktopRoute.Settings -> Icons.Default.Settings
+
     is DesktopRoute.Stats -> Icons.Default.QueryStats
+
     is DesktopRoute.Storage -> Icons.Default.Storage
+
     is DesktopRoute.DownloadQueue, is DesktopRoute.DownloadsLibrary -> Icons.Default.Download
+
     is DesktopRoute.LibraryUpdateErrors -> MaterialSymbols.Rounded.Sync
+
     is DesktopRoute.Migration -> Icons.Default.SwapHoriz
+
     is DesktopRoute.CategoriesManager -> Icons.Default.Category
+
     is DesktopRoute.NewUpdate -> Icons.Default.NewReleases
+
     is DesktopRoute.NetworkStream -> MaterialSymbols.RoundedFilled.PlayArrow
+
     is DesktopRoute.CustomButtons -> Icons.Default.Settings
+
     is DesktopRoute.ExtensionStores -> Icons.Default.Explore
+
     is DesktopRoute.MpvEditor -> Icons.Default.Settings
+
     is DesktopRoute.DeepLink -> Icons.Default.Search
+
     is DesktopRoute.SourceCatalog, is DesktopRoute.SourceFeed -> Icons.Default.Explore
+
     is DesktopRoute.Detail -> if (route.entry.mediaType == MediaType.ANIME) {
         Icons.Default.VideoLibrary
     } else {
         Icons.Default.CollectionsBookmark
     }
+
     is DesktopRoute.Player -> MaterialSymbols.RoundedFilled.PlayArrow
+
     is DesktopRoute.Reader -> Icons.AutoMirrored.Filled.MenuBook
 }
 
@@ -1435,7 +1459,7 @@ private fun DesktopCustomTitleBar(
                         },
                     )
                     TitleBarActionButton(
-                        icon = if (alwaysOnTop) MaterialSymbols.RoundedFilled.PushPin else MaterialSymbols.RoundedFilled.PushPin,
+                        icon = MaterialSymbols.RoundedFilled.PushPin,
                         tooltip = pinLabel,
                         active = alwaysOnTop,
                         modifier = Modifier.titleBarInteractiveBounds("pin", hitTestState),
@@ -1734,16 +1758,56 @@ private fun BoxScope.UndecoratedWindowResizeHandles(window: Frame) {
     val topRightCornerSize = 6.dp
 
     // Edges
-    ResizeHandle(window, ResizeEdge.LEFT, Cursor.W_RESIZE_CURSOR, Modifier.align(Alignment.CenterStart).fillMaxHeight().width(edgeSize))
-    ResizeHandle(window, ResizeEdge.RIGHT, Cursor.E_RESIZE_CURSOR, Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(edgeSize))
-    ResizeHandle(window, ResizeEdge.TOP, Cursor.N_RESIZE_CURSOR, Modifier.align(Alignment.TopCenter).fillMaxWidth().height(topEdgeSize))
-    ResizeHandle(window, ResizeEdge.BOTTOM, Cursor.S_RESIZE_CURSOR, Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(edgeSize))
+    ResizeHandle(
+        window,
+        ResizeEdge.LEFT,
+        Cursor.W_RESIZE_CURSOR,
+        Modifier.align(Alignment.CenterStart).fillMaxHeight().width(edgeSize),
+    )
+    ResizeHandle(
+        window,
+        ResizeEdge.RIGHT,
+        Cursor.E_RESIZE_CURSOR,
+        Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(edgeSize),
+    )
+    ResizeHandle(
+        window,
+        ResizeEdge.TOP,
+        Cursor.N_RESIZE_CURSOR,
+        Modifier.align(Alignment.TopCenter).fillMaxWidth().height(topEdgeSize),
+    )
+    ResizeHandle(
+        window,
+        ResizeEdge.BOTTOM,
+        Cursor.S_RESIZE_CURSOR,
+        Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(edgeSize),
+    )
 
     // Corners (above edges)
-    ResizeHandle(window, ResizeEdge.TOP_LEFT, Cursor.NW_RESIZE_CURSOR, Modifier.align(Alignment.TopStart).size(cornerSize))
-    ResizeHandle(window, ResizeEdge.TOP_RIGHT, Cursor.NE_RESIZE_CURSOR, Modifier.align(Alignment.TopEnd).size(topRightCornerSize))
-    ResizeHandle(window, ResizeEdge.BOTTOM_LEFT, Cursor.SW_RESIZE_CURSOR, Modifier.align(Alignment.BottomStart).size(cornerSize))
-    ResizeHandle(window, ResizeEdge.BOTTOM_RIGHT, Cursor.SE_RESIZE_CURSOR, Modifier.align(Alignment.BottomEnd).size(cornerSize))
+    ResizeHandle(
+        window,
+        ResizeEdge.TOP_LEFT,
+        Cursor.NW_RESIZE_CURSOR,
+        Modifier.align(Alignment.TopStart).size(cornerSize),
+    )
+    ResizeHandle(
+        window,
+        ResizeEdge.TOP_RIGHT,
+        Cursor.NE_RESIZE_CURSOR,
+        Modifier.align(Alignment.TopEnd).size(topRightCornerSize),
+    )
+    ResizeHandle(
+        window,
+        ResizeEdge.BOTTOM_LEFT,
+        Cursor.SW_RESIZE_CURSOR,
+        Modifier.align(Alignment.BottomStart).size(cornerSize),
+    )
+    ResizeHandle(
+        window,
+        ResizeEdge.BOTTOM_RIGHT,
+        Cursor.SE_RESIZE_CURSOR,
+        Modifier.align(Alignment.BottomEnd).size(cornerSize),
+    )
 }
 
 @Composable

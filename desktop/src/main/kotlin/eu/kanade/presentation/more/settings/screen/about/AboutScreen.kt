@@ -1,9 +1,6 @@
 package eu.kanade.presentation.more.settings.screen.about
 
 import androidx.compose.animation.animateColorAsState
-import mihon.icons.simpleicons.Discord
-import mihon.icons.simpleicons.Github
-import mihon.icons.simpleicons.SimpleIcons
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -168,53 +165,54 @@ import com.animetail.desktop.ui.components.pickDirectoryAsync
 import com.animetail.desktop.ui.components.pickFileAsync
 import com.animetail.desktop.ui.theme.palerSurface
 import com.animetail.desktop.ui.theme.resolveColorScheme
+import eu.kanade.presentation.more.settings.screen.AdvancedSettingsPane
+import eu.kanade.presentation.more.settings.screen.AppearanceSettingsPane
+import eu.kanade.presentation.more.settings.screen.BackupCheckRow
+import eu.kanade.presentation.more.settings.screen.BrowseSettingsPane
+import eu.kanade.presentation.more.settings.screen.CategoryIncludeExcludeDialog
+import eu.kanade.presentation.more.settings.screen.ConnectionsSettingsPane
+import eu.kanade.presentation.more.settings.screen.DataSettingsPane
+import eu.kanade.presentation.more.settings.screen.DownloadsSettingsPane
+import eu.kanade.presentation.more.settings.screen.HighlightableSection
+import eu.kanade.presentation.more.settings.screen.LibrarySettingsPane
+import eu.kanade.presentation.more.settings.screen.ReaderSettingsPane
+import eu.kanade.presentation.more.settings.screen.SecuritySettingsPane
+import eu.kanade.presentation.more.settings.screen.SettingsCategory
+import eu.kanade.presentation.more.settings.screen.SettingsGroupBlock
+import eu.kanade.presentation.more.settings.screen.SettingsSearchEntry
+import eu.kanade.presentation.more.settings.screen.TrackersSettingsPane
+import eu.kanade.presentation.more.settings.screen.about.AboutSettingsPane
+import eu.kanade.presentation.more.settings.screen.about.OpenSourceLicensesDialog
+import eu.kanade.presentation.more.settings.screen.advanced.ClearDatabaseDialog
+import eu.kanade.presentation.more.settings.screen.appearance.AppLanguagePickerDialog
+import eu.kanade.presentation.more.settings.screen.appearance.CustomThemeColorPickerDialog
+import eu.kanade.presentation.more.settings.screen.buildSettingsSearchIndex
+import eu.kanade.presentation.more.settings.screen.debug.BackupSchemaViewerDialog
+import eu.kanade.presentation.more.settings.screen.debug.WorkerInfoDialog
+import eu.kanade.presentation.more.settings.screen.debug.WorkerStatusCard
+import eu.kanade.presentation.more.settings.screen.debug.buildDebugInfoText
+import eu.kanade.presentation.more.settings.screen.formatBytes
+import eu.kanade.presentation.more.settings.screen.formatCategoryFilterSummary
+import eu.kanade.presentation.more.settings.screen.player.custombuttons.CustomButtonsManagerDialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import mihon.feature.support.SupportUsScreen
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.VolunteerActivism
+import mihon.icons.simpleicons.Discord
+import mihon.icons.simpleicons.Github
+import mihon.icons.simpleicons.SimpleIcons
+import tachiyomi.presentation.core.components.LinkIcon
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
 import java.io.File
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
-
-
-import eu.kanade.presentation.more.settings.screen.HighlightableSection
-import eu.kanade.presentation.more.settings.screen.SettingsCategory
-import eu.kanade.presentation.more.settings.screen.SettingsGroupBlock
-import eu.kanade.presentation.more.settings.screen.formatBytes
-import eu.kanade.presentation.more.settings.screen.buildSettingsSearchIndex
-import eu.kanade.presentation.more.settings.screen.SettingsSearchEntry
-import eu.kanade.presentation.more.settings.screen.AppearanceSettingsPane
-import mihon.feature.support.SupportUsScreen
-import mihon.icons.materialsymbols.MaterialSymbols
-import mihon.icons.materialsymbols.rounded.VolunteerActivism
-import tachiyomi.presentation.core.components.LinkIcon
 import tachiyomi.presentation.core.components.material.Button as CoreButton
 import tachiyomi.presentation.core.components.material.TextButton as CoreTextButton
-import eu.kanade.presentation.more.settings.screen.about.OpenSourceLicensesDialog
-import eu.kanade.presentation.more.settings.screen.appearance.AppLanguagePickerDialog
-import eu.kanade.presentation.more.settings.screen.appearance.CustomThemeColorPickerDialog
-import eu.kanade.presentation.more.settings.screen.LibrarySettingsPane
-import eu.kanade.presentation.more.settings.screen.formatCategoryFilterSummary
-import eu.kanade.presentation.more.settings.screen.CategoryIncludeExcludeDialog
-import eu.kanade.presentation.more.settings.screen.player.custombuttons.CustomButtonsManagerDialog
-import eu.kanade.presentation.more.settings.screen.ReaderSettingsPane
-import eu.kanade.presentation.more.settings.screen.DownloadsSettingsPane
-import eu.kanade.presentation.more.settings.screen.TrackersSettingsPane
-import eu.kanade.presentation.more.settings.screen.ConnectionsSettingsPane
-import eu.kanade.presentation.more.settings.screen.BrowseSettingsPane
-import eu.kanade.presentation.more.settings.screen.DataSettingsPane
-import eu.kanade.presentation.more.settings.screen.BackupCheckRow
-import eu.kanade.presentation.more.settings.screen.debug.BackupSchemaViewerDialog
-import eu.kanade.presentation.more.settings.screen.SecuritySettingsPane
-import eu.kanade.presentation.more.settings.screen.AdvancedSettingsPane
-import eu.kanade.presentation.more.settings.screen.advanced.ClearDatabaseDialog
-import eu.kanade.presentation.more.settings.screen.about.AboutSettingsPane
-import eu.kanade.presentation.more.settings.screen.debug.buildDebugInfoText
-import eu.kanade.presentation.more.settings.screen.debug.WorkerInfoDialog
-import eu.kanade.presentation.more.settings.screen.debug.WorkerStatusCard
 
 @Composable
 internal fun AboutSettingsPane(appState: DesktopAppState, highlightedKey: String?) {
@@ -241,132 +239,136 @@ internal fun AboutSettingsPane(appState: DesktopAppState, highlightedKey: String
             item {
                 Column {
                     LogoHeader()
-        HighlightableSection("about_updates", highlightedKey) {
-            Column {
-                TextPreferenceWidget(
-                    title = stringRes("version", "Version"),
-                    subtitle = "${DesktopAppState.APP_VERSION} (Compose Multiplatform / Kotlin JVM)",
-                    onClick = {
-                        val info = buildDebugInfoText(appState)
-                        runCatching {
-                            Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(info), null)
-                        }
-                        appState.showMessage(strings.getOrDefault("action_copy_to_clipboard", "Debug info copied"))
-                    },
-                )
-                TextPreferenceWidget(
-                    title = if (checkingUpdate) {
-                        stringRes("loading", "Checking for updates…")
-                    } else {
-                        stringRes("check_for_updates", "Check for updates")
-                    },
-                    subtitle = "GitHub Releases",
-                    onClick = {
-                        if (!checkingUpdate) {
-                            scope.launch {
-                                checkingUpdate = true
-                                appState.checkAppUpdate()
-                                    .onSuccess { rel ->
-                                        if (rel != null) {
-                                            availableRelease = rel
-                                        } else {
-                                            appState.showMessage(
-                                                strings.getOrDefault(
-                                                    "update_check_no_new_updates",
-                                                    "No new updates available",
-                                                ),
-                                            )
+                    HighlightableSection("about_updates", highlightedKey) {
+                        Column {
+                            TextPreferenceWidget(
+                                title = stringRes("version", "Version"),
+                                subtitle = "${DesktopAppState.APP_VERSION} (Compose / Kotlin JVM)",
+                                onClick = {
+                                    val info = buildDebugInfoText(appState)
+                                    runCatching {
+                                        val clip = Toolkit.getDefaultToolkit().systemClipboard
+                                        clip.setContents(StringSelection(info), null)
+                                    }
+                                    val copiedMsg = strings.getOrDefault(
+                                        "action_copy_to_clipboard",
+                                        "Debug info copied",
+                                    )
+                                    appState.showMessage(copiedMsg)
+                                },
+                            )
+                            val loadingTitle = stringRes("loading", "Checking for updates…")
+                            val checkTitle = stringRes("check_for_updates", "Check for updates")
+                            val updateTitle = if (checkingUpdate) loadingTitle else checkTitle
+                            TextPreferenceWidget(
+                                title = updateTitle,
+                                subtitle = "GitHub Releases",
+                                onClick = {
+                                    if (!checkingUpdate) {
+                                        scope.launch {
+                                            checkingUpdate = true
+                                            appState.checkAppUpdate()
+                                                .onSuccess { rel ->
+                                                    if (rel != null) {
+                                                        availableRelease = rel
+                                                    } else {
+                                                        val msgKey = "update_check_no_new_updates"
+                                                        val msgDef = "No new updates available"
+                                                        val noUpdMsg = strings.getOrDefault(msgKey, msgDef)
+                                                        appState.showMessage(noUpdMsg)
+                                                    }
+                                                }
+                                                .onFailure { err ->
+                                                    appState.showMessage("Error: ${err.message}")
+                                                }
+                                            checkingUpdate = false
                                         }
                                     }
-                                    .onFailure { err ->
-                                        appState.showMessage("Error: ${err.message}")
-                                    }
-                                checkingUpdate = false
+                                },
+                            )
+                            TextPreferenceWidget(
+                                title = stringRes("whats_new", "What's new"),
+                                subtitle = stringRes("desktop_changelog", "Changelog"),
+                                icon = Icons.Default.NewReleases,
+                                onClick = {
+                                    openUrlInBrowser("https://github.com/Animetailapp/Animetail/releases")
+                                },
+                            )
+                            TextPreferenceWidget(
+                                title = stringRes("pref_onboarding_guide", "Run setup guide"),
+                                subtitle = stringRes("getting_started_guide", "Getting started guide"),
+                                onClick = {
+                                    appState.settingsStore.update { it.copy(onboardingCompleted = false) }
+                                },
+                            )
+                        }
+                    }
+
+                    TextPreferenceWidget(
+                        title = stringRes("label_data_storage", "Data directory"),
+                        subtitle = appState.paths.rootDir.absolutePath,
+                        onClick = {
+                            runCatching {
+                                Toolkit.getDefaultToolkit().systemClipboard.setContents(
+                                    StringSelection(appState.paths.rootDir.absolutePath),
+                                    null,
+                                )
+                            }
+                            appState.showMessage(strings.getOrDefault("action_copy_to_clipboard", "Copied"))
+                        },
+                    )
+                    TextPreferenceWidget(
+                        title = "libmpv",
+                        subtitle = libMpvStatus.fold(
+                            onSuccess = { "${it.version} (${it.source})" },
+                            onFailure = { it.message ?: "Unavailable" },
+                        ),
+                        onClick = {},
+                    )
+
+                    HorizontalDivider()
+                    HighlightableSection("about_licenses", highlightedKey) {
+                        Column {
+                            TextPreferenceWidget(
+                                title = stringRes("help_translate", "Help translate"),
+                                onClick = { openUrlInBrowser("https://aniyomi.org/docs/contribute#translation") },
+                            )
+                            TextPreferenceWidget(
+                                title = stringRes("label_support_us", "Support us"),
+                                icon = MaterialSymbols.Rounded.VolunteerActivism,
+                                onClick = { showSupportUs = true },
+                            )
+                            TextPreferenceWidget(
+                                title = stringRes("desktop_licenses", "Open-source licenses"),
+                                subtitle = "Kotlin, Compose, libmpv, OkHttp, Jsoup, Coil, SQLite JDBC",
+                                onClick = { showLicenses = true },
+                            )
+                            TextPreferenceWidget(
+                                title = stringRes("privacy_policy", "Privacy policy"),
+                                onClick = { openUrlInBrowser("https://aniyomi.org/privacy/") },
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                            ) {
+                                LinkIcon(
+                                    label = stringRes("desktop_website", "Website"),
+                                    icon = Icons.Default.Public,
+                                    url = "https://akiled.org",
+                                )
+                                LinkIcon(
+                                    label = stringRes("desktop_discord", "Discord"),
+                                    icon = SimpleIcons.Discord,
+                                    url = "https://discord.gg/F32UjdJZrR",
+                                )
+                                LinkIcon(
+                                    label = "GitHub",
+                                    icon = SimpleIcons.Github,
+                                    url = "https://github.com/Animetailapp/Animetail",
+                                )
                             }
                         }
-                    },
-                )
-                TextPreferenceWidget(
-                    title = stringRes("whats_new", "What's new"),
-                    subtitle = stringRes("desktop_changelog", "Changelog"),
-                    icon = Icons.Default.NewReleases,
-                    onClick = { openUrlInBrowser("https://github.com/Animetailapp/Animetail/releases") },
-                )
-                TextPreferenceWidget(
-                    title = stringRes("pref_onboarding_guide", "Run setup guide"),
-                    subtitle = stringRes("getting_started_guide", "Getting started guide"),
-                    onClick = {
-                        appState.settingsStore.update { it.copy(onboardingCompleted = false) }
-                    },
-                )
-            }
-        }
-
-        TextPreferenceWidget(
-            title = stringRes("label_data_storage", "Data directory"),
-            subtitle = appState.paths.rootDir.absolutePath,
-            onClick = {
-                runCatching {
-                    Toolkit.getDefaultToolkit().systemClipboard.setContents(
-                        StringSelection(appState.paths.rootDir.absolutePath),
-                        null,
-                    )
-                }
-                appState.showMessage(strings.getOrDefault("action_copy_to_clipboard", "Copied"))
-            },
-        )
-        TextPreferenceWidget(
-            title = "libmpv",
-            subtitle = libMpvStatus.fold(
-                onSuccess = { "${it.version} (${it.source})" },
-                onFailure = { it.message ?: "Unavailable" },
-            ),
-            onClick = {},
-        )
-
-        HorizontalDivider()
-        HighlightableSection("about_licenses", highlightedKey) {
-            Column {
-                TextPreferenceWidget(
-                    title = stringRes("help_translate", "Help translate"),
-                    onClick = { openUrlInBrowser("https://aniyomi.org/docs/contribute#translation") },
-                )
-                TextPreferenceWidget(
-                    title = stringRes("label_support_us", "Support us"),
-                    icon = MaterialSymbols.Rounded.VolunteerActivism,
-                    onClick = { showSupportUs = true },
-                )
-                TextPreferenceWidget(
-                    title = stringRes("desktop_licenses", "Open-source licenses"),
-                    subtitle = "Kotlin, Compose, libmpv, OkHttp, Jsoup, Coil, SQLite JDBC",
-                    onClick = { showLicenses = true },
-                )
-                TextPreferenceWidget(
-                    title = stringRes("privacy_policy", "Privacy policy"),
-                    onClick = { openUrlInBrowser("https://aniyomi.org/privacy/") },
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
-                ) {
-                    LinkIcon(
-                        label = stringRes("desktop_website", "Website"),
-                        icon = Icons.Default.Public,
-                        url = "https://akiled.org",
-                    )
-                    LinkIcon(
-                        label = stringRes("desktop_discord", "Discord"),
-                        icon = SimpleIcons.Discord,
-                        url = "https://discord.gg/F32UjdJZrR",
-                    )
-                    LinkIcon(
-                        label = "GitHub",
-                        icon = SimpleIcons.Github,
-                        url = "https://github.com/Animetailapp/Animetail",
-                    )
-                }
-            }
-        }
+                    }
                 }
             }
         }

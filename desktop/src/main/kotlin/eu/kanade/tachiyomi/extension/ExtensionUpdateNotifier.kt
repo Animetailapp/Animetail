@@ -17,7 +17,10 @@ class ExtensionUpdateNotifier {
         }
     }
 
-    fun hasPendingUpdates(installedVersionByPkg: Map<String, Long>, availableVersionByPkg: Map<String, Long>): List<String> =
+    fun hasPendingUpdates(
+        installedVersionByPkg: Map<String, Long>,
+        availableVersionByPkg: Map<String, Long>,
+    ): List<String> =
         availableVersionByPkg.mapNotNull { (pkg, remoteCode) ->
             val localCode = installedVersionByPkg[pkg] ?: return@mapNotNull null
             if (remoteCode > localCode) pkg else null

@@ -11,6 +11,7 @@ data class TorrentFile(
 ) {
     fun toMagnetURI(): String {
         val trackersEncoded = trackers.joinToString("&tr=") { URLEncoder.encode(it, "UTF-8") }
-        return "magnet:?xt=urn:btih:$torrentHash${if (trackersEncoded.isNotEmpty()) "&tr=$trackersEncoded" else ""}&index=$indexFile"
+        val tr = if (trackersEncoded.isNotEmpty()) "&tr=$trackersEncoded" else ""
+        return "magnet:?xt=urn:btih:$torrentHash$tr&index=$indexFile"
     }
 }

@@ -27,8 +27,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
@@ -37,6 +35,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -126,6 +125,7 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
@@ -144,14 +144,14 @@ import com.animetail.desktop.data.EpisodeItem
 import com.animetail.desktop.data.MediaEntry
 import com.animetail.desktop.data.MediaStatus
 import com.animetail.desktop.data.MediaType
+import com.animetail.desktop.data.TrackItem
+import com.animetail.desktop.data.TrackerIds
 import com.animetail.desktop.data.findLibraryDuplicateEntries
 import com.animetail.desktop.data.getChapterItems
 import com.animetail.desktop.data.getEntryAiringTime
 import com.animetail.desktop.data.getEpisodeItems
 import com.animetail.desktop.data.setFavoriteByEntry
 import com.animetail.desktop.data.updateEntryAiringTime
-import com.animetail.desktop.data.TrackItem
-import com.animetail.desktop.data.TrackerIds
 import com.animetail.desktop.download.DownloadStatus
 import com.animetail.desktop.download.DownloadTask
 import com.animetail.desktop.i18n.DesktopStrings
@@ -178,21 +178,71 @@ import com.animetail.desktop.ui.components.formatDuration
 import com.animetail.desktop.ui.components.formatRelativeDate
 import com.animetail.desktop.ui.components.openUrlInBrowser
 import com.animetail.desktop.ui.components.pickFileAsync
-import eu.kanade.presentation.components.EntryDownloadAction
-import eu.kanade.presentation.components.EntryDownloadDropdownMenu
-import eu.kanade.presentation.theme.CoverBasedTheme
-import tachiyomi.presentation.core.components.TwoPanelBox
-import tachiyomi.presentation.core.components.material.ExtendedFloatingActionButton
-import tachiyomi.presentation.core.util.shouldExpandFAB
 import com.animetail.desktop.ui.theme.DISABLED_ALPHA
 import com.animetail.desktop.ui.theme.SECONDARY_ALPHA
+import eu.kanade.presentation.components.EntryDownloadAction
+import eu.kanade.presentation.components.EntryDownloadDropdownMenu
+import eu.kanade.presentation.entries.EntryScreenConstants
+import eu.kanade.presentation.entries.anime.DuplicateAnimeDialog
+import eu.kanade.presentation.entries.anime.EpisodeOptionsDialogScreen
+import eu.kanade.presentation.entries.anime.SeasonSettingsDialog
+import eu.kanade.presentation.entries.anime.components.AnimeCover
+import eu.kanade.presentation.entries.anime.components.AnimeInfoHeader
+import eu.kanade.presentation.entries.anime.components.AnimeNotesSection
+import eu.kanade.presentation.entries.anime.components.AnimeSeasonListItem
+import eu.kanade.presentation.entries.anime.components.CastRow
+import eu.kanade.presentation.entries.anime.components.CoverBackgroundDialog
+import eu.kanade.presentation.entries.anime.components.EpisodeRow
+import eu.kanade.presentation.entries.anime.components.RelatedAnimeRows
+import eu.kanade.presentation.entries.anime.components.RelatedAnimesRow
+import eu.kanade.presentation.entries.components.CustomDownloadAmountDialog
+import eu.kanade.presentation.entries.components.DateOverrideDialog
+import eu.kanade.presentation.entries.components.DetailActionButton
+import eu.kanade.presentation.entries.components.EntryBottomActionMenu
+import eu.kanade.presentation.entries.components.EntryDotSeparator
+import eu.kanade.presentation.entries.components.EntryToolbar
+import eu.kanade.presentation.entries.components.MissingItemGapRow
+import eu.kanade.presentation.entries.components.SetIntervalDialog
+import eu.kanade.presentation.entries.manga.ChapterSettingsDialog
+import eu.kanade.presentation.entries.manga.DuplicateMangaDialog
+import eu.kanade.presentation.entries.manga.MangaNotesDialog
+import eu.kanade.presentation.entries.manga.components.ChapterRow
+import eu.kanade.presentation.entries.manga.components.MangaCoverDialog
+import eu.kanade.presentation.entries.manga.components.MangaInfoHeader
+import eu.kanade.presentation.entries.manga.components.MangaNotesSection
+import eu.kanade.presentation.entries.manga.components.MarkdownRender
+import eu.kanade.presentation.entries.manga.components.RelatedMangasRow
+import eu.kanade.presentation.entries.manga.components.ScanlatorFilterDialog
+import eu.kanade.presentation.entries.manga.components.stripEmbeddedDescriptionImages
+import eu.kanade.presentation.theme.CoverBasedTheme
+import eu.kanade.tachiyomi.ui.browse.anime.extension.details.AnimeSourcePreferencesScreen
+import eu.kanade.tachiyomi.ui.browse.anime.extension.details.HosterPriorityEditorDialog
+import eu.kanade.tachiyomi.ui.entries.anime.EditInfoDialog
+import eu.kanade.tachiyomi.ui.entries.anime.RelatedAnimesScreen
+import eu.kanade.tachiyomi.ui.entries.anime.track.MultiTrackerDialog
+import eu.kanade.tachiyomi.util.chapter.filterDownloadedChapters
+import eu.kanade.tachiyomi.util.chapter.getNextUnread
+import eu.kanade.tachiyomi.util.episode.filterDownloadedEpisodes
+import eu.kanade.tachiyomi.util.episode.getNextUnseen
+import eu.kanade.tachiyomi.util.episode.getUnseenInWatchOrder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.Brush
+import mihon.icons.materialsymbols.rounded.CalendarMonth
+import mihon.icons.materialsymbols.rounded.Schedule
+import mihon.icons.materialsymbols.rounded.Share
+import mihon.icons.materialsymbols.rounded.Warning
+import mihon.icons.materialsymbols.roundedfilled.Favorite
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
+import tachiyomi.presentation.core.components.TwoPanelBox
+import tachiyomi.presentation.core.components.material.ExtendedFloatingActionButton
+import tachiyomi.presentation.core.util.shouldExpandFAB
+import uy.kohesive.injekt.api.get
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
 import java.io.File
@@ -201,42 +251,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.floor
-import uy.kohesive.injekt.api.get
-import eu.kanade.presentation.entries.EntryScreenConstants
-import eu.kanade.presentation.entries.anime.DuplicateAnimeDialog
-import eu.kanade.presentation.entries.anime.EpisodeOptionsDialogScreen
-import eu.kanade.presentation.entries.anime.SeasonSettingsDialog
-import eu.kanade.presentation.entries.anime.components.AnimeNotesSection
-import eu.kanade.presentation.entries.anime.components.CastRow
-import eu.kanade.presentation.entries.anime.components.RelatedAnimesRow
-import eu.kanade.presentation.entries.components.EntryDotSeparator
-import eu.kanade.presentation.entries.anime.*
-import eu.kanade.presentation.entries.anime.components.*
-import eu.kanade.presentation.entries.manga.components.*
-import eu.kanade.presentation.entries.components.*
-import eu.kanade.presentation.entries.manga.ChapterSettingsDialog
-import eu.kanade.presentation.entries.manga.DuplicateMangaDialog
-import eu.kanade.presentation.entries.manga.MangaNotesDialog
-import eu.kanade.presentation.entries.manga.components.MangaCoverDialog
-import eu.kanade.presentation.entries.manga.components.MangaNotesSection
-import eu.kanade.presentation.entries.manga.components.RelatedMangasRow
-import eu.kanade.presentation.entries.manga.components.ScanlatorFilterDialog
-import eu.kanade.tachiyomi.ui.entries.anime.*
-import eu.kanade.tachiyomi.ui.entries.anime.track.*
-import eu.kanade.tachiyomi.ui.browse.anime.extension.details.*
-import eu.kanade.tachiyomi.util.chapter.filterDownloadedChapters
-import eu.kanade.tachiyomi.util.chapter.getNextUnread
-import eu.kanade.tachiyomi.util.episode.filterDownloadedEpisodes
-import eu.kanade.tachiyomi.util.episode.getNextUnseen
-import eu.kanade.tachiyomi.util.episode.getUnseenInWatchOrder
-import mihon.icons.materialsymbols.MaterialSymbols
-import mihon.icons.materialsymbols.rounded.Brush
-import mihon.icons.materialsymbols.rounded.CalendarMonth
-import mihon.icons.materialsymbols.roundedfilled.Favorite
-import mihon.icons.materialsymbols.rounded.Schedule
-import mihon.icons.materialsymbols.rounded.Share
-import mihon.icons.materialsymbols.rounded.Warning
-
 
 enum class DetailSortMode {
     SOURCE,
@@ -245,12 +259,10 @@ enum class DetailSortMode {
     ALPHABET,
 }
 
-
 enum class DetailDisplayMode {
     TITLE,
     NUMBER,
 }
-
 
 enum class DetailTriState {
     OFF,
@@ -265,13 +277,11 @@ enum class DetailTriState {
     }
 }
 
-
 fun matchesDetailTriState(state: DetailTriState, value: Boolean): Boolean = when (state) {
     DetailTriState.OFF -> true
     DetailTriState.INCLUDE -> value
     DetailTriState.EXCLUDE -> !value
 }
-
 
 sealed interface DetailEpisodeListItem {
     val key: String
@@ -283,7 +293,6 @@ sealed interface DetailEpisodeListItem {
     data class MissingGap(override val key: String, val count: Int) : DetailEpisodeListItem
 }
 
-
 sealed interface DetailChapterListItem {
     val key: String
 
@@ -294,14 +303,12 @@ sealed interface DetailChapterListItem {
     data class MissingGap(override val key: String, val count: Int) : DetailChapterListItem
 }
 
-
 fun calculateItemGap(firstNumber: Double, secondNumber: Double): Int {
     if (firstNumber < 0.0 || secondNumber < 0.0) return 0
     val higher = maxOf(firstNumber, secondNumber)
     val lower = minOf(firstNumber, secondNumber)
     return (floor(higher).toInt() - floor(lower).toInt() - 1).coerceAtLeast(0)
 }
-
 
 fun parseDetailPrefs(
     entryId: Long,
@@ -324,14 +331,11 @@ fun parseDetailPrefs(
     )
 }
 
-
 fun parseDefaultSortMode(name: String): DetailSortMode =
     runCatching { DetailSortMode.valueOf(name) }.getOrDefault(DetailSortMode.SOURCE)
 
-
 fun parseDefaultDisplayMode(name: String): DetailDisplayMode =
     runCatching { DetailDisplayMode.valueOf(name) }.getOrDefault(DetailDisplayMode.TITLE)
-
 
 fun detailLocalizedStatus(status: Int, strings: DesktopStrings): String = when (status) {
     MediaStatus.ONGOING -> strings.getOrDefault("ongoing", "Ongoing")
@@ -344,13 +348,11 @@ fun detailLocalizedStatus(status: Int, strings: DesktopStrings): String = when (
     else -> strings.getOrDefault("unknown", "Unknown")
 }
 
-
 fun copyToClipboard(text: String) {
     runCatching {
         Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(text), null)
     }
 }
-
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -373,7 +375,13 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
         if (entry.mediaType == MediaType.MANGA) appState.sqlDelight.getChapterItems(entry.id) else emptyList()
     }
     val seasons = remember(dbVersion, entry.id) {
-        if (entry.mediaType == MediaType.ANIME) appState.sqlDelight.getSeasons(entry.id, appState.extrasStore) else emptyList()
+        if (entry.mediaType ==
+            MediaType.ANIME
+        ) {
+            appState.sqlDelight.getSeasons(entry.id, appState.extrasStore)
+        } else {
+            emptyList()
+        }
     }
     val tracks = remember(dbVersion, entry.id) {
         appState.sqlDelight.getTracksByEntryId(entry.mediaType, entry.id)
@@ -537,12 +545,17 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
         } else {
             emptyList()
         }
-        castList = (fromSource + fromTmdb).distinctBy { "${it.name.lowercase(Locale.ROOT)}_${it.character.lowercase(Locale.ROOT)}" }
+        castList =
+            (fromSource + fromTmdb).distinctBy {
+                "${it.name.lowercase(Locale.ROOT)}_${it.character.lowercase(Locale.ROOT)}"
+            }
     }
 
     LaunchedEffect(entry.id, entry.effectiveTitle, settings.sourceRelatedAnimes, settings.sourceRelations) {
         if (settings.sourceRelatedAnimes || settings.sourceRelations) {
-            val fromSource = runCatching { appState.extensionManager.fetchSourceRelated(entry) }.getOrDefault(emptyList())
+            val fromSource = runCatching {
+                appState.extensionManager.fetchSourceRelated(entry)
+            }.getOrDefault(emptyList())
             val fromAniList = appState.aniListService.fetchRelations(entry.effectiveTitle, entry.mediaType)
             relatedList = (fromSource + fromAniList).distinctBy { it.title.lowercase(Locale.ROOT) }
         } else {
@@ -1089,85 +1102,85 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
                                 )
                             }
                             val infoMetadata: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {
-                                    Text(
-                                        text = entry.effectiveTitle,
-                                        style = MaterialTheme.typography.titleLarge,
-                                        color = MaterialTheme.colorScheme.onBackground,
-                                    )
-                                    if (!entry.effectiveAuthor.isNullOrBlank()) {
-                                        Spacer(Modifier.height(4.dp))
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                        ) {
-                                            Icon(
-                                                Icons.Outlined.PersonOutline,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.onSurface
-                                                    .copy(alpha = SECONDARY_ALPHA),
-                                                modifier = Modifier.size(16.dp),
-                                            )
-                                            Text(
-                                                text = entry.effectiveAuthor.orEmpty(),
-                                                style = MaterialTheme.typography.titleSmall,
-                                                color = MaterialTheme.colorScheme.onSurface
-                                                    .copy(alpha = SECONDARY_ALPHA),
-                                            )
-                                        }
-                                    }
-                                    if (!entry.effectiveArtist.isNullOrBlank() &&
-                                        entry.effectiveArtist != entry.effectiveAuthor
-                                    ) {
-                                        Spacer(Modifier.height(2.dp))
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                        ) {
-                                            Icon(
-                                                MaterialSymbols.Rounded.Brush,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.onSurface
-                                                    .copy(alpha = SECONDARY_ALPHA),
-                                                modifier = Modifier.size(16.dp),
-                                            )
-                                            Text(
-                                                text = entry.effectiveArtist.orEmpty(),
-                                                style = MaterialTheme.typography.titleSmall,
-                                                color = MaterialTheme.colorScheme.onSurface
-                                                    .copy(alpha = SECONDARY_ALPHA),
-                                            )
-                                        }
-                                    }
+                                Text(
+                                    text = entry.effectiveTitle,
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                )
+                                if (!entry.effectiveAuthor.isNullOrBlank()) {
                                     Spacer(Modifier.height(4.dp))
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
                                         Icon(
-                                            imageVector = if (entry.status == MediaStatus.COMPLETED) {
-                                                Icons.Default.DoneAll
-                                            } else {
-                                                MaterialSymbols.Rounded.Schedule
-                                            },
+                                            Icons.Outlined.PersonOutline,
                                             contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = SECONDARY_ALPHA),
-                                            modifier = Modifier.padding(end = 4.dp).size(16.dp),
+                                            tint = MaterialTheme.colorScheme.onSurface
+                                                .copy(alpha = SECONDARY_ALPHA),
+                                            modifier = Modifier.size(16.dp),
                                         )
                                         Text(
-                                            text = detailLocalizedStatus(entry.status, strings),
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = SECONDARY_ALPHA),
-                                        )
-                                        DotSeparatorText(
-                                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = SECONDARY_ALPHA),
-                                        )
-                                        Text(
-                                            text = appState.extensionManager.getSourceName(
-                                                entry.mediaType,
-                                                entry.sourceId,
-                                            ),
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = SECONDARY_ALPHA),
+                                            text = entry.effectiveAuthor.orEmpty(),
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                                .copy(alpha = SECONDARY_ALPHA),
                                         )
                                     }
                                 }
+                                if (!entry.effectiveArtist.isNullOrBlank() &&
+                                    entry.effectiveArtist != entry.effectiveAuthor
+                                ) {
+                                    Spacer(Modifier.height(2.dp))
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Icon(
+                                            MaterialSymbols.Rounded.Brush,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurface
+                                                .copy(alpha = SECONDARY_ALPHA),
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Text(
+                                            text = entry.effectiveArtist.orEmpty(),
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                                .copy(alpha = SECONDARY_ALPHA),
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.height(4.dp))
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = if (entry.status == MediaStatus.COMPLETED) {
+                                            Icons.Default.DoneAll
+                                        } else {
+                                            MaterialSymbols.Rounded.Schedule
+                                        },
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurface.copy(alpha = SECONDARY_ALPHA),
+                                        modifier = Modifier.padding(end = 4.dp).size(16.dp),
+                                    )
+                                    Text(
+                                        text = detailLocalizedStatus(entry.status, strings),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = SECONDARY_ALPHA),
+                                    )
+                                    DotSeparatorText(
+                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = SECONDARY_ALPHA),
+                                    )
+                                    Text(
+                                        text = appState.extensionManager.getSourceName(
+                                            entry.mediaType,
+                                            entry.sourceId,
+                                        ),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = SECONDARY_ALPHA),
+                                    )
+                                }
+                            }
                             if (entry.mediaType == MediaType.MANGA) {
                                 eu.kanade.presentation.entries.manga.components.MangaInfoHeader(
                                     topAlignCover = settings.topAlignCover,
@@ -1192,7 +1205,10 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
                                         emptyList()
                                     } else {
                                         val raw = entry.effectiveDescription.orEmpty()
-                                        val htmlImgs = Regex("""<img[^>]*src=["']([^"']+)["'][^>]*>""", RegexOption.IGNORE_CASE)
+                                        val htmlImgs = Regex(
+                                            """<img[^>]*src=["']([^"']+)["'][^>]*>""",
+                                            RegexOption.IGNORE_CASE,
+                                        )
                                             .findAll(raw).map { it.groupValues[1] }.toList()
                                         val mdImgs = Regex("""!\[[^\]]*]\(([^)\s]+)[^)]*\)""")
                                             .findAll(raw).map { it.groupValues[1] }.toList()
@@ -1304,7 +1320,9 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
                                                     }
 
                                                     defaultCatId == -1L &&
-                                                        appState.sqlDelight.getCategories(entry.mediaType).isNotEmpty() -> {
+                                                        appState.sqlDelight.getCategories(
+                                                            entry.mediaType,
+                                                        ).isNotEmpty() -> {
                                                         showCategoriesDialog = true
                                                     }
 
@@ -1337,7 +1355,9 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
                                     icon = Icons.Default.HourglassEmpty,
                                     label = when (nextUpdateDays) {
                                         null -> stringRes("not_applicable", "N/A")
+
                                         0 -> stringRes("manga_interval_expected_update_soon", "Soon")
+
                                         else -> com.animetail.desktop.i18n.pluralRes(
                                             "day",
                                             nextUpdateDays,
@@ -1486,7 +1506,9 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
                                     lastSeen = s.lastReadAt,
                                 )
                             }
-                            val sorted = paired.sortedWith { a, b -> comparator.compare(a.second, b.second) }.map { it.first }
+                            val sorted = paired.sortedWith { a, b ->
+                                comparator.compare(a.second, b.second)
+                            }.map { it.first }
                             if (seasonSortAsc) sorted else sorted.reversed()
                         }
                     item {
@@ -1528,7 +1550,8 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
                                                     thumbnailUrl = season.thumbnailUrl,
                                                 ),
                                                 totalCount = season.totalCount.toLong(),
-                                                seenCount = (season.totalCount - season.unreadOrUnseenCount).coerceAtLeast(0).toLong(),
+                                                seenCount = (season.totalCount - season.unreadOrUnseenCount)
+                                                    .coerceAtLeast(0).toLong(),
                                                 bookmarkCount = if (season.hasBookmarked) 1L else 0L,
                                                 fillermarkCount = 0L,
                                                 latestUpload = season.latestItemDate,
@@ -1698,12 +1721,15 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
                     ) {
                         item(key = "airing_time_item") {
                             var remainingMs by remember(airingInfo.nextAiringTime) {
-                                mutableStateOf((airingInfo.nextAiringTime - System.currentTimeMillis()).coerceAtLeast(0L))
+                                mutableStateOf(
+                                    (airingInfo.nextAiringTime - System.currentTimeMillis()).coerceAtLeast(0L),
+                                )
                             }
                             LaunchedEffect(airingInfo.nextAiringTime) {
                                 while (remainingMs > 0L) {
                                     kotlinx.coroutines.delay(1000L)
-                                    remainingMs = (airingInfo.nextAiringTime - System.currentTimeMillis()).coerceAtLeast(0L)
+                                    remainingMs =
+                                        (airingInfo.nextAiringTime - System.currentTimeMillis()).coerceAtLeast(0L)
                                 }
                             }
                             if (remainingMs > 0L) {
@@ -1803,8 +1829,11 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
                                                 streamUrl.endsWith(".m3u8", ignoreCase = true) -> {
                                                     "application/vnd.apple.mpegurl"
                                                 }
+
                                                 streamUrl.endsWith(".mkv", ignoreCase = true) -> "video/x-matroska"
+
                                                 streamUrl.endsWith(".webm", ignoreCase = true) -> "video/webm"
+
                                                 else -> "video/mp4"
                                             }
                                             CastSessionManager.enqueue(
@@ -1857,7 +1886,9 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
                                     onToggleSeen = {
                                         val nextSeen = !ep.seen
                                         appState.sqlDelight.updateEpisodeById(ep.id, seen = nextSeen)
-                                        if (nextSeen && settings.markDuplicateSeenEpisodeSeen && ep.episodeNumber >= 0.0) {
+                                        if (nextSeen && settings.markDuplicateSeenEpisodeSeen &&
+                                            ep.episodeNumber >= 0.0
+                                        ) {
                                             episodes.filter { it.id != ep.id && it.episodeNumber == ep.episodeNumber }
                                                 .forEach { appState.sqlDelight.updateEpisodeById(it.id, seen = true) }
                                         }
@@ -1880,8 +1911,12 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
                                         )
                                         appState.showMessage("$label (${targets.size})")
                                     },
-                                    onToggleBookmark = { appState.sqlDelight.updateEpisodeById(ep.id, bookmark = !ep.bookmark) },
-                                    onToggleFiller = { appState.sqlDelight.updateEpisodeById(ep.id, fillermark = !ep.fillermark) },
+                                    onToggleBookmark = {
+                                        appState.sqlDelight.updateEpisodeById(ep.id, bookmark = !ep.bookmark)
+                                    },
+                                    onToggleFiller = {
+                                        appState.sqlDelight.updateEpisodeById(ep.id, fillermark = !ep.fillermark)
+                                    },
                                     onDownloadAction = {
                                         if (isDownloaded) {
                                             appState.downloadManager.deleteEpisodeDownload(entry, ep)
@@ -1946,7 +1981,9 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
                                     onToggleRead = {
                                         val nextRead = !ch.read
                                         appState.sqlDelight.updateChapterById(ch.id, read = nextRead)
-                                        if (nextRead && settings.markDuplicateReadChapterRead && ch.chapterNumber >= 0.0) {
+                                        if (nextRead && settings.markDuplicateReadChapterRead &&
+                                            ch.chapterNumber >= 0.0
+                                        ) {
                                             chapters.filter { it.id != ch.id && it.chapterNumber == ch.chapterNumber }
                                                 .forEach { appState.sqlDelight.updateChapterById(it.id, read = true) }
                                         }
@@ -1967,7 +2004,9 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
                                         )
                                         appState.showMessage("$label (${targets.size})")
                                     },
-                                    onToggleBookmark = { appState.sqlDelight.updateChapterById(ch.id, bookmark = !ch.bookmark) },
+                                    onToggleBookmark = {
+                                        appState.sqlDelight.updateChapterById(ch.id, bookmark = !ch.bookmark)
+                                    },
                                     onDownloadAction = {
                                         if (isDownloaded) {
                                             appState.downloadManager.deleteChapterDownload(entry, ch)
@@ -2088,186 +2127,192 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
                 },
                 modifier = Modifier.align(Alignment.BottomCenter),
             ) {
-                        IconButton(
-                            onClick = {
-                                if (entry.mediaType == MediaType.ANIME) {
-                                    val targets = episodes.filter { it.id in selectedIds }
-                                    val mark = targets.any { !it.bookmark }
-                                    targets.forEach { appState.sqlDelight.updateEpisodeById(it.id, bookmark = mark) }
-                                } else {
-                                    val targets = chapters.filter { it.id in selectedIds }
-                                    val mark = targets.any { !it.bookmark }
-                                    targets.forEach { appState.sqlDelight.updateChapterById(it.id, bookmark = mark) }
-                                }
-                            },
-                            enabled = selectedIds.isNotEmpty(),
-                        ) {
-                            Icon(
-                                Icons.Default.Bookmark,
-                                contentDescription = stringRes("action_filter_bookmarked", "Bookmark"),
-                            )
-                        }
+                IconButton(
+                    onClick = {
                         if (entry.mediaType == MediaType.ANIME) {
-                            IconButton(
-                                onClick = {
-                                    val targets = episodes.filter { it.id in selectedIds }
-                                    val mark = targets.any { !it.fillermark }
-                                    targets.forEach { appState.sqlDelight.updateEpisodeById(it.id, fillermark = mark) }
-                                },
-                                enabled = selectedIds.isNotEmpty(),
-                            ) {
-                                Icon(MaterialSymbols.Rounded.Warning, contentDescription = stringRes("filler", "Filler"))
-                            }
+                            val targets = episodes.filter { it.id in selectedIds }
+                            val mark = targets.any { !it.bookmark }
+                            targets.forEach { appState.sqlDelight.updateEpisodeById(it.id, bookmark = mark) }
+                        } else {
+                            val targets = chapters.filter { it.id in selectedIds }
+                            val mark = targets.any { !it.bookmark }
+                            targets.forEach { appState.sqlDelight.updateChapterById(it.id, bookmark = mark) }
                         }
-                        IconButton(
-                            onClick = {
-                                if (entry.mediaType == MediaType.ANIME) {
-                                    val targets = episodes.filter { it.id in selectedIds }
-                                    val mark = targets.any { !it.seen }
-                                    targets.forEach { appState.sqlDelight.updateEpisodeById(it.id, seen = mark) }
-                                } else {
-                                    val targets = chapters.filter { it.id in selectedIds }
-                                    val mark = targets.any { !it.read }
-                                    targets.forEach { appState.sqlDelight.updateChapterById(it.id, read = mark) }
-                                }
-                            },
-                            enabled = selectedIds.isNotEmpty(),
-                        ) {
-                            Icon(
-                                Icons.Default.CheckCircle,
-                                contentDescription = if (entry.mediaType == MediaType.ANIME) {
-                                    stringRes("action_mark_as_seen", "Mark as watched")
-                                } else {
-                                    stringRes("action_mark_as_read", "Mark as read")
-                                },
-                            )
-                        }
-                        IconButton(
-                            onClick = {
-                                if (entry.mediaType == MediaType.ANIME) {
-                                    val maxNum = episodes.filter { it.id in selectedIds }
-                                        .maxOfOrNull { it.episodeNumber } ?: return@IconButton
-                                    episodes.filter { it.episodeNumber <= maxNum }
-                                        .forEach { appState.sqlDelight.updateEpisodeById(it.id, seen = true) }
-                                } else {
-                                    val maxNum = chapters.filter { it.id in selectedIds }
-                                        .maxOfOrNull { it.chapterNumber } ?: return@IconButton
-                                    chapters.filter { it.chapterNumber <= maxNum }
-                                        .forEach { appState.sqlDelight.updateChapterById(it.id, read = true) }
-                                }
-                                appState.showMessage(strings.getOrDefault("action_ok", "Done"))
-                            },
-                            enabled = selectedIds.isNotEmpty(),
-                        ) {
-                            Icon(
-                                Icons.Default.DoneAll,
-                                contentDescription = if (entry.mediaType == MediaType.ANIME) {
-                                    tr("desktop_mark_previous_seen")
-                                } else {
-                                    tr("desktop_mark_previous_read")
-                                },
-                            )
-                        }
+                    },
+                    enabled = selectedIds.isNotEmpty(),
+                ) {
+                    Icon(
+                        Icons.Default.Bookmark,
+                        contentDescription = stringRes("action_filter_bookmarked", "Bookmark"),
+                    )
+                }
+                if (entry.mediaType == MediaType.ANIME) {
+                    IconButton(
+                        onClick = {
+                            val targets = episodes.filter { it.id in selectedIds }
+                            val mark = targets.any { !it.fillermark }
+                            targets.forEach { appState.sqlDelight.updateEpisodeById(it.id, fillermark = mark) }
+                        },
+                        enabled = selectedIds.isNotEmpty(),
+                    ) {
+                        Icon(
+                            MaterialSymbols.Rounded.Warning,
+                            contentDescription = stringRes("filler", "Filler"),
+                        )
+                    }
+                }
+                IconButton(
+                    onClick = {
                         if (entry.mediaType == MediaType.ANIME) {
-                            IconButton(
-                                onClick = {
-                                    val targets = episodes.filter { it.id in selectedIds }
-                                        .sortedBy { it.episodeNumber }
-                                    scope.launch {
-                                        val queueItems = targets.mapNotNull { ep ->
-                                            val localFile = appState.downloadManager.getDownloadedEpisodeFile(entry, ep)
-                                            val streamUrl = localFile?.absolutePath ?: runCatching {
-                                                appState.extensionManager.fetchVideos(entry, ep).firstOrNull()?.videoUrl
-                                            }.getOrNull()
-                                            if (streamUrl.isNullOrBlank()) {
-                                                null
-                                            } else {
-                                                val mime = when {
-                                                    streamUrl.endsWith(".m3u8", ignoreCase = true) -> {
-                                                        "application/vnd.apple.mpegurl"
-                                                    }
-                                                    streamUrl.endsWith(".mkv", ignoreCase = true) -> "video/x-matroska"
-                                                    streamUrl.endsWith(".webm", ignoreCase = true) -> "video/webm"
-                                                    else -> "video/mp4"
-                                                }
-                                                CastQueueItem(
-                                                    id = "${entry.id}_${ep.id}",
-                                                    title = "${entry.effectiveTitle} — ${ep.name}",
-                                                    subtitle = ep.name,
-                                                    streamUrl = streamUrl,
-                                                    mimeType = mime,
-                                                    episodeId = ep.id,
-                                                    entryId = entry.id,
-                                                    durationSeconds = ep.totalSeconds / 1000.0,
-                                                    coverUrl = entry.effectiveCoverUrl,
-                                                )
+                            val targets = episodes.filter { it.id in selectedIds }
+                            val mark = targets.any { !it.seen }
+                            targets.forEach { appState.sqlDelight.updateEpisodeById(it.id, seen = mark) }
+                        } else {
+                            val targets = chapters.filter { it.id in selectedIds }
+                            val mark = targets.any { !it.read }
+                            targets.forEach { appState.sqlDelight.updateChapterById(it.id, read = mark) }
+                        }
+                    },
+                    enabled = selectedIds.isNotEmpty(),
+                ) {
+                    Icon(
+                        Icons.Default.CheckCircle,
+                        contentDescription = if (entry.mediaType == MediaType.ANIME) {
+                            stringRes("action_mark_as_seen", "Mark as watched")
+                        } else {
+                            stringRes("action_mark_as_read", "Mark as read")
+                        },
+                    )
+                }
+                IconButton(
+                    onClick = {
+                        if (entry.mediaType == MediaType.ANIME) {
+                            val maxNum = episodes.filter { it.id in selectedIds }
+                                .maxOfOrNull { it.episodeNumber } ?: return@IconButton
+                            episodes.filter { it.episodeNumber <= maxNum }
+                                .forEach { appState.sqlDelight.updateEpisodeById(it.id, seen = true) }
+                        } else {
+                            val maxNum = chapters.filter { it.id in selectedIds }
+                                .maxOfOrNull { it.chapterNumber } ?: return@IconButton
+                            chapters.filter { it.chapterNumber <= maxNum }
+                                .forEach { appState.sqlDelight.updateChapterById(it.id, read = true) }
+                        }
+                        appState.showMessage(strings.getOrDefault("action_ok", "Done"))
+                    },
+                    enabled = selectedIds.isNotEmpty(),
+                ) {
+                    Icon(
+                        Icons.Default.DoneAll,
+                        contentDescription = if (entry.mediaType == MediaType.ANIME) {
+                            tr("desktop_mark_previous_seen")
+                        } else {
+                            tr("desktop_mark_previous_read")
+                        },
+                    )
+                }
+                if (entry.mediaType == MediaType.ANIME) {
+                    IconButton(
+                        onClick = {
+                            val targets = episodes.filter { it.id in selectedIds }
+                                .sortedBy { it.episodeNumber }
+                            scope.launch {
+                                val queueItems = targets.mapNotNull { ep ->
+                                    val localFile = appState.downloadManager.getDownloadedEpisodeFile(entry, ep)
+                                    val streamUrl = localFile?.absolutePath ?: runCatching {
+                                        appState.extensionManager.fetchVideos(entry, ep).firstOrNull()?.videoUrl
+                                    }.getOrNull()
+                                    if (streamUrl.isNullOrBlank()) {
+                                        null
+                                    } else {
+                                        val mime = when {
+                                            streamUrl.endsWith(".m3u8", ignoreCase = true) -> {
+                                                "application/vnd.apple.mpegurl"
                                             }
+
+                                            streamUrl.endsWith(".mkv", ignoreCase = true) -> "video/x-matroska"
+
+                                            streamUrl.endsWith(".webm", ignoreCase = true) -> "video/webm"
+
+                                            else -> "video/mp4"
                                         }
-                                        if (queueItems.isNotEmpty()) {
-                                            appState.animeCastController.enqueue(queueItems, replace = true)
-                                            showCastDialog = true
-                                        } else {
-                                            appState.showMessage(
-                                                strings.getOrDefault("no_results_found", "No results found"),
-                                            )
-                                        }
+                                        CastQueueItem(
+                                            id = "${entry.id}_${ep.id}",
+                                            title = "${entry.effectiveTitle} — ${ep.name}",
+                                            subtitle = ep.name,
+                                            streamUrl = streamUrl,
+                                            mimeType = mime,
+                                            episodeId = ep.id,
+                                            entryId = entry.id,
+                                            durationSeconds = ep.totalSeconds / 1000.0,
+                                            coverUrl = entry.effectiveCoverUrl,
+                                        )
                                     }
-                                },
-                                enabled = selectedIds.isNotEmpty(),
-                            ) {
-                                Icon(
-                                    Icons.Default.Cast,
-                                    contentDescription = stringRes("cast_sheet_title", "Cast to a device"),
-                                )
+                                }
+                                if (queueItems.isNotEmpty()) {
+                                    appState.animeCastController.enqueue(queueItems, replace = true)
+                                    showCastDialog = true
+                                } else {
+                                    appState.showMessage(
+                                        strings.getOrDefault("no_results_found", "No results found"),
+                                    )
+                                }
                             }
+                        },
+                        enabled = selectedIds.isNotEmpty(),
+                    ) {
+                        Icon(
+                            Icons.Default.Cast,
+                            contentDescription = stringRes("cast_sheet_title", "Cast to a device"),
+                        )
+                    }
+                }
+                IconButton(
+                    onClick = {
+                        if (entry.mediaType == MediaType.ANIME) {
+                            val targets = episodes.filter { it.id in selectedIds }
+                            appState.downloadManager.enqueueEpisodes(entry, targets)
+                        } else {
+                            val targets = chapters.filter { it.id in selectedIds }
+                            appState.downloadManager.enqueueChapters(entry, targets)
                         }
-                        IconButton(
-                            onClick = {
-                                if (entry.mediaType == MediaType.ANIME) {
-                                    val targets = episodes.filter { it.id in selectedIds }
-                                    appState.downloadManager.enqueueEpisodes(entry, targets)
-                                } else {
-                                    val targets = chapters.filter { it.id in selectedIds }
-                                    appState.downloadManager.enqueueChapters(entry, targets)
-                                }
-                                appState.showMessage(
-                                    strings.getOrDefault("download_summary_queued", "%d queued", selectedIds.size),
-                                )
-                            },
-                            enabled = selectedIds.isNotEmpty(),
-                        ) {
-                            Icon(Icons.Default.Download, contentDescription = stringRes("action_download", "Download"))
+                        appState.showMessage(
+                            strings.getOrDefault("download_summary_queued", "%d queued", selectedIds.size),
+                        )
+                    },
+                    enabled = selectedIds.isNotEmpty(),
+                ) {
+                    Icon(Icons.Default.Download, contentDescription = stringRes("action_download", "Download"))
+                }
+                IconButton(
+                    onClick = {
+                        if (entry.mediaType == MediaType.ANIME) {
+                            episodes.filter { it.id in selectedIds }
+                                .forEach { appState.downloadManager.deleteEpisodeDownload(entry, it) }
+                        } else {
+                            chapters.filter { it.id in selectedIds }
+                                .forEach { appState.downloadManager.deleteChapterDownload(entry, it) }
                         }
-                        IconButton(
-                            onClick = {
-                                if (entry.mediaType == MediaType.ANIME) {
-                                    episodes.filter { it.id in selectedIds }
-                                        .forEach { appState.downloadManager.deleteEpisodeDownload(entry, it) }
-                                } else {
-                                    chapters.filter { it.id in selectedIds }
-                                        .forEach { appState.downloadManager.deleteChapterDownload(entry, it) }
-                                }
-                                appState.showMessage(strings.getOrDefault("action_delete", "Deleted"))
-                            },
-                            enabled = selectedIds.isNotEmpty(),
-                        ) {
-                            Icon(Icons.Default.Delete, contentDescription = stringRes("action_delete", "Delete"))
-                        }
-                        IconButton(
-                            onClick = { showDateOverrideDialog = true },
-                            enabled = selectedIds.isNotEmpty(),
-                        ) {
-                            Icon(
-                                MaterialSymbols.Rounded.CalendarMonth,
-                                contentDescription = tr("desktop_change_date"),
-                            )
-                        }
-                        TextButton(
-                            onClick = {
-                                selectMode = false
-                                selectedIds = emptySet()
-                            },
-                        ) { Text(stringRes("action_close", "Close")) }
+                        appState.showMessage(strings.getOrDefault("action_delete", "Deleted"))
+                    },
+                    enabled = selectedIds.isNotEmpty(),
+                ) {
+                    Icon(Icons.Default.Delete, contentDescription = stringRes("action_delete", "Delete"))
+                }
+                IconButton(
+                    onClick = { showDateOverrideDialog = true },
+                    enabled = selectedIds.isNotEmpty(),
+                ) {
+                    Icon(
+                        MaterialSymbols.Rounded.CalendarMonth,
+                        contentDescription = tr("desktop_change_date"),
+                    )
+                }
+                TextButton(
+                    onClick = {
+                        selectMode = false
+                        selectedIds = emptySet()
+                    },
+                ) { Text(stringRes("action_close", "Close")) }
             }
         }
     }
@@ -2414,8 +2459,17 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            ItemCoverBook(url = rec.coverUrl, contentDescription = rec.title, modifier = Modifier.width(42.dp))
-                            Text(rec.title, style = MaterialTheme.typography.bodyMedium, maxLines = 2, modifier = Modifier.weight(1f))
+                            ItemCoverBook(
+                                url = rec.coverUrl,
+                                contentDescription = rec.title,
+                                modifier = Modifier.width(42.dp),
+                            )
+                            Text(
+                                rec.title,
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 2,
+                                modifier = Modifier.weight(1f),
+                            )
                         }
                     }
                 }

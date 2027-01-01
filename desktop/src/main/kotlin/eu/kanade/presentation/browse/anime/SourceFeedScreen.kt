@@ -128,8 +128,6 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.animetail.desktop.core.LibraryDisplayMode
 import com.animetail.desktop.data.FeedSavedSearchItem
-import eu.kanade.tachiyomi.ui.browse.anime.source.browse.SavedSearchItem
-import eu.kanade.tachiyomi.ui.browse.anime.source.feed.SourceFeedScreenModel
 import com.animetail.desktop.data.MediaEntry
 import com.animetail.desktop.data.MediaType
 import com.animetail.desktop.extensions.DesktopSourceDescriptor
@@ -159,10 +157,13 @@ import com.animetail.desktop.ui.components.pickFileAsync
 import com.animetail.desktop.ui.theme.DISABLED_ALPHA
 import com.animetail.desktop.ui.theme.SECONDARY_ALPHA
 import com.animetail.desktop.ui.theme.active
+import eu.kanade.presentation.browse.SOURCE_BADGE_COLORS
 import eu.kanade.tachiyomi.animesource.model.AnimeFilterList
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.source.model.FilterList
 import eu.kanade.tachiyomi.source.online.HttpSource
+import eu.kanade.tachiyomi.ui.browse.anime.source.browse.SavedSearchItem
+import eu.kanade.tachiyomi.ui.browse.anime.source.feed.SourceFeedScreenModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -183,10 +184,6 @@ import java.awt.datatransfer.StringSelection
 import java.io.File
 import java.util.Locale
 import kotlin.math.abs
-import eu.kanade.presentation.browse.*
-import eu.kanade.presentation.browse.anime.*
-import eu.kanade.presentation.browse.SOURCE_BADGE_COLORS
-
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -307,7 +304,6 @@ fun SourceFeedScreen(
         }
     }
 }
-
 
 @Composable
 fun SourceFeedCarouselSection(

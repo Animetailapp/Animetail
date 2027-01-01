@@ -151,7 +151,12 @@ import com.animetail.desktop.ui.components.openUrlInBrowser
 import com.animetail.desktop.ui.components.pickFileAsync
 import com.animetail.desktop.ui.theme.DISABLED_ALPHA
 import com.animetail.desktop.ui.theme.SECONDARY_ALPHA
-import tachiyomi.presentation.core.theme.active
+import eu.kanade.presentation.browse.manga.GlobalMangaSearchScreen
+import eu.kanade.presentation.browse.manga.MangaExtensionDetailsScreen
+import eu.kanade.presentation.browse.manga.MangaExtensionFilterScreen
+import eu.kanade.presentation.browse.manga.MangaExtensionsScreen
+import eu.kanade.presentation.browse.manga.MangaSourcesFilterScreen
+import eu.kanade.presentation.browse.manga.MangaSourcesScreen
 import eu.kanade.tachiyomi.animesource.model.AnimeFilterList
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.source.model.FilterList
@@ -167,7 +172,12 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.FilterList
+import mihon.icons.materialsymbols.rounded.MoreVert
+import mihon.icons.materialsymbols.rounded.Refresh
 import org.json.JSONObject
+import tachiyomi.presentation.core.theme.active
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import xyz.nulldev.ts.api.http.serializer.FilterSerializer
@@ -176,20 +186,6 @@ import java.awt.datatransfer.StringSelection
 import java.io.File
 import java.util.Locale
 import kotlin.math.abs
-import eu.kanade.presentation.browse.*
-import eu.kanade.presentation.browse.anime.*
-import eu.kanade.presentation.browse.manga.MangaExtensionDetailsScreen
-import eu.kanade.presentation.browse.manga.MangaExtensionFilterScreen
-import eu.kanade.presentation.browse.manga.MangaExtensionsScreen
-import eu.kanade.presentation.browse.manga.MangaSourcesFilterScreen
-import eu.kanade.presentation.browse.manga.GlobalMangaSearchScreen
-import eu.kanade.presentation.browse.manga.MangaSourcesScreen
-import mihon.icons.materialsymbols.MaterialSymbols
-import mihon.icons.materialsymbols.rounded.FilterList
-import mihon.icons.materialsymbols.rounded.MoreVert
-import mihon.icons.materialsymbols.rounded.Refresh
-
-
 
 val SOURCE_BADGE_COLORS = listOf(
     androidx.compose.ui.graphics.Color(0xFF1565C0),
@@ -260,7 +256,9 @@ fun BrowseScreen(
 
     Column(modifier = Modifier.fillMaxSize()) {
         val detailsTarget = activeExtDetails
-        if (detailsTarget != null && detailsTarget.first.mangaSources.isNotEmpty() && detailsTarget.first.animeSources.isEmpty()) {
+        if (detailsTarget != null && detailsTarget.first.mangaSources.isNotEmpty() &&
+            detailsTarget.first.animeSources.isEmpty()
+        ) {
             eu.kanade.tachiyomi.ui.browse.manga.extension.details.MangaExtensionDetailsScreen(
                 appState = appState,
                 ext = detailsTarget.first,
@@ -400,12 +398,18 @@ fun BrowseScreen(
                                     strokeWidth = 2.dp,
                                 )
                             } else {
-                                Icon(MaterialSymbols.Rounded.Refresh, contentDescription = stringRes("action_retry", "Refresh"))
+                                Icon(
+                                    MaterialSymbols.Rounded.Refresh,
+                                    contentDescription = stringRes("action_retry", "Refresh"),
+                                )
                             }
                         }
                         Box {
                             IconButton(onClick = { showExtMenu = true }) {
-                                Icon(MaterialSymbols.Rounded.MoreVert, contentDescription = stringRes("label_more", "More"))
+                                Icon(
+                                    MaterialSymbols.Rounded.MoreVert,
+                                    contentDescription = stringRes("label_more", "More"),
+                                )
                             }
                             DropdownMenu(
                                 expanded = showExtMenu,
@@ -485,9 +489,15 @@ fun BrowseScreen(
                                     text = {
                                         Text(
                                             if (settings.showNsfwExtensions) {
-                                                "${stringRes("ext_content_warning_nsfw", "18+")}: ${stringRes("off", "Off")}"
+                                                "${stringRes(
+                                                    "ext_content_warning_nsfw",
+                                                    "18+",
+                                                )}: ${stringRes("off", "Off")}"
                                             } else {
-                                                "${stringRes("ext_content_warning_nsfw", "18+")}: ${stringRes("pref_show_nsfw_source", "Show NSFW sources (18+)")}"
+                                                "${stringRes(
+                                                    "ext_content_warning_nsfw",
+                                                    "18+",
+                                                )}: ${stringRes("pref_show_nsfw_source", "Show NSFW sources (18+)")}"
                                             },
                                         )
                                     },

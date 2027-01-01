@@ -23,7 +23,7 @@ class MangaStorageViewModel(
             sqlDelight.getCategories(MediaType.MANGA).map { cat ->
                 Category(id = cat.id, name = cat.name, order = cat.order, flags = cat.flags, hidden = cat.hidden)
             }
-        _state.value = StorageScreenState.Success(
+        screenState = StorageScreenState.Success(
             selectedCategory = selectedCategory,
             items = itemsProvider(selectedCategory),
             categories = categories,

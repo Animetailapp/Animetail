@@ -42,7 +42,11 @@ fun CastQueueEntryRow(
     Surface(
         modifier = modifier.fillMaxWidth().clickable(onClick = onPlay),
         shape = MaterialTheme.shapes.small,
-        color = if (isCurrent) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+        color = if (isCurrent) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        },
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),

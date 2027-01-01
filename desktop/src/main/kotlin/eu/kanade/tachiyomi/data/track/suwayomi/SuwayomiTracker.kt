@@ -4,8 +4,15 @@ import com.animetail.desktop.core.SettingsStore
 import com.animetail.desktop.data.MediaType
 import com.animetail.desktop.data.TrackerIds
 import com.animetail.desktop.i18n.LocaleManager
+import com.animetail.desktop.track.AniListService
+import com.animetail.desktop.track.DesktopTracker
+import com.animetail.desktop.track.MyAnimeListService
+import com.animetail.desktop.track.TmdbService
+import com.animetail.desktop.track.TrackerSearchResult
+import com.animetail.desktop.track.UnifiedTrackerManager
 import eu.kanade.tachiyomi.animesource.model.ChapterType
 import eu.kanade.tachiyomi.animesource.model.TimeStamp
+import eu.kanade.tachiyomi.data.track.BaseTracker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Credentials
@@ -20,15 +27,6 @@ import org.json.JSONObject
 import java.net.URLEncoder
 import java.util.Base64
 import kotlin.math.floor
-
-import com.animetail.desktop.track.AniListService
-import com.animetail.desktop.track.DesktopTracker
-import com.animetail.desktop.track.MyAnimeListService
-import com.animetail.desktop.track.TmdbService
-import com.animetail.desktop.track.TrackerSearchResult
-import com.animetail.desktop.track.UnifiedTrackerManager
-
-import eu.kanade.tachiyomi.data.track.BaseTracker
 
 class SuwayomiTracker(
     client: OkHttpClient,

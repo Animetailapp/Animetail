@@ -33,7 +33,11 @@ fun QualitySheetRow(
     isDownloaded: Boolean = false,
 ) {
     Surface(
-        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+        color = if (selected) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainer
+        },
         shape = RoundedCornerShape(10.dp),
         modifier = modifier.fillMaxWidth().clickable(onClick = onClick),
     ) {

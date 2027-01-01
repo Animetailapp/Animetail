@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.ui.reader.viewer
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -15,12 +16,6 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.scrollBy
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.ui.graphics.graphicsLayer
-import java.io.ByteArrayInputStream
-import javax.imageio.ImageIO
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,6 +34,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -86,6 +82,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -102,6 +99,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -158,18 +156,15 @@ import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
+import java.io.ByteArrayInputStream
 import java.io.File
 import java.util.Locale
 import java.util.zip.ZipFile
+import javax.imageio.ImageIO
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.roundToInt
 import org.jetbrains.skia.Image as SkiaImage
-import eu.kanade.presentation.reader.*
-import eu.kanade.presentation.reader.settings.*
-import eu.kanade.tachiyomi.ui.reader.*
-import eu.kanade.tachiyomi.ui.reader.viewer.*
-
 
 @Composable
 fun ReaderPageImage(
@@ -287,7 +282,6 @@ fun ReaderPageImage(
     }
 }
 
-
 @Composable
 fun ReaderBitmapStack(
     bitmaps: List<ImageBitmap>,
@@ -319,7 +313,6 @@ fun ReaderBitmapStack(
     }
 }
 
-
 data class DecodedReaderPage(
     val bitmaps: List<ImageBitmap>,
     val isWide: Boolean,
@@ -327,7 +320,6 @@ data class DecodedReaderPage(
 
 const val TALL_IMAGE_SPLIT_THRESHOLD = 3072
 const val TALL_IMAGE_CHUNK_HEIGHT = 2048
-
 
 fun decodeReaderPage(
     bytes: ByteArray,
@@ -373,7 +365,6 @@ fun decodeReaderPage(
 
     DecodedReaderPage(listOf(SkiaImage.makeFromBitmap(bitmap).toComposeImageBitmap()), isWide)
 }.getOrNull()
-
 
 fun cropUniformBorders(bitmap: Bitmap): Bitmap {
     val w = bitmap.width
@@ -443,7 +434,6 @@ fun cropUniformBorders(bitmap: Bitmap): Bitmap {
     }
 }
 
-
 fun readPageBytes(page: ReaderPageData, networkHelper: NetworkHelper?): ByteArray? = runCatching {
     when (page) {
         is ReaderPageData.LocalFile -> page.file.readBytes()
@@ -465,7 +455,6 @@ fun readPageBytes(page: ReaderPageData, networkHelper: NetworkHelper?): ByteArra
     }
 }.getOrNull()
 
-
 fun guessPageExtension(page: ReaderPageData): String {
     val raw = when (page) {
         is ReaderPageData.Remote -> page.imageUrl.substringBefore('?').substringAfterLast('.', "")
@@ -474,7 +463,6 @@ fun guessPageExtension(page: ReaderPageData): String {
     }.lowercase()
     return if (raw in setOf("jpg", "jpeg", "png", "webp", "gif", "bmp")) raw else "png"
 }
-
 
 fun computeDoublePagePair(currentPage: Int, totalPages: Int, shift: Boolean): Pair<Int, Int?> {
     if (totalPages <= 0) return 0 to null
@@ -488,7 +476,6 @@ fun computeDoublePagePair(currentPage: Int, totalPages: Int, shift: Boolean): Pa
     val second = if (start + 1 < totalPages) start + 1 else null
     return start to second
 }
-
 
 fun buildReaderColorFilter(grayscale: Boolean, inverted: Boolean): ColorFilter? {
     if (!grayscale && !inverted) return null
@@ -511,7 +498,6 @@ fun buildReaderColorFilter(grayscale: Boolean, inverted: Boolean): ColorFilter? 
     return ColorFilter.colorMatrix(matrix)
 }
 
-
 fun ReaderBlendMode.toComposeBlendMode(): BlendMode = when (this) {
     ReaderBlendMode.DEFAULT -> BlendMode.SrcOver
     ReaderBlendMode.MULTIPLY -> BlendMode.Multiply
@@ -520,7 +506,6 @@ fun ReaderBlendMode.toComposeBlendMode(): BlendMode = when (this) {
     ReaderBlendMode.LIGHTEN -> BlendMode.Lighten
     ReaderBlendMode.DARKEN -> BlendMode.Darken
 }
-
 
 internal fun resolveSmartFitContentScale(
     imageWidth: Int,
@@ -539,7 +524,6 @@ internal fun resolveSmartFitContentScale(
         else -> ContentScale.Fit
     }
 }
-
 
 internal fun computeEdgeLuminanceColor(image: java.awt.image.BufferedImage): Color {
     val w = image.width
@@ -573,14 +557,12 @@ internal fun computeEdgeLuminanceColor(image: java.awt.image.BufferedImage): Col
     return if (avg >= 140.0) Color(0xFFF5F5F5) else Color.Black
 }
 
-
 internal fun loadReaderScrollOffset(file: File, chapterId: Long): Pair<Int, Int>? = runCatching {
     if (!file.exists() || !file.isFile) return@runCatching null
     val obj = org.json.JSONObject(file.readText(Charsets.UTF_8))
     val raw = obj.optJSONObject(chapterId.toString()) ?: return@runCatching null
     raw.optInt("item", 0) to raw.optInt("offset", 0)
 }.getOrNull()
-
 
 internal fun saveReaderScrollOffset(file: File, chapterId: Long, itemIndex: Int, pixelOffset: Int) {
     runCatching {

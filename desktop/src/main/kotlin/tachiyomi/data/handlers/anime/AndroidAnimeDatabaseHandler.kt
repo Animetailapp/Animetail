@@ -6,10 +6,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicLong
 import tachiyomi.data.subscribeToList as dbSubscribeToList
 import tachiyomi.data.subscribeToOne as dbSubscribeToOne
 import tachiyomi.data.subscribeToOneOrNull as dbSubscribeToOneOrNull
-import java.util.concurrent.atomic.AtomicLong
 
 class AndroidAnimeDatabaseHandler(
     private val sqlDelight: AndroidSqlDelightStore,
@@ -25,13 +25,19 @@ class AndroidAnimeDatabaseHandler(
             withContext(Dispatchers.IO) { sqlDelight.block() }
         }
 
-    override suspend fun <T : Any> awaitList(inTransaction: Boolean, block: suspend AndroidSqlDelightStore.() -> List<T>): List<T> =
+    override suspend fun <T : Any> awaitList(
+        inTransaction: Boolean,
+        block: suspend AndroidSqlDelightStore.() -> List<T>,
+    ): List<T> =
         await(inTransaction, block)
 
     override suspend fun <T : Any> awaitOne(inTransaction: Boolean, block: suspend AndroidSqlDelightStore.() -> T): T =
         await(inTransaction, block)
 
-    override suspend fun <T : Any> awaitOneOrNull(inTransaction: Boolean, block: suspend AndroidSqlDelightStore.() -> T?): T? =
+    override suspend fun <T : Any> awaitOneOrNull(
+        inTransaction: Boolean,
+        block: suspend AndroidSqlDelightStore.() -> T?,
+    ): T? =
         await(inTransaction, block)
 
     override fun <T : Any> subscribeToList(block: AndroidSqlDelightStore.() -> List<T>): Flow<List<T>> =

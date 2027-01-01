@@ -193,14 +193,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.floor
-import eu.kanade.presentation.entries.anime.*
-import eu.kanade.presentation.entries.anime.components.*
-import eu.kanade.presentation.entries.manga.components.*
-import eu.kanade.presentation.entries.components.*
-import eu.kanade.tachiyomi.ui.entries.anime.*
-import eu.kanade.tachiyomi.ui.entries.anime.track.*
-import eu.kanade.tachiyomi.ui.browse.anime.extension.details.*
-
 
 @Composable
 fun DetailActionButton(

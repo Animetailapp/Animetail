@@ -94,6 +94,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -106,6 +107,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
@@ -147,9 +149,9 @@ import com.animetail.desktop.data.EpisodeItem
 import com.animetail.desktop.data.MediaEntry
 import com.animetail.desktop.data.MediaStatus
 import com.animetail.desktop.data.MediaType
-import com.animetail.desktop.data.upsertTrackForEntry
 import com.animetail.desktop.data.TrackItem
 import com.animetail.desktop.data.TrackerIds
+import com.animetail.desktop.data.upsertTrackForEntry
 import com.animetail.desktop.download.DownloadStatus
 import com.animetail.desktop.download.DownloadTask
 import com.animetail.desktop.i18n.DesktopStrings
@@ -179,27 +181,7 @@ import com.animetail.desktop.ui.components.pickFileAsync
 import com.animetail.desktop.ui.theme.CoverBasedTheme
 import com.animetail.desktop.ui.theme.DISABLED_ALPHA
 import com.animetail.desktop.ui.theme.SECONDARY_ALPHA
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
-import org.json.JSONObject
-import java.awt.Toolkit
-import java.awt.datatransfer.StringSelection
-import java.io.File
-import java.net.URI
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-import kotlin.math.floor
-import eu.kanade.presentation.entries.anime.*
-import eu.kanade.presentation.entries.anime.components.*
-import eu.kanade.presentation.entries.manga.components.*
-import eu.kanade.presentation.entries.components.*
-import eu.kanade.tachiyomi.ui.entries.anime.*
-import eu.kanade.tachiyomi.ui.entries.anime.track.*
+import eu.kanade.presentation.entries.anime.copyToClipboard
 import eu.kanade.presentation.track.TrackDateSelector
 import eu.kanade.presentation.track.TrackItemSelector
 import eu.kanade.presentation.track.TrackScoreSelector
@@ -213,11 +195,22 @@ import eu.kanade.presentation.track.manga.MangaTrackInfoDialogHome
 import eu.kanade.presentation.track.manga.MangaTrackSearchItem
 import eu.kanade.presentation.track.manga.MangaTrackUiEntry
 import eu.kanade.presentation.track.manga.MangaTrackerSearch
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.SelectableDates
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONObject
+import java.awt.Toolkit
+import java.awt.datatransfer.StringSelection
+import java.io.File
+import java.net.URI
+import java.text.SimpleDateFormat
 import java.time.format.DateTimeFormatter
-import eu.kanade.tachiyomi.ui.browse.anime.extension.details.*
-
+import java.util.Date
+import java.util.Locale
+import kotlin.math.floor
 
 @Composable
 fun MultiTrackerDialog(
@@ -396,7 +389,13 @@ fun MultiTrackerDialog(
                                                 ?: strings.getOrDefault("desktop_watching_fallback", "In progress")
                                         }
                                         val scoreDisplay = linked?.takeIf { it.score > 0.0 }?.let { t ->
-                                            if (t.score % 1.0 == 0.0) "${t.score.toInt()}/10" else "${"%.1f".format(t.score)}/10"
+                                            if (t.score % 1.0 ==
+                                                0.0
+                                            ) {
+                                                "${t.score.toInt()}/10"
+                                            } else {
+                                                "${"%.1f".format(t.score)}/10"
+                                            }
                                         }
                                         AnimeTrackUiEntry(
                                             trackerId = item.tracker.id,
@@ -412,27 +411,37 @@ fun MultiTrackerDialog(
                                     trackItems = uiEntries,
                                     dateFormat = dateFormatter,
                                     onStatusClick = { ui ->
-                                        val tracker = loggedInTrackers.firstOrNull { it.id == ui.trackerId } ?: return@AnimeTrackInfoDialogHome
+                                        val tracker =
+                                            loggedInTrackers.firstOrNull { it.id == ui.trackerId }
+                                                ?: return@AnimeTrackInfoDialogHome
                                         val track = ui.track ?: return@AnimeTrackInfoDialogHome
                                         statusDialogTarget = tracker to track
                                     },
                                     onEpisodeClick = { ui ->
-                                        val tracker = loggedInTrackers.firstOrNull { it.id == ui.trackerId } ?: return@AnimeTrackInfoDialogHome
+                                        val tracker =
+                                            loggedInTrackers.firstOrNull { it.id == ui.trackerId }
+                                                ?: return@AnimeTrackInfoDialogHome
                                         val track = ui.track ?: return@AnimeTrackInfoDialogHome
                                         progressDialogTarget = tracker to track
                                     },
                                     onScoreClick = { ui ->
-                                        val tracker = loggedInTrackers.firstOrNull { it.id == ui.trackerId } ?: return@AnimeTrackInfoDialogHome
+                                        val tracker =
+                                            loggedInTrackers.firstOrNull { it.id == ui.trackerId }
+                                                ?: return@AnimeTrackInfoDialogHome
                                         val track = ui.track ?: return@AnimeTrackInfoDialogHome
                                         scoreDialogTarget = tracker to track
                                     },
                                     onStartDateEdit = { ui ->
-                                        val tracker = loggedInTrackers.firstOrNull { it.id == ui.trackerId } ?: return@AnimeTrackInfoDialogHome
+                                        val tracker =
+                                            loggedInTrackers.firstOrNull { it.id == ui.trackerId }
+                                                ?: return@AnimeTrackInfoDialogHome
                                         val track = ui.track ?: return@AnimeTrackInfoDialogHome
                                         dateDialogTarget = Triple(tracker, track, true)
                                     },
                                     onEndDateEdit = { ui ->
-                                        val tracker = loggedInTrackers.firstOrNull { it.id == ui.trackerId } ?: return@AnimeTrackInfoDialogHome
+                                        val tracker =
+                                            loggedInTrackers.firstOrNull { it.id == ui.trackerId }
+                                                ?: return@AnimeTrackInfoDialogHome
                                         val track = ui.track ?: return@AnimeTrackInfoDialogHome
                                         dateDialogTarget = Triple(tracker, track, false)
                                     },
@@ -443,7 +452,9 @@ fun MultiTrackerDialog(
                                         ui.track?.remoteUrl?.takeIf { it.isNotBlank() }?.let(::openUrlInBrowser)
                                     },
                                     onRemoved = { ui ->
-                                        val tracker = loggedInTrackers.firstOrNull { it.id == ui.trackerId } ?: return@AnimeTrackInfoDialogHome
+                                        val tracker =
+                                            loggedInTrackers.firstOrNull { it.id == ui.trackerId }
+                                                ?: return@AnimeTrackInfoDialogHome
                                         val track = ui.track ?: return@AnimeTrackInfoDialogHome
                                         removeTrack(tracker, track)
                                     },
@@ -451,11 +462,15 @@ fun MultiTrackerDialog(
                                         val url = ui.track?.remoteUrl.orEmpty()
                                         if (url.isNotBlank()) {
                                             copyToClipboard(url)
-                                            appState.showMessage(strings.getOrDefault("action_copy_to_clipboard", "Copied"))
+                                            appState.showMessage(
+                                                strings.getOrDefault("action_copy_to_clipboard", "Copied"),
+                                            )
                                         }
                                     },
                                     onTogglePrivate = { ui ->
-                                        val tracker = loggedInTrackers.firstOrNull { it.id == ui.trackerId } ?: return@AnimeTrackInfoDialogHome
+                                        val tracker =
+                                            loggedInTrackers.firstOrNull { it.id == ui.trackerId }
+                                                ?: return@AnimeTrackInfoDialogHome
                                         val track = ui.track ?: return@AnimeTrackInfoDialogHome
                                         saveAndSync(tracker, track.copy(isPrivate = !track.isPrivate))
                                     },
@@ -475,7 +490,13 @@ fun MultiTrackerDialog(
                                                 ?: strings.getOrDefault("reading", "Reading")
                                         }
                                         val scoreDisplay = linked?.takeIf { it.score > 0.0 }?.let { t ->
-                                            if (t.score % 1.0 == 0.0) "${t.score.toInt()}/10" else "${"%.1f".format(t.score)}/10"
+                                            if (t.score % 1.0 ==
+                                                0.0
+                                            ) {
+                                                "${t.score.toInt()}/10"
+                                            } else {
+                                                "${"%.1f".format(t.score)}/10"
+                                            }
                                         }
                                         MangaTrackUiEntry(
                                             trackerId = item.tracker.id,
@@ -491,27 +512,37 @@ fun MultiTrackerDialog(
                                     trackItems = uiEntries,
                                     dateFormat = dateFormatter,
                                     onStatusClick = { ui ->
-                                        val tracker = loggedInTrackers.firstOrNull { it.id == ui.trackerId } ?: return@MangaTrackInfoDialogHome
+                                        val tracker =
+                                            loggedInTrackers.firstOrNull { it.id == ui.trackerId }
+                                                ?: return@MangaTrackInfoDialogHome
                                         val track = ui.track ?: return@MangaTrackInfoDialogHome
                                         statusDialogTarget = tracker to track
                                     },
                                     onChapterClick = { ui ->
-                                        val tracker = loggedInTrackers.firstOrNull { it.id == ui.trackerId } ?: return@MangaTrackInfoDialogHome
+                                        val tracker =
+                                            loggedInTrackers.firstOrNull { it.id == ui.trackerId }
+                                                ?: return@MangaTrackInfoDialogHome
                                         val track = ui.track ?: return@MangaTrackInfoDialogHome
                                         progressDialogTarget = tracker to track
                                     },
                                     onScoreClick = { ui ->
-                                        val tracker = loggedInTrackers.firstOrNull { it.id == ui.trackerId } ?: return@MangaTrackInfoDialogHome
+                                        val tracker =
+                                            loggedInTrackers.firstOrNull { it.id == ui.trackerId }
+                                                ?: return@MangaTrackInfoDialogHome
                                         val track = ui.track ?: return@MangaTrackInfoDialogHome
                                         scoreDialogTarget = tracker to track
                                     },
                                     onStartDateEdit = { ui ->
-                                        val tracker = loggedInTrackers.firstOrNull { it.id == ui.trackerId } ?: return@MangaTrackInfoDialogHome
+                                        val tracker =
+                                            loggedInTrackers.firstOrNull { it.id == ui.trackerId }
+                                                ?: return@MangaTrackInfoDialogHome
                                         val track = ui.track ?: return@MangaTrackInfoDialogHome
                                         dateDialogTarget = Triple(tracker, track, true)
                                     },
                                     onEndDateEdit = { ui ->
-                                        val tracker = loggedInTrackers.firstOrNull { it.id == ui.trackerId } ?: return@MangaTrackInfoDialogHome
+                                        val tracker =
+                                            loggedInTrackers.firstOrNull { it.id == ui.trackerId }
+                                                ?: return@MangaTrackInfoDialogHome
                                         val track = ui.track ?: return@MangaTrackInfoDialogHome
                                         dateDialogTarget = Triple(tracker, track, false)
                                     },
@@ -522,7 +553,9 @@ fun MultiTrackerDialog(
                                         ui.track?.remoteUrl?.takeIf { it.isNotBlank() }?.let(::openUrlInBrowser)
                                     },
                                     onRemoved = { ui ->
-                                        val tracker = loggedInTrackers.firstOrNull { it.id == ui.trackerId } ?: return@MangaTrackInfoDialogHome
+                                        val tracker =
+                                            loggedInTrackers.firstOrNull { it.id == ui.trackerId }
+                                                ?: return@MangaTrackInfoDialogHome
                                         val track = ui.track ?: return@MangaTrackInfoDialogHome
                                         removeTrack(tracker, track)
                                     },
@@ -530,11 +563,15 @@ fun MultiTrackerDialog(
                                         val url = ui.track?.remoteUrl.orEmpty()
                                         if (url.isNotBlank()) {
                                             copyToClipboard(url)
-                                            appState.showMessage(strings.getOrDefault("action_copy_to_clipboard", "Copied"))
+                                            appState.showMessage(
+                                                strings.getOrDefault("action_copy_to_clipboard", "Copied"),
+                                            )
                                         }
                                     },
                                     onTogglePrivate = { ui ->
-                                        val tracker = loggedInTrackers.firstOrNull { it.id == ui.trackerId } ?: return@MangaTrackInfoDialogHome
+                                        val tracker =
+                                            loggedInTrackers.firstOrNull { it.id == ui.trackerId }
+                                                ?: return@MangaTrackInfoDialogHome
                                         val track = ui.track ?: return@MangaTrackInfoDialogHome
                                         saveAndSync(tracker, track.copy(isPrivate = !track.isPrivate))
                                     },
@@ -587,7 +624,13 @@ fun MultiTrackerDialog(
     }
 
     progressDialogTarget?.let { (tracker, track) ->
-        val maxVal = if (track.totalCount > 0) track.totalCount.toInt() else (track.progress.toInt() + 200).coerceAtLeast(500)
+        val maxVal = if (track.totalCount >
+            0
+        ) {
+            track.totalCount.toInt()
+        } else {
+            (track.progress.toInt() + 200).coerceAtLeast(500)
+        }
         var selection by remember(track.id) { mutableIntStateOf(track.progress.toInt().coerceIn(0, maxVal)) }
         androidx.compose.ui.window.Dialog(onDismissRequest = { progressDialogTarget = null }) {
             TrackItemSelector(
@@ -664,7 +707,6 @@ fun MultiTrackerDialog(
         }
     }
 }
-
 
 @Composable
 fun AndroidStyleTrackInfoItem(
@@ -846,7 +888,6 @@ fun AndroidStyleTrackInfoItem(
     }
 }
 
-
 @Composable
 fun TrackDetailsCell(
     text: String?,
@@ -871,7 +912,6 @@ fun TrackDetailsCell(
         )
     }
 }
-
 
 @Composable
 fun TrackerLogoSquare(
@@ -909,7 +949,6 @@ fun TrackerLogoSquare(
     }
 }
 
-
 fun trackerBrandStyle(trackerId: Long, fallbackName: String): Pair<Color, String> = when (trackerId) {
     TrackerIds.ANILIST -> Color(0xFF02A9FF) to "AL"
     TrackerIds.MY_ANIME_LIST -> Color(0xFF2E51A2) to "MAL"
@@ -929,7 +968,6 @@ fun trackerBrandStyle(trackerId: Long, fallbackName: String): Pair<Color, String
     TrackerIds.TRAKT -> Color(0xFFED1C24) to "TK"
     else -> Color(0xFF455A64) to fallbackName.take(2).uppercase(Locale.ROOT)
 }
-
 
 @Composable
 fun TrackerSearchDialog(

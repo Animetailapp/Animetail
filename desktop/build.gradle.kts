@@ -11,27 +11,6 @@ plugins {
     alias(mihonx.plugins.spotless)
 }
 
-spotless {
-    kotlin {
-        // Desktop keeps 1:1 Android filenames/class names (MR, AYMR, TLMR, Compat, *Extensions)
-        // and large adapted screens/imports that ktlint lint-only rules flag without auto-fix.
-        listOf(
-            "standard:filename",
-            "standard:no-wildcard-imports",
-            "standard:max-line-length",
-            "standard:class-naming",
-            "standard:backing-property-naming",
-            "standard:function-naming",
-            "standard:mixed-condition-operators",
-        ).forEach { code ->
-            suppressLintsFor {
-                step = "ktlint"
-                shortCode = code
-            }
-        }
-    }
-}
-
 sqldelight {
     databases {
         create("Database") {

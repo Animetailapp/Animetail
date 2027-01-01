@@ -6,6 +6,22 @@ import com.animetail.desktop.data.TrackerIds
 import com.animetail.desktop.i18n.LocaleManager
 import eu.kanade.tachiyomi.animesource.model.ChapterType
 import eu.kanade.tachiyomi.animesource.model.TimeStamp
+import eu.kanade.tachiyomi.data.track.anilist.AniListTracker
+import eu.kanade.tachiyomi.data.track.bangumi.BangumiTracker
+import eu.kanade.tachiyomi.data.track.comick.ComickTracker
+import eu.kanade.tachiyomi.data.track.hikka.HikkaTracker
+import eu.kanade.tachiyomi.data.track.jellyfin.JellyfinTracker
+import eu.kanade.tachiyomi.data.track.kavita.KavitaTracker
+import eu.kanade.tachiyomi.data.track.kitsu.KitsuTracker
+import eu.kanade.tachiyomi.data.track.komga.KomgaTracker
+import eu.kanade.tachiyomi.data.track.mangabaka.MangaBakaTracker
+import eu.kanade.tachiyomi.data.track.mangaupdates.MangaUpdatesTracker
+import eu.kanade.tachiyomi.data.track.myanimelist.MyAnimeListTracker
+import eu.kanade.tachiyomi.data.track.shikimori.ShikimoriTracker
+import eu.kanade.tachiyomi.data.track.simkl.SimklTracker
+import eu.kanade.tachiyomi.data.track.suwayomi.SuwayomiTracker
+import eu.kanade.tachiyomi.data.track.tmdb.TmdbTracker
+import eu.kanade.tachiyomi.data.track.trakt.TraktTracker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Credentials
@@ -20,22 +36,6 @@ import org.json.JSONObject
 import java.net.URLEncoder
 import java.util.Base64
 import kotlin.math.floor
-import eu.kanade.tachiyomi.data.track.anilist.AniListTracker
-import eu.kanade.tachiyomi.data.track.myanimelist.MyAnimeListTracker
-import eu.kanade.tachiyomi.data.track.kitsu.KitsuTracker
-import eu.kanade.tachiyomi.data.track.shikimori.ShikimoriTracker
-import eu.kanade.tachiyomi.data.track.bangumi.BangumiTracker
-import eu.kanade.tachiyomi.data.track.mangaupdates.MangaUpdatesTracker
-import eu.kanade.tachiyomi.data.track.simkl.SimklTracker
-import eu.kanade.tachiyomi.data.track.trakt.TraktTracker
-import eu.kanade.tachiyomi.data.track.hikka.HikkaTracker
-import eu.kanade.tachiyomi.data.track.tmdb.TmdbTracker
-import eu.kanade.tachiyomi.data.track.comick.ComickTracker
-import eu.kanade.tachiyomi.data.track.mangabaka.MangaBakaTracker
-import eu.kanade.tachiyomi.data.track.komga.KomgaTracker
-import eu.kanade.tachiyomi.data.track.kavita.KavitaTracker
-import eu.kanade.tachiyomi.data.track.suwayomi.SuwayomiTracker
-import eu.kanade.tachiyomi.data.track.jellyfin.JellyfinTracker
 
 data class CastMember(
     val name: String,
@@ -281,20 +281,84 @@ class UnifiedTrackerManager(
     val aniSkipService = AniSkipService(client)
 
     val trackers: List<DesktopTracker> = listOf(
-        AniListTracker(client, settingsStore, aniListService, malService, tmdbService, jsonMime, ::standardStatusLabels),
-        MyAnimeListTracker(client, settingsStore, aniListService, malService, tmdbService, jsonMime, ::standardStatusLabels),
+        AniListTracker(
+            client,
+            settingsStore,
+            aniListService,
+            malService,
+            tmdbService,
+            jsonMime,
+            ::standardStatusLabels,
+        ),
+        MyAnimeListTracker(
+            client,
+            settingsStore,
+            aniListService,
+            malService,
+            tmdbService,
+            jsonMime,
+            ::standardStatusLabels,
+        ),
         KitsuTracker(client, settingsStore, aniListService, malService, tmdbService, jsonMime, ::standardStatusLabels),
-        ShikimoriTracker(client, settingsStore, aniListService, malService, tmdbService, jsonMime, ::standardStatusLabels),
-        BangumiTracker(client, settingsStore, aniListService, malService, tmdbService, jsonMime, ::standardStatusLabels),
+        ShikimoriTracker(
+            client,
+            settingsStore,
+            aniListService,
+            malService,
+            tmdbService,
+            jsonMime,
+            ::standardStatusLabels,
+        ),
+        BangumiTracker(
+            client,
+            settingsStore,
+            aniListService,
+            malService,
+            tmdbService,
+            jsonMime,
+            ::standardStatusLabels,
+        ),
         KomgaTracker(client, settingsStore, aniListService, malService, tmdbService, jsonMime, ::standardStatusLabels),
-        MangaUpdatesTracker(client, settingsStore, aniListService, malService, tmdbService, jsonMime, ::standardStatusLabels),
+        MangaUpdatesTracker(
+            client,
+            settingsStore,
+            aniListService,
+            malService,
+            tmdbService,
+            jsonMime,
+            ::standardStatusLabels,
+        ),
         KavitaTracker(client, settingsStore, aniListService, malService, tmdbService, jsonMime, ::standardStatusLabels),
-        SuwayomiTracker(client, settingsStore, aniListService, malService, tmdbService, jsonMime, ::standardStatusLabels),
+        SuwayomiTracker(
+            client,
+            settingsStore,
+            aniListService,
+            malService,
+            tmdbService,
+            jsonMime,
+            ::standardStatusLabels,
+        ),
         HikkaTracker(client, settingsStore, aniListService, malService, tmdbService, jsonMime, ::standardStatusLabels),
         ComickTracker(client, settingsStore, aniListService, malService, tmdbService, jsonMime, ::standardStatusLabels),
-        MangaBakaTracker(client, settingsStore, aniListService, malService, tmdbService, jsonMime, ::standardStatusLabels),
+        MangaBakaTracker(
+            client,
+            settingsStore,
+            aniListService,
+            malService,
+            tmdbService,
+            jsonMime,
+            ::standardStatusLabels,
+        ),
         SimklTracker(client, settingsStore, aniListService, malService, tmdbService, jsonMime, ::standardStatusLabels),
-        JellyfinTracker(client, settingsStore, aniListService, malService, tmdbService, jsonMime, ::standardStatusLabels),
+        JellyfinTracker(
+            client,
+            settingsStore,
+            aniListService,
+            malService,
+            tmdbService,
+            jsonMime,
+            ::standardStatusLabels,
+        ),
         TmdbTracker(client, settingsStore, aniListService, malService, tmdbService, jsonMime, ::standardStatusLabels),
         TraktTracker(client, settingsStore, aniListService, malService, tmdbService, jsonMime, ::standardStatusLabels),
     )
@@ -362,7 +426,12 @@ class UnifiedTrackerManager(
             val body = resp.body.string()
             if (!resp.isSuccessful) error("MangaUpdates HTTP ${resp.code}: $body")
             val ctx = JSONObject(body).optJSONObject("context")
-                ?: error(LocaleManager.trOrDefault("desktop_err_mu_context", "MangaUpdates response missing session context"))
+                ?: error(
+                    LocaleManager.trOrDefault(
+                        "desktop_err_mu_context",
+                        "MangaUpdates response missing session context",
+                    ),
+                )
             ctx.getString("session_token")
         }
         val profileReq = Request.Builder()
@@ -403,7 +472,6 @@ class UnifiedTrackerManager(
             5L to plan,
         )
     }
-
 
     companion object {
         const val DESKTOP_USER_AGENT = "Animetail-Desktop/0.21.2"

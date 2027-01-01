@@ -143,7 +143,6 @@ import com.animetail.desktop.ui.components.BadgeIconBox
 import com.animetail.desktop.ui.components.DesktopVerticalScrollbar
 import com.animetail.desktop.ui.components.EmptyState
 import com.animetail.desktop.ui.components.ItemCoverBook
-import tachiyomi.presentation.core.components.ListGroupHeader
 import com.animetail.desktop.ui.components.LoadingState
 import com.animetail.desktop.ui.components.MediaPosterCard
 import com.animetail.desktop.ui.components.SearchTopAppBar
@@ -155,6 +154,12 @@ import com.animetail.desktop.ui.components.pickFileAsync
 import com.animetail.desktop.ui.theme.DISABLED_ALPHA
 import com.animetail.desktop.ui.theme.SECONDARY_ALPHA
 import com.animetail.desktop.ui.theme.active
+import eu.kanade.presentation.browse.DownloadsSourceItemRow
+import eu.kanade.presentation.browse.SOURCE_BADGE_COLORS
+import eu.kanade.presentation.browse.anime.components.BaseAnimeSourceItem
+import eu.kanade.presentation.browse.components.ContentWarningLabel
+import eu.kanade.presentation.browse.components.ExtensionPill
+import eu.kanade.presentation.browse.manga.components.BaseMangaSourceItem
 import eu.kanade.tachiyomi.animesource.model.AnimeFilterList
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.source.model.FilterList
@@ -170,7 +175,10 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.PushPin
 import org.json.JSONObject
+import tachiyomi.presentation.core.components.ListGroupHeader
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import xyz.nulldev.ts.api.http.serializer.FilterSerializer
@@ -179,16 +187,6 @@ import java.awt.datatransfer.StringSelection
 import java.io.File
 import java.util.Locale
 import kotlin.math.abs
-import eu.kanade.presentation.browse.*
-import eu.kanade.presentation.browse.anime.*
-import eu.kanade.presentation.browse.anime.components.BaseAnimeSourceItem
-import eu.kanade.presentation.browse.manga.components.BaseMangaSourceItem
-import eu.kanade.presentation.browse.components.ContentWarningLabel
-import eu.kanade.presentation.browse.components.ExtensionPill
-import eu.kanade.presentation.browse.SOURCE_BADGE_COLORS
-import mihon.icons.materialsymbols.MaterialSymbols
-import mihon.icons.materialsymbols.rounded.PushPin
-
 
 @Composable
 fun SourcesTab(appState: DesktopAppState, mediaType: MediaType) {
@@ -312,7 +310,6 @@ fun SourcesTab(appState: DesktopAppState, mediaType: MediaType) {
     }
 }
 
-
 @Composable
 fun SourceFlatRow(
     source: DesktopSourceDescriptor,
@@ -428,14 +425,12 @@ fun SourceFlatRow(
     }
 }
 
-
 fun formatRepoDisplayName(name: String, indexUrl: String, mediaType: MediaType): String =
     if (name.equals("repo", ignoreCase = true) || name.isBlank()) {
         ExtensionRepoService.normalizeRepo(indexUrl, mediaType).name
     } else {
         name
     }
-
 
 fun formatLanguageGroupLabel(lang: String, strings: DesktopStrings): String {
     val clean = lang.trim().lowercase(Locale.ROOT)

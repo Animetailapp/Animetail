@@ -178,6 +178,7 @@ import com.animetail.desktop.ui.components.pickFileAsync
 import com.animetail.desktop.ui.theme.CoverBasedTheme
 import com.animetail.desktop.ui.theme.DISABLED_ALPHA
 import com.animetail.desktop.ui.theme.SECONDARY_ALPHA
+import eu.kanade.presentation.components.ItemDownloadStatusIndicator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -193,15 +194,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.floor
-import eu.kanade.presentation.entries.anime.*
-import eu.kanade.presentation.entries.anime.components.*
-import eu.kanade.presentation.entries.manga.components.*
-import eu.kanade.presentation.entries.components.*
-import eu.kanade.tachiyomi.ui.entries.anime.*
-import eu.kanade.tachiyomi.ui.entries.anime.track.*
-import eu.kanade.presentation.components.ItemDownloadStatusIndicator
-import eu.kanade.tachiyomi.ui.browse.anime.extension.details.*
-
 
 @Composable
 fun DownloadStatusIcon(

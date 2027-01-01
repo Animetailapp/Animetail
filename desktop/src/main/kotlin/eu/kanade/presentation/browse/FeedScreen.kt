@@ -62,6 +62,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.ViewModule
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -125,6 +126,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import coil3.compose.AsyncImage
 import com.animetail.desktop.core.LibraryDisplayMode
 import com.animetail.desktop.data.FeedSavedSearchItem
@@ -157,6 +159,10 @@ import com.animetail.desktop.ui.components.pickFileAsync
 import com.animetail.desktop.ui.theme.DISABLED_ALPHA
 import com.animetail.desktop.ui.theme.SECONDARY_ALPHA
 import com.animetail.desktop.ui.theme.active
+import eu.kanade.presentation.browse.SOURCE_BADGE_COLORS
+import eu.kanade.presentation.browse.anime.SourceFeedOrderScreen
+import eu.kanade.presentation.browse.components.FeedOrderListItem
+import eu.kanade.presentation.browse.components.SourceFeedAddDialog
 import eu.kanade.tachiyomi.animesource.model.AnimeFilterList
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.source.model.FilterList
@@ -181,15 +187,6 @@ import java.awt.datatransfer.StringSelection
 import java.io.File
 import java.util.Locale
 import kotlin.math.abs
-import eu.kanade.presentation.browse.*
-import eu.kanade.presentation.browse.anime.*
-import androidx.compose.material.icons.filled.SwapVert
-import androidx.compose.ui.window.Dialog
-import eu.kanade.presentation.browse.anime.SourceFeedOrderScreen
-import eu.kanade.presentation.browse.components.FeedOrderListItem
-import eu.kanade.presentation.browse.components.SourceFeedAddDialog
-import eu.kanade.presentation.browse.SOURCE_BADGE_COLORS
-
 
 @Composable
 fun FeedTab(appState: DesktopAppState) {
@@ -407,7 +404,6 @@ fun FeedTab(appState: DesktopAppState) {
         )
     }
 }
-
 
 @Composable
 fun AddFeedItemDialog(

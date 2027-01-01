@@ -147,9 +147,9 @@ import com.animetail.desktop.data.EpisodeItem
 import com.animetail.desktop.data.MediaEntry
 import com.animetail.desktop.data.MediaStatus
 import com.animetail.desktop.data.MediaType
-import com.animetail.desktop.data.updateEntryPlayerPrefs
 import com.animetail.desktop.data.TrackItem
 import com.animetail.desktop.data.TrackerIds
+import com.animetail.desktop.data.updateEntryPlayerPrefs
 import com.animetail.desktop.download.DownloadStatus
 import com.animetail.desktop.download.DownloadTask
 import com.animetail.desktop.i18n.DesktopStrings
@@ -194,14 +194,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.floor
-import eu.kanade.presentation.entries.anime.*
-import eu.kanade.presentation.entries.anime.components.*
-import eu.kanade.presentation.entries.manga.components.*
-import eu.kanade.presentation.entries.components.*
-import eu.kanade.tachiyomi.ui.entries.anime.*
-import eu.kanade.tachiyomi.ui.entries.anime.track.*
-import eu.kanade.tachiyomi.ui.browse.anime.extension.details.*
-
 
 @Composable
 fun PlayerPrefsDialog(appState: DesktopAppState, entry: MediaEntry, onDismiss: () -> Unit) {

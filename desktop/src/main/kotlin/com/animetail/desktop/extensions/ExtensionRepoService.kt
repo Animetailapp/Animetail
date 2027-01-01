@@ -319,7 +319,9 @@ class ExtensionRepoService(
         iconUrl = ext.resources.iconUrl,
     )
 
-    private fun mapAnimeExtension(ext: NetworkAnimeExtensionStore.Extension): RemoteExtensionEntry = RemoteExtensionEntry(
+    private fun mapAnimeExtension(
+        ext: NetworkAnimeExtensionStore.Extension,
+    ): RemoteExtensionEntry = RemoteExtensionEntry(
         name = ext.name,
         pkg = ext.packageName,
         apk = ext.resources.apkUrl,
@@ -360,7 +362,11 @@ class ExtensionRepoService(
             .onFailure { if (firstError == null) firstError = it }
             .getOrNull()
         if (!standalone?.extensions.isNullOrEmpty()) {
-            return StoreDecodeResult(entries = standalone.extensions.map(::mapMangaExtension).filter { it.pkg.isNotBlank() })
+            return StoreDecodeResult(
+                entries = standalone.extensions.map(::mapMangaExtension).filter {
+                    it.pkg.isNotBlank()
+                },
+            )
         }
         return StoreDecodeResult(error = firstError)
     }
@@ -381,7 +387,11 @@ class ExtensionRepoService(
             .onFailure { if (firstError == null) firstError = it }
             .getOrNull()
         if (!standalone?.extensions.isNullOrEmpty()) {
-            return StoreDecodeResult(entries = standalone.extensions.map(::mapAnimeExtension).filter { it.pkg.isNotBlank() })
+            return StoreDecodeResult(
+                entries = standalone.extensions.map(::mapAnimeExtension).filter {
+                    it.pkg.isNotBlank()
+                },
+            )
         }
         return StoreDecodeResult(error = firstError)
     }
@@ -395,11 +405,19 @@ class ExtensionRepoService(
     ): List<RemoteExtensionEntry> {
         val primary = if (mediaType == MediaType.MANGA) decodeMangaStore(bytes) else decodeAnimeStore(bytes)
         if (!primary.entries.isNullOrEmpty()) return primary.entries
-        if (!primary.redirectUrl.isNullOrBlank()) return followRedirect(resolveRedirectUrl(primary.redirectUrl, baseUrl))
+        if (!primary.redirectUrl.isNullOrBlank()) {
+            return followRedirect(
+                resolveRedirectUrl(primary.redirectUrl, baseUrl),
+            )
+        }
 
         val secondary = if (mediaType == MediaType.MANGA) decodeAnimeStore(bytes) else decodeMangaStore(bytes)
         if (!secondary.entries.isNullOrEmpty()) return secondary.entries
-        if (!secondary.redirectUrl.isNullOrBlank()) return followRedirect(resolveRedirectUrl(secondary.redirectUrl, baseUrl))
+        if (!secondary.redirectUrl.isNullOrBlank()) {
+            return followRedirect(
+                resolveRedirectUrl(secondary.redirectUrl, baseUrl),
+            )
+        }
 
         val decoded = runCatching {
             protoBuf.decodeFromByteArray<ProtoRepoIndex>(bytes)

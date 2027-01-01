@@ -145,7 +145,6 @@ import com.animetail.desktop.ui.components.BadgeIconBox
 import com.animetail.desktop.ui.components.DesktopVerticalScrollbar
 import com.animetail.desktop.ui.components.EmptyState
 import com.animetail.desktop.ui.components.ItemCoverBook
-import tachiyomi.presentation.core.components.ListGroupHeader
 import com.animetail.desktop.ui.components.LoadingState
 import com.animetail.desktop.ui.components.MediaPosterCard
 import com.animetail.desktop.ui.components.SearchTopAppBar
@@ -157,6 +156,8 @@ import com.animetail.desktop.ui.components.pickFileAsync
 import com.animetail.desktop.ui.theme.DISABLED_ALPHA
 import com.animetail.desktop.ui.theme.SECONDARY_ALPHA
 import com.animetail.desktop.ui.theme.active
+import eu.kanade.presentation.browse.SOURCE_BADGE_COLORS
+import eu.kanade.presentation.browse.components.ContentWarningLabel
 import eu.kanade.tachiyomi.animesource.model.AnimeFilterList
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.source.model.FilterList
@@ -173,6 +174,7 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import org.json.JSONObject
+import tachiyomi.presentation.core.components.ListGroupHeader
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import xyz.nulldev.ts.api.http.serializer.FilterSerializer
@@ -181,11 +183,6 @@ import java.awt.datatransfer.StringSelection
 import java.io.File
 import java.util.Locale
 import kotlin.math.abs
-import eu.kanade.presentation.browse.*
-import eu.kanade.presentation.browse.anime.*
-import eu.kanade.presentation.browse.components.ContentWarningLabel
-import eu.kanade.presentation.browse.SOURCE_BADGE_COLORS
-
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -426,115 +423,129 @@ fun ExtensionsTab(
                 }
                 Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                     LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
-                ) {
-                    if (updates.isNotEmpty()) {
-                        item(key = "hdr_updates") {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Text(
-                                    text = "${stringRes("ext_updates_pending", "Updates pending")} (${updates.size})",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Button(
-                                    onClick = { updates.forEach { installRemote(it) } },
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
+                    ) {
+                        if (updates.isNotEmpty()) {
+                            item(key = "hdr_updates") {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
                                 ) {
-                                    Text(stringRes("ext_update_all", "Update all"))
+                                    val updateTitle = stringRes("ext_updates_pending", "Updates pending")
+                                    Text(
+                                        text = "$updateTitle (${updates.size})",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    Button(
+                                        onClick = { updates.forEach { installRemote(it) } },
+                                    ) {
+                                        Text(stringRes("ext_update_all", "Update all"))
+                                    }
                                 }
                             }
-                        }
-                        items(updates, key = { "upd_${it.repo.id}_${it.entry.pkg}" }) { remote ->
-                            val ext = installedByPkg[remote.entry.pkg]
-                            val isBusy = remote.entry.pkg in busyPkgs
-                            val storeLabel = formatRepoDisplayName(remote.repo.name, remote.repo.indexUrl, mediaType)
-                            ExtensionFlatRow(
-                                name = remote.entry.name,
-                                storeName = storeLabel,
-                                version = remote.entry.version,
-                                lang = remote.entry.lang,
-                                nsfw = remote.entry.nsfw == 1,
-                                iconFile = ext?.iconPath?.let { File(it) }?.takeIf { it.exists() },
-                                iconUrl = remote.iconUrl,
-                                errorText = ext?.error,
-                                isInstalled = true,
-                                isBusy = isBusy,
-                                onRowClick = {
-                                    if (ext != null) onOpenDetails(ext, storeLabel) else installRemote(remote)
-                                },
-                                onActionClick = { installRemote(remote) },
-                            )
-                        }
-                    }
-
-                    if (installedShown.isNotEmpty()) {
-                        item(key = "hdr_installed") {
-                            ListGroupHeader(stringRes("ext_installed", "Installed"))
-                        }
-                        items(installedShown, key = { "inst_${it.mediaType}_${it.pkgName}" }) { ext ->
-                            val remote = remoteByPkg[ext.pkgName]
-                            val storeLabel = remote?.let {
-                                formatRepoDisplayName(it.repo.name, it.repo.indexUrl, mediaType)
+                            items(
+                                updates,
+                                key = { "upd_${it.repo.id}_${it.entry.pkg}" },
+                            ) { remote ->
+                                val ext = installedByPkg[remote.entry.pkg]
+                                val isBusy = remote.entry.pkg in busyPkgs
+                                val storeLabel = formatRepoDisplayName(
+                                    remote.repo.name,
+                                    remote.repo.indexUrl,
+                                    mediaType,
+                                )
+                                ExtensionFlatRow(
+                                    name = remote.entry.name,
+                                    storeName = storeLabel,
+                                    version = remote.entry.version,
+                                    lang = remote.entry.lang,
+                                    nsfw = remote.entry.nsfw == 1,
+                                    iconFile = ext?.iconPath?.let { File(it) }?.takeIf { it.exists() },
+                                    iconUrl = remote.iconUrl,
+                                    errorText = ext?.error,
+                                    isInstalled = true,
+                                    isBusy = isBusy,
+                                    onRowClick = {
+                                        if (ext != null) onOpenDetails(ext, storeLabel) else installRemote(remote)
+                                    },
+                                    onActionClick = { installRemote(remote) },
+                                )
                             }
-                            val lang = ext.animeSources.firstOrNull()?.lang
-                                ?: ext.mangaSources.firstOrNull()?.lang
-                                ?: remote?.entry?.lang
-                                ?: ""
-                            ExtensionFlatRow(
-                                name = ext.name,
-                                storeName = storeLabel,
-                                version = ext.versionName,
-                                lang = lang,
-                                nsfw = ext.nsfw,
-                                iconFile = ext.iconPath?.let { File(it) }?.takeIf { it.exists() },
-                                iconUrl = remote?.iconUrl,
-                                errorText = ext.error,
-                                isInstalled = true,
-                                isBusy = ext.pkgName in busyPkgs,
-                                onRowClick = { onOpenDetails(ext, storeLabel) },
-                                onActionClick = { onOpenDetails(ext, storeLabel) },
-                            )
                         }
-                    }
 
-                    availableGrouped.forEach { (langLabel, itemsForLang) ->
-                        item(key = "hdr_lang_$langLabel") {
-                            ListGroupHeader(langLabel)
+                        if (installedShown.isNotEmpty()) {
+                            item(key = "hdr_installed") {
+                                ListGroupHeader(stringRes("ext_installed", "Installed"))
+                            }
+                            items(installedShown, key = { "inst_${it.mediaType}_${it.pkgName}" }) { ext ->
+                                val remote = remoteByPkg[ext.pkgName]
+                                val storeLabel = remote?.let {
+                                    formatRepoDisplayName(it.repo.name, it.repo.indexUrl, mediaType)
+                                }
+                                val lang = ext.animeSources.firstOrNull()?.lang
+                                    ?: ext.mangaSources.firstOrNull()?.lang
+                                    ?: remote?.entry?.lang
+                                    ?: ""
+                                ExtensionFlatRow(
+                                    name = ext.name,
+                                    storeName = storeLabel,
+                                    version = ext.versionName,
+                                    lang = lang,
+                                    nsfw = ext.nsfw,
+                                    iconFile = ext.iconPath?.let { File(it) }?.takeIf { it.exists() },
+                                    iconUrl = remote?.iconUrl,
+                                    errorText = ext.error,
+                                    isInstalled = true,
+                                    isBusy = ext.pkgName in busyPkgs,
+                                    onRowClick = { onOpenDetails(ext, storeLabel) },
+                                    onActionClick = { onOpenDetails(ext, storeLabel) },
+                                )
+                            }
                         }
-                        items(itemsForLang, key = { "rem_${it.repo.id}_${it.entry.pkg}" }) { remote ->
-                            val storeLabel = formatRepoDisplayName(remote.repo.name, remote.repo.indexUrl, mediaType)
-                            ExtensionFlatRow(
-                                name = remote.entry.name,
-                                storeName = storeLabel,
-                                version = remote.entry.version,
-                                lang = null,
-                                nsfw = remote.entry.nsfw == 1,
-                                iconFile = null,
-                                iconUrl = remote.iconUrl,
-                                errorText = null,
-                                isInstalled = false,
-                                isBusy = remote.entry.pkg in busyPkgs,
-                                onRowClick = { installRemote(remote) },
-                                onActionClick = { installRemote(remote) },
-                            )
+
+                        availableGrouped.forEach { (langLabel, itemsForLang) ->
+                            item(key = "hdr_lang_$langLabel") {
+                                ListGroupHeader(langLabel)
+                            }
+                            items(
+                                itemsForLang,
+                                key = { "rem_${it.repo.id}_${it.entry.pkg}" },
+                            ) { remote ->
+                                val storeLabel = formatRepoDisplayName(
+                                    remote.repo.name,
+                                    remote.repo.indexUrl,
+                                    mediaType,
+                                )
+                                ExtensionFlatRow(
+                                    name = remote.entry.name,
+                                    storeName = storeLabel,
+                                    version = remote.entry.version,
+                                    lang = null,
+                                    nsfw = remote.entry.nsfw == 1,
+                                    iconFile = null,
+                                    iconUrl = remote.iconUrl,
+                                    errorText = null,
+                                    isInstalled = false,
+                                    isBusy = remote.entry.pkg in busyPkgs,
+                                    onRowClick = { installRemote(remote) },
+                                    onActionClick = { installRemote(remote) },
+                                )
+                            }
                         }
                     }
-                }
                     DesktopVerticalScrollbar(listState)
                 }
             }
         }
     }
 }
-
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -678,7 +689,6 @@ fun ExtensionFlatRow(
         }
     }
 }
-
 
 @Composable
 fun ExtensionPill(text: String, color: Color) {

@@ -178,6 +178,8 @@ import com.animetail.desktop.ui.components.pickFileAsync
 import com.animetail.desktop.ui.theme.CoverBasedTheme
 import com.animetail.desktop.ui.theme.DISABLED_ALPHA
 import com.animetail.desktop.ui.theme.SECONDARY_ALPHA
+import eu.kanade.presentation.entries.anime.DetailDisplayMode
+import eu.kanade.presentation.util.formatChapterNumber
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -193,15 +195,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.floor
-import eu.kanade.presentation.entries.anime.*
-import eu.kanade.presentation.entries.anime.components.*
-import eu.kanade.presentation.entries.manga.components.*
-import eu.kanade.presentation.entries.components.*
-import eu.kanade.tachiyomi.ui.entries.anime.*
-import eu.kanade.tachiyomi.ui.entries.anime.track.*
-import eu.kanade.presentation.util.formatChapterNumber
-import eu.kanade.tachiyomi.ui.browse.anime.extension.details.*
-
 
 @Composable
 fun ChapterRow(
@@ -323,7 +316,13 @@ fun ChapterRow(
         if (fileSizeBytes > 0L) {
             val sizeLabel = remember(fileSizeBytes) {
                 val mb = fileSizeBytes / (1024.0 * 1024.0)
-                if (mb >= 1024.0) String.format(Locale.US, "%.1f GB", mb / 1024.0) else String.format(Locale.US, "%.1f MB", mb)
+                if (mb >=
+                    1024.0
+                ) {
+                    String.format(Locale.US, "%.1f GB", mb / 1024.0)
+                } else {
+                    String.format(Locale.US, "%.1f MB", mb)
+                }
             }
             Text(
                 text = sizeLabel,
@@ -341,13 +340,20 @@ fun ChapterRow(
                         SwipeAction.TOGGLE_SEEN -> {
                             (if (chapter.read) Icons.Default.RemoveDone else Icons.Default.CheckCircle) to onToggleRead
                         }
+
                         SwipeAction.TOGGLE_BOOKMARK -> {
-                            (if (chapter.bookmark) Icons.Default.Bookmark else Icons.Default.BookmarkBorder) to onToggleBookmark
+                            (if (chapter.bookmark) Icons.Default.Bookmark else Icons.Default.BookmarkBorder) to
+                                onToggleBookmark
                         }
+
                         SwipeAction.DOWNLOAD -> Icons.Default.Download to onDownloadAction
+
                         SwipeAction.DELETE -> Icons.Default.Delete to onDownloadAction
+
                         SwipeAction.FILLER -> Icons.Default.Bookmark to onToggleBookmark
+
                         SwipeAction.CAST -> Icons.Default.Check to onToggleRead
+
                         SwipeAction.DISABLED -> Icons.Default.Check to {}
                     }
                     IconButton(onClick = action, modifier = Modifier.size(30.dp)) {

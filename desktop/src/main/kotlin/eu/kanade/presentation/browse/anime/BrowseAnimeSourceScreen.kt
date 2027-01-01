@@ -144,10 +144,6 @@ import com.animetail.desktop.ui.components.ListGroupHeader
 import com.animetail.desktop.ui.components.LoadingState
 import com.animetail.desktop.ui.components.MediaPosterCard
 import com.animetail.desktop.ui.components.SearchTopAppBar
-import eu.kanade.tachiyomi.ui.browse.anime.extension.details.AnimeSourcePreferencesScreen
-import eu.kanade.tachiyomi.ui.browse.anime.source.browse.SourceFilterAnimeDialog
-import eu.kanade.tachiyomi.ui.browse.manga.extension.details.MangaSourcePreferencesScreen
-import eu.kanade.tachiyomi.ui.browse.manga.source.browse.SourceFilterMangaDialog
 import com.animetail.desktop.ui.components.SourceFilterDialog
 import com.animetail.desktop.ui.components.SourcePreferencesDialog
 import com.animetail.desktop.ui.components.SwitchPreferenceWidget
@@ -156,10 +152,26 @@ import com.animetail.desktop.ui.components.pickFileAsync
 import com.animetail.desktop.ui.theme.DISABLED_ALPHA
 import com.animetail.desktop.ui.theme.SECONDARY_ALPHA
 import com.animetail.desktop.ui.theme.active
+import eu.kanade.presentation.browse.BrowseSourceLoadingItem
+import eu.kanade.presentation.browse.SOURCE_BADGE_COLORS
+import eu.kanade.presentation.browse.SaveSearchDialog
+import eu.kanade.presentation.browse.anime.components.BrowseAnimeSourceComfortableGridItem
+import eu.kanade.presentation.browse.anime.components.BrowseAnimeSourceCompactGridItem
+import eu.kanade.presentation.browse.anime.components.BrowseAnimeSourceListItem
+import eu.kanade.presentation.browse.anime.components.BrowseAnimeSourceToolbar
+import eu.kanade.presentation.browse.anime.components.BrowseSourceFloatingActionButton
+import eu.kanade.presentation.browse.manga.components.BrowseMangaSourceComfortableGridItem
+import eu.kanade.presentation.browse.manga.components.BrowseMangaSourceCompactGridItem
+import eu.kanade.presentation.browse.manga.components.BrowseMangaSourceListItem
+import eu.kanade.presentation.browse.manga.components.BrowseMangaSourceToolbar
 import eu.kanade.tachiyomi.animesource.model.AnimeFilterList
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.source.model.FilterList
 import eu.kanade.tachiyomi.source.online.HttpSource
+import eu.kanade.tachiyomi.ui.browse.anime.extension.details.AnimeSourcePreferencesScreen
+import eu.kanade.tachiyomi.ui.browse.anime.source.browse.SourceFilterAnimeDialog
+import eu.kanade.tachiyomi.ui.browse.manga.extension.details.MangaSourcePreferencesScreen
+import eu.kanade.tachiyomi.ui.browse.manga.source.browse.SourceFilterMangaDialog
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -171,6 +183,13 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.automirroredrounded.ViewList
+import mihon.icons.materialsymbols.rounded.Bookmark
+import mihon.icons.materialsymbols.rounded.BookmarkAdd
+import mihon.icons.materialsymbols.rounded.Error
+import mihon.icons.materialsymbols.rounded.Favorite
+import mihon.icons.materialsymbols.rounded.ViewModule
 import org.json.JSONObject
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -180,27 +199,6 @@ import java.awt.datatransfer.StringSelection
 import java.io.File
 import java.util.Locale
 import kotlin.math.abs
-import eu.kanade.presentation.browse.*
-import eu.kanade.presentation.browse.anime.*
-import eu.kanade.presentation.browse.anime.components.BrowseAnimeSourceCompactGridItem
-import eu.kanade.presentation.browse.anime.components.BrowseAnimeSourceListItem
-import eu.kanade.presentation.browse.manga.components.BrowseMangaSourceCompactGridItem
-import eu.kanade.presentation.browse.anime.components.BrowseAnimeSourceComfortableGridItem
-import eu.kanade.presentation.browse.anime.components.BrowseAnimeSourceToolbar
-import eu.kanade.presentation.browse.anime.components.BrowseSourceFloatingActionButton
-import eu.kanade.presentation.browse.manga.components.BrowseMangaSourceComfortableGridItem
-import eu.kanade.presentation.browse.manga.components.BrowseMangaSourceListItem
-import eu.kanade.presentation.browse.manga.components.BrowseMangaSourceToolbar
-import eu.kanade.presentation.browse.BrowseSourceLoadingItem
-import eu.kanade.presentation.browse.SOURCE_BADGE_COLORS
-import mihon.icons.materialsymbols.MaterialSymbols
-import mihon.icons.materialsymbols.automirroredrounded.ViewList
-import mihon.icons.materialsymbols.rounded.Bookmark
-import mihon.icons.materialsymbols.rounded.BookmarkAdd
-import mihon.icons.materialsymbols.rounded.Error
-import mihon.icons.materialsymbols.rounded.Favorite
-import mihon.icons.materialsymbols.rounded.ViewModule
-
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -409,112 +407,112 @@ fun SourceCatalogScreen(
     Scaffold(
         topBar = {
             val toolbarActions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
-                    Box {
-                        IconButton(onClick = { showDisplayMenu = true }) {
-                            Icon(
-                                imageVector = if (displayMode == LibraryDisplayMode.LIST) {
-                                    MaterialSymbols.AutoMirroredRounded.ViewList
-                                } else {
-                                    MaterialSymbols.Rounded.ViewModule
-                                },
-                                contentDescription = stringRes("action_display_mode", "Display mode"),
-                            )
-                        }
-                        DropdownMenu(
-                            expanded = showDisplayMenu,
-                            onDismissRequest = { showDisplayMenu = false },
-                        ) {
-                            listOf(
-                                LibraryDisplayMode.COMFORTABLE_GRID,
-                                LibraryDisplayMode.COMPACT_GRID,
-                                LibraryDisplayMode.LIST,
-                            ).forEach { option ->
-                                DropdownMenuItem(
-                                    text = { Text(option.localizedLabel()) },
-                                    leadingIcon = {
-                                        RadioButton(
-                                            selected = displayMode == option,
-                                            onClick = null,
-                                        )
-                                    },
-                                    onClick = {
-                                        showDisplayMenu = false
-                                        appState.settingsStore.update { it.copy(libraryDisplayMode = option) }
-                                    },
-                                )
-                            }
-                        }
+                Box {
+                    IconButton(onClick = { showDisplayMenu = true }) {
+                        Icon(
+                            imageVector = if (displayMode == LibraryDisplayMode.LIST) {
+                                MaterialSymbols.AutoMirroredRounded.ViewList
+                            } else {
+                                MaterialSymbols.Rounded.ViewModule
+                            },
+                            contentDescription = stringRes("action_display_mode", "Display mode"),
+                        )
                     }
-                    Box {
-                        IconButton(onClick = { showOverflowMenu = true }) {
-                            Icon(Icons.Default.MoreVert, contentDescription = stringRes("label_more", "More"))
-                        }
-                        DropdownMenu(
-                            expanded = showOverflowMenu,
-                            onDismissRequest = { showOverflowMenu = false },
-                        ) {
+                    DropdownMenu(
+                        expanded = showDisplayMenu,
+                        onDismissRequest = { showDisplayMenu = false },
+                    ) {
+                        listOf(
+                            LibraryDisplayMode.COMFORTABLE_GRID,
+                            LibraryDisplayMode.COMPACT_GRID,
+                            LibraryDisplayMode.LIST,
+                        ).forEach { option ->
                             DropdownMenuItem(
-                                text = { Text(stringRes("source_feed", "Source feed")) },
+                                text = { Text(option.localizedLabel()) },
                                 leadingIcon = {
-                                    Icon(Icons.Default.DynamicFeed, contentDescription = null)
-                                },
-                                onClick = {
-                                    showOverflowMenu = false
-                                    appState.push(DesktopRoute.SourceFeed(source))
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringRes("desktop_save_search", "Save search")) },
-                                leadingIcon = {
-                                    Icon(MaterialSymbols.Rounded.BookmarkAdd, contentDescription = null)
-                                },
-                                onClick = {
-                                    showOverflowMenu = false
-                                    showSaveSearchDialog = true
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        "${stringRes("desktop_saved_searches", "Saved searches")} " +
-                                            "(${savedSearches.size})",
+                                    RadioButton(
+                                        selected = displayMode == option,
+                                        onClick = null,
                                     )
                                 },
-                                leadingIcon = {
-                                    Icon(MaterialSymbols.Rounded.Bookmark, contentDescription = null)
-                                },
                                 onClick = {
-                                    showOverflowMenu = false
-                                    showSavedSearchesDialog = true
+                                    showDisplayMenu = false
+                                    appState.settingsStore.update { it.copy(libraryDisplayMode = option) }
                                 },
                             )
-                            if (sourceBaseUrl != null) {
-                                DropdownMenuItem(
-                                    text = { Text(stringRes("action_open_in_browser", "Open in browser")) },
-                                    leadingIcon = {
-                                        Icon(Icons.Default.Public, contentDescription = null)
-                                    },
-                                    onClick = {
-                                        showOverflowMenu = false
-                                        openUrlInBrowser(sourceBaseUrl)
-                                    },
-                                )
-                            }
-                            if (!source.isLocal) {
-                                DropdownMenuItem(
-                                    text = { Text(stringRes("source_settings", "Source settings")) },
-                                    leadingIcon = {
-                                        Icon(Icons.Default.Settings, contentDescription = null)
-                                    },
-                                    onClick = {
-                                        showOverflowMenu = false
-                                        showPrefsDialog = true
-                                    },
-                                )
-                            }
                         }
                     }
                 }
+                Box {
+                    IconButton(onClick = { showOverflowMenu = true }) {
+                        Icon(Icons.Default.MoreVert, contentDescription = stringRes("label_more", "More"))
+                    }
+                    DropdownMenu(
+                        expanded = showOverflowMenu,
+                        onDismissRequest = { showOverflowMenu = false },
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text(stringRes("source_feed", "Source feed")) },
+                            leadingIcon = {
+                                Icon(Icons.Default.DynamicFeed, contentDescription = null)
+                            },
+                            onClick = {
+                                showOverflowMenu = false
+                                appState.push(DesktopRoute.SourceFeed(source))
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringRes("desktop_save_search", "Save search")) },
+                            leadingIcon = {
+                                Icon(MaterialSymbols.Rounded.BookmarkAdd, contentDescription = null)
+                            },
+                            onClick = {
+                                showOverflowMenu = false
+                                showSaveSearchDialog = true
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    "${stringRes("desktop_saved_searches", "Saved searches")} " +
+                                        "(${savedSearches.size})",
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(MaterialSymbols.Rounded.Bookmark, contentDescription = null)
+                            },
+                            onClick = {
+                                showOverflowMenu = false
+                                showSavedSearchesDialog = true
+                            },
+                        )
+                        if (sourceBaseUrl != null) {
+                            DropdownMenuItem(
+                                text = { Text(stringRes("action_open_in_browser", "Open in browser")) },
+                                leadingIcon = {
+                                    Icon(Icons.Default.Public, contentDescription = null)
+                                },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    openUrlInBrowser(sourceBaseUrl)
+                                },
+                            )
+                        }
+                        if (!source.isLocal) {
+                            DropdownMenuItem(
+                                text = { Text(stringRes("source_settings", "Source settings")) },
+                                leadingIcon = {
+                                    Icon(Icons.Default.Settings, contentDescription = null)
+                                },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    showPrefsDialog = true
+                                },
+                            )
+                        }
+                    }
+                }
+            }
             if (source.mediaType == MediaType.MANGA) {
                 BrowseMangaSourceToolbar(
                     title = source.name,
@@ -1021,7 +1019,6 @@ fun SourceCatalogScreen(
     }
 }
 
-
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun SourceCatalogGridItem(
@@ -1105,7 +1102,6 @@ fun SourceCatalogGridItem(
         }
     }
 }
-
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable

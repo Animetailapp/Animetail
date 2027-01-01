@@ -147,10 +147,10 @@ import com.animetail.desktop.data.EpisodeItem
 import com.animetail.desktop.data.MediaEntry
 import com.animetail.desktop.data.MediaStatus
 import com.animetail.desktop.data.MediaType
-import com.animetail.desktop.data.updateCustomBackground
-import com.animetail.desktop.data.updateCustomCover
 import com.animetail.desktop.data.TrackItem
 import com.animetail.desktop.data.TrackerIds
+import com.animetail.desktop.data.updateCustomBackground
+import com.animetail.desktop.data.updateCustomCover
 import com.animetail.desktop.download.DownloadStatus
 import com.animetail.desktop.download.DownloadTask
 import com.animetail.desktop.i18n.DesktopStrings
@@ -180,6 +180,9 @@ import com.animetail.desktop.ui.components.pickFileAsync
 import com.animetail.desktop.ui.theme.CoverBasedTheme
 import com.animetail.desktop.ui.theme.DISABLED_ALPHA
 import com.animetail.desktop.ui.theme.SECONDARY_ALPHA
+import eu.kanade.tachiyomi.util.hasCustomAnimeBackground
+import eu.kanade.tachiyomi.util.hasCustomAnimeCover
+import eu.kanade.tachiyomi.util.hasCustomMangaCover
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -195,17 +198,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.floor
-import eu.kanade.presentation.entries.anime.*
-import eu.kanade.presentation.entries.anime.components.*
-import eu.kanade.presentation.entries.manga.components.*
-import eu.kanade.presentation.entries.components.*
-import eu.kanade.tachiyomi.ui.entries.anime.*
-import eu.kanade.tachiyomi.ui.entries.anime.track.*
-import eu.kanade.tachiyomi.ui.browse.anime.extension.details.*
-import eu.kanade.tachiyomi.util.hasCustomAnimeBackground
-import eu.kanade.tachiyomi.util.hasCustomAnimeCover
-import eu.kanade.tachiyomi.util.hasCustomMangaCover
-
 
 @Composable
 fun CoverBackgroundDialog(appState: DesktopAppState, entry: MediaEntry, onDismiss: () -> Unit) {
@@ -262,7 +254,11 @@ fun CoverBackgroundDialog(appState: DesktopAppState, entry: MediaEntry, onDismis
                                 listOf("png", "jpg", "jpeg", "webp"),
                             ) { f ->
                                 if (f != null) {
-                                    appState.sqlDelight.updateCustomCover(entry, f.toURI().toString(), appState.extrasStore)
+                                    appState.sqlDelight.updateCustomCover(
+                                        entry,
+                                        f.toURI().toString(),
+                                        appState.extrasStore,
+                                    )
                                     appState.showMessage(
                                         strings.getOrDefault("desktop_custom_cover_applied", "Custom cover applied"),
                                     )
@@ -278,7 +274,11 @@ fun CoverBackgroundDialog(appState: DesktopAppState, entry: MediaEntry, onDismis
                                 listOf("png", "jpg", "jpeg", "webp"),
                             ) { f ->
                                 if (f != null) {
-                                    appState.sqlDelight.updateCustomBackground(entry, f.toURI().toString(), appState.extrasStore)
+                                    appState.sqlDelight.updateCustomBackground(
+                                        entry,
+                                        f.toURI().toString(),
+                                        appState.extrasStore,
+                                    )
                                 }
                             }
                         },

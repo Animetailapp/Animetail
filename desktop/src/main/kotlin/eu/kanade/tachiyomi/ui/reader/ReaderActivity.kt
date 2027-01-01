@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.ui.reader
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -15,12 +16,6 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.scrollBy
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.ui.graphics.graphicsLayer
-import java.io.ByteArrayInputStream
-import javax.imageio.ImageIO
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,6 +34,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -87,6 +83,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -103,6 +100,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -120,6 +118,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.recyclerview.widget.WebtoonLayoutManager
 import coil3.compose.AsyncImage
 import coil3.compose.LocalPlatformContext
 import coil3.network.NetworkHeaders
@@ -149,20 +148,55 @@ import com.animetail.desktop.ui.components.EmptyState
 import com.animetail.desktop.ui.components.LoadingState
 import com.animetail.desktop.ui.components.openUrlInBrowser
 import com.animetail.desktop.ui.components.pickFileSuspend
+import eu.kanade.presentation.reader.DisplayRefreshHost
+import eu.kanade.presentation.reader.PageIndicatorText
+import eu.kanade.presentation.reader.ReaderContentOverlay
+import eu.kanade.presentation.reader.ReaderError
+import eu.kanade.presentation.reader.ReaderNavigationOverlay
+import eu.kanade.presentation.reader.ReaderPageActionsDialog
+import eu.kanade.presentation.reader.appbars.BottomReaderBar
+import eu.kanade.presentation.reader.appbars.TopReaderBar
+import eu.kanade.presentation.reader.settings.ReaderColorPreset
+import eu.kanade.presentation.reader.settings.ReaderSettingsDialog
 import eu.kanade.tachiyomi.network.NetworkHelper
-import eu.kanade.tachiyomi.util.chapter.removeDuplicates
-import eu.kanade.tachiyomi.ui.reader.model.ReaderPage as DomainReaderPage
+import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
+import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
+import eu.kanade.tachiyomi.ui.reader.model.ViewerChapters
+import eu.kanade.tachiyomi.ui.reader.viewer.ReaderPageError
+import eu.kanade.tachiyomi.ui.reader.viewer.ReaderPageImage
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderPageImageView
+import eu.kanade.tachiyomi.ui.reader.viewer.ReaderProgressIndicator
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderThemedContent
-import eu.kanade.tachiyomi.ui.reader.viewer.readerTapGestures
+import eu.kanade.tachiyomi.ui.reader.viewer.TapAction
+import eu.kanade.tachiyomi.ui.reader.viewer.TapZoneMode
+import eu.kanade.tachiyomi.ui.reader.viewer.Viewer
+import eu.kanade.tachiyomi.ui.reader.viewer.applyTappingInvert
+import eu.kanade.tachiyomi.ui.reader.viewer.buildReaderColorFilter
+import eu.kanade.tachiyomi.ui.reader.viewer.calculateChapterGap
+import eu.kanade.tachiyomi.ui.reader.viewer.computeDoublePagePair
+import eu.kanade.tachiyomi.ui.reader.viewer.computeEdgeLuminanceColor
+import eu.kanade.tachiyomi.ui.reader.viewer.guessPageExtension
+import eu.kanade.tachiyomi.ui.reader.viewer.loadReaderScrollOffset
 import eu.kanade.tachiyomi.ui.reader.viewer.pager.Pager
+import eu.kanade.tachiyomi.ui.reader.viewer.pager.PagerItem
 import eu.kanade.tachiyomi.ui.reader.viewer.pager.PagerPageHolder
 import eu.kanade.tachiyomi.ui.reader.viewer.pager.PagerTransitionHolder
+import eu.kanade.tachiyomi.ui.reader.viewer.pager.PagerViewer
+import eu.kanade.tachiyomi.ui.reader.viewer.pager.PagerViewerAdapter
+import eu.kanade.tachiyomi.ui.reader.viewer.pager.PagerViewers
+import eu.kanade.tachiyomi.ui.reader.viewer.readPageBytes
+import eu.kanade.tachiyomi.ui.reader.viewer.readerTapGestures
+import eu.kanade.tachiyomi.ui.reader.viewer.resolveSmartFitContentScale
+import eu.kanade.tachiyomi.ui.reader.viewer.resolveTapAction
+import eu.kanade.tachiyomi.ui.reader.viewer.saveReaderScrollOffset
+import eu.kanade.tachiyomi.ui.reader.viewer.webtoon.SimpleLongStripSettings
 import eu.kanade.tachiyomi.ui.reader.viewer.webtoon.WebtoonFrame
+import eu.kanade.tachiyomi.ui.reader.viewer.webtoon.WebtoonItem
 import eu.kanade.tachiyomi.ui.reader.viewer.webtoon.WebtoonPageHolder
 import eu.kanade.tachiyomi.ui.reader.viewer.webtoon.WebtoonRecyclerView
 import eu.kanade.tachiyomi.ui.reader.viewer.webtoon.WebtoonTransitionHolder
-import androidx.recyclerview.widget.WebtoonLayoutManager
+import eu.kanade.tachiyomi.ui.reader.viewer.webtoon.WebtoonViewer
+import eu.kanade.tachiyomi.util.chapter.removeDuplicates
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -174,33 +208,16 @@ import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
+import java.io.ByteArrayInputStream
 import java.io.File
 import java.util.Locale
 import java.util.zip.ZipFile
+import javax.imageio.ImageIO
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.roundToInt
+import eu.kanade.tachiyomi.ui.reader.model.ReaderPage as DomainReaderPage
 import org.jetbrains.skia.Image as SkiaImage
-import eu.kanade.presentation.reader.PageIndicatorText
-import eu.kanade.presentation.reader.ReaderError
-import eu.kanade.presentation.reader.ReaderPageActionsDialog
-import eu.kanade.presentation.reader.appbars.BottomReaderBar
-import eu.kanade.presentation.reader.appbars.TopReaderBar
-import eu.kanade.presentation.reader.*
-import eu.kanade.presentation.reader.settings.*
-import eu.kanade.tachiyomi.ui.reader.*
-import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
-import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
-import eu.kanade.tachiyomi.ui.reader.model.ViewerChapters
-import eu.kanade.tachiyomi.ui.reader.viewer.*
-import eu.kanade.tachiyomi.ui.reader.viewer.pager.PagerItem
-import eu.kanade.tachiyomi.ui.reader.viewer.pager.PagerViewer
-import eu.kanade.tachiyomi.ui.reader.viewer.pager.PagerViewerAdapter
-import eu.kanade.tachiyomi.ui.reader.viewer.pager.PagerViewers
-import eu.kanade.tachiyomi.ui.reader.viewer.webtoon.SimpleLongStripSettings
-import eu.kanade.tachiyomi.ui.reader.viewer.webtoon.WebtoonItem
-import eu.kanade.tachiyomi.ui.reader.viewer.webtoon.WebtoonViewer
-
 
 @OptIn(ExperimentalComposeUiApi::class, ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
@@ -237,7 +254,15 @@ fun MangaReaderScreen(
     val globalFallbackMode = remember(settings.readerMode, settings.readerPageLayout) {
         when (settings.readerPageLayout.uppercase(Locale.ROOT)) {
             "DOUBLE_PAGE" -> ReaderMode.DOUBLE_PAGE
-            "SINGLE_PAGE" -> if (settings.readerMode == ReaderMode.DOUBLE_PAGE) ReaderMode.SINGLE_LTR else settings.readerMode
+
+            "SINGLE_PAGE" -> if (settings.readerMode ==
+                ReaderMode.DOUBLE_PAGE
+            ) {
+                ReaderMode.SINGLE_LTR
+            } else {
+                settings.readerMode
+            }
+
             else -> settings.readerMode
         }
     }
@@ -291,9 +316,8 @@ fun MangaReaderScreen(
         if (targetZoom < minZoomAllowed) targetZoom = minZoomAllowed
     }
     var currentPage by remember(currentChapter.id) {
-        mutableIntStateOf(
-            if (settings.readerPreserveReadingPosition) currentChapter.lastPageRead.toInt() else currentChapter.lastPageRead.toInt(),
-        )
+        val page = currentChapter.lastPageRead.toInt()
+        mutableIntStateOf(if (settings.readerPreserveReadingPosition) page else page)
     }
     var showHud by remember { mutableStateOf(true) }
     var showModeMenu by remember { mutableStateOf(false) }
@@ -354,12 +378,28 @@ fun MangaReaderScreen(
         }
         return navigationChapters.getOrNull(chIndex + direction)
     }
-    val prevChapter = remember(chIndex, navigationChapters, chapterStateMap.size, settings.readerSkipReadChapters, settings.readerSkipDupeChapters, settings.readerSkipFilteredChapters) {
-        findAdjacentChapter(-1)
-    }
-    val nextChapter = remember(chIndex, navigationChapters, chapterStateMap.size, settings.readerSkipReadChapters, settings.readerSkipDupeChapters, settings.readerSkipFilteredChapters) {
-        findAdjacentChapter(1)
-    }
+    val prevChapter =
+        remember(
+            chIndex,
+            navigationChapters,
+            chapterStateMap.size,
+            settings.readerSkipReadChapters,
+            settings.readerSkipDupeChapters,
+            settings.readerSkipFilteredChapters,
+        ) {
+            findAdjacentChapter(-1)
+        }
+    val nextChapter =
+        remember(
+            chIndex,
+            navigationChapters,
+            chapterStateMap.size,
+            settings.readerSkipReadChapters,
+            settings.readerSkipDupeChapters,
+            settings.readerSkipFilteredChapters,
+        ) {
+            findAdjacentChapter(1)
+        }
     val activeChapterState = chapterStateMap[currentChapter.id] ?: currentChapter
 
     val bgColorBase = when (settings.readerBackground) {
@@ -745,7 +785,10 @@ fun MangaReaderScreen(
                 val safeSeries = entry.effectiveTitle.replace(Regex("""[\\/:*?"<>|]"""), "_")
                 val baseSaveName = if (settings.readerCreateFolderPerManga) {
                     val folder = File(appState.paths.rootDir, "saved_pages/$safeSeries").apply { mkdirs() }
-                    File(folder, "${currentChapter.name}_p${page.index + 1}.$ext".replace(Regex("""[\\/:*?"<>|]"""), "_")).name
+                    File(
+                        folder,
+                        "${currentChapter.name}_p${page.index + 1}.$ext".replace(Regex("""[\\/:*?"<>|]"""), "_"),
+                    ).name
                 } else {
                     "${safeSeries}_${currentChapter.name}_p${page.index + 1}.$ext"
                         .replace(Regex("""[\\/:*?"<>|]"""), "_")
@@ -905,7 +948,11 @@ fun MangaReaderScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .readerTapGestures(
-                            key = Triple(tapZoneMode, effectiveReaderMode, viewportSize to settings.readerDoubleTapZoom),
+                            key = Triple(
+                                tapZoneMode,
+                                effectiveReaderMode,
+                                viewportSize to settings.readerDoubleTapZoom,
+                            ),
                             onTap = { offset -> handleTapAt(offset) },
                             onDoubleTap = {
                                 if (settings.readerDoubleTapZoom) {
@@ -922,7 +969,10 @@ fun MangaReaderScreen(
                         itemsIndexed(webtoonPages, key = { idx, _ -> idx }) { idx, page ->
                             LaunchedEffect(idx) {
                                 currentPage = idx
-                                webtoonViewer.tracker.update(idx, webtoonLayoutManager.firstVisibleItemScrollOffset().coerceAtLeast(0))
+                                webtoonViewer.tracker.update(
+                                    idx,
+                                    webtoonLayoutManager.firstVisibleItemScrollOffset().coerceAtLeast(0),
+                                )
                             }
                             val domainPage = remember(idx, page) { DomainReaderPage(index = idx, data = page) }
                             val webtoonItemModifier = Modifier
@@ -1000,7 +1050,12 @@ fun MangaReaderScreen(
                                     },
                                     modifier = Modifier.size(28.dp),
                                 ) {
-                                    Icon(Icons.Default.ChevronLeft, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                                    Icon(
+                                        Icons.Default.ChevronLeft,
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(18.dp),
+                                    )
                                 }
                                 Text(
                                     text = "${(currentPage + 1).coerceIn(1, pages.size)}\n${pages.size}",
@@ -1017,7 +1072,12 @@ fun MangaReaderScreen(
                                     },
                                     modifier = Modifier.size(28.dp),
                                 ) {
-                                    Icon(Icons.Default.ChevronRight, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                                    Icon(
+                                        Icons.Default.ChevronRight,
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(18.dp),
+                                    )
                                 }
                             }
                         }
@@ -1279,12 +1339,13 @@ fun MangaReaderScreen(
         // Non-interactive Custom Brightness, Per-Manga Preset, & Tint Color Filter Overlays
         DisplayRefreshHost(modifier = Modifier.fillMaxSize()) {
             ReaderContentOverlay(
-            settings = settings,
-            effectiveColorPreset = effectiveColorPreset,
-        )
+                settings = settings,
+                effectiveColorPreset = effectiveColorPreset,
+            )
             ReaderNavigationOverlay(
                 mode = tapZoneMode,
-                visible = showDirectionPill && !loading && pages.isNotEmpty() && settings.readerTapZoneMode != "DISABLED",
+                visible =
+                showDirectionPill && !loading && pages.isNotEmpty() && settings.readerTapZoneMode != "DISABLED",
             )
         }
 
@@ -1606,7 +1667,9 @@ fun MangaReaderScreen(
             onCopyLink = {
                 val textToCopy = when (targetPage) {
                     is ReaderPageData.Remote -> targetPage.imageUrl
+
                     is ReaderPageData.LocalFile -> targetPage.file.absolutePath
+
                     is ReaderPageData.LocalZip -> {
                         "${targetPage.zipFile.absolutePath}!/${targetPage.entryName}"
                     }

@@ -54,7 +54,9 @@ object WindowsProtocolHandler {
                 runCatching {
                     socket.accept().use { client ->
                         client.soTimeout = 2000
-                        BufferedReader(InputStreamReader(client.getInputStream(), StandardCharsets.UTF_8)).use { reader ->
+                        BufferedReader(
+                            InputStreamReader(client.getInputStream(), StandardCharsets.UTF_8),
+                        ).use { reader ->
                             while (true) {
                                 val line = reader.readLine() ?: break
                                 val trimmed = line.trim()
@@ -88,9 +90,11 @@ object WindowsProtocolHandler {
         val psScript = SCHEMES.joinToString("; ") { scheme ->
             "\$q=[char]34; \$cmd=\$q+'$escapedExe'+\$q+' '+\$q+'%1'+\$q; " +
                 "New-Item -Path 'HKCU:\\Software\\Classes\\$scheme\\shell\\open\\command' -Force | Out-Null; " +
-                "Set-ItemProperty -Path 'HKCU:\\Software\\Classes\\$scheme' -Name '(default)' -Value 'URL:Animetail Protocol'; " +
+                "Set-ItemProperty -Path 'HKCU:\\Software\\Classes\\$scheme' " +
+                "-Name '(default)' -Value 'URL:Animetail Protocol'; " +
                 "Set-ItemProperty -Path 'HKCU:\\Software\\Classes\\$scheme' -Name 'URL Protocol' -Value ''; " +
-                "Set-ItemProperty -Path 'HKCU:\\Software\\Classes\\$scheme\\shell\\open\\command' -Name '(default)' -Value \$cmd"
+                "Set-ItemProperty -Path 'HKCU:\\Software\\Classes\\$scheme\\shell\\open\\command' " +
+                "-Name '(default)' -Value \$cmd"
         }
         runCatching {
             ProcessBuilder("powershell.exe", "-NoProfile", "-NonInteractive", "-Command", psScript)

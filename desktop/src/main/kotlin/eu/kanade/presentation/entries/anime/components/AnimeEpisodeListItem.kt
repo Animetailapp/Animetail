@@ -176,9 +176,15 @@ import com.animetail.desktop.ui.components.pickFileAsync
 import com.animetail.desktop.ui.theme.CoverBasedTheme
 import com.animetail.desktop.ui.theme.DISABLED_ALPHA
 import com.animetail.desktop.ui.theme.SECONDARY_ALPHA
+import eu.kanade.presentation.entries.anime.DetailDisplayMode
+import eu.kanade.presentation.entries.components.EntryDotSeparator
+import eu.kanade.presentation.util.formatEpisodeNumber
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import mihon.icons.materialsymbols.MaterialSymbols
+import mihon.icons.materialsymbols.rounded.RemoveDone
+import mihon.icons.materialsymbols.roundedfilled.Bookmark
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -191,19 +197,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.floor
-import eu.kanade.presentation.entries.components.EntryDotSeparator
-import eu.kanade.presentation.entries.anime.*
-import eu.kanade.presentation.entries.anime.components.*
-import eu.kanade.presentation.entries.manga.components.*
-import eu.kanade.presentation.entries.components.*
-import eu.kanade.tachiyomi.ui.entries.anime.*
-import eu.kanade.tachiyomi.ui.entries.anime.track.*
-import eu.kanade.tachiyomi.ui.browse.anime.extension.details.*
-import eu.kanade.presentation.util.formatEpisodeNumber
-import mihon.icons.materialsymbols.MaterialSymbols
-import mihon.icons.materialsymbols.roundedfilled.Bookmark
-import mihon.icons.materialsymbols.rounded.RemoveDone
-
 
 @Composable
 fun EpisodeRow(
@@ -367,7 +360,13 @@ fun EpisodeRow(
         if (fileSizeBytes > 0L) {
             val sizeLabel = remember(fileSizeBytes) {
                 val mb = fileSizeBytes / (1024.0 * 1024.0)
-                if (mb >= 1024.0) String.format(Locale.US, "%.1f GB", mb / 1024.0) else String.format(Locale.US, "%.1f MB", mb)
+                if (mb >=
+                    1024.0
+                ) {
+                    String.format(Locale.US, "%.1f GB", mb / 1024.0)
+                } else {
+                    String.format(Locale.US, "%.1f MB", mb)
+                }
             }
             Text(
                 text = sizeLabel,
@@ -382,16 +381,36 @@ fun EpisodeRow(
                 .distinct()
                 .forEach { swipe ->
                     val (icon, action) = when (swipe) {
-                        SwipeAction.TOGGLE_SEEN -> (if (episode.seen) MaterialSymbols.Rounded.RemoveDone else Icons.Default.CheckCircle) to onToggleSeen
-                        SwipeAction.TOGGLE_BOOKMARK -> (if (episode.bookmark) MaterialSymbols.RoundedFilled.Bookmark else Icons.Default.BookmarkBorder) to onToggleBookmark
+                        SwipeAction.TOGGLE_SEEN -> {
+                            val ic = if (episode.seen) MaterialSymbols.Rounded.RemoveDone else Icons.Default.CheckCircle
+                            ic to onToggleSeen
+                        }
+
+                        SwipeAction.TOGGLE_BOOKMARK -> {
+                            val isBkmk = episode.bookmark
+                            val filled = MaterialSymbols.RoundedFilled.Bookmark
+                            val border = Icons.Default.BookmarkBorder
+                            val ic = if (isBkmk) filled else border
+                            ic to onToggleBookmark
+                        }
+
                         SwipeAction.DOWNLOAD -> Icons.Default.Download to onDownloadAction
+
                         SwipeAction.DELETE -> Icons.Default.Delete to onDownloadAction
+
                         SwipeAction.FILLER -> Icons.Default.Warning to onToggleFiller
+
                         SwipeAction.CAST -> Icons.Default.Cast to onCast
+
                         SwipeAction.DISABLED -> Icons.Default.Check to {}
                     }
                     IconButton(onClick = action, modifier = Modifier.size(30.dp)) {
-                        Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
         }
@@ -451,8 +470,13 @@ fun EpisodeRow(
                         )
                     },
                     leadingIcon = {
+                        val icon = if (episode.bookmark) {
+                            MaterialSymbols.RoundedFilled.Bookmark
+                        } else {
+                            Icons.Default.BookmarkBorder
+                        }
                         Icon(
-                            if (episode.bookmark) MaterialSymbols.RoundedFilled.Bookmark else Icons.Default.BookmarkBorder,
+                            icon,
                             contentDescription = null,
                         )
                     },

@@ -82,7 +82,11 @@ fun <T> TriStateListDialog(
                                     .clickable {
                                         selected[index] = when (state) {
                                             TriStateItem.UNCHECKED -> TriStateItem.CHECKED
-                                            TriStateItem.CHECKED -> if (onlyChecked) TriStateItem.UNCHECKED else TriStateItem.INVERSED
+
+                                            TriStateItem.CHECKED -> {
+                                                if (onlyChecked) TriStateItem.UNCHECKED else TriStateItem.INVERSED
+                                            }
+
                                             TriStateItem.INVERSED -> TriStateItem.UNCHECKED
                                         }
                                     }

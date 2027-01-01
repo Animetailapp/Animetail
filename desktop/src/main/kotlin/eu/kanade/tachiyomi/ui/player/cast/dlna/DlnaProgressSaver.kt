@@ -10,7 +10,12 @@ class DlnaProgressSaver(
     private var lastEpisodeId: Long? = null
     private var lastSavedSeconds: Double = -minStepSeconds
 
-    suspend fun onPosition(episodeId: Long, positionSeconds: Double, durationSeconds: Double, finished: Boolean = false) {
+    suspend fun onPosition(
+        episodeId: Long,
+        positionSeconds: Double,
+        durationSeconds: Double,
+        finished: Boolean = false,
+    ) {
         if (episodeId <= 0L) return
         val switched = episodeId != lastEpisodeId
         if (!finished && !switched && kotlin.math.abs(positionSeconds - lastSavedSeconds) < minStepSeconds) return
