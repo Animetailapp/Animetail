@@ -1,8 +1,20 @@
 package eu.kanade.presentation.home
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -200,18 +212,51 @@ fun HeroCarousel(
     onOpen: (HeroFeedItem) -> Unit,
 ) {
     var index by remember(items.size) { mutableIntStateOf(0) }
+    var slideDirection by remember { mutableIntStateOf(1) }
     val safeIndex = index.coerceIn(0, (items.size - 1).coerceAtLeast(0))
     val current = items[safeIndex]
     val interaction = remember { MutableInteractionSource() }
     val isHovered by interaction.collectIsHoveredAsState()
     val heroFormat = current.format
 
-    if (autoScroll && items.size > 1 && !isHovered) {
-        LaunchedEffect(safeIndex, items.size, isHovered) {
-            delay(4500)
-            index = (safeIndex + 1) % items.size
-        }
+    val kenBurnsScale = remember { Animatable(1.0f) }
+    val progress = remember { Animatable(0f) }
+    val slideDurationMs = 5500
+
+    LaunchedEffect(safeIndex, items.size) {
+        kenBurnsScale.snapTo(1.0f)
+        kenBurnsScale.animateTo(
+            targetValue = 1.07f,
+            animationSpec = tween(durationMillis = slideDurationMs + 1200, easing = LinearEasing),
+        )
     }
+
+    LaunchedEffect(safeIndex, items.size, autoScroll, isHovered) {
+        if (!autoScroll || items.size <= 1) {
+            progress.snapTo(0f)
+            return@LaunchedEffect
+        }
+        if (isHovered) return@LaunchedEffect
+        val remaining = ((1f - progress.value).coerceIn(0f, 1f) * slideDurationMs).toInt()
+        if (remaining > 0) {
+            progress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = remaining, easing = LinearEasing),
+            )
+        }
+        progress.snapTo(0f)
+        slideDirection = 1
+        index = (safeIndex + 1) % items.size
+    }
+
+    LaunchedEffect(safeIndex) {
+        progress.snapTo(0f)
+    }
+
+    val borderColor by animateColorAsState(
+        targetValue = if (isHovered) heroFormat.color.copy(alpha = 0.72f) else Color.White.copy(alpha = 0.08f),
+        animationSpec = tween(250),
+    )
 
     Card(
         modifier = Modifier
@@ -220,22 +265,33 @@ fun HeroCarousel(
             .height(320.dp)
             .hoverable(interaction),
         shape = RoundedCornerShape(20.dp),
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (isHovered) heroFormat.color.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.08f),
-        ),
+        border = BorderStroke(width = 1.dp, color = borderColor),
         elevation = CardDefaults.cardElevation(defaultElevation = if (isHovered) 14.dp else 8.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            val bgUrl = current.backdropUrl ?: current.coverUrl
-            if (!bgUrl.isNullOrBlank()) {
-                AsyncImage(
-                    model = bgUrl,
-                    contentDescription = current.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
+            Crossfade(
+                targetState = current,
+                animationSpec = tween(durationMillis = 650, easing = FastOutSlowInEasing),
+                modifier = Modifier.fillMaxSize(),
+            ) { item ->
+                val bgUrl = item.backdropUrl ?: item.coverUrl
+                if (!bgUrl.isNullOrBlank()) {
+                    AsyncImage(
+                        model = bgUrl,
+                        contentDescription = item.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                val s = kenBurnsScale.value
+                                scaleX = s
+                                scaleY = s
+                            },
+                    )
+                } else {
+                    Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant))
+                }
             }
             // Dual cinema scrim: horizontal left-to-right + vertical bottom vignette
             Box(
@@ -271,14 +327,23 @@ fun HeroCarousel(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         items.indices.forEach { i ->
+                            val dotWidth by animateDpAsState(
+                                targetValue = if (i == safeIndex) 18.dp else 6.dp,
+                                animationSpec = tween(280, easing = FastOutSlowInEasing),
+                            )
+                            val dotColor by animateColorAsState(
+                                targetValue = if (i == safeIndex) COLOR_GOLD else Color.White.copy(alpha = 0.45f),
+                                animationSpec = tween(280),
+                            )
                             Box(
                                 modifier = Modifier
-                                    .size(width = if (i == safeIndex) 14.dp else 6.dp, height = 6.dp)
+                                    .size(width = dotWidth, height = 6.dp)
                                     .clip(RoundedCornerShape(3.dp))
-                                    .background(
-                                        if (i == safeIndex) COLOR_GOLD else Color.White.copy(alpha = 0.45f),
-                                    )
-                                    .clickable { index = i },
+                                    .background(dotColor)
+                                    .clickable {
+                                        slideDirection = if (i >= safeIndex) 1 else -1
+                                        index = i
+                                    },
                             )
                         }
                     }
@@ -286,18 +351,29 @@ fun HeroCarousel(
             }
 
             val textSidePadding = if (items.size > 1) 66.dp else 24.dp
-            Column(
+            AnimatedContent(
+                targetState = current,
+                transitionSpec = {
+                    val dir = slideDirection
+                    (fadeIn(tween(380, delayMillis = 80)) +
+                        slideInHorizontally(tween(420, easing = FastOutSlowInEasing)) { full -> dir * (full / 12) }) togetherWith
+                        (fadeOut(tween(220)) +
+                            slideOutHorizontally(tween(260, easing = FastOutSlowInEasing)) { full -> -dir * (full / 16) })
+                },
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .fillMaxWidth(0.76f)
                     .padding(start = textSidePadding, end = 24.dp, top = 24.dp, bottom = 26.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+            ) { current ->
+                val itemFormat = current.format
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    MediaFormatBadge(format = heroFormat)
+                    MediaFormatBadge(format = itemFormat)
                     Surface(
                         color = COLOR_GOLD,
                         contentColor = Color.Black,
@@ -359,7 +435,7 @@ fun HeroCarousel(
                     shape = RoundedCornerShape(10.dp),
                     contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = heroFormat.color,
+                        containerColor = itemFormat.color,
                         contentColor = Color.White,
                     ),
                 ) {
@@ -380,6 +456,19 @@ fun HeroCarousel(
                         },
                     )
                 }
+                }
+            }
+
+            if (autoScroll && items.size > 1) {
+                LinearProgressIndicator(
+                    progress = { progress.value },
+                    color = heroFormat.color.copy(alpha = 0.9f),
+                    trackColor = Color.White.copy(alpha = 0.14f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .align(Alignment.BottomCenter),
+                )
             }
 
             if (items.size > 1) {
@@ -390,7 +479,10 @@ fun HeroCarousel(
                     modifier = Modifier.align(Alignment.CenterStart).padding(start = 14.dp),
                 ) {
                     IconButton(
-                        onClick = { index = (safeIndex - 1 + items.size) % items.size },
+                        onClick = {
+                            slideDirection = -1
+                            index = (safeIndex - 1 + items.size) % items.size
+                        },
                         modifier = Modifier.size(38.dp),
                     ) {
                         Icon(
@@ -407,7 +499,10 @@ fun HeroCarousel(
                     modifier = Modifier.align(Alignment.CenterEnd).padding(end = 14.dp),
                 ) {
                     IconButton(
-                        onClick = { index = (safeIndex + 1) % items.size },
+                        onClick = {
+                            slideDirection = 1
+                            index = (safeIndex + 1) % items.size
+                        },
                         modifier = Modifier.size(38.dp),
                     ) {
                         Icon(
