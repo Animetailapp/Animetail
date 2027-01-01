@@ -323,7 +323,7 @@ fun HomePosterCard(
     val isHovered by interaction.collectIsHoveredAsState()
     Column(
         modifier = modifier
-            .width(124.dp)
+            .width(136.dp)
             .hoverable(interaction)
             .clickable(onClick = onClick),
     ) {
@@ -384,16 +384,17 @@ fun HomePosterCard(
                 }
             }
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(7.dp))
         Text(
             text = title,
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 17.sp),
             fontWeight = FontWeight.Bold,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             color = MaterialTheme.colorScheme.onBackground,
         )
         if (!subtitle.isNullOrBlank()) {
+            Spacer(Modifier.height(2.dp))
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.labelSmall,
@@ -445,19 +446,22 @@ fun ContinueCard(
 
     Card(
         modifier = Modifier
-            .width(224.dp)
+            .width(248.dp)
             .hoverable(interaction)
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(14.dp),
-        border = if (isHovered) BorderStroke(1.5.dp, format.color) else null,
-        elevation = CardDefaults.cardElevation(defaultElevation = if (isHovered) 10.dp else 6.dp),
+        border = BorderStroke(
+            width = if (isHovered) 1.5.dp else 1.dp,
+            color = if (isHovered) format.color else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = if (isHovered) 10.dp else 4.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(126.dp)
+                    .height(138.dp)
                     .background(MaterialTheme.colorScheme.surfaceVariant),
             ) {
                 if (!displayCoverUrl.isNullOrBlank()) {
@@ -475,7 +479,7 @@ fun ContinueCard(
                         .align(Alignment.BottomCenter)
                         .background(
                             Brush.verticalGradient(
-                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f)),
+                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.78f)),
                             ),
                         ),
                 )
@@ -483,29 +487,35 @@ fun ContinueCard(
                     format = format,
                     modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
                 )
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.65f)),
-                    contentAlignment = Alignment.Center,
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = isHovered,
+                    enter = fadeIn(),
+                    exit = fadeOut(),
+                    modifier = Modifier.align(Alignment.Center),
                 ) {
-                    Icon(
-                        imageVector = if (item.mediaType == MediaType.ANIME) {
-                            Icons.Default.PlayArrow
-                        } else {
-                            Icons.AutoMirrored.Filled.MenuBook
-                        },
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(22.dp),
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.72f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = if (item.mediaType == MediaType.ANIME) {
+                                Icons.Default.PlayArrow
+                            } else {
+                                Icons.AutoMirrored.Filled.MenuBook
+                            },
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
                 }
                 Surface(
                     color = Color.Black.copy(alpha = 0.85f),
-                    shape = RoundedCornerShape(4.dp),
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp),
+                    shape = RoundedCornerShape(6.dp),
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(start = 8.dp, end = 8.dp, bottom = 10.dp),
                 ) {
                     Text(
                         text = remainingLabel,
@@ -519,10 +529,10 @@ fun ContinueCard(
                     LinearProgressIndicator(
                         progress = { fraction },
                         color = format.color,
-                        trackColor = Color.White.copy(alpha = 0.3f),
+                        trackColor = Color.White.copy(alpha = 0.28f),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(4.dp)
+                            .height(3.dp)
                             .align(Alignment.BottomCenter),
                     )
                 }

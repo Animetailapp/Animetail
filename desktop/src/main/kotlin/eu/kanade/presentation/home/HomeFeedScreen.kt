@@ -177,7 +177,7 @@ fun HomeFeedScreen(appState: DesktopAppState) {
                 return@filter false
             }
             h.matchesFormat(formatFilter, entry)
-        }
+        }.distinctBy { it.mediaType to it.entryId }
     }
     val filteredLibrary = remember(visibleLibrary, formatFilter, settings.homeMediaFilter) {
         visibleLibrary.filter { mediaTypeAllowed(it.mediaType) && it.matchesFormat(formatFilter) }
@@ -370,7 +370,8 @@ fun HomeFeedScreen(appState: DesktopAppState) {
 
         val libMatches = filteredLibrary
             .filter { candidate ->
-                candidate.id != anchor.id &&
+                candidate.mediaType == anchor.mediaType &&
+                    candidate.id != anchor.id &&
                     (!settings.hideCompletedInRecommended || !candidate.isCompleted()) &&
                     candidate.effectiveGenres.any { g -> g.trim().lowercase(Locale.ROOT) in anchorGenres }
             }
@@ -508,7 +509,9 @@ fun HomeFeedScreen(appState: DesktopAppState) {
                                 ContinueCard(
                                     item = h,
                                     displayTitle = entry?.effectiveTitle ?: h.entryTitle,
-                                    displayCoverUrl = entry?.effectiveCoverUrl ?: h.thumbnailUrl,
+                                    displayCoverUrl = (if (h.mediaType == MediaType.ANIME) entry?.effectiveBackgroundUrl else null)
+                                        ?: entry?.effectiveCoverUrl
+                                        ?: h.thumbnailUrl,
                                     onClick = {
                                         val target = entry ?: return@ContinueCard
                                         if (h.mediaType == MediaType.ANIME) {

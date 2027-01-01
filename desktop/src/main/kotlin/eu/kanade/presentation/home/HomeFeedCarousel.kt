@@ -217,11 +217,14 @@ fun HeroCarousel(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp)
-            .height(280.dp)
+            .height(320.dp)
             .hoverable(interaction),
-        shape = RoundedCornerShape(18.dp),
-        border = if (isHovered) BorderStroke(1.dp, heroFormat.color.copy(alpha = 0.6f)) else null,
-        elevation = CardDefaults.cardElevation(defaultElevation = if (isHovered) 12.dp else 6.dp),
+        shape = RoundedCornerShape(20.dp),
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (isHovered) heroFormat.color.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.08f),
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = if (isHovered) 14.dp else 8.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
@@ -234,14 +237,24 @@ fun HeroCarousel(
                     modifier = Modifier.fillMaxSize(),
                 )
             }
+            // Dual cinema scrim: horizontal left-to-right + vertical bottom vignette
+            Box(
+                modifier = Modifier.fillMaxSize().background(
+                    Brush.horizontalGradient(
+                        0.0f to Color.Black.copy(alpha = 0.88f),
+                        0.45f to Color.Black.copy(alpha = 0.56f),
+                        0.78f to Color.Black.copy(alpha = 0.16f),
+                        1.0f to Color.Black.copy(alpha = 0.08f),
+                    ),
+                ),
+            )
             Box(
                 modifier = Modifier.fillMaxSize().background(
                     Brush.verticalGradient(
-                        listOf(
-                            Color.Transparent,
-                            Color.Black.copy(alpha = 0.35f),
-                            Color.Black.copy(alpha = 0.94f),
-                        ),
+                        0.0f to Color.Black.copy(alpha = 0.18f),
+                        0.45f to Color.Black.copy(alpha = 0.15f),
+                        0.75f to Color.Black.copy(alpha = 0.68f),
+                        1.0f to Color.Black.copy(alpha = 0.94f),
                     ),
                 ),
             )
@@ -272,13 +285,13 @@ fun HeroCarousel(
                 }
             }
 
-            val textSidePadding = if (items.size > 1) 60.dp else 18.dp
+            val textSidePadding = if (items.size > 1) 66.dp else 24.dp
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .fillMaxWidth()
-                    .padding(start = textSidePadding, end = textSidePadding, top = 18.dp, bottom = 18.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                    .fillMaxWidth(0.76f)
+                    .padding(start = textSidePadding, end = 24.dp, top = 24.dp, bottom = 26.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -325,25 +338,26 @@ fun HeroCarousel(
                 }
                 Text(
                     text = current.title,
-                    style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp),
-                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.headlineSmall.copy(fontSize = 24.sp, lineHeight = 29.sp),
+                    fontWeight = FontWeight.ExtraBold,
                     color = Color.White,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (!current.description.isNullOrBlank()) {
                     Text(
                         text = current.description,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.82f),
+                        style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 19.sp),
+                        color = Color.White.copy(alpha = 0.86f),
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(4.dp))
                 Button(
                     onClick = { onOpen(current) },
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = heroFormat.color,
                         contentColor = Color.White,
@@ -371,12 +385,13 @@ fun HeroCarousel(
             if (items.size > 1) {
                 Surface(
                     shape = CircleShape,
-                    color = Color.Black.copy(alpha = if (isHovered) 0.65f else 0.35f),
-                    modifier = Modifier.align(Alignment.CenterStart).padding(start = 10.dp),
+                    color = Color.Black.copy(alpha = if (isHovered) 0.72f else 0.40f),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = if (isHovered) 0.25f else 0.12f)),
+                    modifier = Modifier.align(Alignment.CenterStart).padding(start = 14.dp),
                 ) {
                     IconButton(
                         onClick = { index = (safeIndex - 1 + items.size) % items.size },
-                        modifier = Modifier.size(36.dp),
+                        modifier = Modifier.size(38.dp),
                     ) {
                         Icon(
                             Icons.Default.ChevronLeft,
@@ -387,12 +402,13 @@ fun HeroCarousel(
                 }
                 Surface(
                     shape = CircleShape,
-                    color = Color.Black.copy(alpha = if (isHovered) 0.65f else 0.35f),
-                    modifier = Modifier.align(Alignment.CenterEnd).padding(end = 10.dp),
+                    color = Color.Black.copy(alpha = if (isHovered) 0.72f else 0.40f),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = if (isHovered) 0.25f else 0.12f)),
+                    modifier = Modifier.align(Alignment.CenterEnd).padding(end = 14.dp),
                 ) {
                     IconButton(
                         onClick = { index = (safeIndex + 1) % items.size },
-                        modifier = Modifier.size(36.dp),
+                        modifier = Modifier.size(38.dp),
                     ) {
                         Icon(
                             Icons.Default.ChevronRight,
