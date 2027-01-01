@@ -1768,6 +1768,40 @@ class AndroidSqlDelightStore(
         return id
     }
 
+    fun getEntryFetchInterval(entry: MediaEntry): Pair<Int, Long?> {
+        return if (entry.mediaType == MediaType.MANGA) {
+            val row = mangaDatabase.mangaQueries.getMangaById(entry.id).executeAsOneOrNull()
+            val interval = (row?.state_chapter_fetch_interval ?: 0L).toInt()
+            val nextUpdate = row?.state_chapter_next_update?.takeIf { it > 0L }
+            interval to nextUpdate
+        } else {
+            val row = animeDatabase.animesQueries.getAnimeById(entry.id).executeAsOneOrNull()
+            val interval = (row?.calculate_interval ?: 0L).toInt()
+            val nextUpdate = row?.next_update?.takeIf { it > 0L }
+            interval to nextUpdate
+        }
+    }
+
+    fun setEntryFetchInterval(entry: MediaEntry, customDays: Int) {
+        val clamped = customDays.coerceIn(0, 28)
+        val storedInterval = if (clamped == 0) 0L else -clamped.toLong()
+        val now = System.currentTimeMillis()
+        val nextUpdate = if (clamped > 0) now + clamped * 86_400_000L else 0L
+        if (entry.mediaType == MediaType.MANGA) {
+            updateMangaRowById(
+                mangaId = entry.id,
+                stateChapterFetchInterval = storedInterval,
+                stateChapterNextUpdate = nextUpdate,
+            )
+        } else {
+            updateAnimeRowById(
+                animeId = entry.id,
+                calculateInterval = storedInterval,
+                nextUpdate = nextUpdate,
+            )
+        }
+    }
+
     fun updateMangaRowById(
         mangaId: Long,
         userFavoriteAtSet: Boolean = false,

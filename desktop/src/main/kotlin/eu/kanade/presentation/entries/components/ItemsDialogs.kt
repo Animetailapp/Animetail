@@ -291,3 +291,126 @@ fun CustomDownloadAmountDialog(
     )
 }
 
+@Composable
+fun SetIntervalDialog(
+    interval: Int,
+    nextUpdateMillis: Long?,
+    isManga: Boolean,
+    onDismissRequest: () -> Unit,
+    onValueChanged: (Int) -> Unit,
+) {
+    var selectedInterval by remember { mutableIntStateOf(if (interval < 0) (-interval).coerceIn(0, 28) else 0) }
+    val nextUpdateDays = remember(nextUpdateMillis) {
+        if (nextUpdateMillis != null && nextUpdateMillis > 0L) {
+            val diffMs = nextUpdateMillis - System.currentTimeMillis()
+            (diffMs / 86_400_000L).toInt().coerceAtLeast(0)
+        } else {
+            null
+        }
+    }
+    val maxInterval = if (isManga) {
+        tachiyomi.domain.entries.manga.interactor.MangaFetchInterval.MAX_INTERVAL
+    } else {
+        tachiyomi.domain.entries.anime.interactor.AnimeFetchInterval.MAX_INTERVAL
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismissRequest,
+        title = { Text(stringRes("pref_library_update_smart_update", "Smart update")) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (nextUpdateDays != null) {
+                    val daysLabel = com.animetail.desktop.i18n.pluralRes("day", nextUpdateDays, nextUpdateDays)
+                    val intervalAbs = kotlin.math.abs(interval).coerceAtLeast(1)
+                    val intervalLabel = com.animetail.desktop.i18n.pluralRes("day", intervalAbs, intervalAbs)
+                    Text(
+                        text = if (isManga) {
+                            stringRes(
+                                "manga_interval_expected_update",
+                                "New chapters predicted to be released in around %1\$s, checking around every %2\$s.",
+                                daysLabel,
+                                intervalLabel,
+                            )
+                        } else {
+                            stringRes(
+                                "anime_interval_expected_update",
+                                "New episodes predicted to be released in around %1\$s, checking around every %2\$s.",
+                                daysLabel,
+                                intervalLabel,
+                            )
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                } else {
+                    Text(
+                        text = if (isManga) {
+                            stringRes(
+                                "manga_interval_expected_update_null",
+                                "This manga is either completed, or there is no predicted release date.",
+                            )
+                        } else {
+                            stringRes(
+                                "anime_interval_expected_update_null",
+                                "This anime is either completed, or there is no predicted release date.",
+                            )
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = stringRes("manga_interval_custom_amount", "Custom update frequency:"),
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        OutlinedButton(
+                            enabled = selectedInterval > 0,
+                            onClick = { selectedInterval = (selectedInterval - 1).coerceAtLeast(0) },
+                        ) { Text("−") }
+                        Text(
+                            text = if (selectedInterval == 0) {
+                                stringRes("label_default", "Default")
+                            } else {
+                                com.animetail.desktop.i18n.pluralRes("day", selectedInterval, selectedInterval)
+                            },
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.weight(1f),
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        )
+                        OutlinedButton(
+                            enabled = selectedInterval < maxInterval,
+                            onClick = { selectedInterval = (selectedInterval + 1).coerceAtMost(maxInterval) },
+                        ) { Text("+") }
+                    }
+                    Slider(
+                        value = selectedInterval.toFloat(),
+                        onValueChange = { selectedInterval = it.toInt().coerceIn(0, maxInterval) },
+                        valueRange = 0f..maxInterval.toFloat(),
+                        steps = (maxInterval - 1).coerceAtLeast(0),
+                    )
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismissRequest) {
+                Text(stringRes("action_cancel", "Cancel"))
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    onValueChanged(selectedInterval)
+                    onDismissRequest()
+                },
+            ) {
+                Text(stringRes("action_ok", "OK"))
+            }
+        },
+    )
+}
+

@@ -67,6 +67,7 @@ import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
@@ -414,6 +415,10 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
     var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
 
     var showCategoriesDialog by remember { mutableStateOf(false) }
+    var showIntervalDialog by remember { mutableStateOf(false) }
+    val (fetchInterval, nextUpdateMillis) = remember(dbVersion, entry.id, entry.mediaType) {
+        appState.sqlDelight.getEntryFetchInterval(entry)
+    }
     var showTrackerDialog by remember { mutableStateOf(false) }
     var showEditInfoDialog by remember { mutableStateOf(false) }
     var showNotesDialog by remember { mutableStateOf(false) }
@@ -1347,11 +1352,28 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
                                     },
                                     modifier = Modifier.weight(1f),
                                 )
+                                val nextUpdateDays = remember(nextUpdateMillis) {
+                                    if (nextUpdateMillis != null && nextUpdateMillis > 0L) {
+                                        ((nextUpdateMillis - System.currentTimeMillis()) / 86_400_000L)
+                                            .toInt()
+                                            .coerceAtLeast(0)
+                                    } else {
+                                        null
+                                    }
+                                }
                                 DetailActionButton(
-                                    icon = Icons.AutoMirrored.Filled.Label,
-                                    label = stringRes("categories", "Categories"),
-                                    active = entry.categoryIds.isNotEmpty(),
-                                    onClick = { showCategoriesDialog = true },
+                                    icon = Icons.Default.HourglassEmpty,
+                                    label = when (nextUpdateDays) {
+                                        null -> stringRes("not_applicable", "N/A")
+                                        0 -> stringRes("manga_interval_expected_update_soon", "Soon")
+                                        else -> com.animetail.desktop.i18n.pluralRes(
+                                            "day",
+                                            nextUpdateDays,
+                                            nextUpdateDays,
+                                        )
+                                    },
+                                    active = fetchInterval < 0,
+                                    onClick = { showIntervalDialog = true },
                                     modifier = Modifier.weight(1f),
                                 )
                                 DetailActionButton(
@@ -2195,6 +2217,18 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
 
     if (showCategoriesDialog) {
         CategoriesDialog(appState, entry) { showCategoriesDialog = false }
+    }
+
+    if (showIntervalDialog) {
+        SetIntervalDialog(
+            interval = fetchInterval,
+            nextUpdateMillis = nextUpdateMillis,
+            isManga = entry.mediaType == MediaType.MANGA,
+            onDismissRequest = { showIntervalDialog = false },
+            onValueChanged = { customDays ->
+                appState.sqlDelight.setEntryFetchInterval(entry, customDays)
+            },
+        )
     }
 
     if (showTrackerDialog) {
