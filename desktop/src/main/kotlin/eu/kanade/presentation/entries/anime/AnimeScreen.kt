@@ -964,7 +964,7 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
                                                     }
                                                     Text(
                                                         stringRes(
-                                                            "action_auto_download_new_episodes",
+                                                            "pref_download_new_episodes",
                                                             "Download new episodes",
                                                         ) + ovLabel,
                                                     )
@@ -1040,49 +1040,6 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
                                             onClick = {
                                                 showOverflowMenu = false
                                                 appState.push(DesktopRoute.Settings())
-                                            },
-                                        )
-                                        HorizontalDivider()
-                                        DropdownMenuItem(
-                                            text = { Text(tr("desktop_custom_amount")) },
-                                            onClick = {
-                                                showOverflowMenu = false
-                                                showCustomDownloadDialog = true
-                                            },
-                                        )
-                                        DropdownMenuItem(
-                                            text = { Text(stringRes("custom_cover", "Custom cover")) },
-                                            onClick = {
-                                                showOverflowMenu = false
-                                                showCoverDialog = true
-                                            },
-                                        )
-                                        if (entry.mediaType == MediaType.ANIME) {
-                                            DropdownMenuItem(
-                                                text = { Text(stringRes("desktop_hoster_priority", "Hoster priority")) },
-                                                onClick = {
-                                                    showOverflowMenu = false
-                                                    showHosterPriorityDialog = true
-                                                },
-                                            )
-                                        }
-                                        if (entry.url.startsWith("http")) {
-                                            DropdownMenuItem(
-                                                text = { Text(stringRes("action_open_in_browser", "Open in browser")) },
-                                                onClick = {
-                                                    showOverflowMenu = false
-                                                    openUrlInBrowser(entry.url)
-                                                },
-                                            )
-                                        }
-                                        DropdownMenuItem(
-                                            text = { Text(stringRes("action_copy_to_clipboard", "Copy to clipboard")) },
-                                            onClick = {
-                                                showOverflowMenu = false
-                                                copyToClipboard(entry.url)
-                                                appState.showMessage(
-                                                    strings.getOrDefault("action_copy_to_clipboard", "Copied"),
-                                                )
                                             },
                                         )
                                     }
