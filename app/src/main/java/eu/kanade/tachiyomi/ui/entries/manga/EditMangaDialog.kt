@@ -282,6 +282,13 @@ private fun onViewCreated(
     binding.resetTags.setOnClickListener { resetTags(manga, binding, scope) }
     // SY-->
     binding.resetInfo.setOnClickListener { resetInfo(manga, binding, scope) }
+    binding.cleanTitle.setOnClickListener {
+        val current = binding.title.text?.toString()?.takeIf { it.isNotBlank() } ?: manga.ogTitle
+        val cleaned = cleanEntryTitle(current)
+        if (cleaned.isNotBlank()) {
+            binding.title.setText(cleaned)
+        }
+    }
     binding.autofillFromTracker.setOnClickListener {
         scope.launch {
             getTrackers(
@@ -424,3 +431,16 @@ private fun ChipGroup.getTextStrings(): List<String> = children.mapNotNull {
         null
     }
 }.toList()
+
+private val BRACKET_TAG_REGEX = Regex("""\s*(\[[^\]]*]|\([^)]*\)|\{[^}]*\})\s*""")
+private val MULTI_SPACE_REGEX = Regex("""\s{2,}""")
+
+/**
+ * Strips bracketed release/scanlator tags (`[...]`, `(...)`, `{...}`) and collapses whitespace.
+ */
+internal fun cleanEntryTitle(raw: String): String {
+    return raw
+        .replace(BRACKET_TAG_REGEX, " ")
+        .replace(MULTI_SPACE_REGEX, " ")
+        .trim()
+}
