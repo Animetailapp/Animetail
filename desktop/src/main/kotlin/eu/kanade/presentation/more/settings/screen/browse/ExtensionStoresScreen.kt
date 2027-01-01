@@ -23,12 +23,14 @@ fun ExtensionStoresScreen(
         navigateUp = navigateUp,
     )
 
-    val dialog = (state as? ExtensionStoresScreenState.Success)?.dialog
+    val successState = state as? ExtensionStoresScreenState.Success
+    val dialog = successState?.dialog
     when (dialog) {
         ExtensionStoreDialog.Create -> {
             ExtensionStoreCreateDialog(
                 onDismissRequest = viewModel::dismissDialog,
                 onCreate = { url -> viewModel.addStore(url) },
+                storeIndexUrls = successState.stores.map { it.baseUrl }.toSet(),
             )
         }
         is ExtensionStoreDialog.Delete -> {
