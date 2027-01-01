@@ -85,17 +85,16 @@ object WindowsProtocolHandler {
         if (!os.contains("win")) return
         val exePath = resolvePackagedExePath() ?: return
         val commandValue = "\"$exePath\" \"%1\""
-        SCHEMES.forEach { scheme ->
-            runCatching {
-                ProcessBuilder("reg", "add", "HKCU\\Software\\Classes\\$scheme", "/ve", "/d", "URL:Animetail Protocol", "/f")
-                    .redirectErrorStream(true).start().waitFor()
-                ProcessBuilder("reg", "add", "HKCU\\Software\\Classes\\$scheme", "/v", "URL Protocol", "/d", "", "/f")
-                    .redirectErrorStream(true).start().waitFor()
-                ProcessBuilder(
-                    "reg", "add", "HKCU\\Software\\Classes\\$scheme\\shell\\open\\command",
-                    "/ve", "/d", commandValue, "/f",
-                ).redirectErrorStream(true).start().waitFor()
-            }
+        val psScript = SCHEMES.joinToString("; ") { scheme ->
+            val escapedCmd = commandValue.replace("'", "''")
+            "New-Item -Path 'HKCU:\\Software\\Classes\\$scheme\\shell\\open\\command' -Force | Out-Null; " +
+                "Set-ItemProperty -Path 'HKCU:\\Software\\Classes\\$scheme' -Name '(default)' -Value 'URL:Animetail Protocol'; " +
+                "Set-ItemProperty -Path 'HKCU:\\Software\\Classes\\$scheme' -Name 'URL Protocol' -Value ''; " +
+                "Set-ItemProperty -Path 'HKCU:\\Software\\Classes\\$scheme\\shell\\open\\command' -Name '(default)' -Value '$escapedCmd'"
+        }
+        runCatching {
+            ProcessBuilder("powershell.exe", "-NoProfile", "-NonInteractive", "-Command", psScript)
+                .redirectErrorStream(true).start().waitFor()
         }
     }
 
