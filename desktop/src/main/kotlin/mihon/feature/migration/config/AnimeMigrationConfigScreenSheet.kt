@@ -42,8 +42,13 @@ fun AnimeMigrationConfigScreenSheet(
     onFlagsChange: (MigrationFlags) -> Unit,
     onDismissRequest: () -> Unit,
     onStartMigration: (extraSearchQuery: String?) -> Unit,
+    advancedOptions: MigrationAdvancedOptions = MigrationAdvancedOptions(),
+    onAdvancedOptionsChange: ((MigrationAdvancedOptions) -> Unit)? = null,
 ) {
     var extraSearchQuery by rememberSaveable { mutableStateOf("") }
+    var localAdvanced by rememberSaveable { mutableStateOf(advancedOptions) }
+    val currentAdvanced = if (onAdvancedOptionsChange != null) advancedOptions else localAdvanced
+    val updateAdvanced: (MigrationAdvancedOptions) -> Unit = onAdvancedOptionsChange ?: { localAdvanced = it }
 
     AdaptiveSheet(
         isTabletUi = true,
@@ -124,6 +129,10 @@ fun AnimeMigrationConfigScreenSheet(
                             vertical = MaterialTheme.padding.extraSmall,
                         ),
                 )
+                MigrationAdvancedOptionsSection(
+                    options = currentAdvanced,
+                    onOptionsChange = updateAdvanced,
+                )
             }
             HorizontalDivider()
             Button(
@@ -183,5 +192,68 @@ internal fun MigrationSheetSwitchItem(
         supportingContent = subtitle?.let { { Text(text = subtitle) } },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         headlineContent = { Text(text = title) },
+    )
+}
+
+data class MigrationAdvancedOptions(
+    val hideUnmatched: Boolean = false,
+    val hideWithoutUpdates: Boolean = false,
+    val deepSearchMode: Boolean = false,
+    val prioritizeByChapters: Boolean = false,
+) : java.io.Serializable
+
+@Composable
+internal fun MigrationAdvancedOptionsSection(
+    options: MigrationAdvancedOptions,
+    onOptionsChange: (MigrationAdvancedOptions) -> Unit,
+) {
+    HorizontalDivider(modifier = Modifier.padding(vertical = MaterialTheme.padding.extraSmall))
+    MigrationSheetSwitchItem(
+        title = stringRes("migrationConfigScreen.hideUnmatchedTitle", "Hide entries without a match"),
+        subtitle = null,
+        checked = options.hideUnmatched,
+        onClick = { onOptionsChange(options.copy(hideUnmatched = !options.hideUnmatched)) },
+    )
+    MigrationSheetSwitchItem(
+        title = stringRes("migrationConfigScreen.hideWithoutUpdatesTitle", "Hide entries without newer updates"),
+        subtitle = stringRes(
+            "migrationConfigScreen.hideWithoutUpdatesSubtitle",
+            "Only show entry if the match has additional updates",
+        ),
+        checked = options.hideWithoutUpdates,
+        onClick = { onOptionsChange(options.copy(hideWithoutUpdates = !options.hideWithoutUpdates)) },
+    )
+    HorizontalDivider(modifier = Modifier.padding(vertical = MaterialTheme.padding.extraSmall))
+    Text(
+        text = stringRes(
+            "migrationConfigScreen.enhancedOptionsWarning",
+            "These options are slow and dangerous and may lead to restrictions from sources",
+        ),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.error,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(
+                horizontal = MaterialTheme.padding.medium,
+                vertical = MaterialTheme.padding.extraSmall,
+            ),
+    )
+    MigrationSheetSwitchItem(
+        title = stringRes("migrationConfigScreen.deepSearchModeTitle", "Advanced search mode"),
+        subtitle = stringRes(
+            "migrationConfigScreen.deepSearchModeSubtitle",
+            "Breaks down the title into keywords for a wider search",
+        ),
+        checked = options.deepSearchMode,
+        onClick = { onOptionsChange(options.copy(deepSearchMode = !options.deepSearchMode)) },
+    )
+    MigrationSheetSwitchItem(
+        title = stringRes("migrationConfigScreen.prioritizeByChaptersTitle", "Match based on update count"),
+        subtitle = stringRes(
+            "migrationConfigScreen.prioritizeByChaptersSubtitle",
+            "If enabled, chooses the match furthest ahead. Otherwise, picks the first match by source priority.",
+        ),
+        checked = options.prioritizeByChapters,
+        onClick = { onOptionsChange(options.copy(prioritizeByChapters = !options.prioritizeByChapters)) },
     )
 }

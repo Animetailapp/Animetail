@@ -32,6 +32,7 @@ fun AnimeMigrationConfigScreen(
     modifier: Modifier = Modifier,
 ) {
     var extraSearchQuery by rememberSaveable { mutableStateOf("") }
+    var advancedOptions by rememberSaveable { mutableStateOf(MigrationAdvancedOptions()) }
 
     Column(
         modifier = modifier
@@ -95,6 +96,10 @@ fun AnimeMigrationConfigScreen(
             },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
+        )
+        MigrationAdvancedOptionsSection(
+            options = advancedOptions,
+            onOptionsChange = { advancedOptions = it },
         )
         Button(
             onClick = { onStartMigration(extraSearchQuery.trim().ifBlank { null }) },

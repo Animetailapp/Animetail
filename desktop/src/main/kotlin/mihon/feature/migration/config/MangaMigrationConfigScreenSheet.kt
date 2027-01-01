@@ -35,6 +35,7 @@ fun MangaMigrationConfigScreenSheet(
     onStartMigration: (extraSearchQuery: String?) -> Unit,
 ) {
     var extraSearchQuery by rememberSaveable { mutableStateOf("") }
+    var advancedOptions by rememberSaveable { mutableStateOf(MigrationAdvancedOptions()) }
 
     AdaptiveSheet(
         isTabletUi = true,
@@ -114,6 +115,10 @@ fun MangaMigrationConfigScreenSheet(
                             horizontal = MaterialTheme.padding.medium,
                             vertical = MaterialTheme.padding.extraSmall,
                         ),
+                )
+                MigrationAdvancedOptionsSection(
+                    options = advancedOptions,
+                    onOptionsChange = { advancedOptions = it },
                 )
             }
             HorizontalDivider()
