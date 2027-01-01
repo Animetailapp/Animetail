@@ -221,36 +221,27 @@ fun HeroCarousel(
 
     val kenBurnsScale = remember { Animatable(1.0f) }
     val progress = remember { Animatable(0f) }
-    val slideDurationMs = 5500
+    val slideDurationMs = 3000
 
     LaunchedEffect(safeIndex, items.size) {
         kenBurnsScale.snapTo(1.0f)
         kenBurnsScale.animateTo(
             targetValue = 1.07f,
-            animationSpec = tween(durationMillis = slideDurationMs + 1200, easing = LinearEasing),
+            animationSpec = tween(durationMillis = slideDurationMs + 800, easing = LinearEasing),
         )
     }
 
-    LaunchedEffect(safeIndex, items.size, autoScroll, isHovered) {
+    LaunchedEffect(safeIndex, items.size, autoScroll) {
+        progress.snapTo(0f)
         if (!autoScroll || items.size <= 1) {
-            progress.snapTo(0f)
             return@LaunchedEffect
         }
-        if (isHovered) return@LaunchedEffect
-        val remaining = ((1f - progress.value).coerceIn(0f, 1f) * slideDurationMs).toInt()
-        if (remaining > 0) {
-            progress.animateTo(
-                targetValue = 1f,
-                animationSpec = tween(durationMillis = remaining, easing = LinearEasing),
-            )
-        }
-        progress.snapTo(0f)
+        progress.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(durationMillis = slideDurationMs, easing = LinearEasing),
+        )
         slideDirection = 1
         index = (safeIndex + 1) % items.size
-    }
-
-    LaunchedEffect(safeIndex) {
-        progress.snapTo(0f)
     }
 
     val borderColor by animateColorAsState(
@@ -272,7 +263,7 @@ fun HeroCarousel(
         Box(modifier = Modifier.fillMaxSize()) {
             Crossfade(
                 targetState = current,
-                animationSpec = tween(durationMillis = 650, easing = FastOutSlowInEasing),
+                animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
                 modifier = Modifier.fillMaxSize(),
             ) { item ->
                 val bgUrl = item.backdropUrl ?: item.coverUrl
