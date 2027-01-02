@@ -31,8 +31,8 @@ class AnimeDownload(
 ) : ProgressListener {
 
     /**
-     * The fallback source [video] comes from when none of the episode's videos worked on [source]
-     * (see `CrossSourceFallback`), or null for [source] itself. The episode is still saved as the
+     * The fallback source [video] comes from (see `CrossSourceFallback`), when none of the episode's
+     * videos worked on [source] or the user picked it in the player; null for [source] itself. The episode is still saved as the
      * anime's own.
      */
     @Transient
@@ -43,13 +43,13 @@ class AnimeDownload(
         get() = videoSource ?: source
 
     /**
-     * Puts back the video the download was queued with (null to pick one), when an attempt didn't
-     * finish. A video picked from a fallback source goes along with that source, so the next
-     * attempt doesn't load it with [source] and can still switch videos and sources.
+     * Puts back the video the download was queued with (null to pick one) and its [videoSource],
+     * when an attempt didn't finish. A video the attempt picked from a fallback source goes along
+     * with that source, so the next attempt can still switch videos and sources.
      */
-    fun restoreQueuedVideo(queuedVideo: Video?) {
+    fun restoreQueuedVideo(queuedVideo: Video?, queuedVideoSource: AnimeHttpSource?) {
         video = queuedVideo
-        videoSource = null
+        videoSource = queuedVideoSource
     }
 
     @Transient
@@ -127,6 +127,8 @@ class AnimeDownload(
         if (video != null) {
             this.video = video
             this.videoLabel = videoLabel
+            // The videos to retry with are listed from the anime's own source
+            videoSource = null
         }
         failure = null
         paused = false

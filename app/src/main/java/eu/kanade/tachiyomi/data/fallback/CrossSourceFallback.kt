@@ -9,6 +9,7 @@ import eu.kanade.tachiyomi.animesource.model.Hoster
 import eu.kanade.tachiyomi.animesource.model.SAnime
 import eu.kanade.tachiyomi.animesource.model.SEpisode
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
+import eu.kanade.tachiyomi.data.download.anime.withLinkTimeout
 import eu.kanade.tachiyomi.ui.player.loader.EpisodeLoader
 import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
 import kotlinx.coroutines.CancellationException
@@ -22,6 +23,7 @@ import tachiyomi.domain.entries.anime.model.Anime
 import tachiyomi.domain.items.episode.model.Episode
 import tachiyomi.domain.items.episode.service.EpisodeRecognition
 import tachiyomi.domain.source.anime.service.AnimeSourceManager
+import kotlin.time.Duration.Companion.minutes
 
 /**
  * Finds an episode on another installed source when none of its videos work on the anime's own
@@ -140,7 +142,8 @@ class CrossSourceFallback(
                         continue
                     }
                 }
-                val found = findEpisode(anime, episode, source, entry, ::skip) ?: continue
+                val found = withLinkTimeout(SOURCE_TIMEOUT) { findEpisode(anime, episode, source, entry, ::skip) }
+                    ?: continue
                 logcat(LogPriority.INFO) {
                     "${anime.title} ep ${episode.episodeNumber}: found on ${source.name} as '${entry.title}' " +
                         "(${found.episodes.joinToString { it.name }}), ${found.hosters.size} hoster(s)"
@@ -173,8 +176,10 @@ class CrossSourceFallback(
         val title = searchTitle(anime)
         // Whatever the source finds for the full title can be offered to the user, as sources often
         // search alternative titles (romaji vs English); the shortened queries only when similar
-        var ranked = searchEngine.rankedSearch(source, title, deep = false, minSimilarity = 0.0)
-        if (ranked.isEmpty()) ranked = searchEngine.rankedSearch(source, title, deep = true)
+        val ranked = withLinkTimeout(SOURCE_TIMEOUT) {
+            searchEngine.rankedSearch(source, title, deep = false, minSimilarity = 0.0)
+                .ifEmpty { searchEngine.rankedSearch(source, title, deep = true) }
+        }
         return when (val decision = CrossSourceMatching.decide(ranked, title) { it.title }) {
             CrossSourceMatching.TitleMatch.None -> MatchResult.Skipped(Skip.NoMatch)
 
@@ -271,5 +276,11 @@ class CrossSourceFallback(
     private fun entryOf(url: String, title: String) = SAnime.create().also {
         it.url = url
         it.title = title
+    }
+
+    private companion object {
+        // For the search and for the episode each. A source that never answers would otherwise keep
+        // the player loading, or hold a download's slot.
+        val SOURCE_TIMEOUT = 2.minutes
     }
 }

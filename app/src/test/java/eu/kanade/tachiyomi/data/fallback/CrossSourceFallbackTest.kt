@@ -7,6 +7,7 @@ import eu.kanade.tachiyomi.animesource.model.SAnime
 import eu.kanade.tachiyomi.animesource.model.SEpisode
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
+import eu.kanade.tachiyomi.data.download.anime.LinkTimeoutException
 import eu.kanade.tachiyomi.ui.player.loader.EpisodeLoader
 import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
 import io.mockk.coEvery
@@ -15,10 +16,13 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.unmockkObject
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import tachiyomi.core.common.preference.InMemoryPreferenceStore
@@ -250,6 +254,29 @@ class CrossSourceFallbackTest {
         val next = fallback.find(anime, episode(2.0), setOf(OWN_SOURCE, SOURCE_B), ask = null)
         assertEquals("Source C", next?.source?.name)
         assertEquals(listOf("/p/2"), next?.episodes?.map { it.url })
+    }
+
+    @Test
+    fun `a source that never answers is passed over`() = runTest {
+        // Both matched before: the search runs outside the test's virtual time
+        val stuck = source(SOURCE_A, "Source A", results = listOf(entry("Sousou no Frieren", "/m")))
+        coEvery { stuck.getEpisodeList(any()) } coAnswers { awaitCancellation() }
+        source(
+            SOURCE_B,
+            "Source B",
+            results = listOf(entry("Sousou no Frieren", "/k")),
+            episodesByUrl = mapOf("/k" to listOf(sEpisode(2, "/k/2"))),
+        )
+        repository.setMatch(AnimeFallbackMatch(anime.id, SOURCE_A, "/m", "Sousou no Frieren", true, 0))
+        repository.setMatch(AnimeFallbackMatch(anime.id, SOURCE_B, "/k", "Sousou no Frieren", true, 0))
+        repository.setSourceIds(anime.id, listOf(SOURCE_A, SOURCE_B))
+
+        val skipped = mutableListOf<CrossSourceFallback.Skip>()
+        val found = fallback.find(anime, episode(2.0), setOf(OWN_SOURCE), ask = null) { _, skip -> skipped += skip }
+
+        assertEquals("Source B", found?.source?.name)
+        val error = (skipped.single() as CrossSourceFallback.Skip.Failed).error
+        assertTrue(error is LinkTimeoutException)
     }
 
     @Test

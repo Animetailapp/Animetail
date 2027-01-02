@@ -73,8 +73,13 @@ internal fun canBeFromHoster(videoLabel: String, hosterName: String): Boolean {
     return hoster == Hoster.NO_HOSTER_LIST || videoLabel.contains(hoster, ignoreCase = true)
 }
 
-/** How a video is named in the download queue: its hoster and its title, without repeating either. */
-fun videoLabel(hosterName: String, videoTitle: String): String {
+/**
+ * How a video is named in the download queue: its hoster and its title, without repeating either,
+ * after [fallbackSourceName] when it is from one of the anime's fallback sources.
+ */
+fun videoLabel(hosterName: String, videoTitle: String, fallbackSourceName: String? = null): String {
+    if (fallbackSourceName != null) return "$fallbackSourceName: ${videoLabel(hosterName, videoTitle)}"
+
     val title = videoTitle.trim()
     val hoster = hosterName.trim().takeUnless { it.isEmpty() || it == Hoster.NO_HOSTER_LIST }
     return when {

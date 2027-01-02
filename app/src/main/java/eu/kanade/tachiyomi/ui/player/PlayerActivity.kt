@@ -369,8 +369,9 @@ class PlayerActivity : BaseActivity() {
                 val exception = initResult.second.exceptionOrNull() ?: IllegalStateException(
                     "Unknown error",
                 )
-                // The episode's hosters couldn't be listed: one of its fallback sources may have it
-                if (viewModel.currentEpisode.value != null) {
+                // The episode's hosters couldn't be listed: one of its fallback sources may have it.
+                // When it failed before that, the current episode is still the previous one.
+                if (viewModel.currentEpisode.value?.id == episodeId) {
                     viewModel.updateIsLoadingHosters(false)
                     viewModel.playFromFallbackSource(PlayerViewModel.Event.EpisodeUnavailable(exception))
                     return@launchNonCancellable

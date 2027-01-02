@@ -42,9 +42,29 @@ class AnimeDownloadTest {
         download.video = Video(videoUrl = "https://fallback.example/a.m3u8", videoTitle = "1080p")
         assertSame(fallbackSource, download.videoHttpSource)
 
-        download.restoreQueuedVideo(queuedVideo = null)
+        download.restoreQueuedVideo(queuedVideo = null, queuedVideoSource = null)
 
         assertNull(download.video)
+        assertSame(source, download.videoHttpSource)
+    }
+
+    @Test
+    fun `a video queued from a fallback source is tried again with that source`() {
+        val source = mockk<AnimeHttpSource>()
+        val fallbackSource = mockk<AnimeHttpSource>()
+        val queued = Video(videoUrl = "https://fallback.example/a.m3u8", videoTitle = "1080p")
+        val download = AnimeDownload(source, mockk(), mockk())
+        // The attempt moved on to the anime's own source and failed
+        download.video = Video(videoUrl = "https://example.com/a.m3u8", videoTitle = "720p")
+
+        download.restoreQueuedVideo(queued, fallbackSource)
+        download.resetForRetry()
+
+        assertSame(queued, download.video)
+        assertSame(fallbackSource, download.videoHttpSource)
+
+        // Another video picked from the queue is one of the anime's own source
+        download.resetForRetry(Video(videoUrl = "https://example.com/b.m3u8", videoTitle = "720p"), "B - 720p")
         assertSame(source, download.videoHttpSource)
     }
 
