@@ -206,6 +206,7 @@ class AnimeDownloadManager(
      * @param autoStart whether to start the downloader after enqueuing the episodes.
      * @param alt whether to use the alternative downloader
      * @param automatic whether the library update queues them, see [AnimeDownload.automatic].
+     * @param videoSource the fallback source [video] is from, if any, see [AnimeDownload.videoSource].
      */
     fun downloadEpisodes(
         anime: Anime,
@@ -215,9 +216,19 @@ class AnimeDownloadManager(
         video: Video? = null,
         automatic: Boolean = false,
         videoLabel: String? = null,
+        videoSource: AnimeHttpSource? = null,
     ) {
         val filteredEpisodes = getEpisodesToDownload(episodes)
-        downloader.queueEpisodes(anime, filteredEpisodes, autoStart, alt, video, automatic, videoLabel)
+        downloader.queueEpisodes(
+            anime,
+            filteredEpisodes,
+            autoStart,
+            alt,
+            video,
+            automatic,
+            videoLabel,
+            videoSource = videoSource,
+        )
     }
 
     /**

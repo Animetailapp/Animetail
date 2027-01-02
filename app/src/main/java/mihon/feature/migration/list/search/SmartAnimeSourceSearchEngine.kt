@@ -21,6 +21,19 @@ class SmartAnimeSourceSearchEngine(extraSearchParams: String?) : BaseSmartSearch
         }
     }
 
+    /**
+     * Every entry of [source] the search for [title] finds, best first, each once (by url) with its
+     * title similarity; see [BaseSmartSearchEngine.rankedSearch].
+     */
+    suspend fun rankedSearch(
+        source: AnimeCatalogueSource,
+        title: String,
+        deep: Boolean,
+        minSimilarity: Double = MIN_ELIGIBLE_THRESHOLD,
+    ): List<SearchEntry<SAnime>> {
+        return rankedSearch(makeSearchAction(source), title, deep, minSimilarity).distinctBy { it.entry.url }
+    }
+
     private fun makeSearchAction(source: AnimeCatalogueSource): SearchAction<SAnime> = { query ->
         source.getSearchAnime(1, query, source.getFilterList()).animes
     }

@@ -173,6 +173,7 @@ fun AnimeScreen(
     changeAnimeAudioLanguage: (() -> Unit)?,
     changeAnimeAutoDownload: (() -> Unit)?,
     onDetectOpeningsEndingsClicked: (() -> Unit)?,
+    onFallbackSourcesClicked: (() -> Unit)?,
 
     // For bottom action menu
     onMultiBookmarkClicked: (List<Episode>, bookmarked: Boolean) -> Unit,
@@ -271,6 +272,7 @@ fun AnimeScreen(
             changeAnimeAudioLanguage = changeAnimeAudioLanguage,
             changeAnimeAutoDownload = changeAnimeAutoDownload,
             onDetectOpeningsEndingsClicked = onDetectOpeningsEndingsClicked,
+            onFallbackSourcesClicked = onFallbackSourcesClicked,
             onMultiBookmarkClicked = onMultiBookmarkClicked,
             onMultiFillermarkClicked = onMultiFillermarkClicked,
             onMultiMarkAsSeenClicked = onMultiMarkAsSeenClicked,
@@ -334,6 +336,7 @@ fun AnimeScreen(
             changeAnimeAudioLanguage = changeAnimeAudioLanguage,
             changeAnimeAutoDownload = changeAnimeAutoDownload,
             onDetectOpeningsEndingsClicked = onDetectOpeningsEndingsClicked,
+            onFallbackSourcesClicked = onFallbackSourcesClicked,
             onMigrateClicked = onMigrateClicked,
             onEditNotesClicked = onEditNotesClicked,
             // SY -->
@@ -418,6 +421,7 @@ private fun AnimeScreenSmallImpl(
     changeAnimeAudioLanguage: (() -> Unit)?,
     changeAnimeAutoDownload: (() -> Unit)?,
     onDetectOpeningsEndingsClicked: (() -> Unit)?,
+    onFallbackSourcesClicked: (() -> Unit)?,
     onSettingsClicked: (() -> Unit)?,
     onHosterPriorityClicked: (() -> Unit)?,
 
@@ -549,6 +553,7 @@ private fun AnimeScreenSmallImpl(
                     changeAnimeAudioLanguage = changeAnimeAudioLanguage,
                     changeAnimeAutoDownload = changeAnimeAutoDownload,
                     onClickDetectOpeningsEndings = onDetectOpeningsEndingsClicked,
+                    onClickFallbackSources = onFallbackSourcesClicked,
                     actionModeCounter = selectedEpisodeCount,
                     onCancelActionMode = { onAllEpisodeSelected(false) },
                     onSelectAll = { onAllEpisodeSelected(true) },
@@ -919,6 +924,7 @@ fun AnimeScreenLargeImpl(
     changeAnimeAudioLanguage: (() -> Unit)?,
     changeAnimeAutoDownload: (() -> Unit)?,
     onDetectOpeningsEndingsClicked: (() -> Unit)?,
+    onFallbackSourcesClicked: (() -> Unit)?,
     onSettingsClicked: (() -> Unit)?,
     onHosterPriorityClicked: (() -> Unit)?,
 
@@ -1039,6 +1045,7 @@ fun AnimeScreenLargeImpl(
                     changeAnimeAudioLanguage = changeAnimeAudioLanguage,
                     changeAnimeAutoDownload = changeAnimeAutoDownload,
                     onClickDetectOpeningsEndings = onDetectOpeningsEndingsClicked,
+                    onClickFallbackSources = onFallbackSourcesClicked,
                     actionModeCounter = selectedChapterCount,
                     onSelectAll = { onAllEpisodeSelected(true) },
                     onInvertSelection = { onInvertSelection() },

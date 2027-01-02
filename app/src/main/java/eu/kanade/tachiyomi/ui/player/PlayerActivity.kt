@@ -369,6 +369,13 @@ class PlayerActivity : BaseActivity() {
                 val exception = initResult.second.exceptionOrNull() ?: IllegalStateException(
                     "Unknown error",
                 )
+                // The episode's hosters couldn't be listed: one of its fallback sources may have it.
+                // When it failed before that, the current episode is still the previous one.
+                if (viewModel.currentEpisode.value?.id == episodeId) {
+                    viewModel.updateIsLoadingHosters(false)
+                    viewModel.playFromFallbackSource(PlayerViewModel.Event.EpisodeUnavailable(exception))
+                    return@launchNonCancellable
+                }
                 withUIContext {
                     setInitialEpisodeError(exception)
                 }
@@ -487,6 +494,10 @@ class PlayerActivity : BaseActivity() {
 
                     is PlayerViewModel.Event.ShowToast -> {
                         showToast(event.text)
+                    }
+
+                    is PlayerViewModel.Event.EpisodeUnavailable -> {
+                        setInitialEpisodeError(event.error)
                     }
 
                     is PlayerViewModel.Event.ChangeEpisode -> {
@@ -1543,28 +1554,32 @@ class PlayerActivity : BaseActivity() {
                 }
 
                 else -> {
-                    if (switchMethod.hosterList != null) {
-                        when {
-                            switchMethod.hosterList.isEmpty() -> setInitialEpisodeError(
+                    // Without hosters, one of the anime's fallback sources may have the episode
+                    when {
+                        switchMethod.hosterList == null -> {
+                            logcat(LogPriority.ERROR) { "Error getting links" }
+                            viewModel.playFromFallbackSource(
+                                PlayerViewModel.Event.ShowToast(stringResource(AYMR.strings.no_hosters)),
+                            )
+                        }
+
+                        switchMethod.hosterList.isEmpty() -> viewModel.playFromFallbackSource(
+                            PlayerViewModel.Event.EpisodeUnavailable(
                                 PlayerViewModel.ExceptionWithStringResource(
                                     "Hoster list is empty",
                                     AYMR.strings.no_hosters,
                                 ),
-                            )
+                            ),
+                        )
 
-                            else -> {
-                                viewModel.loadHosters(
-                                    source = switchMethod.source,
-                                    hosterList = switchMethod.hosterList,
-                                    hosterIndex = -1,
-                                    videoIndex = -1,
-                                )
-                            }
+                        else -> {
+                            viewModel.loadHosters(
+                                source = switchMethod.source,
+                                hosterList = switchMethod.hosterList,
+                                hosterIndex = -1,
+                                videoIndex = -1,
+                            )
                         }
-                    } else {
-                        logcat(LogPriority.ERROR) { "Error getting links" }
-                        viewModel.updateIsLoadingEpisode(false)
-                        launchUI { toast(AYMR.strings.no_hosters) }
                     }
 
                     viewModel.updateEpisodeNavigation()

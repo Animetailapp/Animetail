@@ -73,6 +73,9 @@ data class BackupAnime(
     // Animetail specific values
     @ProtoNumber(1000) var audioLanguage: String = "",
     @ProtoNumber(1001) var autoDownload: Long = 0,
+    // The anime's own fallback sources (see CrossSourceFallback); without them, the default list.
+    @ProtoNumber(1002) var fallbackSourceIds: List<Long> = emptyList(),
+    @ProtoNumber(1003) var hasFallbackSources: Boolean = false,
 ) {
     fun getAnimeImpl(): Anime {
         return Anime.create().copy(

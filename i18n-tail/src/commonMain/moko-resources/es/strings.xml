@@ -447,6 +447,26 @@
   <string name="no_working_video">Ningún servidor de la fuente dio un enlace que funcione para este video. Prueba más tarde o usa otra fuente.</string>
   <string name="pref_reload_links_when_none_work">Volver a pedir los enlaces si ninguno funciona</string>
   <string name="pref_reload_links_when_none_work_summary">Si un episodio llega sin servidores, algo que pasa a veces cuando el sitio está saturado, o ninguno de sus videos se puede reproducir o descargar, se vuelven a pedir a la fuente, sin la caché de enlaces, antes de rendirse. También se aplica a descargas, transmisión y precarga del siguiente episodio</string>
+
+  <!-- Cross-source fallback -->
+  <string name="action_fallback_sources">Fuentes alternativas</string>
+  <string name="pref_cross_source_fallback">Reproducir desde fuentes alternativas</string>
+  <string name="pref_cross_source_fallback_summary">Si fallan todos los servidores de un episodio, se reproduce o descarga desde la primera fuente alternativa predeterminada que lo tenga. Las series con sus propias fuentes alternativas siempre usan esas.</string>
+  <string name="pref_cross_source_fallback_sources">Fuentes alternativas predeterminadas</string>
+  <string name="fallback_sources_none">Ninguna</string>
+  <string name="fallback_sources_info">Si fallan todos los servidores de un episodio, se prueban las fuentes marcadas de arriba abajo y el episodio se reproduce o descarga desde la primera que lo tenga. En tu biblioteca sigue siendo un episodio de la fuente propia de la serie. Arrastra para reordenar.</string>
+  <string name="fallback_sources_default">Esta serie usa las fuentes alternativas predeterminadas. Si cambias la lista, tendrá la suya propia.</string>
+  <string name="fallback_sources_default_off">Esta serie usa las fuentes alternativas predeterminadas, que están desactivadas en los ajustes del reproductor (Hosters). Si cambias la lista, tendrá la suya propia.</string>
+  <string name="fallback_sources_off">Sin fuentes alternativas: están desactivadas para esta serie.</string>
+  <string name="fallback_sources_use_default">Usar las fuentes alternativas predeterminadas</string>
+  <string name="fallback_sources_forget_matches">Olvidar las coincidencias</string>
+  <string name="fallback_sources_matched">Coincide con: %1$s</string>
+  <string name="fallback_sources_not_on_source">No está en esta fuente</string>
+  <string name="player_cross_source_fallback">Ningún servidor funciona en %1$s, se reproduce desde %2$s</string>
+  <string name="cross_source_match_title">¿Cuál es en %1$s?</string>
+  <string name="cross_source_match_message">Ningún servidor funcionó para este episodio. Elige la entrada que corresponde a \"%1$s\" para reproducirlo desde esta fuente. Se recordará tu elección.</string>
+  <string name="cross_source_match_none">No está en esta fuente</string>
+  <string name="cross_source_match_skip">Omitir</string>
   <string name="pref_retry_failed_video_parts_summary">Si la conexión o el servidor fallan, espera y vuelve a descargar esa parte en vez de saltarla, para que el video no avance de golpe ni se vea deformado. Se aplica la próxima vez que abras el reproductor</string>
   <string name="pref_auto_portrait_vertical_videos">Girar a vertical con videos verticales</string>
   <string name="pref_auto_portrait_vertical_videos_summary">Gira a vertical cuando el video es más alto que ancho, como los dramas cortos</string>
