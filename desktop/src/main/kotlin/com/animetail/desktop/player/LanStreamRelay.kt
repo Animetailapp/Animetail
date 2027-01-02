@@ -3,6 +3,9 @@ package com.animetail.desktop.player
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.ui.player.cast.dlna.DlnaContentFeatures
 import fi.iki.elonen.NanoHTTPD
+import logcat.LogPriority
+import logcat.LogcatBridge
+import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.ByteArrayInputStream
@@ -10,9 +13,11 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.FilterInputStream
 import java.io.InputStream
+import java.net.DatagramSocket
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.NetworkInterface
+import java.util.Base64
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -68,14 +73,14 @@ class LanStreamRelay(
         return System.currentTimeMillis() - lastClientRequestAtMs >= idleMs
     }
 
-    fun start(video: Video, preferredPort: Int = 0): Result<String> = runCatching {
+    fun start(video: Video, preferredPort: Int = 0, targetHost: String? = null): Result<String> = runCatching {
         synchronized(lock) {
             ensureServerLocked(preferredPort)
             routes.clear()
             val token = UUID.randomUUID().toString().replace("-", "").take(12)
             routes[token] = video
             primaryToken = token
-            val url = buildUrlLocked(token)
+            val url = buildUrlLocked(token, targetHost)
             activeUrl = url
             lastClientRequestAtMs = System.currentTimeMillis()
             activeMimeType = guessMimeType(
@@ -127,9 +132,9 @@ class LanStreamRelay(
         server = httpd
     }
 
-    private fun buildUrlLocked(token: String): String {
+    private fun buildUrlLocked(token: String, targetHost: String? = null): String {
         val port = server?.listeningPort ?: error("Relay not running")
-        val ip = resolveLanIp()
+        val ip = resolveLanIp(targetHost)
         return "http://$ip:$port/stream/$token"
     }
 
@@ -166,26 +171,42 @@ class LanStreamRelay(
                 }
             }
             val uri = session.uri.orEmpty()
-            val video = when {
-                uri == "/stream" || uri == "/" -> primaryTokenProvider()?.let { routes[it] }
-
-                uri.startsWith("/stream/") -> {
-                    val token = uri.removePrefix("/stream/").substringBefore('/')
-                    routes[token]
-                }
-
+            val isProxy = uri.startsWith("/proxy/")
+            val token = when {
+                uri == "/stream" || uri == "/" -> primaryTokenProvider()
+                uri.startsWith("/stream/") -> uri.removePrefix("/stream/").substringBefore('/')
+                isProxy -> uri.removePrefix("/proxy/").substringBefore('/')
                 else -> null
-            } ?: return newFixedLengthResponse(Response.Status.NOT_FOUND, MIME_PLAINTEXT, "Not found")
-            val url = video.videoUrl
-            val localFile = File(url)
+            }
+            val video = token?.let { routes[it] }
+                ?: return newFixedLengthResponse(Response.Status.NOT_FOUND, MIME_PLAINTEXT, "Not found")
+            if (!isProxy) {
+                LogcatBridge.emit(
+                    LogPriority.INFO,
+                    "CastRelay",
+                    "Serving ${session.method} $uri to ${session.remoteIpAddress}",
+                )
+            }
+            val overrideUrl = if (isProxy) {
+                val encoded = session.parameters["u"]?.firstOrNull()
+                    ?: return newFixedLengthResponse(Response.Status.BAD_REQUEST, MIME_PLAINTEXT, "Missing u")
+                runCatching {
+                    String(Base64.getUrlDecoder().decode(encoded), Charsets.UTF_8)
+                }.getOrNull()
+                    ?: return newFixedLengthResponse(Response.Status.BAD_REQUEST, MIME_PLAINTEXT, "Invalid u")
+            } else {
+                null
+            }
+            val url = overrideUrl ?: video.videoUrl
+            val localFile = if (overrideUrl == null) File(url) else null
             val isHead = session.method == Method.HEAD
             val mime: String
-            val resp = if (localFile.exists() && localFile.isFile) {
+            val resp = if (localFile != null && localFile.exists() && localFile.isFile) {
                 mime = guessMimeType(localFile.extension)
                 serveLocalFile(session, localFile, mime, isHead)
             } else if (url.startsWith("http://", ignoreCase = true) || url.startsWith("https://", ignoreCase = true)) {
                 mime = guessMimeType(url.substringBefore('?').substringAfterLast('.', ""))
-                serveRemoteStream(session, video, mime, isHead)
+                serveRemoteStream(session, video, mime, isHead, overrideUrl = overrideUrl, token = token)
             } else {
                 mime = MIME_PLAINTEXT
                 newFixedLengthResponse(Response.Status.NOT_FOUND, MIME_PLAINTEXT, "Unsupported stream source")
@@ -256,9 +277,12 @@ class LanStreamRelay(
             video: Video,
             fallbackMime: String,
             isHead: Boolean,
+            overrideUrl: String? = null,
+            token: String? = null,
         ): Response {
+            val targetUrl = overrideUrl ?: video.videoUrl
             return runCatching {
-                val reqBuilder = Request.Builder().url(video.videoUrl)
+                val reqBuilder = Request.Builder().url(targetUrl)
                 if (isHead) {
                     reqBuilder.head()
                 } else {
@@ -280,6 +304,24 @@ class LanStreamRelay(
                 val status = mapHttpStatus(upstream.code)
                 val headerLen = upstream.header("Content-Length")?.toLongOrNull() ?: -1L
                 val body = upstream.body
+                val isPlaylist = !isHead &&
+                    upstream.isSuccessful &&
+                    token != null &&
+                    (
+                        contentType.contains("mpegurl", ignoreCase = true) ||
+                            targetUrl.substringBefore('?').endsWith(".m3u8", ignoreCase = true)
+                        )
+                if (isPlaylist) {
+                    val playlistText = body.string()
+                    val baseUrl = upstream.request.url
+                    upstream.close()
+                    val rewritten = rewriteHlsPlaylist(playlistText, baseUrl, token)
+                    return@runCatching newFixedLengthResponse(
+                        Response.Status.OK,
+                        "application/vnd.apple.mpegurl",
+                        rewritten,
+                    )
+                }
                 val contentLength = if (headerLen >= 0L) headerLen else body.contentLength()
                 val resp = if (isHead) {
                     val empty = ByteArrayInputStream(ByteArray(0))
@@ -304,11 +346,42 @@ class LanStreamRelay(
                 upstream.header("Content-Range")?.let { resp.addHeader("Content-Range", it) }
                 resp
             }.getOrElse { err ->
+                LogcatBridge.emit(
+                    LogPriority.ERROR,
+                    "CastRelay",
+                    "Relay error for $targetUrl: ${err.message.orEmpty()}",
+                )
                 newFixedLengthResponse(
                     Response.Status.INTERNAL_ERROR,
                     MIME_PLAINTEXT,
                     "Relay error: ${err.message.orEmpty()}",
                 )
+            }
+        }
+
+        private fun rewriteHlsPlaylist(
+            playlist: String,
+            baseUrl: HttpUrl,
+            token: String,
+        ): String {
+            fun proxyFor(raw: String): String {
+                val resolved = baseUrl.resolve(raw)?.toString() ?: return raw
+                val enc = Base64.getUrlEncoder().withoutPadding()
+                    .encodeToString(resolved.toByteArray(Charsets.UTF_8))
+                return "/proxy/$token?u=$enc"
+            }
+            val uriAttrRegex = Regex("""URI="([^"]+)"""")
+            return playlist.lineSequence().joinToString("\n") { line ->
+                val trimmed = line.trim()
+                when {
+                    trimmed.isEmpty() -> line
+
+                    trimmed.startsWith("#") -> uriAttrRegex.replace(line) { m ->
+                        """URI="${proxyFor(m.groupValues[1])}""""
+                    }
+
+                    else -> proxyFor(trimmed)
+                }
             }
         }
 
@@ -392,13 +465,32 @@ class LanStreamRelay(
             }
         }
 
-        fun resolveLanIp(): String {
+        private fun probeOutboundIp(host: String, port: Int): String? = runCatching {
+            DatagramSocket().use { socket ->
+                socket.connect(InetAddress.getByName(host), port)
+                val local = socket.localAddress
+                if (local is Inet4Address && !local.isLoopbackAddress && !local.isAnyLocalAddress) {
+                    local.hostAddress
+                } else {
+                    null
+                }
+            }
+        }.getOrNull()
+
+        fun resolveLanIp(targetHost: String? = null): String {
+            if (!targetHost.isNullOrBlank()) {
+                probeOutboundIp(targetHost, 8009)?.let { return it }
+            }
+            probeOutboundIp("8.8.8.8", 53)?.let { return it }
             var fallbackSiteLocal: String? = null
+            val virtualTokens = listOf("virtual", "vbox", "vmware", "wsl", "hyper-v", "docker", "vpn", "loopback")
             runCatching {
                 val interfaces = NetworkInterface.getNetworkInterfaces()
                 while (interfaces.hasMoreElements()) {
                     val iface = interfaces.nextElement()
                     if (!iface.isUp || iface.isLoopback || iface.isVirtual) continue
+                    val desc = "${iface.name} ${iface.displayName}".lowercase(Locale.ROOT)
+                    if (virtualTokens.any { desc.contains(it) }) continue
                     val addrs = iface.inetAddresses
                     while (addrs.hasMoreElements()) {
                         val addr = addrs.nextElement()

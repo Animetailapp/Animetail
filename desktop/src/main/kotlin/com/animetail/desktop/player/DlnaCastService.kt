@@ -1025,14 +1025,26 @@ object CastSessionManager {
             var lastErr: Throwable? = null
             var started = false
 
+            val targetHost = directDevice?.host ?: dlnaDevice?.endpoint?.toHttpUrlOrNull()?.host
+            val deviceLabel = directDevice?.name ?: dlnaDevice?.name ?: "Cast"
+
             if (candidates.isNotEmpty()) {
                 for (candidate in candidates) {
                     val attempt = runCatching {
-                        val streamUrl = relay.start(candidate, preferredPort = sNow.serverPort).getOrThrow()
+                        val streamUrl = relay.start(
+                            candidate,
+                            preferredPort = sNow.serverPort,
+                            targetHost = targetHost,
+                        ).getOrThrow()
                         val mime = relay.activeMimeType
                         _state.update { it.copy(relayUrl = relay.activeUrl) }
                         preparedNextUrl = null
                         preparedNextIndex = -1
+                        LogcatBridge.emit(
+                            LogPriority.INFO,
+                            "Cast",
+                            "Sending '${item.title}' to $deviceLabel via $streamUrl (mime=$mime)",
+                        )
                         if (dlnaDevice != null) {
                             dlna.load(dlnaDevice, streamUrl, mime, item.title)
                             dlna.play(dlnaDevice)
@@ -1051,6 +1063,7 @@ object CastSessionManager {
                                 startSeconds = seekTo.takeIf { it > 3.0 },
                             ).getOrThrow()
                         }
+                        LogcatBridge.emit(LogPriority.INFO, "Cast", "Loaded '${item.title}' on $deviceLabel")
                         _state.update { it.copy(status = CastPlaybackStatus.PLAYING) }
                     }
                     if (attempt.isSuccess) {
