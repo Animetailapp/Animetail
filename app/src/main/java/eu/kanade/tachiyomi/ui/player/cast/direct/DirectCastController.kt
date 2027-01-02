@@ -5,6 +5,7 @@ import com.google.android.gms.cast.framework.CastContext
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
+import eu.kanade.tachiyomi.ui.player.cast.CastAutoplay
 import eu.kanade.tachiyomi.ui.player.cast.CastPlaybackSpeed
 import eu.kanade.tachiyomi.ui.player.cast.CastProgressSync
 import eu.kanade.tachiyomi.ui.player.cast.CastProxyService
@@ -23,9 +24,12 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -81,6 +85,14 @@ class DirectCastController(
     private val _queue = MutableStateFlow(DirectCastQueue())
     val queue: StateFlow<DirectCastQueue> = _queue.asStateFlow()
 
+    private val _episodeEnded = MutableSharedFlow<Long>(extraBufferCapacity = 1)
+
+    /**
+     * A library episode the receiver played to its end with nothing queued after it. The queue goes
+     * on by itself; what follows its last episode is up to [CastAutoplay].
+     */
+    val episodeEnded: SharedFlow<Long> = _episodeEnded.asSharedFlow()
+
     private val nextItemId = AtomicInteger()
 
     private val episodeSender by lazy { EpisodeCastSender(appContext) }
@@ -133,6 +145,8 @@ class DirectCastController(
 
                 else -> {
                     progress.onFinished()
+                    val queue = _queue.value
+                    if (queue.next == null) queue.current?.episodeId?.let(_episodeEnded::tryEmit)
                     playNextQueued()
                 }
             }

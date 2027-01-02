@@ -33,6 +33,17 @@ object CastVideoUrl {
             ?.also { CastProxyService.start(context) }
     }
 
+    /**
+     * URL that plays [videoUrl], what [proxied] gave for [video], together with the audio tracks of [video],
+     * which are HLS playlists too. Null when they can't be served.
+     */
+    @Synchronized
+    fun withAudio(context: Context, videoUrl: String, video: Video, source: AnimeHttpSource?): String? {
+        val playable = withSourceServer(video, source, this) ?: return null
+        val proxy = VideoCacheProxy.castProxy(context, localIpAddress(context) ?: return null)
+        return proxy.playlistWithAudio(videoUrl, playable.audioTracks, playable.headers ?: source?.headers)
+    }
+
     /** Drops what is stored of a video sent as [proxiedUrl], so sending it again downloads it whole. */
     fun dropCached(proxiedUrl: String) = VideoCacheProxy.dropCastCached(proxiedUrl)
 

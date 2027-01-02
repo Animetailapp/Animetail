@@ -282,6 +282,7 @@
     <string name="cast_volume">Volume</string>
     <string name="cast_casting_to">Casting to %1$s</string>
     <string name="cast_casting">Casting</string>
+    <string name="cast_next_episode_failed">Could not play the next episode on the TV</string>
     <string name="cast_end_session">End Cast Session</string>
 
 
