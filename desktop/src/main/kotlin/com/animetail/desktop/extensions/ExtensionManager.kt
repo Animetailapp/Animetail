@@ -567,6 +567,12 @@ class ExtensionManager(
                 )
             }
             val hosters = hostersResult.orEmpty()
+            logcat.LogcatBridge.emit(
+                logcat.LogPriority.INFO,
+                "FetchVideos",
+                "getHosterList returned ${hosters.size} hoster(s) for ${entry.title} - ${episode.name} " +
+                    "(source=${entry.sourceId}, epUrl=${episode.url})",
+            )
             if (hosters.isNotEmpty()) {
                 val sem = Semaphore(4)
                 val fromHosters = coroutineScope {
@@ -574,11 +580,30 @@ class ExtensionManager(
                         async {
                             sem.withPermit {
                                 val rawVideos = hoster.videoList ?: withTimeoutOrNull(12_000L) {
-                                    runCatching { httpSource.getVideoList(hoster) }.getOrDefault(emptyList())
+                                    runCatching { httpSource.getVideoList(hoster) }
+                                        .onFailure { err ->
+                                            lastFetchError = err
+                                            logcat.LogcatBridge.emit(
+                                                logcat.LogPriority.WARN,
+                                                "FetchVideos",
+                                                "getVideoList(hoster=${hoster.hosterName}) failed: " +
+                                                    (err.message ?: err.javaClass.simpleName),
+                                            )
+                                        }
+                                        .getOrDefault(emptyList())
                                 }.orEmpty()
                                 rawVideos.mapNotNull { v ->
                                     val resolved = withTimeoutOrNull(8_000L) {
-                                        runCatching { httpSource.resolveVideo(v) }.getOrNull()
+                                        runCatching { httpSource.resolveVideo(v) }
+                                            .onFailure { err ->
+                                                logcat.LogcatBridge.emit(
+                                                    logcat.LogPriority.WARN,
+                                                    "FetchVideos",
+                                                    "resolveVideo(title=${v.videoTitle}) failed: " +
+                                                        (err.message ?: err.javaClass.simpleName),
+                                                )
+                                            }
+                                            .getOrNull()
                                     } ?: v
                                     if (resolved.videoUrl.isBlank() || resolved.videoUrl == "null") {
                                         null
@@ -594,6 +619,11 @@ class ExtensionManager(
                 }
                     .distinctBy { it.videoUrl }
                     .sortedByDescending { it.preferred }
+                logcat.LogcatBridge.emit(
+                    logcat.LogPriority.INFO,
+                    "FetchVideos",
+                    "fromHosters produced ${fromHosters.size} video(s) for ${entry.title} - ${episode.name}",
+                )
                 if (fromHosters.isNotEmpty()) {
                     if (ttlHours > 0) hosterCache.put(entry.sourceId, episode.url, fromHosters)
                     return@withContext fromHosters
