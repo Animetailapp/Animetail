@@ -146,6 +146,11 @@ fun WatchPartySettingsScreen() {
                         title = TLMR.strings.watch_party_show_open_rooms,
                         summary = TLMR.strings.watch_party_show_open_rooms_summary,
                     )
+                    PreferenceSwitch(
+                        preference = remember { preferences.showReachNotice() },
+                        title = TLMR.strings.watch_party_show_reach_notice,
+                        summary = TLMR.strings.watch_party_show_reach_notice_summary,
+                    )
                 }
             }
             item { BlockedPeopleSection(width) }

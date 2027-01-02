@@ -41,6 +41,13 @@ class WatchPartyPreferences(
     /** Whether the rooms anyone can enter are looked for in those servers. */
     fun showOpenRooms() = preferenceStore.getBoolean("watch_party_show_open_rooms", true)
 
+    /** Whether the host is told, inside the room, that not everyone can enter. */
+    fun showReachNotice() = preferenceStore.getBoolean("watch_party_show_reach_notice", true)
+
+    /** The id of the last room where that notice was hidden. */
+    fun reachNoticeHiddenIn() =
+        preferenceStore.getString(Preference.appStateKey("watch_party_reach_notice_hidden_in"), "")
+
     /** Whether each room takes a single line, to see more of them at once. */
     fun compactRooms() = preferenceStore.getBoolean("watch_party_compact_rooms", false)
 
