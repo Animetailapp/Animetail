@@ -40,6 +40,7 @@ internal fun DownloadedTitlesGrid(
     search: String,
     onResetSearch: () -> Unit,
     onOpenQueue: () -> Unit,
+    onRecalculate: () -> Unit,
     onTitle: (Long) -> Unit,
     selected: Set<Long>,
     onToggle: (Long) -> Unit,
@@ -96,6 +97,7 @@ internal fun DownloadedTitlesGrid(
                         itemCount = itemCount,
                         occupied = occupied,
                         measuring = catalog.measuring,
+                        progress = catalog.progress,
                         volume = catalog.volume,
                         onDetails = { showStorage = true },
                     )
@@ -144,6 +146,7 @@ internal fun DownloadedTitlesGrid(
                 showStorage = false
                 onTitle(it)
             },
+            onRecalculate = onRecalculate,
             onDismiss = { showStorage = false },
         )
     }

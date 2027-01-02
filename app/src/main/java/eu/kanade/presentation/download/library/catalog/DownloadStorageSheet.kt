@@ -23,6 +23,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -53,6 +54,7 @@ internal fun DownloadStorageSheet(
     catalog: DownloadCatalog,
     occupied: Long?,
     onTitle: (Long) -> Unit,
+    onRecalculate: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val volume = catalog.volume
@@ -83,7 +85,14 @@ internal fun DownloadStorageSheet(
                     .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                StorageBreakdown(anime, volume, usage, occupied, catalog.measuring)
+                StorageBreakdown(anime, volume, usage, occupied, catalog.measuring, catalog.progress)
+                TextButton(
+                    onClick = onRecalculate,
+                    enabled = !catalog.measuring,
+                    modifier = Modifier.align(Alignment.End),
+                ) {
+                    Text(stringResource(TLMR.strings.downloads_recalculate_size))
+                }
                 if (titles.isNotEmpty()) {
                     Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
                         // Sized by their labels rather than equal shares, so a long label only wraps when the row
@@ -152,6 +161,7 @@ private fun StorageBreakdown(
     usage: DownloadStorageUsage?,
     occupied: Long?,
     measuring: Boolean,
+    progress: String,
 ) {
     val accent = DownloadLibraryColors.storageAccent(anime)
     Surface(
@@ -170,7 +180,11 @@ private fun StorageBreakdown(
             usage?.let { StorageBar(it, accent) }
             LegendRow(
                 storageCategoryLabel(anime),
-                if (measuring) stringResource(TLMR.strings.downloads_measuring_size) else downloadSizeText(occupied),
+                if (measuring) {
+                    "${stringResource(TLMR.strings.downloads_measuring_size)} $progress"
+                } else {
+                    downloadSizeText(occupied)
+                },
                 accent,
             )
             if (usage?.downloads == null) {

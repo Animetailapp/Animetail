@@ -868,6 +868,7 @@
     <string name="downloads_sort_size">Largest first</string>
     <string name="downloads_clear_filters">Clear filters</string>
     <string name="downloads_measuring_size">Calculating…</string>
+    <string name="downloads_recalculate_size">Recalculate</string>
     <string name="downloads_size_unavailable">Unavailable</string>
     <string name="downloads_storage_details">Storage details</string>
     <string name="downloads_volume_free">Free space</string>
