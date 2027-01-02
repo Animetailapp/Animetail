@@ -11,12 +11,14 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
+import java.net.DatagramSocket
 import java.net.InetSocketAddress
 import java.net.Proxy
 import java.net.URI
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 data class TorrentServerConfig(
@@ -120,12 +122,24 @@ class TorrentStreamService(
             .build()
     }
 
+    private val lastPushedSettings = ConcurrentHashMap<String, String>()
+
     /**
      * Pushes cache, preload, and proxy configuration to TorrServer's `/settings` endpoint.
      * Kept cleanly separate from [clientFor], which only proxies HTTP calls from Desktop to TorrServer.
+     * Skips redundant pushes so TorrServer does not restart its BT client before every playback.
      */
-    fun pushSettings(config: TorrentServerConfig): Result<Unit> = runCatching {
+    fun pushSettings(config: TorrentServerConfig, force: Boolean = false): Result<Unit> = runCatching {
         val payload = buildSettingsPayload(config)
+        val signature = payload.toString()
+        if (!force && lastPushedSettings[config.baseUrl] == signature) {
+            return@runCatching
+        }
+        // Pick a verified bindable UDP port outside Windows Hyper-V excluded ranges (e.g. 50000+).
+        val sets = payload.getJSONObject("sets")
+        if (!sets.has("PeersListenPort")) {
+            findBindableUdpPort()?.let { sets.put("PeersListenPort", it) }
+        }
         val req = requestBuilder(config, "${config.baseUrl}/settings")
             .post(payload.toString().toRequestBody(JSON_MEDIA_TYPE))
             .build()
@@ -134,6 +148,7 @@ class TorrentStreamService(
                 error("TorrServer /settings HTTP ${resp.code}: ${resp.message}")
             }
         }
+        lastPushedSettings[config.baseUrl] = signature
     }
 
     fun testConnection(config: TorrentServerConfig): Result<String> = runCatching {
@@ -171,29 +186,45 @@ class TorrentStreamService(
             .post(addPayload.toString().toRequestBody(JSON_MEDIA_TYPE))
             .build()
 
-        val infoJson = http.newCall(addReq).execute().use { resp ->
-            val body = resp.body.string()
-            if (!resp.isSuccessful) {
-                error(
-                    LocaleManager.trOrDefault(
-                        "desktop_torrent_resolve_fail",
-                        "TorrServer error (HTTP ${resp.code}): $body",
-                    ),
-                )
+        var infoJson: JSONObject? = null
+        var lastError: Throwable? = null
+        repeat(2) { attempt ->
+            try {
+                infoJson = http.newCall(addReq).execute().use { resp ->
+                    val body = resp.body.string()
+                    if (!resp.isSuccessful) {
+                        error(
+                            LocaleManager.trOrDefault(
+                                "desktop_torrent_resolve_fail",
+                                "TorrServer error (HTTP ${resp.code}): $body",
+                            ),
+                        )
+                    }
+                    JSONObject(body)
+                }
+                return@repeat
+            } catch (err: Throwable) {
+                lastError = err
+                val isBtStarting = err.message?.contains("BT client not connected", ignoreCase = true) == true
+                if (attempt == 0 && isBtStarting) {
+                    Thread.sleep(1500L)
+                } else {
+                    throw err
+                }
             }
-            JSONObject(body)
         }
+        val resolvedJson = infoJson ?: throw (lastError ?: IllegalStateException("TorrServer returned empty response"))
 
-        val hash = infoJson.optString("hash").trim()
+        val hash = resolvedJson.optString("hash").trim()
         require(hash.isNotBlank()) {
             LocaleManager.trOrDefault("desktop_torrent_resolve_fail", "TorrServer returned no torrent hash")
         }
 
-        val files = parseFileStats(infoJson.optJSONArray("file_stats"))
+        val files = parseFileStats(resolvedJson.optJSONArray("file_stats"))
         val bestFile = pickBestVideoFile(files)
         val fileIndex = bestFile?.id ?: 1
-        val title = bestFile?.path?.substringAfterLast('/')?.ifBlank { infoJson.optString("title", "video.mp4") }
-            ?: infoJson.optString("title", "video.mp4")
+        val title = bestFile?.path?.substringAfterLast('/')?.ifBlank { resolvedJson.optString("title", "video.mp4") }
+            ?: resolvedJson.optString("title", "video.mp4")
 
         val streamUrl = buildStreamUrl(config, hash = hash, index = fileIndex, title = title, play = true)
 
@@ -342,6 +373,16 @@ udp://www.torrent.eu.org:451/announce"""
             val builder = Request.Builder().url(url)
             config.authHeader()?.let { builder.header("Authorization", it) }
             return builder
+        }
+
+        internal fun findBindableUdpPort(): Int? {
+            for (port in 32768..49000) {
+                val ok = runCatching {
+                    DatagramSocket(port).use { true }
+                }.getOrDefault(false)
+                if (ok) return port
+            }
+            return null
         }
     }
 }
