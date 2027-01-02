@@ -22,6 +22,7 @@ import java.io.InputStream
 import java.net.InetAddress
 import java.net.UnknownHostException
 import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.random.Random
 
@@ -346,6 +347,59 @@ class DownloadStreamRelayTest {
         resolver.requests.get() shouldBe 4
     }
 
+    @Test
+    fun `a host that gets too many requests is waited for while its ranges are read in parallel`() {
+        val fileHost = LimitedHost(Random(8).nextBytes(24 * 1024 * 1024), maxConnections = 16, refusalsPerRange = 4)
+
+        downloadFrom(fileHost, busyHostDelaysMillis = listOf(1, 1, 1))
+
+        // One short retry and the three waits
+        fileHost.requestsByRange.values.distinct() shouldBe listOf(5)
+    }
+
+    @Test
+    fun `a host that keeps refusing the ranges is told apart from a broken video`() {
+        val fileHost = LimitedHost(Random(9).nextBytes(24 * 1024 * 1024), 16, refusalsPerRange = Int.MAX_VALUE)
+        fileHost.start(NanoHTTPD.SOCKET_READ_TIMEOUT, true)
+        val client = OkHttpClient.Builder().dns { listOf(InetAddress.getByName("127.0.0.1")) }.build()
+        val fileRelay =
+            DownloadStreamRelay(client, Headers.headersOf(), busyHostDelaysMillis = listOf(1, 1, 1)).open()
+        fileRelay.readAhead = true
+
+        try {
+            assertThrows<IOException> { relayGet(fileRelay, "http://cdn.example:${fileHost.listeningPort}/video.mp4") }
+            fileRelay.failure.shouldNotBeNull().busyHost shouldBe "cdn.example"
+        } finally {
+            fileRelay.stop()
+            fileHost.stop()
+        }
+    }
+
+    @Test
+    fun `a host that gets too many requests is waited for while segments are downloaded ahead`() {
+        val segmentHost = BusySegmentHost(segment, refusals = 3)
+        segmentHost.start(NanoHTTPD.SOCKET_READ_TIMEOUT, true)
+        val fileRelay =
+            DownloadStreamRelay(OkHttpClient(), Headers.headersOf(), busyHostDelaysMillis = listOf(1, 1, 1)).open()
+        fileRelay.readAhead = true
+
+        try {
+            val playlist = relayGet(fileRelay, "http://127.0.0.1:${segmentHost.listeningPort}/index.m3u8")
+            val segmentUrls = playlist.decodeToString().lines().filter { it.startsWith("http") }
+            segmentUrls.forEach { url ->
+                ffmpeg.newCall(Request.Builder().url(url).build()).execute()
+                    .use { it.body.bytes() }.contentEquals(segment) shouldBe true
+            }
+            fileRelay.failure.shouldBeNull()
+        } finally {
+            fileRelay.stop()
+            segmentHost.stop()
+        }
+
+        // The refused read ahead got the segment itself, so FFmpeg's request didn't ask for it again
+        segmentHost.aheadRequests.get() shouldBe 4
+    }
+
     /** Reads the video of [resolver] through a relay, and returns why the relay gave up, if it did. */
     private fun downloadResolved(resolver: Resolver, onRead: (ByteArray) -> Unit): StreamRelayException? {
         resolver.start(NanoHTTPD.SOCKET_READ_TIMEOUT, true)
@@ -384,10 +438,36 @@ class DownloadStreamRelayTest {
         }
     }
 
-    private fun downloadFrom(fileHost: LimitedHost, store: DownloadPartStore? = null): LimitedHost {
+    /** Serves a playlist of two segments, and answers 429 to the first [refusals] requests of the second one. */
+    private class BusySegmentHost(private val segment: ByteArray, private val refusals: Int) :
+        NanoHTTPD("127.0.0.1", 0) {
+        val aheadRequests = AtomicInteger()
+
+        override fun serve(session: IHTTPSession): Response {
+            if (session.uri == "/index.m3u8") {
+                val playlist = "#EXTM3U\n#EXTINF:6.0,\nseg0.ts\n#EXTINF:6.0,\nseg1.ts\n#EXT-X-ENDLIST\n"
+                return newFixedLengthResponse(Response.Status.OK, "application/vnd.apple.mpegurl", playlist)
+            }
+            if (session.uri == "/seg1.ts" && aheadRequests.incrementAndGet() <= refusals) {
+                return newFixedLengthResponse(Response.Status.TOO_MANY_REQUESTS, MIME_PLAINTEXT, "")
+            }
+            return newFixedLengthResponse(
+                Response.Status.OK,
+                "video/mp2t",
+                segment.inputStream(),
+                segment.size.toLong(),
+            )
+        }
+    }
+
+    private fun downloadFrom(
+        fileHost: LimitedHost,
+        store: DownloadPartStore? = null,
+        busyHostDelaysMillis: List<Long> = listOf(1_000, 2_000, 4_000),
+    ): LimitedHost {
         fileHost.start(NanoHTTPD.SOCKET_READ_TIMEOUT, true)
         val client = OkHttpClient.Builder().dns { listOf(InetAddress.getByName("127.0.0.1")) }.build()
-        val fileRelay = DownloadStreamRelay(client, Headers.headersOf(), store).open()
+        val fileRelay = DownloadStreamRelay(client, Headers.headersOf(), store, busyHostDelaysMillis).open()
         fileRelay.readAhead = true
 
         try {
@@ -406,21 +486,29 @@ class DownloadStreamRelayTest {
         return fileHost
     }
 
-    /** Answers 429 to the requests over [maxConnections] at the same time, counting each until its body is sent. */
+    /**
+     * Answers 429 to the requests over [maxConnections] at the same time, counting each until its body is sent, and to
+     * the first [refusalsPerRange] of each range.
+     */
     private class LimitedHost(
         val file: ByteArray,
         private val maxConnections: Int,
         private val wholeFileStatus: NanoHTTPD.Response.Status = NanoHTTPD.Response.Status.PARTIAL_CONTENT,
+        private val refusalsPerRange: Int = 0,
     ) : NanoHTTPD("127.0.0.1", 0) {
+        val requestsByRange = ConcurrentHashMap<String, Int>()
         val refused = AtomicInteger()
         val parts = AtomicInteger()
         val mostActiveAfterRefusal = AtomicInteger()
         private val active = AtomicInteger()
 
         override fun serve(session: IHTTPSession): Response {
-            val (start, end) = session.headers.getValue("range").substringAfter("bytes=").split('-')
+            val (start, end) = (session.headers["range"] ?: "bytes=0-").substringAfter("bytes=").split('-')
             // The first request is open-ended, and closed once its size is known
             if (end.isEmpty()) return part(start.toInt(), file.size - 1, wholeFileStatus)
+            if (requestsByRange.merge("$start-$end", 1, Int::plus)!! <= refusalsPerRange) {
+                return newFixedLengthResponse(Response.Status.TOO_MANY_REQUESTS, MIME_PLAINTEXT, "")
+            }
             if (active.incrementAndGet() > maxConnections) {
                 active.decrementAndGet()
                 refused.incrementAndGet()

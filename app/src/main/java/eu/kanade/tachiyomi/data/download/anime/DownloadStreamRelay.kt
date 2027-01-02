@@ -261,12 +261,12 @@ class DownloadStreamRelay internal constructor(
             }
         }
         val range = "bytes=$start-${size - 1}"
-        val response = fetch(httpUrl, range)
+        val response = fetchWhenAccepted(httpUrl, range)
         val responseStart = response.header("Content-Range")?.let(::contentRangeStart)
         if (response.code != 206 || responseStart != start) {
             response.close()
             val error = IOException("Host didn't send $range (HTTP ${response.code}, starts at $responseStart)")
-            fail(httpUrl, error)
+            fail(httpUrl, error, busyHost = response.busyHost())
             throw error
         }
         return ResumingInputStream(httpUrl, response, range)
@@ -329,7 +329,7 @@ class DownloadStreamRelay internal constructor(
     /** Downloads a whole HLS segment ahead. A failure isn't reported: FFmpeg's own request retries it. */
     private fun fetchSegment(url: HttpUrl): ByteArray {
         keptSegment(url)?.let { return it }
-        val response = fetch(url, null)
+        val response = fetchWhenAccepted(url, null)
         if (response.code != 200 && response.code != 206) {
             response.close()
             throw IOException("HTTP ${response.code}")
@@ -346,32 +346,52 @@ class DownloadStreamRelay internal constructor(
      * host that refuses the same range again counts them in another way, so it gets just a few.
      */
     private fun fetchRange(url: HttpUrl, from: Long, to: Long, connections: HostConnections): ByteArray {
-        for (attempt in 1 until MAX_ATTEMPTS) {
+        var refusals = 0
+        while (true) {
+            var delayMillis = 0L
             connections.withConnection {
-                fetchRange(url, from, to, isLastAttempt = false).also { bytes ->
-                    if (bytes == null) connections.reduceToAccepted(CAUTIOUS_PARALLEL_RANGES)
+                val response = openRange(url, "bytes=$from-$to")
+                val refusalDelay = refusalDelayMillis(response.code, refusals + 1)
+                if (refusalDelay == null) {
+                    readRange(url, response, from, to)
+                } else {
+                    response.close()
+                    connections.reduceToAccepted(CAUTIOUS_PARALLEL_RANGES)
+                    delayMillis = refusalDelay
+                    null
                 }
             }?.let { return it }
-            if (attempt > 1) connections.reduceTo(CAUTIOUS_PARALLEL_RANGES)
-            Thread.sleep(retryDelayMillis(attempt))
+            refusals++
+            if (refusals > 1) connections.reduceTo(CAUTIOUS_PARALLEL_RANGES)
+            Thread.sleep(delayMillis)
         }
-        return connections.withConnection { fetchRange(url, from, to, isLastAttempt = true) }!!
     }
 
-    /** Null when the host refuses one more connection, unless it [isLastAttempt], which fails. */
-    private fun fetchRange(url: HttpUrl, from: Long, to: Long, isLastAttempt: Boolean): ByteArray? {
+    /**
+     * How long to wait before asking again for a range refused [refusals] times, the last one with [code]. Null when
+     * it wasn't refused, or too many times already.
+     */
+    private fun refusalDelayMillis(code: Int, refusals: Int): Long? = when {
+        code !in TOO_MANY_CONNECTIONS_CODES -> null
+
+        // The first 429 may only be about the connections open at the same time, which are fewer in the next try
+        code == TOO_MANY_REQUESTS && refusals > 1 -> busyHostDelaysMillis.getOrNull(refusals - 2)
+
+        refusals < MAX_ATTEMPTS -> retryDelayMillis(refusals)
+
+        else -> null
+    }
+
+    private fun openRange(url: HttpUrl, range: String): okhttp3.Response = try {
+        fetch(url, range, rangeClient)
+    } catch (e: IOException) {
+        // Interrupted when FFmpeg reads another part of the file: nobody waits for this one
+        if (!Thread.currentThread().isInterrupted) fail(url, e)
+        throw e
+    }
+
+    private fun readRange(url: HttpUrl, response: okhttp3.Response, from: Long, to: Long): ByteArray {
         val range = "bytes=$from-$to"
-        val response = try {
-            fetch(url, range, rangeClient)
-        } catch (e: IOException) {
-            // Interrupted when FFmpeg reads another part of the file: nobody waits for this one
-            if (!Thread.currentThread().isInterrupted) fail(url, e)
-            throw e
-        }
-        if (response.code in TOO_MANY_CONNECTIONS_CODES && !isLastAttempt) {
-            response.close()
-            return null
-        }
         val start = response.header("Content-Range")?.let(::contentRangeStart)
         if (response.code != 206 || start != from) {
             response.close()
@@ -390,7 +410,7 @@ class DownloadStreamRelay internal constructor(
 
     /** OK.ru answers 200 to a range that covers the whole file, so [response] alone doesn't tell. */
     private fun servesRanges(url: HttpUrl, response: okhttp3.Response): Boolean =
-        response.header("Accept-Ranges") == "bytes" && fetch(url, "bytes=0-0").use { it.code == 206 }
+        response.header("Accept-Ranges") == "bytes" && fetchWhenAccepted(url, "bytes=0-0").use { it.code == 206 }
 
     internal fun clientFor(url: HttpUrl): OkHttpClient = if (url.host in LOOPBACK_HOSTS) loopbackClient else client
 
@@ -459,7 +479,7 @@ class DownloadStreamRelay internal constructor(
             }
             Thread.sleep(retryDelayMillis(resumes))
             val response = try {
-                fetch(url, "bytes=$position-${end - 1}")
+                fetchWhenAccepted(url, "bytes=$position-${end - 1}")
             } catch (e: IOException) {
                 resume(e)
                 return
@@ -468,7 +488,7 @@ class DownloadStreamRelay internal constructor(
             if (response.code != 206 || start != position) {
                 response.close()
                 val error = IOException("Host didn't resume at $position (HTTP ${response.code}, starts at $start)")
-                if (reportsFailure) fail(url, error)
+                if (reportsFailure) fail(url, error, busyHost = response.busyHost())
                 throw error
             }
             current = response
