@@ -513,6 +513,7 @@ fun main(args: Array<String>) {
     paths.ensureDirectories()
     CrashLogger.configure(paths)
     logcat.LogcatBridge.configure(paths, logcat.LogPriority.INFO)
+    eu.kanade.tachiyomi.data.torrent.service.TorrentServerService.configure(paths)
     val startupArgs = parseStartupArgs(args)
     if (com.animetail.desktop.core.WindowsProtocolHandler.forwardToRunningInstance(startupArgs.deepLinks)) {
         return

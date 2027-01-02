@@ -337,6 +337,7 @@ fun EmbeddedPlayerScreen(
     var selectedVideoIdx by remember(currentEpisode.id, directStreamVideo) { mutableIntStateOf(0) }
     var loadingVideos by remember(currentEpisode.id, directStreamVideo) { mutableStateOf(true) }
     var videoError by remember(currentEpisode.id, directStreamVideo) { mutableStateOf<String?>(null) }
+    var torrentStatus by remember(currentEpisode.id, directStreamVideo) { mutableStateOf<String?>(null) }
     var reloadNonce by remember { mutableIntStateOf(0) }
     val failedVideoIndices = remember(currentEpisode.id, reloadNonce) { mutableStateMapOf<Int, Boolean>() }
     var lastHandledErrorSeq by remember { mutableIntStateOf(0) }
@@ -1326,6 +1327,21 @@ fun EmbeddedPlayerScreen(
         if (!engineReady) return@LaunchedEffect
         val video = if (LocalTorrentHandler.isLocalTorrentFile(rawVideo.videoUrl)) {
             val cfg = TorrentServerConfig.fromSettings(settings)
+            val ready = withContext(Dispatchers.IO) {
+                eu.kanade.tachiyomi.data.torrent.service.TorrentServerService.ensureRunning(cfg, torrentService) {
+                    torrentStatus = it
+                }
+            }
+            torrentStatus = null
+            ready.getOrElse { err ->
+                runCatching {
+                    com.animetail.desktop.core.CrashLogger.log(appState.paths, "TorrentServer", err)
+                }
+                val msg = err.message?.takeIf { it.isNotBlank() } ?: "TorrServer error"
+                videoError = msg
+                appState.showMessage(msg)
+                return@LaunchedEffect
+            }
             val resolved = LocalTorrentHandler.resolveVideo(cfg, rawVideo)
             resolved.getOrElse { err ->
                 runCatching {
@@ -1336,16 +1352,33 @@ fun EmbeddedPlayerScreen(
                     "TorrentLocal",
                     "url=${rawVideo.videoUrl} server=${cfg.baseUrl}: ${err.message.orEmpty()}",
                 )
-                videoError = err.formattedMessage.ifBlank {
+                val msg = err.formattedMessage.ifBlank {
                     LocaleManager.currentStrings.value.getOrDefault(
                         "desktop_torrent_resolve_fail",
                         "Failed to resolve torrent stream",
                     )
                 }
+                videoError = msg
+                appState.showMessage(msg)
                 return@LaunchedEffect
             }
         } else if (TorrentStreamService.isTorrentUrl(rawVideo.videoUrl)) {
             val cfg = TorrentServerConfig.fromSettings(settings)
+            val ready = withContext(Dispatchers.IO) {
+                eu.kanade.tachiyomi.data.torrent.service.TorrentServerService.ensureRunning(cfg, torrentService) {
+                    torrentStatus = it
+                }
+            }
+            torrentStatus = null
+            ready.getOrElse { err ->
+                runCatching {
+                    com.animetail.desktop.core.CrashLogger.log(appState.paths, "TorrentServer", err)
+                }
+                val msg = err.message?.takeIf { it.isNotBlank() } ?: "TorrServer error"
+                videoError = msg
+                appState.showMessage(msg)
+                return@LaunchedEffect
+            }
             val resolved = withContext(Dispatchers.IO) {
                 torrentService.resolveVideo(cfg, rawVideo)
             }
@@ -1358,12 +1391,14 @@ fun EmbeddedPlayerScreen(
                     "TorrentStream",
                     "url=${rawVideo.videoUrl} server=${cfg.baseUrl}: ${err.message.orEmpty()}",
                 )
-                videoError = err.formattedMessage.ifBlank {
+                val msg = err.formattedMessage.ifBlank {
                     LocaleManager.currentStrings.value.getOrDefault(
                         "desktop_torrent_resolve_fail",
                         "Failed to resolve torrent stream",
                     )
                 }
+                videoError = msg
+                appState.showMessage(msg)
                 return@LaunchedEffect
             }
         } else {
@@ -1664,12 +1699,14 @@ fun EmbeddedPlayerScreen(
         state.loadingFile,
         state.isBuffering,
         videoError,
+        torrentStatus,
         engineInitError,
         strings.languageTag,
     ) {
         when {
             engineInitError != null -> "libmpv error"
             videoError != null -> strings.getOrDefault("player_hoster_failed", "Stream error")
+            !torrentStatus.isNullOrBlank() -> torrentStatus.orEmpty()
             !engineReady -> "libmpv…"
             loadingVideos -> strings.getOrDefault("loading", "Loading…")
             state.loadingFile && !state.fileLoaded -> strings.getOrDefault("loading", "Loading…")

@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.input.KeyboardType
@@ -19,9 +20,13 @@ import aniyomi.core.common.torrent.TorrentPreferences
 import com.animetail.desktop.core.AppSettings
 import com.animetail.desktop.core.TorrentProxyMode
 import com.animetail.desktop.i18n.stringRes
+import com.animetail.desktop.player.TorrentServerConfig
 import com.animetail.desktop.ui.DesktopAppState
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.PreferenceScaffold
+import eu.kanade.tachiyomi.data.torrent.service.TorrentServerService
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import java.net.URI
 
 /**
@@ -47,6 +52,7 @@ internal fun playerSettingsTorrentItems(
     settings: AppSettings,
 ): List<Preference> {
     val enabled = settings.torrentServerEnabled
+    val scope = rememberCoroutineScope()
     val androidTorrentPrefs = remember(appState) { TorrentPreferences(appState.preferenceStore) }
     val androidTrackersPref = remember(androidTorrentPrefs) { androidTorrentPrefs.torrServerTrackers() }
     val defaultTrackers = remember(androidTrackersPref) { androidTrackersPref.defaultValue() }
@@ -102,6 +108,22 @@ internal fun playerSettingsTorrentItems(
                 }
                 appState.settingsStore.update {
                     it.copy(playerExtra = it.playerExtra.copy(torrentServerEnabled = v))
+                }
+                if (v) {
+                    val enabledSettings = settings.copy(
+                        playerExtra = settings.playerExtra.copy(torrentServerEnabled = true),
+                    )
+                    val cfg = TorrentServerConfig.fromSettings(enabledSettings)
+                    scope.launch(Dispatchers.IO) {
+                        TorrentServerService.ensureRunning(cfg)
+                            .onFailure { err ->
+                                appState.showMessage("TorrServer: ${err.message.orEmpty()}")
+                            }
+                    }
+                } else {
+                    scope.launch(Dispatchers.IO) {
+                        TorrentServerService.stop()
+                    }
                 }
             },
         ),
