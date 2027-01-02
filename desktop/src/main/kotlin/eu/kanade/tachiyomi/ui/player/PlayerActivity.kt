@@ -62,6 +62,7 @@ import androidx.compose.material.icons.filled.HighQuality
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PauseCircle
@@ -82,6 +83,8 @@ import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -1908,6 +1911,7 @@ fun EmbeddedPlayerScreen(
                 }
             },
             topRight = {
+                var showToolsMenu by remember { mutableStateOf(false) }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -1933,6 +1937,13 @@ fun EmbeddedPlayerScreen(
                         isCastConnected = CastSessionManager.state.collectAsState().value.connectedDevice != null,
                         onCastClick = openCastDialogAction,
                     )
+                    Box(
+                        modifier = Modifier
+                            .padding(horizontal = 6.dp)
+                            .width(1.dp)
+                            .height(20.dp)
+                            .background(Color.White.copy(alpha = 0.2f)),
+                    )
                     if (mergedChapters.isNotEmpty()) {
                         IconButton(onClick = { togglePanel(PlayerSidePanel.CHAPTERS) }) {
                             Icon(
@@ -1946,17 +1957,61 @@ fun EmbeddedPlayerScreen(
                             )
                         }
                     }
-                    IconButton(onClick = { captureScreenshotPreview(screenshotIncludeSubs) }) {
-                        Icon(
-                            Icons.Default.CameraAlt,
-                            contentDescription = stringRes("desktop_screenshot_preview", "Screenshot"),
-                            tint = if (activePanel == PlayerSidePanel.SCREENSHOT) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                Color.White
-                            },
-                        )
+                    Box {
+                        IconButton(onClick = { showToolsMenu = true }) {
+                            Icon(
+                                Icons.Default.MoreHoriz,
+                                contentDescription = stringRes("label_more", "More tools"),
+                                tint = if (
+                                    activePanel == PlayerSidePanel.SCREENSHOT ||
+                                    activePanel == PlayerSidePanel.SHORTCUTS
+                                ) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    Color.White
+                                },
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = showToolsMenu,
+                            onDismissRequest = { showToolsMenu = false },
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text(stringRes("desktop_screenshot_preview", "Screenshot")) },
+                                leadingIcon = { Icon(Icons.Default.CameraAlt, contentDescription = null) },
+                                onClick = {
+                                    showToolsMenu = false
+                                    captureScreenshotPreview(screenshotIncludeSubs)
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringRes("desktop_shortcuts", "Shortcuts")) },
+                                leadingIcon = { Icon(Icons.Default.Keyboard, contentDescription = null) },
+                                onClick = {
+                                    showToolsMenu = false
+                                    togglePanel(PlayerSidePanel.SHORTCUTS)
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringRes("pref_category_external_player", "External player")) },
+                                leadingIcon = {
+                                    Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null)
+                                },
+                                onClick = {
+                                    showToolsMenu = false
+                                    runMpv { setPaused(true) }
+                                    appState.openVideoPicker(entry, currentEpisode, allEpisodes)
+                                },
+                            )
+                        }
                     }
+                    Box(
+                        modifier = Modifier
+                            .padding(horizontal = 6.dp)
+                            .width(1.dp)
+                            .height(20.dp)
+                            .background(Color.White.copy(alpha = 0.2f)),
+                    )
                     IconButton(
                         onClick = {
                             val next = appState.toggleAlwaysOnTop()
@@ -1970,29 +2025,6 @@ fun EmbeddedPlayerScreen(
                             Icons.Default.PictureInPictureAlt,
                             contentDescription = stringRes("desktop_always_on_top", "Always on top"),
                             tint = if (alwaysOnTop) MaterialTheme.colorScheme.primary else Color.White,
-                        )
-                    }
-                    IconButton(onClick = { togglePanel(PlayerSidePanel.SHORTCUTS) }) {
-                        Icon(
-                            Icons.Default.Keyboard,
-                            contentDescription = stringRes("desktop_shortcuts", "Shortcuts"),
-                            tint = if (activePanel == PlayerSidePanel.SHORTCUTS) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                Color.White
-                            },
-                        )
-                    }
-                    IconButton(
-                        onClick = {
-                            runMpv { setPaused(true) }
-                            appState.openVideoPicker(entry, currentEpisode, allEpisodes)
-                        },
-                    ) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.OpenInNew,
-                            contentDescription = stringRes("pref_category_external_player", "External"),
-                            tint = Color.White,
                         )
                     }
                     IconButton(onClick = { appState.setFullscreen(!isFullscreen) }) {
