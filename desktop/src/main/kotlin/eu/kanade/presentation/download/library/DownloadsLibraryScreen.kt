@@ -145,7 +145,6 @@ import eu.kanade.presentation.download.library.catalog.DownloadedTitlesSearchBar
 import eu.kanade.presentation.download.library.catalog.downloadSortLabel
 import eu.kanade.presentation.download.library.components.DownloadSelectionToolbar
 import eu.kanade.presentation.download.library.components.DownloadedItemTexts
-import eu.kanade.presentation.download.library.components.DownloadsCastMiniPlayer
 import eu.kanade.presentation.download.library.components.DownloadsLoadError
 import eu.kanade.presentation.download.library.components.DownloadsSectionHeader
 import eu.kanade.presentation.download.library.title.DownloadItemActions
@@ -255,7 +254,10 @@ fun DownloadQueueScreen(appState: DesktopAppState) {
             },
         )
 
-        PrimaryTabRow(selectedTabIndex = selectedTab) {
+        PrimaryTabRow(
+            selectedTabIndex = selectedTab,
+            containerColor = MaterialTheme.colorScheme.background,
+        ) {
             Tab(
                 selected = selectedTab == 0,
                 onClick = { selectedTab = 0 },
@@ -496,7 +498,6 @@ fun DownloadQueueScreen(appState: DesktopAppState) {
                 }
             }
         }
-        DownloadsCastMiniPlayer(onOpenCastSheet = { showCastDialog = true })
     }
     if (showCastDialog) {
         com.animetail.desktop.player.CastPickerAndQueueDialog(
@@ -1080,8 +1081,6 @@ fun DownloadsLibraryScreen(appState: DesktopAppState) {
                 )
             }
         }
-
-        DownloadsCastMiniPlayer(onOpenCastSheet = { showCastDialog = true })
     }
 
     if (showCastDialog) {

@@ -208,7 +208,6 @@ fun AppShell(appState: DesktopAppState) {
     val route by appState.currentRoute.collectAsState()
     val settings by appState.settingsStore.settings.collectAsState()
     val videoPicker by appState.videoPicker.collectAsState()
-    val activeDownloads by appState.downloadManager.activeCount.collectAsState()
     val updateProgress by appState.updateProgress.collectAsState()
     val isAppLocked by appState.isAppLocked.collectAsState()
     val extensionUpdatesCount by appState.extensionUpdatesCount.collectAsState()
@@ -366,7 +365,6 @@ fun AppShell(appState: DesktopAppState) {
                                 selected = moreSelected,
                                 selectedIcon = Icons.Filled.MoreHoriz,
                                 unselectedIcon = Icons.Outlined.MoreHoriz,
-                                badgeCount = activeDownloads,
                                 onClick = { appState.navigateRoot(DesktopRoute.More) },
                             ),
                         )

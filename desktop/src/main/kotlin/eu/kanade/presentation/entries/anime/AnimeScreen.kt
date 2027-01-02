@@ -1577,15 +1577,6 @@ fun MediaDetailScreen(appState: DesktopAppState, initialEntry: MediaEntry) {
             }
 
             val itemsContent: LazyListScope.() -> Unit = {
-                item {
-                    val detailCastState by CastSessionManager.state.collectAsState()
-                    if (detailCastState.connectedDevice != null && entry.mediaType == MediaType.ANIME) {
-                        eu.kanade.tachiyomi.ui.entries.anime.cast.AnimeCastMiniPlayer(
-                            onOpenCastSheet = { showCastDialog = true },
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 6.dp),
-                        )
-                    }
-                }
                 // Episodes / Chapters header
                 item {
                     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp)) {

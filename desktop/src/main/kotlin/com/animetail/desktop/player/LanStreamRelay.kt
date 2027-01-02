@@ -193,11 +193,11 @@ class LanStreamRelay(
         if (server?.isAlive == true) return
         val safePort = if (preferredPort in 1..65535) preferredPort else 0
         val httpd = try {
-            RelayHttpServer(routes, { primaryToken }, client, safePort) {
+            RelayHttpServer(routes, { primaryToken }, { activeHlsFmp4 }, client, safePort) {
                 lastClientRequestAtMs = System.currentTimeMillis()
             }.also { it.start(NanoHTTPD.SOCKET_READ_TIMEOUT, false) }
         } catch (_: Exception) {
-            RelayHttpServer(routes, { primaryToken }, client, 0) {
+            RelayHttpServer(routes, { primaryToken }, { activeHlsFmp4 }, client, 0) {
                 lastClientRequestAtMs = System.currentTimeMillis()
             }.also { it.start(NanoHTTPD.SOCKET_READ_TIMEOUT, false) }
         }
@@ -229,10 +229,12 @@ class LanStreamRelay(
     private class RelayHttpServer(
         private val routes: ConcurrentHashMap<String, Video>,
         private val primaryTokenProvider: () -> String?,
+        private val activeHlsFmp4Provider: () -> Boolean,
         private val client: OkHttpClient,
         port: Int = 0,
         private val onRequest: () -> Unit = {},
     ) : NanoHTTPD(port) {
+        private val loggedFirstProxyTokens = ConcurrentHashMap.newKeySet<String>()
 
         override fun serve(session: IHTTPSession): Response {
             onRequest()
@@ -379,17 +381,12 @@ class LanStreamRelay(
                 val headerLen = upstream.header("Content-Length")?.toLongOrNull() ?: -1L
                 val body = upstream.body
                 val contentLength = if (headerLen >= 0L) headerLen else body.contentLength()
-                LogcatBridge.emit(
-                    LogPriority.INFO,
-                    "CastRelay",
-                    "Upstream ${upstream.code} ct=$contentType len=$contentLength for ${targetUrl.take(120)}",
-                )
                 val bufferedStream = if (!isHead && upstream.isSuccessful && token != null) {
                     BufferedInputStream(body.byteStream(), 8192)
                 } else {
                     null
                 }
-                val looksLikeM3u8Magic = if (
+                val peekHead = if (
                     bufferedStream != null &&
                     !contentType.startsWith("video/", ignoreCase = true)
                 ) {
@@ -397,21 +394,24 @@ class LanStreamRelay(
                     val head = ByteArray(16)
                     val n = bufferedStream.read(head)
                     bufferedStream.reset()
-                    if (n > 0) {
-                        String(head, 0, n, Charsets.UTF_8).trimStart('\uFEFF', ' ', '\t', '\r', '\n')
-                            .startsWith("#EXTM3U")
-                    } else {
-                        false
-                    }
+                    if (n > 0) head.copyOf(n) else ByteArray(0)
                 } else {
-                    false
+                    ByteArray(0)
                 }
+                val looksLikeM3u8Magic = peekHead.isNotEmpty() &&
+                    String(peekHead, Charsets.UTF_8).trimStart('\uFEFF', ' ', '\t', '\r', '\n')
+                        .startsWith("#EXTM3U")
                 val isPlaylist = bufferedStream != null && (
                     contentType.contains("mpegurl", ignoreCase = true) ||
                         targetUrl.substringBefore('?').endsWith(".m3u8", ignoreCase = true) ||
                         looksLikeM3u8Magic
                     )
                 if (isPlaylist && token != null && bufferedStream != null) {
+                    LogcatBridge.emit(
+                        LogPriority.INFO,
+                        "CastRelay",
+                        "Upstream ${upstream.code} ct=$contentType len=$contentLength for ${targetUrl.take(120)}",
+                    )
                     val playlistText = bufferedStream.readBytes().toString(Charsets.UTF_8)
                     val baseUrl = upstream.request.url
                     upstream.close()
@@ -422,25 +422,74 @@ class LanStreamRelay(
                         rewritten,
                     )
                 }
+                val isDisguisedSegment = overrideUrl != null &&
+                    (
+                        contentType.contains("text/html", ignoreCase = true) ||
+                            contentType.contains("text/plain", ignoreCase = true) ||
+                            contentType.startsWith("image/", ignoreCase = true) ||
+                            contentType.contains("octet-stream", ignoreCase = true)
+                        )
+                val resolvedContentType = if (bufferedStream != null && isDisguisedSegment) {
+                    val boxType = if (peekHead.size >= 8) {
+                        String(peekHead, 4, 4, Charsets.US_ASCII)
+                    } else {
+                        ""
+                    }
+                    when {
+                        boxType in setOf("ftyp", "styp", "moof", "sidx", "moov") -> "video/mp4"
+                        peekHead.isNotEmpty() && (peekHead[0].toInt() and 0xFF) == 0x47 -> "video/mp2t"
+                        else -> if (activeHlsFmp4Provider()) "video/mp4" else "video/mp2t"
+                    }
+                } else {
+                    contentType
+                }
+                val shouldLogInfo = overrideUrl == null ||
+                    !upstream.isSuccessful ||
+                    (token != null && loggedFirstProxyTokens.add(token))
+                if (shouldLogInfo) {
+                    val magicHex = if (isDisguisedSegment && peekHead.isNotEmpty()) {
+                        peekHead.take(8).joinToString("") { "%02x".format(it) }
+                    } else {
+                        ""
+                    }
+                    val sniffNote = if (resolvedContentType != contentType) {
+                        " -> $resolvedContentType (magic=$magicHex)"
+                    } else {
+                        ""
+                    }
+                    LogcatBridge.emit(
+                        LogPriority.INFO,
+                        "CastRelay",
+                        "Upstream ${upstream.code} ct=$contentType$sniffNote len=$contentLength " +
+                            "for ${targetUrl.take(120)}",
+                    )
+                } else {
+                    LogcatBridge.emit(
+                        LogPriority.DEBUG,
+                        "CastRelay",
+                        "Upstream ${upstream.code} ct=$resolvedContentType len=$contentLength " +
+                            "for ${targetUrl.take(120)}",
+                    )
+                }
                 val resp = if (isHead) {
                     val empty = ByteArrayInputStream(ByteArray(0))
                     upstream.close()
                     if (contentLength >= 0L) {
-                        newFixedLengthResponse(status, contentType, empty, contentLength).also {
+                        newFixedLengthResponse(status, resolvedContentType, empty, contentLength).also {
                             it.addHeader("Content-Length", contentLength.toString())
                         }
                     } else {
-                        newFixedLengthResponse(status, contentType, "")
+                        newFixedLengthResponse(status, resolvedContentType, "")
                     }
                 } else {
                     val stream = bufferedStream ?: body.byteStream()
                     val closingStream = ResponseClosingInputStream(stream, upstream)
                     if (contentLength >= 0L) {
-                        newFixedLengthResponse(status, contentType, closingStream, contentLength).also {
+                        newFixedLengthResponse(status, resolvedContentType, closingStream, contentLength).also {
                             it.addHeader("Content-Length", contentLength.toString())
                         }
                     } else {
-                        newChunkedResponse(status, contentType, closingStream)
+                        newChunkedResponse(status, resolvedContentType, closingStream)
                     }
                 }
                 upstream.header("Content-Range")?.let { resp.addHeader("Content-Range", it) }

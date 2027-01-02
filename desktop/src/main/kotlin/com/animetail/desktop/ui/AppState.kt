@@ -884,19 +884,20 @@ class DesktopAppState(
                 return@runCatching
             }
             val repos = sqlDelight.getExtensionRepos(null, extrasStore).filter { it.enabled }
-            var updates = 0
+            val updatable = mutableSetOf<Pair<MediaType, String>>()
             val installedByKey = installed.associateBy { it.mediaType to it.pkgName }
             repos.forEach { repo ->
                 val remoteList = runCatching { extensionManager.repoService.fetchRepoExtensions(repo) }
                     .getOrDefault(emptyList())
                 remoteList.forEach { remote ->
-                    val local = installedByKey[repo.mediaType to remote.entry.pkg]
-                    if (local != null && remote.entry.code > local.versionCode) {
-                        updates++
+                    val key = repo.mediaType to remote.entry.pkg
+                    val local = installedByKey[key]
+                    if (local != null && local.versionCode > 0 && remote.entry.code > local.versionCode) {
+                        updatable.add(key)
                     }
                 }
             }
-            _extensionUpdatesCount.value = updates
+            _extensionUpdatesCount.value = updatable.size
         }
     }
 

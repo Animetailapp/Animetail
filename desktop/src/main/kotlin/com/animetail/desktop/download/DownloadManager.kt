@@ -1521,7 +1521,7 @@ class DownloadManager(
 
     private fun publishStateLocked() {
         _queue.value = tasks.sortedBy { it.orderIndex }
-        _activeCount.value = activeJobs.size
+        _activeCount.value = tasks.count { it.status == DownloadStatus.DOWNLOADING }
     }
 
     private fun getItemUrl(taskId: String): String = synchronized(stateLock) { itemUrls[taskId].orEmpty() }

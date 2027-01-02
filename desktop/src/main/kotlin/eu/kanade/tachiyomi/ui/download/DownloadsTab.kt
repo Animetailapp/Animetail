@@ -2,8 +2,10 @@ package eu.kanade.tachiyomi.ui.download
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.PrimaryTabRow
-import androidx.compose.material3.Tab
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -11,6 +13,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import com.animetail.desktop.i18n.stringRes
 
 /**
@@ -28,12 +31,15 @@ fun DownloadsTab(
         stringRes("label_manga", "Manga"),
     )
     Column(modifier = modifier.fillMaxSize()) {
-        PrimaryTabRow(selectedTabIndex = selectedTab) {
+        SingleChoiceSegmentedButtonRow(
+            modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
+        ) {
             tabs.forEachIndexed { index, label ->
-                Tab(
+                SegmentedButton(
                     selected = selectedTab == index,
                     onClick = { selectedTab = index },
-                    text = { Text(label) },
+                    shape = SegmentedButtonDefaults.itemShape(index = index, count = tabs.size),
+                    label = { Text(label) },
                 )
             }
         }
