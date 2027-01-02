@@ -546,7 +546,7 @@ class ExtensionManager(
         var lastFetchError: Throwable? = null
         val httpSource = src as? AnimeHttpSource
         if (httpSource != null) {
-            val hosters = withTimeoutOrNull(15_000L) {
+            val hostersResult = withTimeoutOrNull(15_000L) {
                 runCatching { httpSource.getHosterList(sEp) }
                     .onFailure { err ->
                         lastFetchError = err
@@ -558,7 +558,15 @@ class ExtensionManager(
                         )
                     }
                     .getOrDefault(emptyList())
-            }.orEmpty()
+            }
+            if (hostersResult == null) {
+                logcat.LogcatBridge.emit(
+                    logcat.LogPriority.WARN,
+                    "FetchVideos",
+                    "getHosterList timed out (15s) for ${entry.title} (source=${entry.sourceId})",
+                )
+            }
+            val hosters = hostersResult.orEmpty()
             if (hosters.isNotEmpty()) {
                 val sem = Semaphore(4)
                 val fromHosters = coroutineScope {
@@ -595,16 +603,20 @@ class ExtensionManager(
         val direct = withTimeoutOrNull(15_000L) {
             runCatching { src.getVideoList(sEp) }
                 .onFailure { err ->
-                    lastFetchError = err
-                    runCatching {
-                        com.animetail.desktop.core.CrashLogger.log(paths, "FetchVideos", err)
+                    // Hoster-based extensions (AnimeHttpSource v2) do not override legacy videoListParse.
+                    val isLegacyUnsupported = err is UnsupportedOperationException
+                    if (!isLegacyUnsupported) {
+                        lastFetchError = err
+                        runCatching {
+                            com.animetail.desktop.core.CrashLogger.log(paths, "FetchVideos", err)
+                        }
+                        logcat.LogcatBridge.emit(
+                            logcat.LogPriority.ERROR,
+                            "FetchVideos",
+                            "getVideoList failed for ${entry.title} (source=${entry.sourceId}): " +
+                                (err.message ?: err.javaClass.simpleName),
+                        )
                     }
-                    logcat.LogcatBridge.emit(
-                        logcat.LogPriority.ERROR,
-                        "FetchVideos",
-                        "getVideoList failed for ${entry.title} (source=${entry.sourceId}): " +
-                            (err.message ?: err.javaClass.simpleName),
-                    )
                 }
                 .getOrDefault(emptyList())
         }.orEmpty()
