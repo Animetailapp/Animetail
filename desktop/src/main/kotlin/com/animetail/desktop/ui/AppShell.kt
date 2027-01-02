@@ -257,12 +257,20 @@ fun AppShell(appState: DesktopAppState) {
     val moreLabel = stringRes("label_more", "More")
     val shortcutsLabel = stringRes("desktop_shortcuts", "Keyboard shortcuts")
     var railExpanded by remember { mutableStateOf(false) }
+    var showGlobalCastDialog by remember { mutableStateOf(false) }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
             snackbarHost = {
                 SnackbarHost(appState.snackbarHostState) { data ->
                     SwipeableSnackbar(data)
+                }
+            },
+            bottomBar = {
+                if (!isFullscreenContent) {
+                    eu.kanade.tachiyomi.ui.player.cast.CastMiniController(
+                        onOpen = { showGlobalCastDialog = true },
+                    )
                 }
             },
             containerColor = MaterialTheme.colorScheme.background,
@@ -664,12 +672,6 @@ fun AppShell(appState: DesktopAppState) {
                         )
                     }
                 }
-            }
-            var showGlobalCastDialog by remember { mutableStateOf(false) }
-            Box(modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp)) {
-                eu.kanade.tachiyomi.ui.player.cast.CastMiniController(
-                    onOpen = { showGlobalCastDialog = true },
-                )
             }
             if (showGlobalCastDialog) {
                 com.animetail.desktop.player.CastPickerAndQueueDialog(
