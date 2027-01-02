@@ -887,12 +887,17 @@ object CastSessionManager {
         streamUrl: String,
         mimeType: String,
         item: CastQueueItem,
+        isFmp4Hls: Boolean = false,
     ): String = buildJsonObject {
         put("autoplay", true)
         putJsonObject("media") {
             put("contentId", streamUrl)
             put("streamType", "BUFFERED")
             put("contentType", mimeType)
+            if (mimeType.contains("mpegurl", ignoreCase = true)) {
+                put("hlsSegmentFormat", if (isFmp4Hls) "fmp4" else "ts")
+                put("hlsVideoSegmentFormat", if (isFmp4Hls) "fmp4" else "mpeg2_ts")
+            }
             putJsonObject("metadata") {
                 put("metadataType", 0)
                 put("title", item.title)
@@ -1043,7 +1048,8 @@ object CastSessionManager {
                         LogcatBridge.emit(
                             LogPriority.INFO,
                             "Cast",
-                            "Sending '${item.title}' to $deviceLabel via $streamUrl (mime=$mime)",
+                            "Sending '${item.title}' [server=${candidate.videoTitle}] to $deviceLabel via $streamUrl " +
+                                "(mime=$mime, fmp4=${relay.activeHlsFmp4}) src=${candidate.videoUrl.take(120)}",
                         )
                         if (dlnaDevice != null) {
                             dlna.load(dlnaDevice, streamUrl, mime, item.title)
@@ -1053,7 +1059,12 @@ object CastSessionManager {
                                 dlna.seek(dlnaDevice, seekTo)
                             }
                         } else {
-                            val req = buildDirectCastLoadRequest(streamUrl, mime, item)
+                            val req = buildDirectCastLoadRequest(
+                                streamUrl,
+                                mime,
+                                item,
+                                isFmp4Hls = relay.activeHlsFmp4,
+                            )
                             val directItem = DirectCastItem.fromLoadRequest(
                                 id = if (item.episodeId > 0L) item.episodeId.toInt() else index + 1,
                                 loadRequest = req,

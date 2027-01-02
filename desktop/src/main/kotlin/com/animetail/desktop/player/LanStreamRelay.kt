@@ -8,6 +8,7 @@ import logcat.LogcatBridge
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.io.BufferedInputStream
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.FileInputStream
@@ -59,6 +60,10 @@ class LanStreamRelay(
         private set
 
     @Volatile
+    var activeHlsFmp4: Boolean = false
+        private set
+
+    @Volatile
     var lastClientRequestAtMs: Long = 0L
         private set
 
@@ -74,20 +79,88 @@ class LanStreamRelay(
     }
 
     fun start(video: Video, preferredPort: Int = 0, targetHost: String? = null): Result<String> = runCatching {
+        val localFile = File(video.videoUrl).takeIf { it.exists() && it.isFile }
+        val (resolvedMime, resolvedFmp4) = if (localFile != null) {
+            guessMimeType(localFile.extension) to false
+        } else if (
+            video.videoUrl.startsWith("http://", ignoreCase = true) ||
+            video.videoUrl.startsWith("https://", ignoreCase = true)
+        ) {
+            probeRemoteMime(video)
+        } else {
+            guessMimeType(video.videoUrl.substringBefore('?').substringAfterLast('.', "")) to false
+        }
         synchronized(lock) {
             ensureServerLocked(preferredPort)
             routes.clear()
             val token = UUID.randomUUID().toString().replace("-", "").take(12)
             routes[token] = video
             primaryToken = token
-            val url = buildUrlLocked(token, targetHost)
+            activeMimeType = resolvedMime
+            activeHlsFmp4 = resolvedFmp4
+            val ext = extForMime(resolvedMime)
+            val url = buildUrlLocked(token, targetHost, ext)
             activeUrl = url
             lastClientRequestAtMs = System.currentTimeMillis()
-            activeMimeType = guessMimeType(
-                File(video.videoUrl).takeIf { it.exists() }?.extension
-                    ?: video.videoUrl.substringBefore('?').substringAfterLast('.', ""),
-            )
             url
+        }
+    }
+
+    private fun probeRemoteMime(video: Video): Pair<String, Boolean> {
+        val ext = video.videoUrl.substringBefore('?').substringAfterLast('.', "").lowercase(Locale.ROOT)
+        if (ext == "m3u8") return "application/vnd.apple.mpegurl" to false
+        if (ext == "mpd") return "application/dash+xml" to false
+        if (ext == "webm") return "video/webm" to false
+        if (ext == "mkv") return "video/x-matroska" to false
+        return runCatching {
+            val reqBuilder = Request.Builder()
+                .url(video.videoUrl)
+                .get()
+                .header("Range", "bytes=0-511")
+            video.headers?.let { headers ->
+                for (i in 0 until headers.size) {
+                    val name = headers.name(i)
+                    if (!name.equals("host", ignoreCase = true) && !name.equals("range", ignoreCase = true)) {
+                        reqBuilder.header(name, headers.value(i))
+                    }
+                }
+            }
+            val probeClient = client.newBuilder()
+                .connectTimeout(5, TimeUnit.SECONDS)
+                .readTimeout(5, TimeUnit.SECONDS)
+                .build()
+            probeClient.newCall(reqBuilder.build()).execute().use { resp ->
+                val ct = resp.header("Content-Type")?.substringBefore(';')?.trim().orEmpty()
+                val buf = ByteArray(512)
+                val read = resp.body.byteStream().use { stream ->
+                    var total = 0
+                    while (total < buf.size) {
+                        val n = stream.read(buf, total, buf.size - total)
+                        if (n <= 0) break
+                        total += n
+                    }
+                    total
+                }
+                val headText = if (read > 0) {
+                    String(buf, 0, read, Charsets.UTF_8).trimStart('\uFEFF', ' ', '\t', '\r', '\n')
+                } else {
+                    ""
+                }
+                when {
+                    ct.contains("mpegurl", ignoreCase = true) || headText.startsWith("#EXTM3U") ->
+                        "application/vnd.apple.mpegurl" to headText.contains("#EXT-X-MAP")
+
+                    ct.startsWith(
+                        "video/",
+                        ignoreCase = true,
+                    ) || ct.equals("application/dash+xml", ignoreCase = true) ->
+                        ct to false
+
+                    else -> guessMimeType(ext) to false
+                }
+            }
+        }.getOrElse {
+            guessMimeType(ext) to false
         }
     }
 
@@ -132,10 +205,11 @@ class LanStreamRelay(
         server = httpd
     }
 
-    private fun buildUrlLocked(token: String, targetHost: String? = null): String {
+    private fun buildUrlLocked(token: String, targetHost: String? = null, ext: String = ""): String {
         val port = server?.listeningPort ?: error("Relay not running")
         val ip = resolveLanIp(targetHost)
-        return "http://$ip:$port/stream/$token"
+        val suffix = if (ext.isNotBlank()) ".$ext" else ""
+        return "http://$ip:$port/stream/$token$suffix"
     }
 
     fun stop() {
@@ -174,8 +248,8 @@ class LanStreamRelay(
             val isProxy = uri.startsWith("/proxy/")
             val token = when {
                 uri == "/stream" || uri == "/" -> primaryTokenProvider()
-                uri.startsWith("/stream/") -> uri.removePrefix("/stream/").substringBefore('/')
-                isProxy -> uri.removePrefix("/proxy/").substringBefore('/')
+                uri.startsWith("/stream/") -> uri.removePrefix("/stream/").substringBefore('/').substringBefore('.')
+                isProxy -> uri.removePrefix("/proxy/").substringBefore('/').substringBefore('.')
                 else -> null
             }
             val video = token?.let { routes[it] }
@@ -304,15 +378,41 @@ class LanStreamRelay(
                 val status = mapHttpStatus(upstream.code)
                 val headerLen = upstream.header("Content-Length")?.toLongOrNull() ?: -1L
                 val body = upstream.body
-                val isPlaylist = !isHead &&
-                    upstream.isSuccessful &&
-                    token != null &&
-                    (
-                        contentType.contains("mpegurl", ignoreCase = true) ||
-                            targetUrl.substringBefore('?').endsWith(".m3u8", ignoreCase = true)
-                        )
-                if (isPlaylist) {
-                    val playlistText = body.string()
+                val contentLength = if (headerLen >= 0L) headerLen else body.contentLength()
+                LogcatBridge.emit(
+                    LogPriority.INFO,
+                    "CastRelay",
+                    "Upstream ${upstream.code} ct=$contentType len=$contentLength for ${targetUrl.take(120)}",
+                )
+                val bufferedStream = if (!isHead && upstream.isSuccessful && token != null) {
+                    BufferedInputStream(body.byteStream(), 8192)
+                } else {
+                    null
+                }
+                val looksLikeM3u8Magic = if (
+                    bufferedStream != null &&
+                    !contentType.startsWith("video/", ignoreCase = true)
+                ) {
+                    bufferedStream.mark(16)
+                    val head = ByteArray(16)
+                    val n = bufferedStream.read(head)
+                    bufferedStream.reset()
+                    if (n > 0) {
+                        String(head, 0, n, Charsets.UTF_8).trimStart('\uFEFF', ' ', '\t', '\r', '\n')
+                            .startsWith("#EXTM3U")
+                    } else {
+                        false
+                    }
+                } else {
+                    false
+                }
+                val isPlaylist = bufferedStream != null && (
+                    contentType.contains("mpegurl", ignoreCase = true) ||
+                        targetUrl.substringBefore('?').endsWith(".m3u8", ignoreCase = true) ||
+                        looksLikeM3u8Magic
+                    )
+                if (isPlaylist && token != null && bufferedStream != null) {
+                    val playlistText = bufferedStream.readBytes().toString(Charsets.UTF_8)
                     val baseUrl = upstream.request.url
                     upstream.close()
                     val rewritten = rewriteHlsPlaylist(playlistText, baseUrl, token)
@@ -322,7 +422,6 @@ class LanStreamRelay(
                         rewritten,
                     )
                 }
-                val contentLength = if (headerLen >= 0L) headerLen else body.contentLength()
                 val resp = if (isHead) {
                     val empty = ByteArrayInputStream(ByteArray(0))
                     upstream.close()
@@ -334,7 +433,8 @@ class LanStreamRelay(
                         newFixedLengthResponse(status, contentType, "")
                     }
                 } else {
-                    val closingStream = ResponseClosingInputStream(body.byteStream(), upstream)
+                    val stream = bufferedStream ?: body.byteStream()
+                    val closingStream = ResponseClosingInputStream(stream, upstream)
                     if (contentLength >= 0L) {
                         newFixedLengthResponse(status, contentType, closingStream, contentLength).also {
                             it.addHeader("Content-Length", contentLength.toString())
@@ -433,6 +533,17 @@ class LanStreamRelay(
             "mpd" -> "application/dash+xml"
             "ts" -> "video/mp2t"
             else -> "video/mp4"
+        }
+
+        fun extForMime(mime: String): String = when (mime.substringBefore(';').trim().lowercase(Locale.ROOT)) {
+            "application/vnd.apple.mpegurl", "application/x-mpegurl" -> "m3u8"
+            "application/dash+xml" -> "mpd"
+            "video/x-matroska" -> "mkv"
+            "video/webm" -> "webm"
+            "video/x-msvideo" -> "avi"
+            "video/quicktime" -> "mov"
+            "video/mp2t" -> "ts"
+            else -> "mp4"
         }
 
         /**
