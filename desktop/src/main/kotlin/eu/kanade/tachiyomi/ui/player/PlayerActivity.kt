@@ -405,7 +405,20 @@ fun EmbeddedPlayerScreen(
     var showMoreSheetDialog by remember { mutableStateOf(false) }
     var gestureSeekAmount by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var showMpvConfigEditor by remember { mutableStateOf(false) }
-    val hasModalOverlay = showCastDialog || showMoreSheetDialog || showMpvConfigEditor || showHosterPriorityDialog
+    val activeVideoPicker by appState.videoPicker.collectAsState()
+    val showGlobalShortcuts by appState.showShortcutsDialog.collectAsState()
+    val pendingBackupRestore by appState.pendingBackupRestore.collectAsState()
+    val isAppLocked by appState.isAppLocked.collectAsState()
+    val isDraggingFile by appState.isDraggingFile.collectAsState()
+    val hasModalOverlay = showCastDialog ||
+        showMoreSheetDialog ||
+        showMpvConfigEditor ||
+        showHosterPriorityDialog ||
+        activeVideoPicker != null ||
+        showGlobalShortcuts ||
+        pendingBackupRestore != null ||
+        isAppLocked ||
+        isDraggingFile
     var sleepMinutes by remember { mutableIntStateOf(0) }
     var sleepRemainingSec by remember { mutableIntStateOf(0) }
     var statsEnabled by remember { mutableStateOf(false) }
