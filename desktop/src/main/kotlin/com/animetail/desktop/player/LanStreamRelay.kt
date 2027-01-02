@@ -157,6 +157,14 @@ class LanStreamRelay(
 
         override fun serve(session: IHTTPSession): Response {
             onRequest()
+            if (session.method == Method.OPTIONS) {
+                return newFixedLengthResponse(Response.Status.OK, MIME_PLAINTEXT, "").apply {
+                    addHeader("Access-Control-Allow-Origin", "*")
+                    addHeader("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS")
+                    addHeader("Access-Control-Allow-Headers", "Range, Content-Type, Accept, Origin")
+                    addHeader("Access-Control-Max-Age", "86400")
+                }
+            }
             val uri = session.uri.orEmpty()
             val video = when {
                 uri == "/stream" || uri == "/" -> primaryTokenProvider()?.let { routes[it] }
@@ -183,6 +191,7 @@ class LanStreamRelay(
                 newFixedLengthResponse(Response.Status.NOT_FOUND, MIME_PLAINTEXT, "Unsupported stream source")
             }
             resp.addHeader("Access-Control-Allow-Origin", "*")
+            resp.addHeader("Access-Control-Expose-Headers", "Content-Length, Content-Range, Accept-Ranges")
             resp.addHeader("Accept-Ranges", "bytes")
             if (mime != MIME_PLAINTEXT) {
                 DlnaContentFeatures.responseHeaders(mime).forEach { (k, v) ->

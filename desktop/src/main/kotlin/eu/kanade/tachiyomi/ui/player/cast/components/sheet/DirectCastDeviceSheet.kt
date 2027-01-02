@@ -22,6 +22,7 @@ fun DirectCastDeviceSheet(
     onSearchAgain: () -> Unit = {},
     onAddByIp: (() -> Unit)? = null,
     onOpenControls: (() -> Unit)? = null,
+    onSendVideo: (() -> Unit)? = null,
     onStopCasting: (() -> Unit)? = null,
 ) {
     CastSheet(onDismiss = onDismiss) {
@@ -64,7 +65,7 @@ fun DirectCastDeviceSheet(
             if (connectedDeviceId != null && onOpenControls != null && onStopCasting != null) {
                 ConnectedCastActions(
                     onOpenControls = onOpenControls,
-                    onSendVideo = null,
+                    onSendVideo = onSendVideo,
                     onChooseQuality = null,
                     onStopCasting = onStopCasting,
                 )

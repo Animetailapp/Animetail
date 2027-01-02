@@ -82,6 +82,20 @@ class DirectCastController(
         scope.launch { loadItem(item, playbackRate = rate) }
     }
 
+    suspend fun loadNow(item: DirectCastItem, startSeconds: Double? = null): Result<Unit> {
+        val session = activeSession ?: return Result.failure(IllegalStateException("Not connected to Cast device"))
+        val prevKey = _queue.value.current?.let { it.episodeId ?: it.id }
+        _queue.update { it.playNow(item) }
+        val rate = playbackSpeed.forLoad(prevKey, item.episodeId ?: item.id)
+        endTracker.onLoad(item.contentId)
+        return runCatching {
+            session.load(item.loadRequest, playbackRate = rate, startSeconds = startSeconds)
+        }.onFailure {
+            endTracker.onLoadFailed()
+            _queue.update { q -> q.markFailed(item.id) }
+        }
+    }
+
     fun enqueue(item: DirectCastItem) {
         _queue.update { it.enqueue(item) }
     }

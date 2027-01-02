@@ -1939,7 +1939,8 @@ fun EmbeddedPlayerScreen(
                     isEpisodeOnline = videos.isNotEmpty() || videoError != null,
                     onMoreClick = { togglePanel(PlayerSidePanel.MORE) },
                     isCastEnabled = true,
-                    isCastConnected = CastSessionManager.state.collectAsState().value.connectedDevice != null,
+                    isCastConnected = CastSessionManager.state.collectAsState().value.connectedDevice != null ||
+                        CastSessionManager.directCastController.connectedDevice.collectAsState().value != null,
                     onCastClick = openCastDialogAction,
                 )
             },

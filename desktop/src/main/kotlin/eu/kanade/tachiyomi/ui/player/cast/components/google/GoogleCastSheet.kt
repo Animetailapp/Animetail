@@ -17,6 +17,7 @@ fun GoogleCastSheet(
     onSelectDevice: (DiscoveredCastDevice) -> Unit,
     onDismiss: () -> Unit,
     onOpenControls: () -> Unit = onDismiss,
+    onSendVideo: (() -> Unit)? = null,
 ) {
     val state by CastSessionManager.state.collectAsState()
     val connectedDirect by CastSessionManager.directCastController.connectedDevice.collectAsState()
@@ -38,7 +39,7 @@ fun GoogleCastSheet(
             if (connected) {
                 GoogleCastActions(
                     onOpenControls = onOpenControls,
-                    onSendVideo = null,
+                    onSendVideo = onSendVideo,
                     onChooseQuality = null,
                     onDisconnect = {
                         if (connectedDirect != null) {

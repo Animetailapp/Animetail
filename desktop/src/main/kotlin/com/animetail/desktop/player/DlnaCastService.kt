@@ -70,6 +70,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.animetail.desktop.core.AppSettings
 import com.animetail.desktop.core.CastSendMode
+import com.animetail.desktop.core.CrashLogger
 import com.animetail.desktop.i18n.LocaleManager
 import com.animetail.desktop.i18n.stringRes
 import com.animetail.desktop.ui.components.formatDuration
@@ -79,6 +80,7 @@ import eu.kanade.tachiyomi.ui.player.cast.components.queue.CastQueueEntry
 import eu.kanade.tachiyomi.ui.player.cast.components.queue.toSummary
 import eu.kanade.tachiyomi.ui.player.cast.direct.CastDeviceDiscovery
 import eu.kanade.tachiyomi.ui.player.cast.direct.DirectCastController
+import eu.kanade.tachiyomi.ui.player.cast.direct.DirectCastItem
 import eu.kanade.tachiyomi.ui.player.cast.direct.DiscoveredCastDevice
 import eu.kanade.tachiyomi.ui.player.cast.direct.ui.CastSeekBar
 import eu.kanade.tachiyomi.ui.player.cast.direct.ui.DirectCastScreen
@@ -104,6 +106,12 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
+import logcat.LogPriority
+import logcat.LogcatBridge
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
@@ -760,7 +768,11 @@ object CastSessionManager {
                 keptQueue = null,
             )
         }
-        if (autoPlay && _state.value.connectedDevice != null) {
+        if (autoPlay && (
+                _state.value.connectedDevice != null ||
+                    directCastController.connectedDevice.value != null
+                )
+        ) {
             playQueueIndex(nextIdx)
         }
     }
@@ -831,6 +843,83 @@ object CastSessionManager {
 
     private fun itQueueToResume(): CastQueueSnapshot? = _state.value.keptQueue
 
+    fun connectDirect(device: DiscoveredCastDevice) {
+        _state.update {
+            it.copy(
+                status = CastPlaybackStatus.CONNECTING,
+                errorMessage = null,
+            )
+        }
+        directCastController.connect(device) { res ->
+            res.onSuccess {
+                LogcatBridge.emit(
+                    LogPriority.INFO,
+                    "Cast",
+                    "Connected to Direct Cast ${device.name} (${device.host}:${device.port})",
+                )
+                _state.update {
+                    it.copy(
+                        status = CastPlaybackStatus.NOTHING_LOADED,
+                        errorMessage = null,
+                    )
+                }
+                if (_state.value.currentItem != null) {
+                    playQueueIndex(_state.value.currentIndex.coerceAtLeast(0))
+                }
+            }.onFailure { err ->
+                LogcatBridge.emit(
+                    LogPriority.ERROR,
+                    "Cast",
+                    "Failed to connect to Direct Cast ${device.name} (${device.host}:${device.port}): ${err.message}",
+                )
+                CrashLogger.logIfConfigured("Cast", err)
+                _state.update {
+                    it.copy(
+                        status = CastPlaybackStatus.DISCONNECTED,
+                        errorMessage = err.message ?: "Failed to connect to Cast device",
+                    )
+                }
+            }
+        }
+    }
+
+    private fun buildDirectCastLoadRequest(
+        streamUrl: String,
+        mimeType: String,
+        item: CastQueueItem,
+    ): String = buildJsonObject {
+        put("autoplay", true)
+        putJsonObject("media") {
+            put("contentId", streamUrl)
+            put("streamType", "BUFFERED")
+            put("contentType", mimeType)
+            putJsonObject("metadata") {
+                put("metadataType", 0)
+                put("title", item.title)
+                if (item.subtitle.isNotBlank()) {
+                    put("subtitle", item.subtitle)
+                }
+                val cover = item.coverUrl
+                if (!cover.isNullOrBlank() &&
+                    (cover.startsWith("http://", ignoreCase = true) || cover.startsWith("https://", ignoreCase = true))
+                ) {
+                    putJsonArray("images") {
+                        add(
+                            buildJsonObject {
+                                put("url", cover)
+                            },
+                        )
+                    }
+                }
+            }
+            if (item.episodeId > 0L) {
+                putJsonObject("customData") {
+                    put("episodeId", item.episodeId)
+                }
+            }
+        }
+    }.toString()
+
     /**
      * Explicit user disconnect: clears queue and stops relay (matches Android commit #672).
      */
@@ -839,6 +928,9 @@ object CastSessionManager {
         pollJob = null
         val dev = _state.value.connectedDevice
         joinGuard.reset()
+        if (directCastController.connectedDevice.value != null) {
+            directCastController.disconnect()
+        }
         scope.launch {
             if (dev != null) runCatching { dlna.stop(dev) }
             runCatching { relay.stop() }
@@ -904,7 +996,9 @@ object CastSessionManager {
     fun playQueueIndex(index: Int, seekTo: Double = 0.0) {
         val s = _state.value
         val item = s.queue.getOrNull(index) ?: return
-        val device = s.connectedDevice ?: return
+        val dlnaDevice = s.connectedDevice
+        val directDevice = directCastController.connectedDevice.value
+        if (dlnaDevice == null && directDevice == null) return
         val prevKey = s.currentItem?.episodeId ?: s.currentItem?.id
         val nextKey = item.episodeId.takeIf { it > 0L } ?: item.id
         val nextSpeed = speedController.forLoad(prevKey, nextKey)
@@ -939,11 +1033,23 @@ object CastSessionManager {
                         _state.update { it.copy(relayUrl = relay.activeUrl) }
                         preparedNextUrl = null
                         preparedNextIndex = -1
-                        dlna.load(device, streamUrl, mime, item.title)
-                        dlna.play(device)
-                        if (seekTo > 3.0) {
-                            delay(800)
-                            dlna.seek(device, seekTo)
+                        if (dlnaDevice != null) {
+                            dlna.load(dlnaDevice, streamUrl, mime, item.title)
+                            dlna.play(dlnaDevice)
+                            if (seekTo > 3.0) {
+                                delay(800)
+                                dlna.seek(dlnaDevice, seekTo)
+                            }
+                        } else {
+                            val req = buildDirectCastLoadRequest(streamUrl, mime, item)
+                            val directItem = DirectCastItem.fromLoadRequest(
+                                id = if (item.episodeId > 0L) item.episodeId.toInt() else index + 1,
+                                loadRequest = req,
+                            )
+                            directCastController.loadNow(
+                                directItem,
+                                startSeconds = seekTo.takeIf { it > 3.0 },
+                            ).getOrThrow()
                         }
                         _state.update { it.copy(status = CastPlaybackStatus.PLAYING) }
                     }
@@ -962,11 +1068,23 @@ object CastSessionManager {
                 val attempt = runCatching {
                     preparedNextUrl = null
                     preparedNextIndex = -1
-                    dlna.load(device, item.streamUrl, item.mimeType, item.title)
-                    dlna.play(device)
-                    if (seekTo > 3.0) {
-                        delay(800)
-                        dlna.seek(device, seekTo)
+                    if (dlnaDevice != null) {
+                        dlna.load(dlnaDevice, item.streamUrl, item.mimeType, item.title)
+                        dlna.play(dlnaDevice)
+                        if (seekTo > 3.0) {
+                            delay(800)
+                            dlna.seek(dlnaDevice, seekTo)
+                        }
+                    } else {
+                        val req = buildDirectCastLoadRequest(item.streamUrl, item.mimeType, item)
+                        val directItem = DirectCastItem.fromLoadRequest(
+                            id = if (item.episodeId > 0L) item.episodeId.toInt() else index + 1,
+                            loadRequest = req,
+                        )
+                        directCastController.loadNow(
+                            directItem,
+                            startSeconds = seekTo.takeIf { it > 3.0 },
+                        ).getOrThrow()
                     }
                     _state.update { it.copy(status = CastPlaybackStatus.PLAYING) }
                 }
@@ -977,7 +1095,24 @@ object CastSessionManager {
             }
 
             if (!started) {
-                onSessionDropped(lastErr?.message)
+                lastErr?.let { err ->
+                    LogcatBridge.emit(
+                        LogPriority.ERROR,
+                        "Cast",
+                        "Failed to send '${item.title}' to cast: ${err.message}",
+                    )
+                    CrashLogger.logIfConfigured("Cast", err)
+                }
+                if (dlnaDevice != null) {
+                    onSessionDropped(lastErr?.message)
+                } else {
+                    _state.update {
+                        it.copy(
+                            status = CastPlaybackStatus.NOTHING_LOADED,
+                            errorMessage = lastErr?.message ?: "Failed to send video to Cast device",
+                        )
+                    }
+                }
             }
         }
     }
@@ -1185,6 +1320,8 @@ fun CastPickerAndQueueDialog(
     }
 
     if (!showDirectDeviceSheet && !showGoogleDeviceSheet && !showGoogleQueueSheet) {
+        val isAnyConnected = castState.connectedDevice != null || connectedDirect != null
+        val connectedName = castState.connectedDevice?.name ?: connectedDirect?.name
         AlertDialog(
             onDismissRequest = onDismiss,
             title = {
@@ -1193,16 +1330,16 @@ fun CastPickerAndQueueDialog(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Icon(
-                        if (castState.connectedDevice != null) Icons.Default.CastConnected else Icons.Default.Cast,
+                        if (isAnyConnected) Icons.Default.CastConnected else Icons.Default.Cast,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
                     )
                     Text(
-                        text = if (castState.connectedDevice != null) {
+                        text = if (isAnyConnected && connectedName != null) {
                             LocaleManager.trOrDefault(
                                 "desktop_cast_connected_to",
                                 "Connected to %1\$s",
-                                castState.connectedDevice!!.name,
+                                connectedName,
                             )
                         } else {
                             stringRes("desktop_cast_lan_url", "Cast / DLNA")
@@ -1359,7 +1496,7 @@ fun CastPickerAndQueueDialog(
                                                     if (isConnected) {
                                                         CastSessionManager.directCastController.disconnect()
                                                     } else {
-                                                        CastSessionManager.directCastController.connect(castDev)
+                                                        CastSessionManager.connectDirect(castDev)
                                                         activeTab = 1
                                                     }
                                                 },
@@ -1785,7 +1922,7 @@ fun CastPickerAndQueueDialog(
                 }
             },
             confirmButton = {
-                if (castState.connectedDevice != null) {
+                if (castState.connectedDevice != null || connectedDirect != null) {
                     OutlinedButton(onClick = { showDisconnectDialog = true }) {
                         Text(stringRes("desktop_cast_disconnect", "Disconnect"))
                     }
@@ -1831,12 +1968,17 @@ fun CastPickerAndQueueDialog(
                 showDirectDeviceSheet = false
                 activeTab = 2
             },
+            onSendVideo = if (castState.queue.isNotEmpty()) {
+                { CastSessionManager.playQueueIndex(castState.currentIndex.coerceAtLeast(0)) }
+            } else {
+                null
+            },
             onStopCasting = {
                 CastSessionManager.directCastController.disconnect()
                 showDirectDeviceSheet = false
             },
             onSelectDevice = { dev ->
-                CastSessionManager.directCastController.connect(dev)
+                CastSessionManager.connectDirect(dev)
                 showDirectDeviceSheet = false
                 activeTab = 2
             },
@@ -1847,13 +1989,18 @@ fun CastPickerAndQueueDialog(
     if (showGoogleDeviceSheet) {
         eu.kanade.tachiyomi.ui.player.cast.components.google.GoogleCastSheet(
             onSelectDevice = { dev ->
-                CastSessionManager.directCastController.connect(dev)
+                CastSessionManager.connectDirect(dev)
                 showGoogleDeviceSheet = false
                 activeTab = 2
             },
             onOpenControls = {
                 showGoogleDeviceSheet = false
                 activeTab = 2
+            },
+            onSendVideo = if (castState.queue.isNotEmpty()) {
+                { CastSessionManager.playQueueIndex(castState.currentIndex.coerceAtLeast(0)) }
+            } else {
+                null
             },
             onDismiss = { showGoogleDeviceSheet = false },
         )
