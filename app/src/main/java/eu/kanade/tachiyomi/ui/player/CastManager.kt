@@ -25,6 +25,7 @@ import com.google.android.gms.cast.framework.CastSession
 import com.google.android.gms.cast.framework.media.MediaQueue
 import com.google.android.gms.cast.framework.media.RemoteMediaClient
 import eu.kanade.tachiyomi.animesource.model.Video
+import eu.kanade.tachiyomi.ui.player.cast.CastAutoplay
 import eu.kanade.tachiyomi.ui.player.cast.CastBackend
 import eu.kanade.tachiyomi.ui.player.cast.CastCodecProbe
 import eu.kanade.tachiyomi.ui.player.cast.CastEpisodeInfo
@@ -241,6 +242,23 @@ class CastManager(
 
     private var playerJob: Job? = null
 
+    /** Lets autoplay hand the end of the cast episode to this player, which loads the next one itself. */
+    private val attachedPlayer = object : CastAutoplay.AttachedPlayer {
+        override val castingEpisodeId: Long?
+            get() = viewModel?.takeIf { it.isCasting.value }?.currentEpisode?.value?.id
+
+        // Behind another screen, like the cast controls, the player doesn't load videos.
+        override val loadsVideos: Boolean
+            get() = player?.isExiting == false
+
+        override val nextEpisodeId: Long?
+            get() = viewModel?.nextEpisodeId()
+
+        override fun onReceiverFinished(advance: Boolean) {
+            viewModel?.onCastFinished(advance)
+        }
+    }
+
     private val directController: DirectCastController? by lazy {
         if (backend == CastBackend.DIRECT) context.appGraph.directCastController else null
     }
@@ -280,6 +298,7 @@ class CastManager(
         if (backend == CastBackend.DIRECT) observeDirectSession()
         viewModel?.let { vm ->
             vm.castRemote = this
+            context.appGraph.castAutoplay.attach(attachedPlayer)
             playerJob = activity.lifecycleScope.launch { followPlayer(vm) }
         }
     }
@@ -364,6 +383,7 @@ class CastManager(
     fun cleanup() {
         if (viewModel?.castRemote === this) viewModel?.castRemote = null
         playerJob?.cancel()
+        context.appGraph.castAutoplay.detach(attachedPlayer)
         directController?.stopDiscovery()
         directSessionJob?.cancel()
         discoveryRetryJob?.cancel()

@@ -20,8 +20,9 @@ internal class CastWatchedEpisode(private val context: Context) {
 
     /**
      * Saves [progressMs] of [durationMs] for [episodeId]. [finished] marks it seen whatever the
-     * position, for media the receiver played to the end. Nothing is saved if the phone moved in the
-     * episode after [revision], the one of [EpisodeProgressWrites] when the position was read.
+     * position, for media the receiver played to the end; a [durationMs] of 0 is one it never told.
+     * Nothing is saved if the phone moved in the episode after [revision], the one of
+     * [EpisodeProgressWrites] when the position was read.
      */
     suspend fun save(
         episodeId: Long,
@@ -31,14 +32,15 @@ internal class CastWatchedEpisode(private val context: Context) {
         revision: Long,
         finished: Boolean = false,
     ) {
-        if (graph.getAnimeIncognitoState.await(sourceId)) return
         val episode = graph.getEpisode.await(episodeId) ?: return
+        val playedFrom = sourceId ?: graph.getAnime.await(episode.animeId)?.source
+        if (graph.getAnimeIncognitoState.await(playedFrom)) return
         val seen = finished || progressMs >= durationMs * graph.playerPreferences.progressPreference().get()
         val update = EpisodeUpdate(
             id = episodeId,
             seen = true.takeIf { seen },
-            lastSecondSeen = if (finished) durationMs else progressMs,
-            totalSeconds = durationMs,
+            lastSecondSeen = (if (finished) durationMs else progressMs).takeIf { durationMs > 0 },
+            totalSeconds = durationMs.takeIf { it > 0 },
         )
         val written = EpisodeProgressWrites.shared.fromDevice(episodeId, revision) { graph.updateEpisode.await(update) }
         if (!written) return

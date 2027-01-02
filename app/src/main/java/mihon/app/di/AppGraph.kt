@@ -115,6 +115,7 @@ import eu.kanade.tachiyomi.network.NetworkPreferences
 import eu.kanade.tachiyomi.ui.base.delegate.SecureActivityDelegateImpl
 import eu.kanade.tachiyomi.ui.main.MainActivity
 import eu.kanade.tachiyomi.ui.player.PlayerActivity
+import eu.kanade.tachiyomi.ui.player.cast.CastAutoplay
 import eu.kanade.tachiyomi.ui.player.cast.direct.DirectCastController
 import eu.kanade.tachiyomi.ui.player.cast.dlna.DlnaPlayback
 import eu.kanade.tachiyomi.ui.player.settings.AdvancedPlayerPreferences
@@ -313,6 +314,7 @@ interface AppGraph : ViewModelGraph {
     val storageManager: StorageManager
     val localHttpServerHolder: LocalHttpServerHolder
     val directCastController: DirectCastController
+    val castAutoplay: CastAutoplay
     val watchPartyManager: WatchPartyManager
     val watchPartyPreferences: WatchPartyPreferences
     val partyLibrary: PartyLibrary

@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.ui.player.cast
 
 import android.content.Context
 import androidx.annotation.MainThread
+import com.google.android.gms.cast.MediaQueueItem
 import com.google.android.gms.cast.MediaStatus
 import com.google.android.gms.cast.framework.CastContext
 import com.google.android.gms.cast.framework.CastSession
@@ -15,6 +16,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.launchIn
@@ -67,6 +71,14 @@ object CastProgressSync {
         JSONObject().put(EPISODE_ID, it).apply { sourceId?.let { put(SOURCE_ID, it) } }
     }
 
+    private val _googleEpisodeEnded = MutableSharedFlow<Long>(extraBufferCapacity = 1)
+
+    /**
+     * An episode Google Cast played to its end with nothing queued after it. What plays next is up
+     * to [CastAutoplay].
+     */
+    val googleEpisodeEnded: SharedFlow<Long> = _googleEpisodeEnded.asSharedFlow()
+
     /** The user picks another video of the Google Cast queue, so the current one doesn't end by itself. */
     fun onQueueJump(context: Context) {
         serverRetry?.onJump()
@@ -105,6 +117,26 @@ object CastProgressSync {
     }
 
     /**
+     * Whether the connected device still sits at the end of [episodeId], with nothing else started,
+     * stopped or connected since. A device may drop an ended video from its status.
+     */
+    @MainThread
+    fun isStillEnded(context: Context, episodeId: Long): Boolean {
+        val direct = context.appGraph.directCastController
+        if (direct.session.value != null) {
+            val media = direct.state.value?.media
+            return direct.queue.value.current?.episodeId == episodeId &&
+                direct.stoppedAtSeconds.value == null &&
+                (media == null || media.playerState == CastV2Protocol.PlayerState.IDLE)
+        }
+        val client = runCatching { CastContext.getSharedInstance(context).sessionManager.currentCastSession }
+            .getOrNull()?.takeIf { it.isConnected }?.remoteMediaClient ?: return false
+        val playerState = client.mediaStatus?.playerState
+        return (playerState == null || playerState == MediaStatus.PLAYER_STATE_IDLE) &&
+            (episodeId(client) ?: episodeId) == episodeId
+    }
+
+    /**
      * The last position a device reported in [episodeId], which stays after it stopped or
      * disconnected, or null when the last report was of another episode.
      */
@@ -125,12 +157,30 @@ object CastProgressSync {
         }
     }
 
+    /**
+     * Saves [episodeId] as watched to its end once the device ended it. The device may never have
+     * reported a duration, and with it no position; the episode is marked seen all the same.
+     */
+    suspend fun finish(context: Context, episodeId: Long) {
+        val position = synchronized(positionLock) {
+            val position = listOf(lastSeen, directPosition, googleCastPosition)
+                .firstOrNull { it?.episodeId == episodeId }
+            if (lastSeen?.episodeId == episodeId) lastSeen = null
+            if (directPosition?.episodeId == episodeId) directPosition = null
+            if (googleCastPosition?.episodeId == episodeId) googleCastPosition = null
+            position
+        }
+        val revision = EpisodeProgressWrites.shared.revision(episodeId)
+        saveFinished(context, position ?: CastPosition(episodeId, null, 0, 0, revision))
+    }
+
     /** Starts following cast sessions; later calls do nothing. */
     @Synchronized
     fun start(context: Context) {
         if (started) return
         started = true
         val appContext = context.applicationContext
+        appContext.appGraph.castAutoplay.start()
         followDirectSession(appContext)
         // Google Cast needs Google Play services, which some devices lack.
         val sessionManager = runCatching { CastContext.getSharedInstance(appContext).sessionManager }.getOrNull()
@@ -281,10 +331,15 @@ object CastProgressSync {
                     persistLastSeen(context)
                     return
                 }
-                val position = googleCastPosition ?: return
+                val position = googleCastPosition
+                val episodeId = position?.episodeId ?: episodeId(client) ?: return
                 googleCastPosition = null
                 forgetLastSeen()
-                scope.launch { saveFinished(context, position) }
+                val queueGoesOn = status.loadingItemId != MediaQueueItem.INVALID_ITEM_ID
+                scope.launch {
+                    position?.let { saveFinished(context, it) }
+                    if (!queueGoesOn) _googleEpisodeEnded.emit(episodeId)
+                }
             }
         }
         client.addProgressListener(listener, GOOGLE_CAST_REPORT_MS)
