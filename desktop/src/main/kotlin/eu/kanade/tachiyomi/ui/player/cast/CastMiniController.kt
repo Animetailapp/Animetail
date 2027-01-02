@@ -13,10 +13,12 @@ fun CastMiniController(
     modifier: Modifier = Modifier,
 ) {
     val state by CastSessionManager.state.collectAsState()
-    if (state.status == CastPlaybackStatus.DISCONNECTED || state.connectedDevice == null) return
+    val directDevice by CastSessionManager.directCastController.connectedDevice.collectAsState()
+    val directState by CastSessionManager.directCastController.sessionState.collectAsState()
+    if (state.connectedDevice == null && directDevice == null) return
     CastMiniBar(
-        title = state.currentItem?.title ?: state.connectedDevice?.name.orEmpty(),
-        isPlaying = state.status == CastPlaybackStatus.PLAYING,
+        title = state.currentItem?.title ?: directDevice?.name ?: state.connectedDevice?.name.orEmpty(),
+        isPlaying = directState?.isPlaying ?: (state.status == CastPlaybackStatus.PLAYING),
         onTogglePlayPause = { CastSessionManager.togglePlayPause() },
         onClick = onOpen,
         modifier = modifier,

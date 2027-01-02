@@ -624,6 +624,47 @@ fun AppShell(appState: DesktopAppState) {
         }
 
         if (!isFullscreenContent) {
+            val castStateForSync by com.animetail.desktop.player.CastSessionManager.state.collectAsState()
+            val directDevForSync by com.animetail.desktop.player.CastSessionManager
+                .directCastController.connectedDevice.collectAsState()
+            var lastSavedCastEpId by remember { mutableStateOf(-1L) }
+            var lastSavedCastPos by remember { mutableStateOf(-1L) }
+            var lastSavedCastStatus by remember {
+                mutableStateOf(com.animetail.desktop.player.CastPlaybackStatus.DISCONNECTED)
+            }
+            LaunchedEffect(
+                castStateForSync.connectedDevice,
+                directDevForSync,
+                castStateForSync.currentItem?.episodeId,
+                castStateForSync.positionSeconds.toLong(),
+                castStateForSync.durationSeconds.toLong(),
+                castStateForSync.status,
+            ) {
+                val isConnected = castStateForSync.connectedDevice != null || directDevForSync != null
+                val item = castStateForSync.currentItem
+                val posSec = castStateForSync.positionSeconds.toLong()
+                val durSec = castStateForSync.durationSeconds.toLong().coerceAtLeast(0L)
+                if (!isConnected || item == null || item.episodeId <= 0L || posSec < 2L) return@LaunchedEffect
+                val statusChanged = castStateForSync.status != lastSavedCastStatus
+                val episodeChanged = item.episodeId != lastSavedCastEpId
+                val movedEnough = kotlin.math.abs(posSec - lastSavedCastPos) >= 5L
+                if (!episodeChanged && !statusChanged && !movedEnough) return@LaunchedEffect
+                lastSavedCastEpId = item.episodeId
+                lastSavedCastPos = posSec
+                lastSavedCastStatus = castStateForSync.status
+                val markPercent = appState.settingsStore.current.playerMarkSeenPercent.coerceIn(50, 100) / 100.0
+                val finished = durSec > 0L && posSec >= (durSec * markPercent).toLong()
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching {
+                        appState.sqlDelight.updateEpisodeProgressById(
+                            episodeId = item.episodeId,
+                            lastSecondSeen = posSec,
+                            totalSeconds = durSec,
+                            seen = finished,
+                        )
+                    }
+                }
+            }
             var showGlobalCastDialog by remember { mutableStateOf(false) }
             Box(modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp)) {
                 eu.kanade.tachiyomi.ui.player.cast.CastMiniController(

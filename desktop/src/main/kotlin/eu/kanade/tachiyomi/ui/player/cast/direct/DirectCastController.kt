@@ -136,6 +136,9 @@ class DirectCastController(
     fun setPlaybackRate(rate: Double) {
         scope.launch { runCatching { activeSession?.setPlaybackRate(rate) } }
     }
+    fun stopMedia() {
+        scope.launch { runCatching { activeSession?.stopMedia() } }
+    }
 
     fun disconnect() {
         val session = activeSession

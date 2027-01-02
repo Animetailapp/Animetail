@@ -666,8 +666,129 @@ object CastSessionManager {
     val state: StateFlow<CastSessionState> = _state.asStateFlow()
 
     private var pollJob: Job? = null
+    private var directTickerJob: Job? = null
     private var preparedNextUrl: String? = null
     private var preparedNextIndex: Int = -1
+
+    init {
+        scope.launch {
+            directCastController.sessionState.collect { st ->
+                if (directCastController.connectedDevice.value == null) {
+                    directTickerJob?.cancel()
+                    directTickerJob = null
+                    return@collect
+                }
+                if (st == null) return@collect
+                val media = st.media
+                val mappedStatus = when {
+                    st.phase == eu.kanade.tachiyomi.ui.player.cast.direct.DirectCastState.Phase.ENDED ->
+                        CastPlaybackStatus.DISCONNECTED
+
+                    st.isPlaying -> CastPlaybackStatus.PLAYING
+
+                    media?.playerState ==
+                        eu.kanade.tachiyomi.ui.player.cast.direct.CastV2Protocol.PlayerState.BUFFERING ->
+                        CastPlaybackStatus.LOADING
+
+                    media != null &&
+                        media.playerState ==
+                        eu.kanade.tachiyomi.ui.player.cast.direct.CastV2Protocol.PlayerState.PAUSED ->
+                        CastPlaybackStatus.PAUSED
+
+                    else -> CastPlaybackStatus.NOTHING_LOADED
+                }
+                val pos = st.estimatedPositionSeconds(System.currentTimeMillis())
+                val dur = media?.durationSeconds ?: 0.0
+                _state.update { s ->
+                    s.copy(
+                        status = mappedStatus,
+                        positionSeconds = pos,
+                        durationSeconds = if (dur > 0.0) dur else s.durationSeconds,
+                        volume = st.volumeLevel?.toFloat() ?: s.volume,
+                        muted = st.muted,
+                    )
+                }
+                if (st.isPlaying && directTickerJob?.isActive != true) {
+                    directTickerJob = scope.launch {
+                        while (isActive && directCastController.connectedDevice.value != null) {
+                            delay(1000)
+                            val cur = directCastController.sessionState.value ?: break
+                            if (!cur.isPlaying) break
+                            val tickPos = cur.estimatedPositionSeconds(System.currentTimeMillis())
+                            val tickDur = cur.media?.durationSeconds ?: 0.0
+                            _state.update { s ->
+                                s.copy(
+                                    positionSeconds = tickPos,
+                                    durationSeconds = if (tickDur > 0.0) tickDur else s.durationSeconds,
+                                )
+                            }
+                        }
+                    }
+                } else if (!st.isPlaying) {
+                    directTickerJob?.cancel()
+                    directTickerJob = null
+                }
+            }
+        }
+    }
+
+    init {
+        scope.launch {
+            directCastController.sessionState.collect { st ->
+                if (directCastController.connectedDevice.value == null) {
+                    directTickerJob?.cancel()
+                    directTickerJob = null
+                    return@collect
+                }
+                if (st == null) return@collect
+                val media = st.media
+                val mappedStatus = when {
+                    st.phase == eu.kanade.tachiyomi.ui.player.cast.direct.DirectCastState.Phase.ENDED ->
+                        CastPlaybackStatus.DISCONNECTED
+                    st.isPlaying -> CastPlaybackStatus.PLAYING
+                    media?.playerState ==
+                        eu.kanade.tachiyomi.ui.player.cast.direct.CastV2Protocol.PlayerState.BUFFERING ->
+                        CastPlaybackStatus.LOADING
+                    media != null &&
+                        media.playerState ==
+                        eu.kanade.tachiyomi.ui.player.cast.direct.CastV2Protocol.PlayerState.PAUSED ->
+                        CastPlaybackStatus.PAUSED
+                    else -> CastPlaybackStatus.NOTHING_LOADED
+                }
+                val pos = st.estimatedPositionSeconds(System.currentTimeMillis())
+                val dur = media?.durationSeconds ?: 0.0
+                _state.update { s ->
+                    s.copy(
+                        status = mappedStatus,
+                        positionSeconds = pos,
+                        durationSeconds = if (dur > 0.0) dur else s.durationSeconds,
+                        volume = st.volumeLevel?.toFloat() ?: s.volume,
+                        muted = st.muted,
+                    )
+                }
+                if (st.isPlaying && directTickerJob?.isActive != true) {
+                    directTickerJob = scope.launch {
+                        while (isActive && directCastController.connectedDevice.value != null) {
+                            delay(1000)
+                            val cur = directCastController.sessionState.value ?: break
+                            if (!cur.isPlaying) break
+                            val tickPos = cur.estimatedPositionSeconds(System.currentTimeMillis())
+                            val tickDur = cur.media?.durationSeconds ?: 0.0
+                            _state.update { s ->
+                                s.copy(
+                                    positionSeconds = tickPos,
+                                    durationSeconds = if (tickDur > 0.0) tickDur else s.durationSeconds,
+                                )
+                            }
+                        }
+                    }
+                } else if (!st.isPlaying) {
+                    directTickerJob?.cancel()
+                    directTickerJob = null
+                }
+            }
+        }
+    }
 
     fun applySettings(settings: AppSettings) {
         speedController.defaultSpeed = settings.castDefaultSpeed.coerceIn(0.5f, 2.0f)
@@ -1143,7 +1264,21 @@ object CastSessionManager {
 
     fun togglePlayPause() {
         val s = _state.value
-        val dev = s.connectedDevice ?: return
+        val dev = s.connectedDevice
+        if (dev == null) {
+            if (directCastController.connectedDevice.value != null) {
+                val isPlaying = directCastController.sessionState.value?.isPlaying == true ||
+                    s.status == CastPlaybackStatus.PLAYING
+                if (isPlaying) {
+                    directCastController.pause()
+                    _state.update { it.copy(status = CastPlaybackStatus.PAUSED) }
+                } else {
+                    directCastController.play()
+                    _state.update { it.copy(status = CastPlaybackStatus.PLAYING) }
+                }
+            }
+            return
+        }
         scope.launch {
             runCatching {
                 if (s.status == CastPlaybackStatus.PLAYING) {
@@ -1160,7 +1295,14 @@ object CastSessionManager {
     }
 
     fun stopPlayback() {
-        val dev = _state.value.connectedDevice ?: return
+        val dev = _state.value.connectedDevice
+        if (dev == null) {
+            if (directCastController.connectedDevice.value != null) {
+                directCastController.stopMedia()
+                _state.update { it.copy(status = CastPlaybackStatus.NOTHING_LOADED, positionSeconds = 0.0) }
+            }
+            return
+        }
         scope.launch {
             runCatching { dlna.stop(dev) }
             _state.update { it.copy(status = CastPlaybackStatus.NOTHING_LOADED, positionSeconds = 0.0) }
@@ -1168,8 +1310,15 @@ object CastSessionManager {
     }
 
     fun seekTo(seconds: Double) {
-        val dev = _state.value.connectedDevice ?: return
         val clamped = seconds.coerceAtLeast(0.0)
+        val dev = _state.value.connectedDevice
+        if (dev == null) {
+            if (directCastController.connectedDevice.value != null) {
+                _state.update { it.copy(positionSeconds = clamped) }
+                directCastController.seek(clamped)
+            }
+            return
+        }
         _state.update { it.copy(positionSeconds = clamped) }
         scope.launch { runCatching { dlna.seek(dev, clamped) } }
     }
@@ -1185,15 +1334,29 @@ object CastSessionManager {
     }
 
     fun setVolume(volume: Float) {
-        val dev = _state.value.connectedDevice ?: return
         val clamped = volume.coerceIn(0f, 1f)
+        val dev = _state.value.connectedDevice
+        if (dev == null) {
+            if (directCastController.connectedDevice.value != null) {
+                _state.update { it.copy(volume = clamped) }
+                directCastController.setVolume(clamped.toDouble())
+            }
+            return
+        }
         _state.update { it.copy(volume = clamped) }
         scope.launch { runCatching { dlna.setVolume(dev, clamped) } }
     }
 
     fun toggleMute() {
-        val dev = _state.value.connectedDevice ?: return
         val next = !_state.value.muted
+        val dev = _state.value.connectedDevice
+        if (dev == null) {
+            if (directCastController.connectedDevice.value != null) {
+                _state.update { it.copy(muted = next) }
+                directCastController.setMuted(next)
+            }
+            return
+        }
         _state.update { it.copy(muted = next) }
         scope.launch { runCatching { dlna.setMuted(dev, next) } }
     }
@@ -1201,6 +1364,9 @@ object CastSessionManager {
     fun chooseSpeed(speed: Float) {
         val chosen = speedController.choose(speed)
         _state.update { it.copy(speed = chosen) }
+        if (directCastController.connectedDevice.value != null) {
+            directCastController.choosePlaybackSpeed(chosen)
+        }
     }
 
     fun startRelayOnly(video: Video): Result<String> {
@@ -1325,7 +1491,9 @@ fun CastPickerAndQueueDialog(
     val castState by CastSessionManager.state.collectAsState()
     val connectedDirect by CastSessionManager.directCastController.connectedDevice.collectAsState()
     val directState by CastSessionManager.directCastController.sessionState.collectAsState()
-    var activeTab by remember { mutableIntStateOf(if (castState.connectedDevice != null) 1 else 0) }
+    var activeTab by remember {
+        mutableIntStateOf(if (castState.connectedDevice != null || connectedDirect != null) 2 else 0)
+    }
     val scope = rememberCoroutineScope()
     var localRelayError by remember { mutableStateOf<String?>(null) }
     var showAddCastDialog by remember { mutableStateOf(false) }
@@ -1521,7 +1689,7 @@ fun CastPickerAndQueueDialog(
                                                         CastSessionManager.directCastController.disconnect()
                                                     } else {
                                                         CastSessionManager.connectDirect(castDev)
-                                                        activeTab = 1
+                                                        activeTab = 2
                                                     }
                                                 },
                                         ) {
@@ -1714,8 +1882,9 @@ fun CastPickerAndQueueDialog(
                                         mediaSubtitle = media?.subtitle ?: castState.currentItem?.subtitle,
                                         imageUrl = media?.imageUrl ?: castState.currentItem?.coverUrl,
                                         status = dcStatus,
-                                        positionSeconds = media?.currentTimeSeconds ?: 0.0,
-                                        durationSeconds = media?.durationSeconds ?: 0.0,
+                                        positionSeconds = castState.positionSeconds,
+                                        durationSeconds = castState.durationSeconds.takeIf { it > 0.0 }
+                                            ?: (media?.durationSeconds ?: 0.0),
                                         volume = (directState?.volumeLevel ?: 1.0).toFloat(),
                                         muted = directState?.muted == true,
                                         speed = CastSessionManager.directCastController.playbackSpeed.current,
@@ -1731,14 +1900,14 @@ fun CastPickerAndQueueDialog(
                                         }
                                     },
                                     onNext = { CastSessionManager.next() },
-                                    onVolumeClick = {},
+                                    onVolumeClick = { CastSessionManager.toggleMute() },
                                     onSelectSpeed = { sp ->
                                         CastSessionManager.directCastController.choosePlaybackSpeed(sp)
                                     },
                                     onDisconnect = { CastSessionManager.directCastController.disconnect() },
                                     onShowQueue = { activeTab = 1 },
                                     onMinimize = onDismiss,
-                                    onStopVideo = { CastSessionManager.directCastController.pause() },
+                                    onStopVideo = { CastSessionManager.stopPlayback() },
                                 )
                             }
                         } else {
@@ -1775,7 +1944,7 @@ fun CastPickerAndQueueDialog(
                     } else {
                         // Queue & transport controls tab
                         val current = castState.currentItem
-                        if (current != null && castState.connectedDevice != null) {
+                        if (current != null && (castState.connectedDevice != null || connectedDirect != null)) {
                             val dur = castState.durationSeconds.coerceAtLeast(0.0)
                             Surface(
                                 color = MaterialTheme.colorScheme.surfaceContainerHigh,

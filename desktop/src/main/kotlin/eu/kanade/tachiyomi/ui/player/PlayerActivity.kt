@@ -1094,8 +1094,8 @@ fun EmbeddedPlayerScreen(
             java.awt.Toolkit.getDefaultToolkit().createCustomCursor(img, java.awt.Point(0, 0), "blank")
         }.getOrNull()
     }
-    LaunchedEffect(barsHidden, state.isPlaying) {
-        val hideCursor = barsHidden && state.isPlaying
+    LaunchedEffect(barsHidden, state.isPlaying, hasModalOverlay, activePanel) {
+        val hideCursor = barsHidden && state.isPlaying && !hasModalOverlay && activePanel == null
         val targetCursor = if (hideCursor && blankCursor != null) {
             blankCursor
         } else {
@@ -1107,11 +1107,21 @@ fun EmbeddedPlayerScreen(
         }
     }
 
+    val castStateInPlayer by CastSessionManager.state.collectAsState()
+    val directCastDevInPlayer by CastSessionManager.directCastController.connectedDevice.collectAsState()
+    LaunchedEffect(castStateInPlayer.status, castStateInPlayer.connectedDevice, directCastDevInPlayer) {
+        val isCasting = castStateInPlayer.connectedDevice != null || directCastDevInPlayer != null
+        if (isCasting && castStateInPlayer.status == com.animetail.desktop.player.CastPlaybackStatus.PLAYING) {
+            runMpv { setPaused(true) }
+        }
+    }
+
     // Auto-hide controls on mouse idle while playing (respecting `playerHideControls` & `playerTimeToDisappearSec`)
     LaunchedEffect(
         lastActivityMs,
         state.isPlaying,
         activePanel,
+        hasModalOverlay,
         isDraggingSeek,
         manualBarsHidden,
         engineInitError,
@@ -1124,6 +1134,7 @@ fun EmbeddedPlayerScreen(
         }
         if (!state.isPlaying ||
             activePanel != null ||
+            hasModalOverlay ||
             isDraggingSeek ||
             engineInitError != null ||
             videoError != null
@@ -1136,6 +1147,7 @@ fun EmbeddedPlayerScreen(
         if (System.currentTimeMillis() - lastActivityMs >= hideDelayMs - 100L &&
             state.isPlaying &&
             activePanel == null &&
+            !hasModalOverlay &&
             !isDraggingSeek
         ) {
             barsHidden = true
