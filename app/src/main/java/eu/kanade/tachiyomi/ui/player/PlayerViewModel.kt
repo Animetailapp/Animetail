@@ -121,6 +121,9 @@ import eu.kanade.tachiyomi.ui.player.loader.RememberedTracksStore
 import eu.kanade.tachiyomi.ui.player.loader.canOpen
 import eu.kanade.tachiyomi.ui.player.network.NetworkStreamRequest
 import eu.kanade.tachiyomi.ui.player.network.NetworkStreamSource
+import eu.kanade.tachiyomi.ui.player.preview.MpvFrameDecoder
+import eu.kanade.tachiyomi.ui.player.preview.SeekFramePreviews
+import eu.kanade.tachiyomi.ui.player.preview.SeekFrameSource
 import eu.kanade.tachiyomi.ui.player.settings.GesturePreferences
 import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
 import eu.kanade.tachiyomi.ui.player.utils.AniSkipApi
@@ -147,6 +150,7 @@ import eu.kanade.tachiyomi.util.lang.byteSize
 import eu.kanade.tachiyomi.util.lang.takeBytes
 import eu.kanade.tachiyomi.util.storage.DiskUtil
 import eu.kanade.tachiyomi.util.storage.cacheImageDir
+import eu.kanade.tachiyomi.util.system.connectivityManager
 import eu.kanade.tachiyomi.util.system.toast
 import `is`.xyz.mpv.MPV
 import `is`.xyz.mpv.Utils
@@ -165,11 +169,14 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -1005,10 +1012,41 @@ class PlayerViewModel(
 
     private var lastThumbnailFetch = 0L
 
+    private val seekFrames = SeekFramePreviews(MpvFrameDecoder(context), viewModelScope).also { previews ->
+        previews.frame.filterNotNull()
+            .onEach { frame -> if (thumbnailInfo.value == null) _thumbnailImage.update { frame } }
+            .launchIn(viewModelScope)
+    }
+
+    /** The video seek previews are taken from; null while another one opens, or for one they'd slow down. */
+    fun setSeekFrameSource(source: SeekFrameSource?) = seekFrames.setSource(source)
+
+    private fun showSeekFrame(pos: Float) {
+        if (isCasting.value || isLoadingEpisode.value) return
+        // The video itself is moving
+        val isSwiping = gestureSeekAmount.value != null
+        val movesVideo = with(gesturePreferences) { if (isSwiping) swipeSeekLiveVideo() else seekBarLiveVideo() }
+        if (movesVideo.get()) return
+        // Checked once per seek, the network doesn't matter for a frame of a downloaded video
+        if (!_isSeeking.value) canShowSeekFrames = allowsSeekFrames()
+        if (!canShowSeekFrames) return
+        val lastPosition = (duration.value - PREVIEW_SEEK_END_MARGIN_SECONDS).coerceAtLeast(0f)
+        seekFrames.show(pos.coerceIn(0f, lastPosition))
+    }
+
+    private var canShowSeekFrames = false
+
+    private fun allowsSeekFrames(): Boolean = when (gesturePreferences.seekFramePreview().get()) {
+        SeekFramePreview.Off -> false
+        SeekFramePreview.Downloaded -> !seekFrames.isOnline
+        SeekFramePreview.OnlineOnWifi -> !seekFrames.isOnline || !context.connectivityManager.isActiveNetworkMetered
+        SeekFramePreview.Always -> true
+    }
+
     fun updateSeekPos(pos: Float) {
         _seekPosition.update { _ -> pos }
 
-        val thumbInfo = thumbnailInfo.value ?: return
+        val thumbInfo = thumbnailInfo.value ?: return showSeekFrame(pos)
         val info = thumbInfo.tileInfo.lastOrNull { it.timeMs <= pos * 1000L }
         if (info != null) {
             val tileBitmap = thumbnailTileCache[info.imageIndex]
@@ -1049,6 +1087,7 @@ class PlayerViewModel(
     fun updateIsSeeking(value: Boolean) {
         _isSeeking.update { _ -> value }
         if (!value) {
+            seekFrames.hide()
             _thumbnailImage.update { _ -> null }
         }
     }
@@ -1567,6 +1606,7 @@ class PlayerViewModel(
         _hosterExpandedList.update { _ -> emptyList() }
         _selectedHosterVideoIndex.update { _ -> Pair(-1, -1) }
         stopStallWatchdog()
+        thumbnailInfo.update { _ -> null }
         thumbnailTileCache.clear()
         thumbnailFetchJob?.cancel()
         lastThumbnailFetch = 0L

@@ -5,6 +5,7 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import eu.kanade.tachiyomi.ui.player.HorizontalSwipeGesture
 import eu.kanade.tachiyomi.ui.player.LongPressGesture
+import eu.kanade.tachiyomi.ui.player.SeekFramePreview
 import eu.kanade.tachiyomi.ui.player.SingleActionGesture
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.preference.getEnum
@@ -29,6 +30,7 @@ class GesturePreferences(
     )
     fun swipeSeekLiveVideo() = preferenceStore.getBoolean("pref_swipe_seek_live_video", false)
     fun seekBarLiveVideo() = preferenceStore.getBoolean("pref_seek_bar_live_video", false)
+    fun seekFramePreview() = preferenceStore.getEnum("pref_seek_frame_preview", SeekFramePreview.OnlineOnWifi)
     fun showSeekBar() = preferenceStore.getBoolean("pref_show_seekbar", false)
     fun defaultIntroLength() = preferenceStore.getInt("pref_default_intro_length", 85)
     fun skipLengthPreference() = preferenceStore.getInt("pref_skip_length_preference", 10)

@@ -93,6 +93,7 @@ import eu.kanade.tachiyomi.ui.player.cache.VideoCacheProxy
 import eu.kanade.tachiyomi.ui.player.controls.PlayerControls
 import eu.kanade.tachiyomi.ui.player.loader.HosterLoader
 import eu.kanade.tachiyomi.ui.player.network.NetworkStreamRequest
+import eu.kanade.tachiyomi.ui.player.preview.SeekFrameSource
 import eu.kanade.tachiyomi.ui.player.settings.AdvancedPlayerPreferences
 import eu.kanade.tachiyomi.ui.player.settings.AudioPreferences
 import eu.kanade.tachiyomi.ui.player.settings.GesturePreferences
@@ -1587,7 +1588,8 @@ class PlayerActivity : BaseActivity() {
         // Taking the server for the next video releases this one's, without restarting a shared one
         if (!video.usesHttpServer()) SourceServerLeases.release(viewModel)
 
-        setHttpOptions(video)
+        viewModel.setSeekFrameSource(null)
+        val httpHeaders = setHttpOptions(video)
         player.resetTrackSelection()
         // mpv's initial audio pick follows the show's language; TrackSelect confirms it once tracks load
         viewModel.audioTarget?.languages?.takeIf { it.isNotEmpty() }?.let { languages ->
@@ -1658,6 +1660,19 @@ class PlayerActivity : BaseActivity() {
                         viewModel.videoCachePlaybackId = viewModel.playbackId
                         cacheKey?.let(viewModel::preferEvictingOtherVideos)
                     }
+                }
+
+                // The extension's own server works out one part at a time, which previews would keep from the video
+                if (!video.usesHttpServer() && viewModel.playbackId == playbackId) {
+                    viewModel.setSeekFrameSource(
+                        SeekFrameSource(
+                            url = video.videoUrl,
+                            cacheKey = viewModel.videoCacheKey(video),
+                            useVideoCache = videoUrl != video.videoUrl,
+                            httpHeaders = httpHeaders,
+                            mpvOptions = video.mpvArgs,
+                        ),
+                    )
                 }
 
                 mpv.command(
@@ -1761,14 +1776,15 @@ class PlayerActivity : BaseActivity() {
             ?: videoUrl
     }
 
-    private fun setHttpOptions(video: Video) {
+    /** Sets the headers [video] is requested with, and returns them as mpv's `http-header-fields`. */
+    private fun setHttpOptions(video: Video): String {
         val resolvedHeaders = video.headers
             ?: if (viewModel.isEpisodeOnline() == true) {
                 viewModel.currentSource.value as? AnimeHttpSource
             } else {
                 null
             }?.headers
-            ?: return
+            ?: return ""
 
         val headers = resolvedHeaders
             .toMultimap()
@@ -1785,6 +1801,7 @@ class PlayerActivity : BaseActivity() {
         // mpv.setOptionString("cache-on-disk", "yes")
         // val cacheDir = File(applicationContext.filesDir, "media").path
         // mpv.setOptionString("cache-dir", cacheDir)
+        return httpHeaderString
     }
 
     /**
