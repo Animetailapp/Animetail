@@ -543,10 +543,21 @@ class ExtensionManager(
             preview_url = episode.previewUrl
             date_upload = episode.dateUpload
         }
+        var lastFetchError: Throwable? = null
         val httpSource = src as? AnimeHttpSource
         if (httpSource != null) {
             val hosters = withTimeoutOrNull(15_000L) {
-                runCatching { httpSource.getHosterList(sEp) }.getOrDefault(emptyList())
+                runCatching { httpSource.getHosterList(sEp) }
+                    .onFailure { err ->
+                        lastFetchError = err
+                        logcat.LogcatBridge.emit(
+                            logcat.LogPriority.WARN,
+                            "FetchVideos",
+                            "getHosterList failed for ${entry.title} (source=${entry.sourceId}): " +
+                                (err.message ?: err.javaClass.simpleName),
+                        )
+                    }
+                    .getOrDefault(emptyList())
             }.orEmpty()
             if (hosters.isNotEmpty()) {
                 val sem = Semaphore(4)
@@ -582,7 +593,20 @@ class ExtensionManager(
             }
         }
         val direct = withTimeoutOrNull(15_000L) {
-            runCatching { src.getVideoList(sEp) }.getOrDefault(emptyList())
+            runCatching { src.getVideoList(sEp) }
+                .onFailure { err ->
+                    lastFetchError = err
+                    runCatching {
+                        com.animetail.desktop.core.CrashLogger.log(paths, "FetchVideos", err)
+                    }
+                    logcat.LogcatBridge.emit(
+                        logcat.LogPriority.ERROR,
+                        "FetchVideos",
+                        "getVideoList failed for ${entry.title} (source=${entry.sourceId}): " +
+                            (err.message ?: err.javaClass.simpleName),
+                    )
+                }
+                .getOrDefault(emptyList())
         }.orEmpty()
         val resolvedDirect = direct.mapNotNull { v ->
             val resolved = if (httpSource != null) {
@@ -598,6 +622,9 @@ class ExtensionManager(
             .sortedByDescending { it.preferred }
         if (ttlHours > 0 && resolvedDirect.isNotEmpty()) {
             hosterCache.put(entry.sourceId, episode.url, resolvedDirect)
+        }
+        if (resolvedDirect.isEmpty() && lastFetchError != null) {
+            throw lastFetchError!!
         }
         resolvedDirect
     }
