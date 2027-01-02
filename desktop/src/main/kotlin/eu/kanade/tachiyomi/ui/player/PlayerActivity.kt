@@ -62,7 +62,6 @@ import androidx.compose.material.icons.filled.HighQuality
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PauseCircle
@@ -83,8 +82,6 @@ import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -1911,133 +1908,27 @@ fun EmbeddedPlayerScreen(
                 }
             },
             topRight = {
-                var showToolsMenu by remember { mutableStateOf(false) }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    TopRightPlayerControls(
-                        autoPlayEnabled = autoPlayNext,
-                        onToggleAutoPlay = { next ->
-                            autoPlayNext = next
-                            showOsd(
-                                if (next) {
-                                    strings.getOrDefault("enable_auto_play", "Auto-play on")
-                                } else {
-                                    strings.getOrDefault("disable_auto_play", "Auto-play off")
-                                },
-                            )
-                        },
-                        onSubtitlesClick = { togglePanel(PlayerSidePanel.SUBTITLES) },
-                        onAudioClick = { togglePanel(PlayerSidePanel.AUDIO) },
-                        onQualityClick = { togglePanel(PlayerSidePanel.SERVERS) },
-                        isEpisodeOnline = videos.isNotEmpty() || videoError != null,
-                        onMoreClick = { togglePanel(PlayerSidePanel.MORE) },
-                        isCastEnabled = true,
-                        isCastConnected = CastSessionManager.state.collectAsState().value.connectedDevice != null,
-                        onCastClick = openCastDialogAction,
-                    )
-                    Box(
-                        modifier = Modifier
-                            .padding(horizontal = 6.dp)
-                            .width(1.dp)
-                            .height(20.dp)
-                            .background(Color.White.copy(alpha = 0.2f)),
-                    )
-                    if (mergedChapters.isNotEmpty()) {
-                        IconButton(onClick = { togglePanel(PlayerSidePanel.CHAPTERS) }) {
-                            Icon(
-                                Icons.AutoMirrored.Filled.List,
-                                contentDescription = stringRes("player_sheets_chapters_title", "Chapters"),
-                                tint = if (activePanel == PlayerSidePanel.CHAPTERS) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    Color.White
-                                },
-                            )
-                        }
-                    }
-                    Box {
-                        IconButton(onClick = { showToolsMenu = true }) {
-                            Icon(
-                                Icons.Default.MoreHoriz,
-                                contentDescription = stringRes("label_more", "More tools"),
-                                tint = if (
-                                    activePanel == PlayerSidePanel.SCREENSHOT ||
-                                    activePanel == PlayerSidePanel.SHORTCUTS
-                                ) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    Color.White
-                                },
-                            )
-                        }
-                        DropdownMenu(
-                            expanded = showToolsMenu,
-                            onDismissRequest = { showToolsMenu = false },
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text(stringRes("desktop_screenshot_preview", "Screenshot")) },
-                                leadingIcon = { Icon(Icons.Default.CameraAlt, contentDescription = null) },
-                                onClick = {
-                                    showToolsMenu = false
-                                    captureScreenshotPreview(screenshotIncludeSubs)
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringRes("desktop_shortcuts", "Shortcuts")) },
-                                leadingIcon = { Icon(Icons.Default.Keyboard, contentDescription = null) },
-                                onClick = {
-                                    showToolsMenu = false
-                                    togglePanel(PlayerSidePanel.SHORTCUTS)
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringRes("pref_category_external_player", "External player")) },
-                                leadingIcon = {
-                                    Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null)
-                                },
-                                onClick = {
-                                    showToolsMenu = false
-                                    runMpv { setPaused(true) }
-                                    appState.openVideoPicker(entry, currentEpisode, allEpisodes)
-                                },
-                            )
-                        }
-                    }
-                    Box(
-                        modifier = Modifier
-                            .padding(horizontal = 6.dp)
-                            .width(1.dp)
-                            .height(20.dp)
-                            .background(Color.White.copy(alpha = 0.2f)),
-                    )
-                    IconButton(
-                        onClick = {
-                            val next = appState.toggleAlwaysOnTop()
-                            val onStr = strings.getOrDefault("on", "ON")
-                            val offStr = strings.getOrDefault("off", "OFF")
-                            val stateLbl = if (next) onStr else offStr
-                            showOsd("${strings.getOrDefault("desktop_always_on_top", "Always on top")}: $stateLbl")
-                        },
-                    ) {
-                        Icon(
-                            Icons.Default.PictureInPictureAlt,
-                            contentDescription = stringRes("desktop_always_on_top", "Always on top"),
-                            tint = if (alwaysOnTop) MaterialTheme.colorScheme.primary else Color.White,
+                TopRightPlayerControls(
+                    autoPlayEnabled = autoPlayNext,
+                    onToggleAutoPlay = { next ->
+                        autoPlayNext = next
+                        showOsd(
+                            if (next) {
+                                strings.getOrDefault("enable_auto_play", "Auto-play on")
+                            } else {
+                                strings.getOrDefault("disable_auto_play", "Auto-play off")
+                            },
                         )
-                    }
-                    IconButton(onClick = { appState.setFullscreen(!isFullscreen) }) {
-                        Icon(
-                            if (isFullscreen) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
-                            contentDescription = stringRes(
-                                if (isFullscreen) "desktop_exit_fullscreen" else "desktop_fullscreen",
-                                "Fullscreen",
-                            ),
-                            tint = Color.White,
-                        )
-                    }
-                }
+                    },
+                    onSubtitlesClick = { togglePanel(PlayerSidePanel.SUBTITLES) },
+                    onAudioClick = { togglePanel(PlayerSidePanel.AUDIO) },
+                    onQualityClick = { togglePanel(PlayerSidePanel.SERVERS) },
+                    isEpisodeOnline = videos.isNotEmpty() || videoError != null,
+                    onMoreClick = { togglePanel(PlayerSidePanel.MORE) },
+                    isCastEnabled = true,
+                    isCastConnected = CastSessionManager.state.collectAsState().value.connectedDevice != null,
+                    onCastClick = openCastDialogAction,
+                )
             },
             videoContent = {
                 GestureHandler(
@@ -3353,6 +3244,79 @@ fun EmbeddedPlayerScreen(
                                                         Spacer(Modifier.width(4.dp))
                                                         Text(stringRes("desktop_cast_devices", "Cast / DLNA"))
                                                     }
+                                                    FilterChip(
+                                                        selected = alwaysOnTop,
+                                                        onClick = {
+                                                            val next = appState.toggleAlwaysOnTop()
+                                                            val onStr = strings.getOrDefault("on", "ON")
+                                                            val offStr = strings.getOrDefault("off", "OFF")
+                                                            val stateLbl = if (next) onStr else offStr
+                                                            val pipLbl = strings.getOrDefault(
+                                                                "desktop_always_on_top",
+                                                                "Always on top",
+                                                            )
+                                                            showOsd("$pipLbl: $stateLbl")
+                                                        },
+                                                        leadingIcon = {
+                                                            Icon(
+                                                                Icons.Default.PictureInPictureAlt,
+                                                                contentDescription = null,
+                                                                modifier = Modifier.size(16.dp),
+                                                            )
+                                                        },
+                                                        label = {
+                                                            Text(stringRes("desktop_always_on_top", "Always on top"))
+                                                        },
+                                                    )
+                                                    if (mergedChapters.isNotEmpty()) {
+                                                        OutlinedButton(
+                                                            onClick = { activePanel = PlayerSidePanel.CHAPTERS },
+                                                        ) {
+                                                            Icon(
+                                                                Icons.AutoMirrored.Filled.List,
+                                                                contentDescription = null,
+                                                                modifier = Modifier.size(16.dp),
+                                                            )
+                                                            Spacer(Modifier.width(4.dp))
+                                                            Text(
+                                                                stringRes("player_sheets_chapters_title", "Chapters"),
+                                                            )
+                                                        }
+                                                    }
+                                                    OutlinedButton(
+                                                        onClick = { activePanel = PlayerSidePanel.SHORTCUTS },
+                                                    ) {
+                                                        Icon(
+                                                            Icons.Default.Keyboard,
+                                                            contentDescription = null,
+                                                            modifier = Modifier.size(16.dp),
+                                                        )
+                                                        Spacer(Modifier.width(4.dp))
+                                                        Text(stringRes("desktop_shortcuts", "Shortcuts"))
+                                                    }
+                                                    OutlinedButton(
+                                                        onClick = {
+                                                            runMpv { setPaused(true) }
+                                                            appState.openVideoPicker(
+                                                                entry,
+                                                                currentEpisode,
+                                                                allEpisodes,
+                                                            )
+                                                        },
+                                                    ) {
+                                                        Icon(
+                                                            Icons.AutoMirrored.Filled.OpenInNew,
+                                                            contentDescription = null,
+                                                            modifier = Modifier.size(16.dp),
+                                                        )
+                                                        Spacer(Modifier.width(4.dp))
+                                                        Text(
+                                                            stringRes(
+                                                                "pref_category_external_player",
+                                                                "External player",
+                                                            ),
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
@@ -3505,32 +3469,47 @@ fun EmbeddedPlayerScreen(
                 )
             },
             bottomRight = {
-                BottomRightPlayerControls(
-                    aspectLabel = state.aspectMode.localizedLabel(),
-                    speed = state.speed,
-                    volume = state.volume,
-                    maxVolume = settings.playerVolumeMax,
-                    muted = state.muted,
-                    showVolumePercent = settings.playerDisplayVolumePercent,
-                    onCycleAspect = {
-                        val modes = PlayerAspectMode.entries
-                        val next = modes[(modes.indexOf(state.aspectMode) + 1) % modes.size]
-                        runMpv { applyAspectMode(next) }
-                        showOsd(next.localizedLabel(strings))
-                    },
-                    onOpenSpeed = { togglePanel(PlayerSidePanel.SPEED) },
-                    onToggleMute = {
-                        runMpv { toggleMute() }
-                        showOsd(
-                            if (state.muted) {
-                                "${state.volume}%"
-                            } else {
-                                strings.getOrDefault("player_sheets_tracks_off", "Muted")
-                            },
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    BottomRightPlayerControls(
+                        aspectLabel = state.aspectMode.localizedLabel(),
+                        speed = state.speed,
+                        volume = state.volume,
+                        maxVolume = settings.playerVolumeMax,
+                        muted = state.muted,
+                        showVolumePercent = settings.playerDisplayVolumePercent,
+                        onCycleAspect = {
+                            val modes = PlayerAspectMode.entries
+                            val next = modes[(modes.indexOf(state.aspectMode) + 1) % modes.size]
+                            runMpv { applyAspectMode(next) }
+                            showOsd(next.localizedLabel(strings))
+                        },
+                        onOpenSpeed = { togglePanel(PlayerSidePanel.SPEED) },
+                        onToggleMute = {
+                            runMpv { toggleMute() }
+                            showOsd(
+                                if (state.muted) {
+                                    "${state.volume}%"
+                                } else {
+                                    strings.getOrDefault("player_sheets_tracks_off", "Muted")
+                                },
+                            )
+                        },
+                        onVolumeChange = { adjustVolumeWithOsd(it) },
+                    )
+                    IconButton(onClick = { appState.setFullscreen(!isFullscreen) }) {
+                        Icon(
+                            if (isFullscreen) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
+                            contentDescription = stringRes(
+                                if (isFullscreen) "desktop_exit_fullscreen" else "desktop_fullscreen",
+                                "Fullscreen",
+                            ),
+                            tint = Color.White,
                         )
-                    },
-                    onVolumeChange = { adjustVolumeWithOsd(it) },
-                )
+                    }
+                }
             },
         )
     }
