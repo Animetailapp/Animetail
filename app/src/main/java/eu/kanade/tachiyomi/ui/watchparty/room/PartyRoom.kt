@@ -37,6 +37,7 @@ import tachiyomi.presentation.core.components.material.padding
 @Composable
 internal fun PartyRoom(state: WatchPartyState.InRoom, manager: WatchPartyManager, modifier: Modifier = Modifier) {
     RoomShown(manager)
+    val showsReachNotice = rememberShowsReachNotice(state)
     val draft = rememberSaveable { mutableStateOf("") }
     BoxWithConstraints(modifier) {
         if (maxWidth >= TWO_PANES_WIDTH) {
@@ -48,7 +49,7 @@ internal fun PartyRoom(state: WatchPartyState.InRoom, manager: WatchPartyManager
                     modifier = Modifier.weight(1f).fillMaxHeight(),
                     contentPadding = PaddingValues(MaterialTheme.padding.medium),
                     verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.medium),
-                ) { roomItems(state, manager) }
+                ) { roomItems(state, manager, showsReachNotice) }
                 VerticalDivider()
                 Column(Modifier.weight(1f).fillMaxHeight()) {
                     ChatList(state, Modifier.weight(1f))
@@ -58,7 +59,7 @@ internal fun PartyRoom(state: WatchPartyState.InRoom, manager: WatchPartyManager
         } else {
             Column {
                 ChatList(state, Modifier.weight(1f), firstToSee = state.firstToSee()) {
-                    roomItems(state, manager)
+                    roomItems(state, manager, showsReachNotice)
                 }
                 ChatInput(state, manager, draft = draft)
             }
@@ -70,7 +71,11 @@ internal fun PartyRoom(state: WatchPartyState.InRoom, manager: WatchPartyManager
     }
 }
 
-private fun LazyListScope.roomItems(state: WatchPartyState.InRoom, manager: WatchPartyManager) {
+private fun LazyListScope.roomItems(
+    state: WatchPartyState.InRoom,
+    manager: WatchPartyManager,
+    showsReachNotice: Boolean,
+) {
     items(state.requests, key = { it.key() }) { request ->
         RequestCard(request, manager, Modifier.fillMaxWidth().animateItem())
     }
@@ -79,9 +84,10 @@ private fun LazyListScope.roomItems(state: WatchPartyState.InRoom, manager: Watc
             RoomPoll(poll, state, manager)
         }
     }
+    if (showsReachNotice) item(key = "reach") { ReachNotice(state, manager, Modifier.animateItem()) }
     val invitation = state.invitation
     if (state.isHost && invitation != null && state.others.isEmpty()) {
-        item(key = "invite") {
+        item(key = INVITE) {
             InviteCard(
                 state = state,
                 invitation = invitation,
@@ -94,9 +100,11 @@ private fun LazyListScope.roomItems(state: WatchPartyState.InRoom, manager: Watc
     item(key = "people") { RoomPeople(state, manager) }
 }
 
-/** What someone is waiting for the user to answer, if anything. */
+/** What someone is waiting for the user to answer, or how to invite people while there is nobody else. */
 private fun WatchPartyState.InRoom.firstToSee(): String? =
-    requests.firstOrNull()?.key() ?: room.poll?.takeUnless(Poll::isClosed)?.id
+    requests.firstOrNull()?.key()
+        ?: room.poll?.takeUnless(Poll::isClosed)?.id
+        ?: INVITE.takeIf { isHost && invitation != null && others.isEmpty() }
 
 /** It goes before everything else, where it would be out of sight, as the list stays at what it was showing. */
 @Composable
@@ -146,3 +154,4 @@ internal fun ChatList(
 }
 
 private val TWO_PANES_WIDTH = 720.dp
+private const val INVITE = "invite"

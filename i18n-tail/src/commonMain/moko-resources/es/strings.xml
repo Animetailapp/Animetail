@@ -1663,4 +1663,14 @@
   <string name="sync_download_failed">No se pudieron descargar los datos de sincronización: %1$s</string>
   <string name="sync_upload_failed">No se pudieron subir los datos de sincronización: %1$s</string>
   <string name="sync_missing_etag">La respuesta del servidor no incluye ETag</string>
+  <string name="watch_party_notice_network">Solo puede entrar tu red Wi-Fi</string>
+  <string name="watch_party_notice_unlisted">Solo entra quien tenga tu invitación</string>
+  <string name="watch_party_notice_open">Ver cómo abrirla a más personas</string>
+  <string name="watch_party_notice_online">Otras redes</string>
+  <string name="watch_party_notice_online_summary">Para amigos que no están en tu casa: entran desde cualquier red con tu enlace o QR</string>
+  <string name="watch_party_notice_listed_needs">Para conocer gente: cualquiera encuentra la sala en la lista. Primero activa otras redes</string>
+  <string name="watch_party_notice_approval">Tú sigues decidiendo quién entra: cada persona espera a que la aceptes.</string>
+  <string name="watch_party_notice_settings">Puedes cambiarlo cuando quieras en los ajustes de la sala.</string>
+  <string name="watch_party_show_reach_notice">Avisarme quién puede entrar a mi sala</string>
+  <string name="watch_party_show_reach_notice_summary">Un aviso dentro de la sala mientras no esté abierta a otras redes o visible para todos</string>
 </resources>

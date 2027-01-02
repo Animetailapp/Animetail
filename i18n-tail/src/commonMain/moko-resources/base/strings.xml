@@ -1850,4 +1850,14 @@
     <string name="sync_download_failed">Couldn\'t download the sync data: %1$s</string>
     <string name="sync_upload_failed">Couldn\'t upload the sync data: %1$s</string>
     <string name="sync_missing_etag">The server response has no ETag</string>
+    <string name="watch_party_notice_network">Only your Wi-Fi network can enter</string>
+    <string name="watch_party_notice_unlisted">Only those with your invitation can enter</string>
+    <string name="watch_party_notice_open">See how to open it to more people</string>
+    <string name="watch_party_notice_online">Other networks</string>
+    <string name="watch_party_notice_online_summary">For friends who aren\'t at home with you: they enter from any network with your link or QR</string>
+    <string name="watch_party_notice_listed_needs">To meet new people: anyone finds the room in the list. Turn on other networks first</string>
+    <string name="watch_party_notice_approval">You still decide who enters: each person waits until you accept them.</string>
+    <string name="watch_party_notice_settings">You can change this at any time in the room settings.</string>
+    <string name="watch_party_show_reach_notice">Tell me who can enter my room</string>
+    <string name="watch_party_show_reach_notice_summary">A notice inside the room while it isn\'t open to other networks or visible to everyone</string>
 </resources>
