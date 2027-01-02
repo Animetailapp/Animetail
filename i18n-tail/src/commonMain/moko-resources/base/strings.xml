@@ -581,6 +581,15 @@
     <string name="download_no_video_file">The download didn\'t produce a video file</string>
     <string name="download_video_unreadable">Couldn\'t open the video</string>
     <string name="download_video_unresolved">Couldn\'t get the video link</string>
+    <string name="download_host_busy">%s is getting too many requests. Try again in a few minutes</string>
+    <string name="debrid_downloading">The debrid service is still downloading this video. Try again in a few minutes</string>
+    <string name="debrid_access_denied">The debrid service refused the account. Check that the API key in the extension settings is right and the subscription is active</string>
+    <string name="debrid_access_blocked">The debrid service blocked the access to the account</string>
+    <string name="debrid_limit_exceeded">The debrid account reached its limit. Try again later</string>
+    <string name="debrid_infringing">The debrid service removed this video for copyright</string>
+    <string name="debrid_too_big">This torrent is too big for the debrid service</string>
+    <string name="debrid_unavailable">The debrid service is getting too many requests. Try again later</string>
+    <string name="debrid_failed">The debrid service couldn\'t open this video</string>
     <string name="action_retry_with_other_video">Retry with another video</string>
     <string name="download_no_other_videos">No other videos are left for this episode</string>
     <string name="label_recent_download_issues">Recent download issues</string>

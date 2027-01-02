@@ -56,6 +56,23 @@ class VideoCacheProxyTest {
     }
 
     @Test
+    fun `a debrid notice is played without caching it as the video`() {
+        val store = VideoCacheStore(dir, { Long.MAX_VALUE }, blockSize = 10)
+        val notice = "https://torrentio.example/videos/downloading_v3.mp4".toHttpUrl()
+        val client = upstreamServing(newContent).newBuilder().apply {
+            interceptors().add(0) { chain -> chain.proceed(chain.request().newBuilder().url(notice).build()) }
+        }.build()
+        val videoProxy = VideoCacheProxy(client, store)
+
+        val proxyUrl = videoProxy.proxyUrl("https://torrentio.example/resolve/realdebrid/key/hash/0/a.mkv", CACHE_KEY)!!
+        val request = Request.Builder().url(proxyUrl).header("Range", "bytes=0-").build()
+        val played = OkHttpClient().newCall(request).execute().use { it.body.bytes() }
+
+        assertArrayEquals(newContent, played)
+        assertEquals(null, store.resource(CACHE_KEY).readInfo())
+    }
+
+    @Test
     fun `dropping a cast video deletes its playlist and the segments it lists`() {
         val store = VideoCacheStore(dir, { Long.MAX_VALUE }, blockSize = 10)
         val playlistUrl = "https://cdn.example/index.m3u8"

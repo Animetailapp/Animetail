@@ -27,6 +27,7 @@ import eu.kanade.tachiyomi.animesource.model.Hoster
 import eu.kanade.tachiyomi.animesource.model.Track
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
+import eu.kanade.tachiyomi.data.debrid.DebridNotice
 import eu.kanade.tachiyomi.data.download.anime.model.AnimeDownload
 import eu.kanade.tachiyomi.data.library.anime.AnimeLibraryUpdateNotifier
 import eu.kanade.tachiyomi.data.notification.NotificationHandler
@@ -74,6 +75,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import logcat.LogPriority
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.storage.extension
 import tachiyomi.core.common.util.lang.launchIO
@@ -91,6 +93,7 @@ import tachiyomi.i18n.tail.TLMR
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.math.roundToLong
@@ -574,6 +577,15 @@ class AnimeDownloader(
         download.video = queuedVideo
         var canSwitchVideo = queuedVideo == null
         val failedVideos = mutableSetOf<Pair<String, String>>()
+        // Each video a debrid service doesn't have yet adds a torrent to the user's account when it is
+        // opened, so after the first one only the videos it already has are tried
+        var debridIsDownloading = false
+        // Already waited for: their other videos would be refused too, and keep them busy
+        val busyHosts = mutableSetOf<String>()
+        fun learnFrom(error: Throwable?) {
+            if (error?.debridNotice == DebridNotice.DOWNLOADING) debridIsDownloading = true
+            (error as? StreamRelayException)?.busyHost?.let(busyHosts::add)
+        }
         val chosenVideoLabel = queuedVideo?.let { download.videoLabel ?: it.videoTitle }
         download.downloadingVideoLabel = chosenVideoLabel
         fun failedLabels(): List<String> {
@@ -583,7 +595,9 @@ class AnimeDownloader(
         val skipVideo: (Hoster, Video) -> Boolean = { hoster, video ->
             (hoster.hosterName to video.videoTitle) in failedVideos ||
                 (queuedVideo != null && isSameVideo(download, queuedVideo, hoster, video)) ||
-                videoLabel(hoster.hosterName, video.videoTitle) in download.earlierFailedVideos
+                videoLabel(hoster.hosterName, video.videoTitle) in download.earlierFailedVideos ||
+                (debridIsDownloading && DebridNotice.needsDownload(video.videoTitle)) ||
+                video.videoUrl.toHttpUrlOrNull()?.host in busyHosts
         }
 
         try {
@@ -632,9 +646,10 @@ class AnimeDownloader(
             var error = withIOContext {
                 getOrDownloadVideoFile(download, tmpDir, retryVideoFailures = !canSwitchVideo)
             }
+            learnFrom(error)
             // Like afterVideoFailure: another server doesn't fix a local failure such as a full disk
             if (!canSwitchVideo && !isDownloadSuccessful(download, tmpDir) &&
-                error?.isVideoFailure() != false && preferences.tryOtherServers.get() && pickNextVideo()
+                error?.anotherVideoMayHelp() != false && preferences.tryOtherServers.get() && pickNextVideo()
             ) {
                 canSwitchVideo = true
                 issueLog.add(
@@ -673,6 +688,7 @@ class AnimeDownloader(
                     continue
                 }
                 failedVideos += failedVideo
+                learnFrom(error)
                 val switched = when (afterVideoFailure(error, lastVideoRetried) { pickNextVideo() }) {
                     AfterVideoFailure.GIVE_UP -> break
 
@@ -797,6 +813,10 @@ class AnimeDownloader(
 
     /** Why a video failed with [error], or without one when it left no video file. */
     private fun videoFailureReason(error: Throwable?): String {
+        error?.debridNotice?.let { return context.stringResource(it.message) }
+        (error as? StreamRelayException)?.busyHost?.let {
+            return context.stringResource(TLMR.strings.download_host_busy, it)
+        }
         return error?.failureReason() ?: context.stringResource(TLMR.strings.download_no_video_file)
     }
 
@@ -1004,7 +1024,7 @@ class AnimeDownloader(
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             video.status = Video.State.ERROR
-            notifier.onError(e.message, download.episode.name, download.anime.title, download.anime.id)
+            notifier.onError(videoFailureReason(e), download.episode.name, download.anime.title, download.anime.id)
             return e
         } finally {
             // Also when the download is cancelled, or the progress loop would keep notifying for it
@@ -1048,7 +1068,8 @@ class AnimeDownloader(
         }
             // Retry 3 times, waiting 2, 4 and 8 seconds between attempts.
             .retryWhen { cause, attempt ->
-                if (attempt < 3 && (retryVideoFailures || !cause.isVideoFailure())) {
+                val isRetried = if (cause.isVideoFailure()) retryVideoFailures && cause.retryMayHelp() else true
+                if (attempt < 3 && isRetried) {
                     delay((2L shl attempt.toInt()) * 1000)
                     true
                 } else {
@@ -1172,10 +1193,12 @@ class AnimeDownloader(
 
         var duration = 0L
 
+        // Stopped (paused, removed, the relay gave up), FFmpeg logs that as errors of the video
+        val stopped = AtomicBoolean()
         val logCallback = LogCallback { log ->
-            if (log.level <= Level.AV_LOG_WARNING) {
+            if (log.level <= Level.AV_LOG_WARNING && !stopped.get()) {
                 log.message?.let {
-                    logcat(LogPriority.ERROR) { it }
+                    logcat(if (log.level <= Level.AV_LOG_ERROR) LogPriority.ERROR else LogPriority.WARN) { it }
                 }
             }
         }
@@ -1253,8 +1276,12 @@ class AnimeDownloader(
                 )
                 // FFmpeg skips a segment the relay gave up on and keeps going, so stop it instead of
                 // downloading the rest of an episode that will be thrown away.
-                relay.onFailure = { session.cancel() }
+                relay.onFailure = {
+                    stopped.set(true)
+                    session.cancel()
+                }
                 continuation.invokeOnCancellation {
+                    stopped.set(true)
                     session.cancel()
                     localTmpFile?.delete()
                 }

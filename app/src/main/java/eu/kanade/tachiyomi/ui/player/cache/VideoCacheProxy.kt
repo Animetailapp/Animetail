@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.ui.player.cache
 
 import android.content.Context
 import eu.kanade.tachiyomi.animesource.model.Track
+import eu.kanade.tachiyomi.data.debrid.debridNotice
 import eu.kanade.tachiyomi.network.interceptor.UserAgentInterceptor
 import eu.kanade.tachiyomi.ui.player.VideoDiskCache
 import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
@@ -369,6 +370,12 @@ class VideoCacheProxy(
                 return newFixedLengthResponse(status(upstream.code), MIME_PLAINTEXT, "")
             }
 
+            if (upstream.debridNotice() != null) {
+                // Played but not cached, or it would still play once the service has the video
+                upstream.close()
+                return passThrough(url, forwardedHeaders, range?.header, cacheKey = null)
+            }
+
             val contentType = upstream.header("Content-Type")
             val finalUrl = upstream.request.url
             if (blockStart == 0L && isPlaylist(upstream, contentType, finalUrl)) {
@@ -620,6 +627,10 @@ class VideoCacheProxy(
     ) {
         ownerOf(url)?.let(resource::setOwner)
         val response = calls.newCall(upstreamRequest(url, headers, 0)).execute()
+        if (response.debridNotice() != null) {
+            response.close()
+            return
+        }
         val length = when (response.code) {
             PARTIAL_CONTENT -> ByteRange.totalLength(response.header("Content-Range"))
             OK -> response.body.contentLength().takeIf { it >= 0 }
@@ -1185,6 +1196,7 @@ class VideoCacheProxy(
                     }
                 }
                 .addInterceptor(UserAgentInterceptor(graph.networkHelper::defaultUserAgentProvider))
+                .addInterceptor(RememberedRedirects())
                 .build()
             return VideoCacheProxy(
                 client = client,

@@ -454,6 +454,15 @@
   <string name="download_no_video_file">La descarga no generó ningún archivo de video</string>
   <string name="download_video_unreadable">No se pudo abrir el video</string>
   <string name="download_video_unresolved">No se pudo obtener el enlace del video</string>
+  <string name="download_host_busy">%s está recibiendo demasiadas solicitudes. Inténtalo de nuevo en unos minutos</string>
+  <string name="debrid_downloading">El servicio debrid todavía está descargando este video. Inténtalo de nuevo en unos minutos</string>
+  <string name="debrid_access_denied">El servicio debrid rechazó la cuenta. Revisa que la clave API en los ajustes de la extensión sea correcta y que la suscripción esté activa</string>
+  <string name="debrid_access_blocked">El servicio debrid bloqueó el acceso a la cuenta</string>
+  <string name="debrid_limit_exceeded">La cuenta debrid llegó a su límite. Inténtalo más tarde</string>
+  <string name="debrid_infringing">El servicio debrid eliminó este video por derechos de autor</string>
+  <string name="debrid_too_big">Este torrent es demasiado grande para el servicio debrid</string>
+  <string name="debrid_unavailable">El servicio debrid está recibiendo demasiadas solicitudes. Inténtalo más tarde</string>
+  <string name="debrid_failed">El servicio debrid no pudo abrir este video</string>
   <string name="action_retry_with_other_video">Reintentar con otro video</string>
   <string name="download_no_other_videos">No quedan otros videos para este episodio</string>
   <string name="player_video_option_priority">Audio y calidad</string>

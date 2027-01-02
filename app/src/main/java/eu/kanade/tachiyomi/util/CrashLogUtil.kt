@@ -5,6 +5,7 @@ import android.os.Build
 import dev.zacsweers.metro.Inject
 import eu.kanade.domain.base.BasePreferences
 import eu.kanade.tachiyomi.BuildConfig
+import eu.kanade.tachiyomi.data.debrid.DebridKeys
 import eu.kanade.tachiyomi.extension.anime.AnimeExtensionManager
 import eu.kanade.tachiyomi.extension.anime.model.AnimeExtension
 import eu.kanade.tachiyomi.extension.manga.MangaExtensionManager
@@ -37,8 +38,9 @@ class CrashLogUtil(
 ) {
 
     suspend fun dumpLogs(exception: Throwable? = null) = withNonCancellableContext {
+        val unredactedFile = File(context.cacheDir, "animetail_crash_logs_unredacted.txt")
         try {
-            val file = context.createFileInCacheDir("animetail_crash_logs.txt")
+            val file = unredactedFile.apply { delete() }
 
             file.appendText(getDebugInfo() + "\n\n")
             getMangaExtensionsInfo()?.let { file.appendText("$it\n\n") }
@@ -49,10 +51,17 @@ class CrashLogUtil(
             val logPriority = if (networkPreferences.verboseLogging.get()) "V" else "E"
             Runtime.getRuntime().exec("logcat *:$logPriority -d -v year -v zone -f ${file.absolutePath}").waitFor()
 
-            val uri = file.getUriCompat(context)
+            val sharedFile = context.createFileInCacheDir("animetail_crash_logs.txt")
+            sharedFile.bufferedWriter().use { writer ->
+                file.forEachLine { writer.appendLine(DebridKeys.redact(it)) }
+            }
+
+            val uri = sharedFile.getUriCompat(context)
             context.startActivity(uri.toShareIntent(context, "text/plain"))
         } catch (_: Throwable) {
             withUIContext { context.toast(TLMR.strings.crash_logs_unavailable) }
+        } finally {
+            unredactedFile.delete()
         }
     }
 
