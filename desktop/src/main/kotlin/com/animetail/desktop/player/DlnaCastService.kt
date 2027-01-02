@@ -745,14 +745,18 @@ object CastSessionManager {
                 val mappedStatus = when {
                     st.phase == eu.kanade.tachiyomi.ui.player.cast.direct.DirectCastState.Phase.ENDED ->
                         CastPlaybackStatus.DISCONNECTED
+
                     st.isPlaying -> CastPlaybackStatus.PLAYING
+
                     media?.playerState ==
                         eu.kanade.tachiyomi.ui.player.cast.direct.CastV2Protocol.PlayerState.BUFFERING ->
                         CastPlaybackStatus.LOADING
+
                     media != null &&
                         media.playerState ==
                         eu.kanade.tachiyomi.ui.player.cast.direct.CastV2Protocol.PlayerState.PAUSED ->
                         CastPlaybackStatus.PAUSED
+
                     else -> CastPlaybackStatus.NOTHING_LOADED
                 }
                 val pos = st.estimatedPositionSeconds(System.currentTimeMillis())
@@ -1544,24 +1548,42 @@ fun CastPickerAndQueueDialog(
             },
             text = {
                 Column(
-                    modifier = Modifier.width(520.dp).heightIn(max = 500.dp),
+                    modifier = Modifier.width(520.dp).heightIn(max = 540.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     PrimaryTabRow(selectedTabIndex = activeTab) {
                         Tab(
                             selected = activeTab == 0,
                             onClick = { activeTab = 0 },
-                            text = { Text(stringRes("desktop_cast_devices", "Devices")) },
+                            text = {
+                                Text(
+                                    text = stringRes("label_devices", "Dispositivos"),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
                         )
                         Tab(
                             selected = activeTab == 1,
                             onClick = { activeTab = 1 },
-                            text = { Text("${stringRes("desktop_cast_queue", "Queue")} (${castState.queue.size})") },
+                            text = {
+                                Text(
+                                    text = "${stringRes("label_queue", "Cola")} (${castState.queue.size})",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
                         )
                         Tab(
                             selected = activeTab == 2,
                             onClick = { activeTab = 2 },
-                            text = { Text(stringRes("action_cast", "Controls")) },
+                            text = {
+                                Text(
+                                    text = stringRes("label_controls", "Controles"),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
                         )
                     }
 
@@ -1856,15 +1878,12 @@ fun CastPickerAndQueueDialog(
                             }
                         }
                     } else if (activeTab == 2) {
-                        if (connectedDirect != null && castState.connectedDevice == null) {
+                        if (connectedDirect != null || castState.connectedDevice != null) {
                             val media = directState?.media
-                            val dcStatus = when {
-                                directState?.isPlaying == true -> CastPlaybackStatus.PLAYING
-                                media != null -> CastPlaybackStatus.PAUSED
-                                else -> CastPlaybackStatus.NOTHING_LOADED
-                            }
-                            val uiQueue = UiCastQueueSnapshot(
-                                upcoming = castState.queue.mapIndexed { idx, q ->
+                            val curItem = castState.currentItem
+                            val deviceTitle = connectedDirect?.name ?: castState.connectedDevice?.name.orEmpty()
+                            val playedEntries = if (castState.currentIndex > 0) {
+                                castState.queue.take(castState.currentIndex).mapIndexed { idx, q ->
                                     CastQueueEntry(
                                         id = if (q.episodeId > 0L) q.episodeId.toInt() else idx + 1,
                                         queueIndex = idx,
@@ -1872,44 +1891,62 @@ fun CastPickerAndQueueDialog(
                                         series = q.subtitle.takeIf { it.isNotBlank() },
                                         imageUrl = q.coverUrl,
                                     )
-                                },
-                            )
-                            Box(modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
-                                DirectCastScreen(
-                                    state = DirectCastUiState(
-                                        deviceName = connectedDirect!!.name,
-                                        mediaTitle = media?.title ?: castState.currentItem?.title.orEmpty(),
-                                        mediaSubtitle = media?.subtitle ?: castState.currentItem?.subtitle,
-                                        imageUrl = media?.imageUrl ?: castState.currentItem?.coverUrl,
-                                        status = dcStatus,
-                                        positionSeconds = castState.positionSeconds,
-                                        durationSeconds = castState.durationSeconds.takeIf { it > 0.0 }
-                                            ?: (media?.durationSeconds ?: 0.0),
-                                        volume = (directState?.volumeLevel ?: 1.0).toFloat(),
-                                        muted = directState?.muted == true,
-                                        speed = CastSessionManager.directCastController.playbackSpeed.current,
-                                        queue = uiQueue,
-                                    ),
-                                    onSeek = { pos -> CastSessionManager.directCastController.seek(pos) },
-                                    onPrevious = { CastSessionManager.previous() },
-                                    onPlayPause = {
-                                        if (directState?.isPlaying == true) {
-                                            CastSessionManager.directCastController.pause()
-                                        } else {
-                                            CastSessionManager.directCastController.play()
-                                        }
-                                    },
-                                    onNext = { CastSessionManager.next() },
-                                    onVolumeClick = { CastSessionManager.toggleMute() },
-                                    onSelectSpeed = { sp ->
-                                        CastSessionManager.directCastController.choosePlaybackSpeed(sp)
-                                    },
-                                    onDisconnect = { CastSessionManager.directCastController.disconnect() },
-                                    onShowQueue = { activeTab = 1 },
-                                    onMinimize = onDismiss,
-                                    onStopVideo = { CastSessionManager.stopPlayback() },
-                                )
+                                }
+                            } else {
+                                emptyList()
                             }
+                            val upcomingStart = (castState.currentIndex + 1).coerceAtLeast(0)
+                            val upcomingEntries = if (upcomingStart < castState.queue.size) {
+                                castState.queue.drop(upcomingStart).mapIndexed { offset, q ->
+                                    val idx = upcomingStart + offset
+                                    CastQueueEntry(
+                                        id = if (q.episodeId > 0L) q.episodeId.toInt() else idx + 1,
+                                        queueIndex = idx,
+                                        episode = q.title,
+                                        series = q.subtitle.takeIf { it.isNotBlank() },
+                                        imageUrl = q.coverUrl,
+                                    )
+                                }
+                            } else {
+                                emptyList()
+                            }
+                            val uiQueue = UiCastQueueSnapshot(
+                                played = playedEntries,
+                                upcoming = upcomingEntries,
+                            )
+                            DirectCastScreen(
+                                state = DirectCastUiState(
+                                    deviceName = deviceTitle,
+                                    mediaTitle = media?.title ?: curItem?.title.orEmpty(),
+                                    mediaSubtitle = media?.subtitle ?: curItem?.subtitle,
+                                    imageUrl = media?.imageUrl ?: curItem?.coverUrl,
+                                    status = castState.status,
+                                    positionSeconds = castState.positionSeconds,
+                                    durationSeconds = castState.durationSeconds.takeIf { it > 0.0 }
+                                        ?: (media?.durationSeconds ?: 0.0),
+                                    volume = castState.volume,
+                                    muted = castState.muted,
+                                    speed = castState.speed,
+                                    queue = uiQueue,
+                                ),
+                                onSeek = { pos -> CastSessionManager.seekTo(pos) },
+                                onSeekBackward = {
+                                    CastSessionManager.seekTo((castState.positionSeconds - 10.0).coerceAtLeast(0.0))
+                                },
+                                onSeekForward = {
+                                    CastSessionManager.seekTo(castState.positionSeconds + 10.0)
+                                },
+                                onPrevious = { CastSessionManager.previous() },
+                                onPlayPause = { CastSessionManager.togglePlayPause() },
+                                onNext = { CastSessionManager.next() },
+                                onVolumeClick = { CastSessionManager.toggleMute() },
+                                onVolumeChange = { vol -> CastSessionManager.setVolume(vol) },
+                                onSelectSpeed = { sp -> CastSessionManager.chooseSpeed(sp) },
+                                onDisconnect = { showDisconnectDialog = true },
+                                onShowQueue = { activeTab = 1 },
+                                onMinimize = onDismiss,
+                                onStopVideo = { CastSessionManager.stopPlayback() },
+                            )
                         } else {
                             Box(modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp)) {
                                 eu.kanade.tachiyomi.ui.player.cast.CastControlsScreen(
@@ -1917,135 +1954,34 @@ fun CastPickerAndQueueDialog(
                                 )
                             }
                         }
-                        if (castState.connectedDevice != null && castState.directCastDevices.isEmpty()) {
-                            eu.kanade.tachiyomi.ui.player.cast.dlna.DlnaCastScreen(
-                                state = eu.kanade.tachiyomi.ui.player.cast.dlna.DlnaPlayback.State(
-                                    renderer = castState.connectedDevice,
-                                    transportState = if (castState.status ==
-                                        CastPlaybackStatus.PLAYING
-                                    ) {
-                                        "PLAYING"
-                                    } else {
-                                        "PAUSED_PLAYBACK"
-                                    },
-                                    positionSeconds = castState.positionSeconds,
-                                    durationSeconds = castState.durationSeconds,
-                                ),
-                                onSeek = { pos -> CastSessionManager.seekTo(pos) },
-                                onPrevious = { CastSessionManager.previous() },
-                                onPlayPause = { CastSessionManager.togglePlayPause() },
-                                onNext = { CastSessionManager.next() },
-                                onDisconnect = { showDisconnectDialog = true },
-                                onShowQueue = { activeTab = 1 },
-                                onMinimize = onDismiss,
-                                onStopVideo = { CastSessionManager.stopPlayback() },
-                            )
-                        }
                     } else {
-                        // Queue & transport controls tab
-                        val current = castState.currentItem
-                        if (current != null && (castState.connectedDevice != null || connectedDirect != null)) {
-                            val dur = castState.durationSeconds.coerceAtLeast(0.0)
-                            Surface(
-                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                shape = RoundedCornerShape(12.dp),
+                        // Queue tab (clean list without duplicated transport controls)
+                        if (castState.queue.isNotEmpty()) {
+                            Row(
                                 modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Column(
-                                    modifier = Modifier.padding(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    Text(
-                                        current.title,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    if (current.subtitle.isNotBlank()) {
-                                        Text(
-                                            current.subtitle,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                    CastSeekBar(
-                                        positionSeconds = castState.positionSeconds,
-                                        durationSeconds = dur,
-                                        enabled = dur > 0.0,
-                                        onSeek = { CastSessionManager.seekTo(it) },
-                                    )
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.Center,
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        IconButton(
-                                            onClick = { CastSessionManager.previous() },
-                                            enabled = castState.currentIndex > 0,
-                                        ) { Icon(Icons.Default.SkipPrevious, contentDescription = null) }
-                                        IconButton(onClick = { CastSessionManager.togglePlayPause() }) {
-                                            Icon(
-                                                if (castState.status == CastPlaybackStatus.PLAYING) {
-                                                    Icons.Default.Pause
-                                                } else {
-                                                    Icons.Default.PlayArrow
-                                                },
-                                                contentDescription = null,
-                                            )
-                                        }
-                                        StopVideoButton(
-                                            enabled = castState.status != CastPlaybackStatus.DISCONNECTED,
-                                            onClick = { CastSessionManager.stopPlayback() },
-                                        )
-                                        IconButton(
-                                            onClick = { CastSessionManager.next() },
-                                            enabled = castState.currentIndex in 0 until castState.queue.lastIndex,
-                                        ) { Icon(Icons.Default.SkipNext, contentDescription = null) }
-                                    }
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        IconButton(onClick = { CastSessionManager.toggleMute() }) {
-                                            Icon(
-                                                if (castState.muted) {
-                                                    Icons.AutoMirrored.Filled.VolumeOff
-                                                } else {
-                                                    Icons.AutoMirrored.Filled.VolumeUp
-                                                },
-                                                contentDescription = null,
-                                            )
-                                        }
-                                        Slider(
-                                            value = castState.volume,
-                                            onValueChange = { CastSessionManager.setVolume(it) },
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                    }
-                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        listOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f).forEach { sp ->
-                                            FilterChip(
-                                                selected = abs(castState.speed - sp) < 0.01f,
-                                                onClick = { CastSessionManager.chooseSpeed(sp) },
-                                                label = { Text("${sp}x", fontSize = 11.sp) },
-                                            )
-                                        }
-                                    }
+                                val countLabel = if (castState.queue.size == 1) "elemento" else "elementos"
+                                Text(
+                                    text = "${castState.queue.size} $countLabel",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                TextButton(onClick = { CastSessionManager.clearQueue() }) {
+                                    Text(stringRes("action_reset", "Vaciar"))
                                 }
                             }
-                        }
-
-                        if (castState.queue.isNotEmpty()) {
                             LazyColumn(
-                                modifier = Modifier.fillMaxWidth().heightIn(max = 180.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 itemsIndexed(castState.queue, key = { _, item -> item.id }) { idx, item ->
                                     val active = idx == castState.currentIndex
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clip(RoundedCornerShape(8.dp))
+                                            .clip(RoundedCornerShape(10.dp))
                                             .background(
                                                 if (active) {
                                                     MaterialTheme.colorScheme.primaryContainer
@@ -2054,9 +1990,22 @@ fun CastPickerAndQueueDialog(
                                                 },
                                             )
                                             .clickable { CastSessionManager.playQueueIndex(idx) }
-                                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                                            .padding(horizontal = 12.dp, vertical = 8.dp),
                                         verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     ) {
+                                        if (active) {
+                                            Icon(
+                                                if (castState.status == CastPlaybackStatus.PLAYING) {
+                                                    Icons.Default.PlayArrow
+                                                } else {
+                                                    Icons.Default.Pause
+                                                },
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                        }
                                         Text(
                                             "${idx + 1}. ${item.title}",
                                             maxLines = 1,
@@ -2102,7 +2051,7 @@ fun CastPickerAndQueueDialog(
                         } else {
                             Spacer(Modifier.height(8.dp))
                             Text(
-                                stringRes("desktop_cast_queue", "Queue is empty"),
+                                stringRes("label_queue_empty", "La cola está vacía"),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
