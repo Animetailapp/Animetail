@@ -8,6 +8,7 @@ import eu.kanade.tachiyomi.data.watchparty.friends.Friend
 import eu.kanade.tachiyomi.data.watchparty.friends.FriendKey
 import eu.kanade.tachiyomi.data.watchparty.room.BlockedPerson
 import eu.kanade.tachiyomi.data.watchparty.room.RoomOptions
+import eu.kanade.tachiyomi.data.watchparty.room.SavedRoomOptionsSerializer
 import kotlinx.serialization.json.Json
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
@@ -83,7 +84,7 @@ class WatchPartyPreferences(
         key = "watch_party_room_options",
         defaultValue = RoomOptions(),
         serializer = { Json.encodeToString(it) },
-        deserializer = { lenientJson.decodeFromString<RoomOptions>(it) },
+        deserializer = { lenientJson.decodeFromString(SavedRoomOptionsSerializer, it) },
     )
 
     /** Whether the room is told the title of what this user watches when it's something else. Never of what is private. */

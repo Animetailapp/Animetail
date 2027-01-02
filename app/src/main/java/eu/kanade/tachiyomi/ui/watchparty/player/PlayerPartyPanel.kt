@@ -92,12 +92,15 @@ import eu.kanade.tachiyomi.ui.watchparty.room.RoomSheets
 import eu.kanade.tachiyomi.ui.watchparty.room.StepText
 import eu.kanade.tachiyomi.ui.watchparty.room.WrongVideo
 import eu.kanade.tachiyomi.ui.watchparty.room.key
+import eu.kanade.tachiyomi.ui.watchparty.settings.reach
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flowOf
+import mihon.app.di.appGraph
 import tachiyomi.i18n.tail.TLMR
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.collectAsState
 
 /** The room while watching: beside the video in landscape, so it isn't covered, and below it in portrait. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -319,6 +322,7 @@ private fun StartInPlayer(state: WatchPartyState, manager: WatchPartyManager, mo
     var isJoining by rememberSaveable { mutableStateOf(false) }
     var invitation by remember { mutableStateOf<RoomInvitation?>(null) }
     val roomName = stringResource(TLMR.strings.watch_party_default_room_name, manager.userName())
+    val options by remember { context.appGraph.watchPartyPreferences.roomOptions() }.collectAsState()
     val noNetwork = stringResource(TLMR.strings.watch_party_no_network)
 
     LazyColumn(
@@ -350,6 +354,7 @@ private fun StartInPlayer(state: WatchPartyState, manager: WatchPartyManager, mo
                 },
                 modifier = Modifier.fillMaxWidth(),
             ) { Text(stringResource(TLMR.strings.watch_party_create_here)) }
+            StepText(stringResource(options.reach), Modifier.padding(vertical = 4.dp))
             OutlinedButton(onClick = { isJoining = true }, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(TLMR.strings.watch_party_join))
             }

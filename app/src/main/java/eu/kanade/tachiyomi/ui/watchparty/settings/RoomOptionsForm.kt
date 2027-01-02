@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.ui.watchparty.settings
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
+import dev.icerock.moko.resources.StringResource
 import eu.kanade.tachiyomi.data.watchparty.room.RoomOptions
 import eu.kanade.tachiyomi.data.watchparty.room.RoomSettings
 import eu.kanade.tachiyomi.ui.watchparty.components.ChoiceRow
@@ -27,7 +28,6 @@ internal fun RoomReach(
         isChecked = options.isDiscoverable,
         onChange = { onChange(options.copy(isDiscoverable = it)) },
     )
-    // Off until the user turns it on, as it shows the address of the device to others.
     SwitchRow(
         title = stringResource(TLMR.strings.watch_party_online),
         summary = stringResource(TLMR.strings.watch_party_online_summary),
@@ -46,6 +46,14 @@ internal fun RoomReach(
         }
     }
 }
+
+/** Who can enter a room opened this way. */
+internal val RoomOptions.reach: StringResource
+    get() = when {
+        invitesOnline && isListed -> TLMR.strings.watch_party_reach_everyone
+        invitesOnline -> TLMR.strings.watch_party_reach_online
+        else -> TLMR.strings.watch_party_reach_network
+    }
 
 /** Who has to wait for the host to let them in. */
 @Composable
