@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.animesource
 
 import eu.kanade.tachiyomi.animesource.model.AnimeFilterList
+import eu.kanade.tachiyomi.animesource.model.AnimeHomeSection
 import eu.kanade.tachiyomi.animesource.model.AnimeRelation
 import eu.kanade.tachiyomi.animesource.model.AnimesPage
 import eu.kanade.tachiyomi.animesource.model.FilterList
@@ -65,6 +66,16 @@ interface AnimeCatalogueSource : AnimeSource {
      * Returns the list of filters for the source.
      */
     override fun getFilterList(): AnimeFilterList = AnimeFilterList()
+
+    /**
+     * Returns the extra rows of the source's home screen, shown after Latest and Browse. Each one is loaded
+     * with [getSearchAnime] (empty query) and its filters.
+     *
+     * The filters of a row must be built from this source's own [getFilterList], keeping its structure:
+     * when a row is opened in Browse the app restores them by serialization against that list, and ignores
+     * the ones that don't match.
+     */
+    fun getHomeSections(): List<AnimeHomeSection> = emptyList()
 
     override val supportsRelatedAnime: Boolean
         get() = false

@@ -8,16 +8,21 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.ui.player.CastManager
 import eu.kanade.tachiyomi.ui.player.PlayerViewModel
+import eu.kanade.tachiyomi.ui.player.cast.CastEpisodeInfo
+import eu.kanade.tachiyomi.ui.player.cast.CastEpisodeInfoReader
 import eu.kanade.tachiyomi.ui.player.cast.components.sheet.CastDeviceStatus
 import eu.kanade.tachiyomi.ui.player.cast.components.sheet.castDeviceType
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
@@ -35,8 +40,10 @@ internal class DlnaPicker(
     val discoveryFailed: Boolean,
     val searchAgain: () -> Unit,
     val send: (DlnaRenderer) -> Unit,
-    /** Cancels a receiver still connecting, or ends the session. */
+    /** Ends the session, cancelling a receiver still connecting. */
     val disconnect: () -> Unit,
+    /** Stops connecting to a receiver, keeping a lost video waiting for one. */
+    val cancelConnecting: () -> Unit,
     /** Whether picking a receiver opens the controls, which show the video loading. */
     val showsControlsOnPick: Boolean,
     /** Whether a cast device is connecting, which keeps the receivers from being picked meanwhile. */
@@ -89,6 +96,15 @@ internal fun rememberDlnaPicker(viewModel: PlayerViewModel?, castManager: CastMa
         }
     }
 
+    // Read ahead because picking a receiver can't wait: the anime the player loaded misses later edits.
+    val currentEpisodeInfo by produceState<CastEpisodeInfo?>(null, viewModel) {
+        viewModel ?: return@produceState
+        val reader = CastEpisodeInfoReader(context)
+        combine(viewModel.currentAnime, viewModel.currentEpisode, ::Pair).collectLatest { (anime, episode) ->
+            value = reader.read(anime, episode?.id, episode?.name.orEmpty(), viewModel.currentSource.value)
+        }
+    }
+
     return DlnaPicker(
         state = state,
         devices = devices,
@@ -99,6 +115,7 @@ internal fun rememberDlnaPicker(viewModel: PlayerViewModel?, castManager: CastMa
         showsControlsOnPick = viewModel != null,
         castConnecting = castState == CastManager.CastState.CONNECTING,
         disconnect = playback::disconnect,
+        cancelConnecting = playback::cancelConnecting,
         send = send@{ renderer ->
             if (castState != CastManager.CastState.DISCONNECTED) castManager.endSession()
             if (viewModel == null) {
@@ -107,10 +124,11 @@ internal fun rememberDlnaPicker(viewModel: PlayerViewModel?, castManager: CastMa
             }
             val anime = viewModel.currentAnime.value
             val episode = viewModel.currentEpisode.value
+            val episodeInfo = currentEpisodeInfo?.takeIf { it.episodeId == episode?.id }
             playback.send(
                 renderer = renderer,
                 item = DlnaQueueItem(
-                    media = DlnaMedia(
+                    media = episodeInfo?.let(DlnaMedia::of) ?: DlnaMedia(
                         title = anime?.title.orEmpty(),
                         subtitle = episode?.name.orEmpty(),
                         imageUrl = anime?.thumbnailUrl,
@@ -182,7 +200,7 @@ internal fun DlnaDevices(
         card(renderer.name, renderer.type(), status, connecting || !(picker.state.busy || picker.castConnecting)) {
             if (connecting) {
                 picked = null
-                picker.disconnect()
+                picker.cancelConnecting()
                 return@card
             }
             // Elsewhere the screen sending the episode closes the sheet once the TV plays it.

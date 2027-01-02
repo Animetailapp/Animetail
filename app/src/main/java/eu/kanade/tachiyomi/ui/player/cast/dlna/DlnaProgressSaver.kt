@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.ui.player.cast.dlna
 import android.content.Context
 import android.os.SystemClock
 import eu.kanade.tachiyomi.ui.player.cast.CastWatchedEpisode
+import eu.kanade.tachiyomi.ui.player.cast.EpisodeProgressWrites
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -34,6 +35,7 @@ internal class DlnaProgressSaver(private val context: Context) {
     private fun save(item: DlnaQueueItem, positionSeconds: Double, durationSeconds: Double, finished: Boolean) {
         val episodeId = item.episodeId ?: return
         if (durationSeconds <= 0) return
+        val revision = EpisodeProgressWrites.shared.revision(episodeId)
         scope.launch {
             try {
                 CastWatchedEpisode(context).save(
@@ -41,6 +43,7 @@ internal class DlnaProgressSaver(private val context: Context) {
                     sourceId = item.sourceId,
                     progressMs = (positionSeconds * MS_PER_SECOND).toLong(),
                     durationMs = (durationSeconds * MS_PER_SECOND).toLong(),
+                    revision = revision,
                     finished = finished,
                 )
             } catch (e: Exception) {

@@ -2,8 +2,16 @@ package eu.kanade.tachiyomi.ui.player.loader
 
 import eu.kanade.tachiyomi.animesource.model.Hoster
 import eu.kanade.tachiyomi.animesource.model.Video
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
@@ -25,6 +33,26 @@ class HosterCacheTest {
     private val voe = Hoster(hosterUrl = "https://voe.sx/e/1", hosterName = "SUB Voe")
     private val byse = Hoster(hosterUrl = "https://byse.example/e/1", hosterName = "SUB Byse")
     private val videos = listOf(Video(videoUrl = "https://cdn.example/master.m3u8", videoTitle = "720p"))
+
+    @Test
+    fun `server catalog identifies sources and variants without exposing private entries`() {
+        val catalogCache = HosterCache(maxEpisodes = 3)
+        val placeholder = Hoster(
+            hosterUrl = "",
+            hosterName = Hoster.NO_HOSTER_LIST,
+            videoList = listOf(Video(videoUrl = "https://cdn.example/video", videoTitle = "HD-1: 720p")),
+        )
+        catalogCache.putHosters(SOURCE, "/public", listOf(voe))
+        catalogCache.putVideos(SOURCE, voe, videos)
+        catalogCache.putHosters(SOURCE + 1, "/public", listOf(placeholder))
+        catalogCache.putHosters(SOURCE + 2, "/private", listOf(byse), persist = false)
+        catalogCache.putVideos(SOURCE + 2, byse, videos, persist = false)
+
+        assertEquals(
+            mapOf(SOURCE to mapOf("SUB Voe" to listOf("720p")), SOURCE + 1 to mapOf("HD-1" to listOf("HD-1: 720p"))),
+            catalogCache.serverCatalog(),
+        )
+    }
 
     @Test
     fun `entries expire after the ttl`() {
@@ -120,6 +148,31 @@ class HosterCacheTest {
     }
 
     @Test
+    fun `a request started before a reload cannot bring the old links back`() {
+        cache.putHosters(SOURCE, "/ep/1", listOf(voe))
+        val beforeReload = cache.invalidations
+
+        cache.invalidateEpisode(SOURCE, "/ep/1")
+        cache.putHosters(SOURCE, "/ep/1", listOf(voe), fetchedSince = beforeReload)
+        cache.putVideos(SOURCE, voe, videos, fetchedSince = beforeReload)
+
+        assertNull(cache.getHosters(SOURCE, "/ep/1"))
+        assertNull(cache.getVideos(SOURCE, voe))
+    }
+
+    @Test
+    fun `a late request does not replace the links of the reload`() {
+        val beforeReload = cache.invalidations
+        cache.invalidateEpisode(SOURCE, "/ep/1")
+        val afterReload = cache.invalidations
+
+        cache.putHosters(SOURCE, "/ep/1", listOf(byse), fetchedSince = afterReload)
+        cache.putHosters(SOURCE, "/ep/1", listOf(voe), fetchedSince = beforeReload)
+
+        assertEquals(listOf(byse), cache.getHosters(SOURCE, "/ep/1"))
+    }
+
+    @Test
     fun `least recently used episodes are evicted first`() {
         cache.putHosters(SOURCE, "/ep/1", listOf(voe))
         cache.putHosters(SOURCE, "/ep/2", listOf(voe))
@@ -173,6 +226,44 @@ class HosterCacheTest {
 
         assertNull(restarted.getVideos(SOURCE, voe))
     }
+
+    @Test
+    fun `a load that ignores its cancellation cannot leave stale links after a reload`() = runTest {
+        val response = CompletableDeferred<Unit>()
+        val load = launchRequest(response)
+
+        val reload = launch { cache.invalidateEpisodeAfter(load, SOURCE, "/ep/1") }
+        runCurrent()
+        response.complete(Unit)
+        reload.join()
+
+        assertNull(cache.getHosters(SOURCE, "/ep/1"))
+        assertNull(cache.getVideos(SOURCE, voe))
+    }
+
+    @Test
+    fun `reloading twice still waits for the first load`() = runTest {
+        val response = CompletableDeferred<Unit>()
+        val load = launchRequest(response)
+
+        val firstReload = launch { cache.invalidateEpisodeAfter(load, SOURCE, "/ep/1") }
+        runCurrent()
+        val secondReload = launch { cache.invalidateEpisodeAfter(firstReload, SOURCE, "/ep/1") }
+        runCurrent()
+        assertTrue(secondReload.isActive)
+        response.complete(Unit)
+        secondReload.join()
+
+        assertNull(cache.getHosters(SOURCE, "/ep/1"))
+    }
+
+    private fun TestScope.launchRequest(response: CompletableDeferred<Unit>) = launch {
+        withContext(NonCancellable) {
+            response.await()
+            cache.putHosters(SOURCE, "/ep/1", listOf(voe))
+            cache.putVideos(SOURCE, voe, videos)
+        }
+    }.also { runCurrent() }
 
     private companion object {
         const val SOURCE = 42L

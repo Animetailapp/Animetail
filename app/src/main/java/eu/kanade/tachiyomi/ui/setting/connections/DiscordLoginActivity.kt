@@ -33,6 +33,8 @@ class DiscordLoginActivity : BaseActivity() {
     }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
+    private val pendingLogin = PendingDiscordLogin()
+
     companion object {
         private const val TAG = "DiscordLogin"
     }
@@ -48,7 +50,7 @@ class DiscordLoginActivity : BaseActivity() {
         Log.i(TAG, "Starting Discord OAuth PKCE authorization flow")
 
         // Start the OAuth PKCE flow through the Discord app
-        DiscordRpcManager.authorize { success ->
+        DiscordRpcManager.authorize(onAnswer = pendingLogin::onAnswer) { success ->
             if (success) {
                 Log.i(TAG, "Authorization successful, fetching user info")
                 scope.launch {
@@ -72,10 +74,20 @@ class DiscordLoginActivity : BaseActivity() {
                         handleLoginError("Authorization succeeded but no token received")
                     }
                 }
-            } else {
+            } else if (!isFinishing) {
+                // An abandoned login is only reported as cancelled when the next one starts
                 Log.e(TAG, "Authorization failed or was cancelled")
                 handleLoginError("Discord authorization failed or was cancelled")
             }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // This screen has no content of its own, so coming back to it without an answer would leave it blank
+        if (pendingLogin.onScreenShown()) {
+            setResult(RESULT_CANCELED)
+            finish()
         }
     }
 

@@ -28,11 +28,12 @@ android {
     defaultConfig {
         applicationId = "com.dark.animetailv2"
 
-        versionCode = 146
+        versionCode = 148
         versionName = "0.21.2.0"
 
         buildConfigField("boolean", "UPDATER_ENABLED", "${Config.enableUpdater}")
         buildConfigField("Long", "DISCORD_APP_ID", "1173423931865170070L")
+        buildConfigField("String", "WATCH_PARTY_KEY", "\"${System.getenv("WATCH_PARTY_KEY").orEmpty()}\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -201,8 +202,10 @@ kotlin {
 }
 
 dependencies {
-    implementation(projects.i18n)
+    // Both modules have some strings with the same name and Android keeps those of the first one:
+    // the texts in i18nAniyomi also cover anime
     implementation(projects.i18nAniyomi)
+    implementation(projects.i18n)
     // TAIL
     implementation(projects.i18nTail)
     // TAIL
@@ -342,6 +345,7 @@ dependencies {
     implementation(libs.leakCanary.plumber)
 
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.okhttp.mockwebserver)
     testRuntimeOnly(libs.junit.platform.launcher)
 
     // mpv-android
@@ -355,14 +359,17 @@ dependencies {
     implementation(aniyomilibs.seeker)
     // true type parser
     implementation(aniyomilibs.truetypeparser)
-    // torrserver
-    implementation(libs.torrentserver)
     // Cast
     implementation(libs.bundles.cast)
+    implementation(libs.zxing.embedded)
+    // Watch party between different networks
+    implementation(libs.webrtc)
     // nanohttpd server
     implementation(libs.nanohttpd)
     // Discord Partner SDK
     implementation(files("libs/discord_partner_sdk.aar"))
+    // The SDK opens the login in a browser tab when the Discord app isn't installed
+    implementation(libs.androidx.browser)
 
     // GraphQL generation
     implementation(libs.apollo)

@@ -5,6 +5,8 @@ import eu.kanade.domain.items.episode.interactor.SetSeenStatus
 import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadCache
 import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadManager
 import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadProvider
+import eu.kanade.tachiyomi.data.download.anime.KeptOriginalVideo
+import eu.kanade.tachiyomi.data.download.anime.KeptVideo
 import eu.kanade.tachiyomi.ui.download.library.domain.inPlaybackOrder
 import eu.kanade.tachiyomi.ui.download.library.domain.visibleDownload
 import eu.kanade.tachiyomi.ui.download.library.domain.visibleDownloads
@@ -15,12 +17,14 @@ import eu.kanade.tachiyomi.ui.download.library.model.DownloadedTitleDetails
 import eu.kanade.tachiyomi.ui.player.cast.DownloadedCastEpisode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onStart
 import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
@@ -46,6 +50,9 @@ internal class DownloadedAnime(
 
     private val secretIds = db.secretAnimeIds()
 
+    /** Files changed inside episode directories, which the download cache doesn't track. */
+    private val episodeFileChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
     override val indexing: StateFlow<Boolean> = cache.isInitializing
 
     override fun titles(): Flow<List<IndexedTitle>> = visibleDownloads(
@@ -67,7 +74,7 @@ internal class DownloadedAnime(
     override fun details(id: Long): Flow<DownloadedTitleDetails?> {
         val visibleTitle = visibleDownload(
             title = db.subscribeToOneOrNull { animesQueries.getAnimeById(id, ::mapAnime) }.distinctUntilChanged(),
-            changes = cache.changes.onStart { cache.awaitIndex() },
+            changes = merge(cache.changes, episodeFileChanges).onStart { cache.awaitIndex() },
             secretIds = secretIds,
             id = Anime::id,
             parentId = Anime::parentId,
@@ -174,6 +181,22 @@ internal class DownloadedAnime(
             val items = episodes.getEpisodeByAnimeId(titleId).filter { it.id in ids }
             downloads.deleteEpisodes(items, title, sources.getOrStub(title.source))
         }
+    }
+
+    /**
+     * Leaves each of [ids] with only the [keep] video, for converted episodes whose original was kept.
+     * Returns false when a file couldn't be changed.
+     */
+    suspend fun keepVideos(titleId: Long, ids: Set<Long>, keep: KeptVideo): Boolean {
+        val title = getAnime.await(titleId) ?: return false
+        val (_, dirs) = provider.findEpisodeDirs(
+            episodes.getEpisodeByAnimeId(titleId).filter { it.id in ids },
+            title,
+            sources.getOrStub(title.source),
+        )
+        val kept = dirs.map { KeptOriginalVideo.keepOnly(it, keep) }.all { it }
+        episodeFileChanges.tryEmit(Unit)
+        return kept
     }
 
     override fun refresh() {

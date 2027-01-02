@@ -101,7 +101,7 @@ fun SManga.toDomainManga(sourceId: Long): Manga {
 }
 
 fun Manga.hasCustomCover(coverCache: MangaCoverCache): Boolean {
-    return coverCache.getCustomCoverFile(id).exists()
+    return coverCache.hasCustomCover(id)
 }
 
 /**

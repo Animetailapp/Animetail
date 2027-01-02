@@ -21,6 +21,8 @@ import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.ui.player.CastManager
 import eu.kanade.tachiyomi.ui.player.cast.components.ExpandedControllerScreen
 import mihon.app.di.appGraph
+import tachiyomi.i18n.tail.TLMR
+import tachiyomi.presentation.core.i18n.stringResource
 
 class ExpandedControlsActivity : ComponentActivity() {
     private val preferences by lazy { applicationContext.appGraph.preferenceStore }
@@ -60,7 +62,7 @@ class ExpandedControlsActivity : ComponentActivity() {
                             IconButton(onClick = { minimizePlayer() }) {
                                 Icon(
                                     imageVector = Icons.Default.KeyboardArrowDown,
-                                    contentDescription = "Minimize",
+                                    contentDescription = stringResource(TLMR.strings.cast_minimize),
                                     tint = MaterialTheme.colorScheme.onSurface,
                                 )
                             }

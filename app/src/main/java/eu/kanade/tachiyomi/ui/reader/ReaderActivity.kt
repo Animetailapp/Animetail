@@ -96,7 +96,6 @@ import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.ui.base.activity.BaseActivity
 import eu.kanade.tachiyomi.ui.main.MainActivity
-import eu.kanade.tachiyomi.ui.reader.ReaderViewModel.SetAsCoverResult.AddToLibraryFirst
 import eu.kanade.tachiyomi.ui.reader.ReaderViewModel.SetAsCoverResult.Error
 import eu.kanade.tachiyomi.ui.reader.ReaderViewModel.SetAsCoverResult.Success
 import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
@@ -1224,7 +1223,6 @@ class ReaderActivity : BaseActivity() {
         toast(
             when (result) {
                 Success -> MR.strings.cover_updated
-                AddToLibraryFirst -> MR.strings.notification_first_add_to_library
                 Error -> MR.strings.notification_cover_update_failed
             },
         )
@@ -1241,7 +1239,7 @@ class ReaderActivity : BaseActivity() {
     }
 
     private fun applyGeneralSettings(old: GeneralSettings?, new: GeneralSettings) {
-        if (old?.fullscreen != new.fullscreen || old?.drawUnderCutout != new.drawUnderCutout) {
+        if (old?.fullscreen != new.fullscreen || old.drawUnderCutout != new.drawUnderCutout) {
             WindowCompat.setDecorFitsSystemWindows(window, false)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 window.attributes = window.attributes.apply {
@@ -1258,7 +1256,9 @@ class ReaderActivity : BaseActivity() {
     // AM (DISCORD) -->
     private fun updateDiscordRPC(exitingReader: Boolean) {
         if (connectionsPreferences.enableDiscordRPC().get()) {
-            viewModel.viewModelScope.launchIO {
+            // The view model's scope is already cancelled when the reader closes
+            val scope = if (exitingReader) graph.coroutineScope else viewModel.viewModelScope
+            scope.launchIO {
                 if (!exitingReader) {
                     DiscordRPCService.setReaderActivity(
                         context = this@ReaderActivity,
@@ -1280,7 +1280,7 @@ class ReaderActivity : BaseActivity() {
                     )
                 } else {
                     val lastUsedScreen = DiscordRPCService.lastUsedScreen
-                    DiscordRPCService.setMangaScreen(this@ReaderActivity, lastUsedScreen)
+                    DiscordRPCService.setMangaScreen(applicationContext, lastUsedScreen)
                 }
             }
         }

@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.ui.download.anime
 
 import eu.kanade.tachiyomi.data.download.anime.model.AnimeDownload
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.MethodSource
 import java.util.Locale
@@ -103,12 +104,46 @@ class AnimeDownloadProgressTest {
         val state = AnimeDownloadItemState.of(
             status = case.status,
             failure = case.failure,
+            paused = false,
             active = case.active,
             estimate = null,
             downloaderRunning = case.downloaderRunning,
             nowMs = 0,
         )
         assertEquals(case.expected, state, case.description)
+    }
+
+    @Test
+    fun `a downloaded episode being converted shows the conversion`() {
+        val state = AnimeDownloadItemState.of(
+            status = AnimeDownload.State.DOWNLOADING,
+            failure = null,
+            paused = false,
+            active = true,
+            estimate = null,
+            conversion = 0.4f,
+            downloaderRunning = true,
+            nowMs = 0,
+        )
+        assertEquals(AnimeDownloadItemState.Converting(0.4f), state)
+        assertEquals(1, AnimeDownloadQueueSummary.of(listOf(state), downloaderRunning = true).active)
+    }
+
+    @Test
+    fun `a download paused alone shows as paused while the others go on`() {
+        // Still in the DOWNLOADING state until its job is cancelled
+        listOf(AnimeDownload.State.QUEUE, AnimeDownload.State.DOWNLOADING).forEach { status ->
+            val state = AnimeDownloadItemState.of(
+                status = status,
+                failure = null,
+                paused = true,
+                active = true,
+                estimate = null,
+                downloaderRunning = true,
+                nowMs = 0,
+            )
+            assertEquals(AnimeDownloadItemState.PausedAlone, state)
+        }
     }
 
     companion object {

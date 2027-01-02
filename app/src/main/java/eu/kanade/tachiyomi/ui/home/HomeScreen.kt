@@ -73,10 +73,13 @@ import eu.kanade.tachiyomi.ui.player.CastManager
 import eu.kanade.tachiyomi.ui.player.cast.CastBackend
 import eu.kanade.tachiyomi.ui.player.cast.CastControls
 import eu.kanade.tachiyomi.ui.player.cast.CastMiniController
+import eu.kanade.tachiyomi.ui.player.cast.LostCastMiniPlayer
 import eu.kanade.tachiyomi.ui.player.cast.components.ConnectedCast
 import eu.kanade.tachiyomi.ui.player.cast.components.rememberConnectedCast
 import eu.kanade.tachiyomi.ui.player.cast.dlna.DlnaMiniController
+import eu.kanade.tachiyomi.ui.player.cast.rememberLostCast
 import eu.kanade.tachiyomi.ui.updates.UpdatesTab
+import eu.kanade.tachiyomi.ui.watchparty.components.PartyMiniBar
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.serialization.Serializable
@@ -87,6 +90,7 @@ import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.MangaRoute
 import mihon.core.navigation.Navigator
 import mihon.core.navigation.NavigatorDisplay
+import mihon.core.navigation.WatchPartyRoute
 import mihon.core.navigation.rememberNavigator
 import mihon.presentation.core.util.isTabletUi
 import soup.compose.material.motion.animation.materialFadeThroughIn
@@ -276,21 +280,32 @@ fun HomeScreen() {
         }
         Scaffold(
             bottomBar = {
-                if (!tabletUi) {
+                val partyBar = @Composable {
+                    PartyMiniBar(appGraph.watchPartyManager, onClick = { navigator.push(WatchPartyRoute) })
+                }
+                if (tabletUi) {
+                    partyBar()
+                } else {
                     Column {
+                        partyBar()
                         val isConnected =
                             castManager.castState.collectAsState().value == CastManager.CastState.CONNECTED
                         val dlnaConnected = rememberConnectedCast() == ConnectedCast.DLNA
+                        val lostCast = rememberLostCast()
                         val castControls by remember { appGraph.playerPreferences.castControls() }.collectAsState()
                         AnimatedVisibility(
-                            visible = (isConnected || dlnaConnected) && castControls == CastControls.MINI_PLAYER,
+                            visible =
+                            (isConnected || dlnaConnected || lostCast != null) &&
+                                castControls == CastControls.MINI_PLAYER,
                             enter = expandVertically(),
                             exit = shrinkVertically(),
                         ) {
                             val miniPlayerModifier = Modifier
                                 .fillMaxWidth()
                                 .background(MaterialTheme.colorScheme.surfaceVariant)
-                            if (dlnaConnected) {
+                            if (lostCast != null) {
+                                LostCastMiniPlayer(lostCast, miniPlayerModifier)
+                            } else if (dlnaConnected) {
                                 DlnaMiniController(miniPlayerModifier)
                             } else {
                                 CastMiniController(castManager = castManager, modifier = miniPlayerModifier)

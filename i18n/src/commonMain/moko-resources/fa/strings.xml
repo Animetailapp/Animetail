@@ -16,7 +16,6 @@
     <string name="migrate">تغییر منبع</string>
     <string name="migration_selection_prompt">منبعی که میخواهید به آن منتقل شود را انتخاب کنید</string>
     <string name="migration_dialog_what_to_include">اطلاعاتی که می‌خواهید منتقل شود را انتخاب کنید</string>
-    <string name="recent_manga_time">قسمت %1$s - %2$s</string>
     <string name="updating_library">درحال آپدیت کتابخانه</string>
     <string name="page_list_empty_error">صفحه ای یافت نشد</string>
     <string name="transition_pages_error">لود صفحات با خطا مواجه شد: %1$s</string>

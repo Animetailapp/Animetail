@@ -29,6 +29,7 @@ import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.domain.track.manga.interactor.TrackChapter
 import eu.kanade.domain.track.service.TrackPreferences
 import eu.kanade.tachiyomi.data.cache.MangaCoverCache
+import eu.kanade.tachiyomi.data.connections.discord.log.DiscordActivityLog
 import eu.kanade.tachiyomi.data.database.models.manga.toDomainChapter
 import eu.kanade.tachiyomi.data.download.manga.MangaDownloadCache
 import eu.kanade.tachiyomi.data.download.manga.MangaDownloadManager
@@ -104,7 +105,6 @@ import tachiyomi.domain.items.chapter.model.ChapterUpdate
 import tachiyomi.domain.items.chapter.service.getChapterSort
 import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.source.manga.service.MangaSourceManager
-import tachiyomi.source.local.entries.manga.isLocal
 import tachiyomi.source.local.image.manga.LocalMangaCoverManager
 import java.util.Date
 import kotlin.time.Clock
@@ -141,6 +141,7 @@ class ReaderViewModel(
     private val chapterCache: ChapterCache,
     private val downloadCache: MangaDownloadCache,
     private val networkHelper: NetworkHelper,
+    private val discordActivityLog: DiscordActivityLog,
 ) : ViewModel() {
 
     @AssistedFactory
@@ -683,6 +684,7 @@ class ReaderViewModel(
         if (incognitoMode || page.status == Page.State.ERROR) return
 
         val read = readerChapter.chapter.read || readerChapter.pages?.lastIndex == pageIndex
+        logReading(readerChapter, isRead = read)
         if (pendingProgressChapter != readerChapter) saveChapterProgress()
         readerChapter.chapter.read = read
         readerChapter.chapter.last_page_read = pageIndex
@@ -727,6 +729,18 @@ class ReaderViewModel(
                 )
             }
         }
+    }
+
+    private var startedChapterId = -1L
+
+    private fun logReading(readerChapter: ReaderChapter, isRead: Boolean) {
+        val chapter = readerChapter.chapter
+        val domainChapter = chapter.takeUnless { it.read }?.toDomainChapter() ?: return
+        if (domainChapter.id != startedChapterId) {
+            startedChapterId = domainChapter.id
+            if (chapter.last_page_read == 0) discordActivityLog.onChapterStarted(domainChapter)
+        }
+        if (isRead) discordActivityLog.onChapterRead(domainChapter)
     }
 
     private suspend fun updateChapterProgressOnComplete(readerChapter: ReaderChapter) {
@@ -1268,11 +1282,7 @@ class ReaderViewModel(
         viewModelScope.launchNonCancellable {
             val result = try {
                 manga.editCover(coverManager, stream(), updateManga, coverCache)
-                if (manga.isLocal() || manga.favorite) {
-                    SetAsCoverResult.Success
-                } else {
-                    SetAsCoverResult.AddToLibraryFirst
-                }
+                SetAsCoverResult.Success
             } catch (e: Exception) {
                 SetAsCoverResult.Error
             }
@@ -1282,7 +1292,6 @@ class ReaderViewModel(
 
     enum class SetAsCoverResult {
         Success,
-        AddToLibraryFirst,
         Error,
     }
 

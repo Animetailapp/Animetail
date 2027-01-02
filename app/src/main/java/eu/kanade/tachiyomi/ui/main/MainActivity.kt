@@ -50,6 +50,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -77,6 +78,7 @@ import androidx.navigation3.runtime.result.ResultEventBus
 import androidx.navigation3.runtime.result.rememberResultEventBus
 import androidx.navigation3.runtime.result.rememberResultEventBusNavEntryDecorator
 import animetail.feature.mpvfiles.MpvConfig
+import com.discord.socialsdk.DiscordSocialSdkInit
 import dev.zacsweers.metro.Inject
 import eu.kanade.domain.base.BasePreferences
 import eu.kanade.domain.connections.service.ConnectionsPreferences
@@ -91,6 +93,7 @@ import eu.kanade.presentation.components.libraryprogress.LibraryProgressBannerBa
 import eu.kanade.presentation.more.AppMigratingScreen
 import eu.kanade.presentation.more.settings.screen.browse.ExtensionStoreDeepLinkEvent
 import eu.kanade.presentation.more.settings.screen.openSettings
+import eu.kanade.presentation.more.settings.screen.player.PlayerSettingsSubtitleScreen
 import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.animesource.model.Hoster
 import eu.kanade.tachiyomi.animesource.model.Video
@@ -107,6 +110,7 @@ import eu.kanade.tachiyomi.data.notification.NotificationReceiver
 import eu.kanade.tachiyomi.data.player.service.HttpServerService
 import eu.kanade.tachiyomi.data.updater.AppUpdateChecker
 import eu.kanade.tachiyomi.data.updater.RELEASE_URL
+import eu.kanade.tachiyomi.data.watchparty.connection.InvitationLink
 import eu.kanade.tachiyomi.extension.anime.AnimeExtensionManager
 import eu.kanade.tachiyomi.extension.manga.MangaExtensionManager
 import eu.kanade.tachiyomi.ui.base.activity.BaseActivity
@@ -166,6 +170,7 @@ import mihon.core.navigation.OnboardingRoute
 import mihon.core.navigation.RestoreBackupRoute
 import mihon.core.navigation.StorageRoute
 import mihon.core.navigation.SupportUsRoute
+import mihon.core.navigation.WatchPartyRoute
 import mihon.core.navigation.appEntries
 import mihon.core.navigation.rememberNavigator
 import mihon.core.navigation.rememberOverlaySheetSceneStrategy
@@ -271,9 +276,7 @@ class MainActivity : BaseActivity() {
 
         super.onCreate(savedInstanceState)
 
-        try {
-            com.discord.socialsdk.DiscordSocialSdkInit.setEngineActivity(this)
-        } catch (_: Exception) {}
+        attachToDiscordSdk()
 
         lifecycleScope.launch {
             didMigration.value = Migrator.awaitAndRelease()
@@ -328,8 +331,9 @@ class MainActivity : BaseActivity() {
             val showProgressBanner by libraryPreferences.showProgressBanner.collectAsState()
             val progressBannerStyle by libraryPreferences.progressBannerStyle.collectAsState()
             val progressBannerExpanded by libraryPreferences.progressBannerExpanded.collectAsState()
-            val libraryJobs by libraryJobProgress.state.collectAsState()
-            val progressBannerVisible = showProgressBanner && !libraryJobs.isIdle
+            val libraryJobs = libraryJobProgress.state.collectAsState()
+            val libraryJobsRunning by remember { derivedStateOf { !libraryJobs.value.isIdle } }
+            val progressBannerVisible = showProgressBanner && libraryJobsRunning
 
             val isSystemInDarkTheme = isSystemInDarkTheme()
             val statusBarBackgroundColor = when {
@@ -393,7 +397,8 @@ class MainActivity : BaseActivity() {
                             downloadedOnlyMode = downloadOnly,
                             incognitoMode = incognito || incognitoAnime,
                             indexing = indexing || indexingAnime,
-                            libraryJobs = libraryJobs.takeIf { showProgressBanner },
+                            progressBannerVisible = progressBannerVisible,
+                            libraryJobs = libraryJobs::value,
                             progressBannerStyle = progressBannerStyle,
                             progressBannerExpanded = progressBannerExpanded,
                             onProgressBannerExpandedChange = libraryPreferences.progressBannerExpanded::set,
@@ -477,6 +482,13 @@ class MainActivity : BaseActivity() {
                             } else {
                                 DiscordRPCService.stop(this@MainActivity.applicationContext, 0L)
                             }
+                        }.launchIn(this)
+
+                    connectionsPreferences.discordOnlyDuringPlayback().changes()
+                        .drop(1)
+                        .onEach {
+                            DiscordRPCService.start(this@MainActivity.applicationContext)
+                            DiscordRPCService.setScreen(this@MainActivity, DiscordScreen.MORE)
                         }.launchIn(this)
 
                     connectionsPreferences.discordRPCStatus().changes()
@@ -863,6 +875,11 @@ class MainActivity : BaseActivity() {
                 null
             }
 
+            Constants.SHORTCUT_SUBTITLE_SETTINGS -> {
+                navigator.push(PlayerSettingsSubtitleScreen)
+                null
+            }
+
             Intent.ACTION_APPLICATION_PREFERENCES -> {
                 navigator.popToRoot()
                 navigator.openSettings(twoPane = resources.configuration.isTabletUi())
@@ -920,6 +937,12 @@ class MainActivity : BaseActivity() {
                 if (intent.data.toString().endsWith(".tachibk")) {
                     navigator.replaceAll(RestoreBackupRoute(intent.data.toString()))
                 }
+                // Deep link to join a watch party, or to go back to the current one
+                else if (intent.scheme == "animetail" && intent.data?.host == InvitationLink.HOST) {
+                    navigator.popToRoot()
+                    appGraph.watchPartyManager.openInvitation(intent.dataString?.let(InvitationLink::find))
+                    navigator.push(WatchPartyRoute)
+                }
                 // Deep link to add manga extension store
                 else if (intent.isAddMangaExtensionStoreIntent()) {
                     intent.data?.getQueryParameter("url")?.let { repoUrl ->
@@ -962,13 +985,18 @@ class MainActivity : BaseActivity() {
     // AM -->
     override fun onResume() {
         super.onResume()
+        attachToDiscordSdk()
         mpvConfig.copyFiles()
     }
-    override fun onDestroy() {
+
+    /**
+     * Never detached: the SDK reconnects on its own and crashes without an activity. Repeated on resume because another
+     * instance of this screen may have attached itself and closed since.
+     */
+    private fun attachToDiscordSdk() {
         try {
-            com.discord.socialsdk.DiscordSocialSdkInit.setEngineActivity(null)
+            DiscordSocialSdkInit.setEngineActivity(this)
         } catch (_: Exception) {}
-        super.onDestroy()
     }
 
     // <-- AM
@@ -994,6 +1022,11 @@ class MainActivity : BaseActivity() {
 
         private var externalPlayerResult: ActivityResultLauncher<Intent>? = null
 
+        fun subtitleSettingsIntent(context: Context): Intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+            action = Constants.SHORTCUT_SUBTITLE_SETTINGS
+        }
+
         suspend fun startPlayerActivity(
             context: Context,
             animeId: Long,
@@ -1005,23 +1038,25 @@ class MainActivity : BaseActivity() {
             videoIndex: Int = -1,
             hosterList: List<Hoster>? = null,
         ) {
-            if (extPlayer) {
-                // Resolving the link can take seconds; the dialogs that call this close right away
-                // and would cancel the launch with them.
-                withContext(NonCancellable) {
+            // The dialogs and screens that call this close right away and would cancel the launch with them.
+            withContext(NonCancellable) {
+                val mayOpen = withUIContext { context.appGraph.watchPartyManager.mayOpen(animeId, episodeId) }
+                if (!mayOpen) {
+                    withUIContext { context.toast(TLMR.strings.watch_party_only_host_chooses) }
+                } else if (extPlayer) {
                     startExternalPlayer(context, animeId, episodeId, sourceId, video)
+                } else {
+                    context.startActivity(
+                        PlayerActivity.newIntent(
+                            context,
+                            animeId,
+                            episodeId,
+                            hosterList,
+                            hosterIndex,
+                            videoIndex,
+                        ),
+                    )
                 }
-            } else {
-                context.startActivity(
-                    PlayerActivity.newIntent(
-                        context,
-                        animeId,
-                        episodeId,
-                        hosterList,
-                        hosterIndex,
-                        videoIndex,
-                    ),
-                )
             }
         }
 

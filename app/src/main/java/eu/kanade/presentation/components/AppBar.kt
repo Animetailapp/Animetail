@@ -136,7 +136,9 @@ fun AppBar(
 
     scrollBehavior: TopAppBarScrollBehavior? = null,
     expandedHeight: Dp = TopAppBarDefaults.TopAppBarExpandedHeight,
+    contentColor: Color? = null,
 ) {
+    val defaultColors = TopAppBarDefaults.topAppBarColors()
     Column(
         modifier = modifier,
     ) {
@@ -163,6 +165,9 @@ fun AppBar(
                 containerColor = backgroundColor ?: MaterialTheme.colorScheme.surfaceColorAtElevation(
                     elevation = if (isActionMode) 3.dp else 0.dp,
                 ),
+                navigationIconContentColor = contentColor ?: defaultColors.navigationIconContentColor,
+                titleContentColor = contentColor ?: defaultColors.titleContentColor,
+                actionIconContentColor = contentColor ?: defaultColors.actionIconContentColor,
             ),
             expandedHeight = expandedHeight,
             scrollBehavior = scrollBehavior,
@@ -309,6 +314,7 @@ fun SearchToolbar(
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     backgroundColor: Color? = null,
     expandedHeight: Dp = TopAppBarDefaults.TopAppBarExpandedHeight,
+    contentColor: Color? = null,
 ) {
     val focusRequester = remember { FocusRequester() }
     val searchFieldState = rememberTextFieldState(searchQuery.orEmpty())
@@ -446,6 +452,7 @@ fun SearchToolbar(
         isActionMode = false,
         scrollBehavior = scrollBehavior,
         expandedHeight = expandedHeight,
+        contentColor = contentColor,
     )
 }
 

@@ -1,87 +1,102 @@
 package eu.kanade.presentation.player.components
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ArrowDownward
-import androidx.compose.material.icons.outlined.ArrowUpward
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextOverflow
-import tachiyomi.presentation.core.components.material.padding
+import androidx.compose.runtime.saveable.listSaver
+import dev.icerock.moko.resources.StringResource
+import eu.kanade.tachiyomi.ui.player.loader.ServerVariantPriority
+import tachiyomi.i18n.aniyomi.AYMR
 
-/**
- * Reorderable list of hoster names with a checkbox to turn each one off. Used by the player's
- * hoster priority sheet and the player settings.
- */
-@Composable
-fun HosterPriorityList(
-    order: List<String>,
-    disabled: Set<String>,
-    onOrderChange: (List<String>) -> Unit,
-    onDisabledChange: (Set<String>) -> Unit,
-    modifier: Modifier = Modifier,
-    contentPadding: PaddingValues = PaddingValues(),
-) {
-    // Items are not keyed: with keys the list scrolls along with a row moved to the top.
-    LazyColumn(modifier = modifier, contentPadding = contentPadding) {
-        itemsIndexed(order) { index, name ->
-            HosterPriorityRow(
-                name = name,
-                enabled = name !in disabled,
-                canMoveUp = index > 0,
-                canMoveDown = index < order.lastIndex,
-                onToggle = { onDisabledChange(if (name in disabled) disabled - name else disabled + name) },
-                onMoveUp = { onOrderChange(order.swapped(index, index - 1)) },
-                onMoveDown = { onOrderChange(order.swapped(index, index + 1)) },
-            )
-        }
+internal data class PriorityList(val order: List<String>, val disabled: Set<String>) {
+    val active: List<String> get() = order.filterNot(disabled::contains)
+    val inactive: List<String> get() = order.filter(disabled::contains)
+
+    fun section(automatic: Boolean): List<String> = if (automatic) active else inactive
+
+    fun moveToPosition(name: String, position: Int): PriorityList {
+        val group = order.filter { (it in disabled) == (name in disabled) }
+        return group.getOrNull(position - 1)?.let { move(name, it, group) } ?: this
     }
-}
 
-@Composable
-private fun HosterPriorityRow(
-    name: String,
-    enabled: Boolean,
-    canMoveUp: Boolean,
-    canMoveDown: Boolean,
-    onToggle: () -> Unit,
-    onMoveUp: () -> Unit,
-    onMoveDown: () -> Unit,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall),
-    ) {
-        Checkbox(checked = enabled, onCheckedChange = { onToggle() })
-        Text(
-            text = name,
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
+    fun toggle(name: String): PriorityList =
+        copy(disabled = if (name in disabled) disabled - name else disabled + name)
+
+    fun move(from: String, to: String, visible: List<String>): PriorityList {
+        if (from !in visible || to !in visible || from == to) return this
+        val reordered = visible.toMutableList().apply { add(visible.indexOf(to), removeAt(visible.indexOf(from))) }
+        val next = reordered.iterator()
+        val visibleNames = visible.toSet()
+        return copy(order = order.map { if (it in visibleNames) next.next() else it })
+    }
+
+    fun prioritize(category: HosterCategory): PriorityList = prioritize(category::matches)
+
+    fun prioritize(matches: (String) -> Boolean): PriorityList {
+        val (first, rest) = active.partition(matches)
+        val reordered = (first + rest).iterator()
+        return copy(order = order.map { if (it in disabled) it else reordered.next() })
+    }
+
+    companion object {
+        val Saver = listSaver<PriorityList, ArrayList<String>>(
+            save = { listOf(ArrayList(it.order), ArrayList(it.disabled)) },
+            restore = { PriorityList(it[0], it[1].toSet()) },
         )
-        IconButton(onClick = onMoveUp, enabled = canMoveUp) {
-            Icon(Icons.Outlined.ArrowUpward, contentDescription = null)
-        }
-        IconButton(onClick = onMoveDown, enabled = canMoveDown) {
-            Icon(Icons.Outlined.ArrowDownward, contentDescription = null)
+
+        fun from(order: List<String>, disabled: Set<String>): PriorityList {
+            val names = order.distinctBy { it.lowercase() }
+            val disabledKeys = disabled.map { it.lowercase() }.toSet()
+            return PriorityList(names, names.filter { it.lowercase() in disabledKeys }.toSet())
         }
     }
 }
 
-private fun <T> List<T>.swapped(from: Int, to: Int): List<T> = toMutableList().apply {
-    this[from] = this[to].also { this[to] = this[from] }
+internal enum class HosterCategory(val label: StringResource, private val pattern: Regex) {
+    Subtitled(AYMR.strings.hoster_priority_subtitled, languageTag("subs?|subtitled|subtitulado")),
+    Dubbed(AYMR.strings.hoster_priority_dubbed, languageTag("dub|dubs|dubbed|doblado")),
+    Latin(AYMR.strings.hoster_priority_latin, languageTag("lat|latino")),
+    Castilian(AYMR.strings.hoster_priority_castilian, languageTag("es|castellano")),
+    Download(AYMR.strings.hoster_priority_download, Regex("""\b(download|descarga)\b""", RegexOption.IGNORE_CASE)),
+    ;
+
+    fun matches(name: String): Boolean = pattern.containsMatchIn(name)
 }
+
+// Sources put the language tag anywhere in the name ("SUB Voe", "[LAT] StreamWish", "Okru - Latino",
+// "Streamtape (Sub)"). It has to be a whole word so "Español" doesn't count as "es".
+private fun languageTag(tags: String) = Regex("""(?<![\p{L}\p{N}])($tags)(?![\p{L}\p{N}])""", RegexOption.IGNORE_CASE)
+
+internal fun matchesServerFilter(
+    name: String,
+    sources: List<String>,
+    selectedSource: String?,
+    category: HosterCategory?,
+    query: String,
+): Boolean = (selectedSource == null || selectedSource in sources) &&
+    (category == null || category.matches(name)) &&
+    (name.contains(query, ignoreCase = true) || sources.any { it.contains(query, ignoreCase = true) })
+
+internal fun groupServersBySource(
+    names: List<String>,
+    sourcesByServer: Map<String, List<String>>,
+    query: String,
+): Map<String?, List<String>> = buildMap<String?, MutableList<String>> {
+    names.forEach { name ->
+        val sources = sourcesByServer[name.lowercase()].orEmpty()
+        if (sources.isEmpty()) {
+            getOrPut(null, ::mutableListOf).add(name)
+        } else {
+            sources.distinct().filter { name.contains(query, true) || it.contains(query, true) }.forEach { source ->
+                getOrPut(source, ::mutableListOf).add(name)
+            }
+        }
+    }
+}.toList().sortedWith(compareBy({ it.first == null }, { it.first?.lowercase() })).toMap()
+
+internal data class ServerVariant(val title: String?, val source: String?, val sourceId: Long? = null)
+
+internal fun serverVariantLabels(name: String, variants: List<ServerVariant>, source: String?): List<String> =
+    variants.asSequence()
+        .filter { source == null || it.source == source }
+        .mapNotNull { it.title?.let(ServerVariantPriority::label) }
+        .filter { it.isNotEmpty() && !it.equals(name, ignoreCase = true) }
+        .distinctBy(String::lowercase)
+        .toList()

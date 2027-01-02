@@ -342,7 +342,6 @@
     <string name="licenses">Open-Source-Lizenzen</string>
     <string name="website">Webseite</string>
     <string name="label_downloaded_only">Nur Heruntergeladenes</string>
-    <string name="recent_manga_time">Kap. %1$s - %2$s</string>
     <string name="restoring_backup_error">Datensicherungswiederherstellung fehlgeschlagen</string>
     <string name="creating_backup_error">Datensicherung fehlgeschlagen</string>
     <string name="restoring_backup_canceled">Wiederherstellung abgebrochen</string>

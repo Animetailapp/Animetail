@@ -13,6 +13,7 @@ import mihon.core.navigation.MigrateMangaRoute
 import mihon.icons.materialsymbols.MaterialSymbols
 import mihon.icons.materialsymbols.automirroredrounded.Help
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.presentation.core.i18n.stringResource
 
 @Composable
@@ -23,7 +24,7 @@ fun migrateMangaSourceTab(): TabContent {
     val state by viewModel.state.collectAsStateWithLifecycle()
 
     return TabContent(
-        titleRes = MR.strings.label_migration,
+        titleRes = AYMR.strings.label_migration_manga,
         actions = listOf(
             AppBar.Action(
                 title = stringResource(MR.strings.migration_help_guide),

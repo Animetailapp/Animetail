@@ -1,0 +1,18 @@
+{
+  "name": "watch-party",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "durable_objects": { "bindings": [
+    { "name": "ROOMS", "class_name": "Room" },
+    { "name": "DIRECTORY", "class_name": "Directory" }
+  ] },
+  // The free plan only has this kind of storage.
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["Room"] },
+    { "tag": "v2", "new_sqlite_classes": ["Directory"] }
+  ],
+  // Mobile carriers put many people behind the same address, so this only stops floods.
+  "ratelimits": [{ "name": "CONNECTIONS", "namespace_id": "1001", "simple": { "limit": 120, "period": 60 } }],
+  // Nothing about who connects is kept.
+  "observability": { "enabled": false }
+}

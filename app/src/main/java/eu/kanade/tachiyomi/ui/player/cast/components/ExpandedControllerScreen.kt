@@ -8,12 +8,17 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -91,13 +96,22 @@ import com.google.android.gms.cast.framework.media.RemoteMediaClient
 import eu.kanade.tachiyomi.ui.player.CastManager
 import eu.kanade.tachiyomi.ui.player.cast.CastPlaybackSpeed
 import eu.kanade.tachiyomi.ui.player.cast.GoogleCastQueueTracker
+import eu.kanade.tachiyomi.ui.player.cast.GoogleCastReconnection
 import eu.kanade.tachiyomi.ui.player.cast.GoogleCastStoppedQueue
 import eu.kanade.tachiyomi.ui.player.cast.canPickCastDevice
 import eu.kanade.tachiyomi.ui.player.cast.castWhenConnected
+import eu.kanade.tachiyomi.ui.player.cast.closeLostGoogleCast
 import eu.kanade.tachiyomi.ui.player.cast.components.google.GoogleCastQueueSheet
 import eu.kanade.tachiyomi.ui.player.cast.components.google.GoogleCastVolumeSheet
 import eu.kanade.tachiyomi.ui.player.cast.components.google.rememberGoogleCastQueue
 import eu.kanade.tachiyomi.ui.player.cast.components.volume.volumeIcon
+import eu.kanade.tachiyomi.ui.player.cast.direct.ui.CastPlaybackStatus
+import eu.kanade.tachiyomi.ui.player.cast.direct.ui.CastStatusPill
+import eu.kanade.tachiyomi.ui.player.cast.direct.ui.CloseLostCastButton
+import eu.kanade.tachiyomi.ui.player.cast.direct.ui.LostDeviceCard
+import eu.kanade.tachiyomi.ui.player.cast.seekBy
+import eu.kanade.tachiyomi.ui.player.cast.shownSpeed
+import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import logcat.LogPriority
@@ -105,7 +119,6 @@ import logcat.logcat
 import mihon.app.di.appGraph
 import tachiyomi.i18n.tail.TLMR
 import tachiyomi.presentation.core.i18n.stringResource
-import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 
 @SuppressLint("DefaultLocale")
@@ -139,9 +152,12 @@ fun ExpandedControllerScreen(
     val castQueue = rememberGoogleCastQueue(client, castManager)
     // What Stop ended, so Play can load it again where it was: a stopped receiver has nothing to resume.
     val stoppedMedia by GoogleCastStoppedQueue.stopped.collectAsState()
+    val lostDevice by GoogleCastStoppedQueue.lostDevice.collectAsState()
+    val reconnecting by GoogleCastReconnection.isRunning.collectAsState()
+    var lastPlaying by remember { mutableStateOf<GoogleCastStoppedQueue.Stopped?>(null) }
 
-    fun showMetadataOf(client: RemoteMediaClient) {
-        val metadata = client.mediaInfo?.metadata ?: return
+    fun showMetadataOf(media: MediaInfo?) {
+        val metadata = media?.metadata ?: return
         thumbnail = metadata.images?.firstOrNull()?.url?.toString()
         title = metadata.getString(MediaMetadata.KEY_TITLE).orEmpty()
         subtitle = metadata.getString(MediaMetadata.KEY_SUBTITLE).orEmpty()
@@ -156,6 +172,21 @@ fun ExpandedControllerScreen(
         thumbnail = null
         title = ""
         subtitle = ""
+    }
+
+    /** Something else stopped the video: it stays here, so Play can bring it back. */
+    fun keepStopped() {
+        val last = lastPlaying ?: return clearNowPlaying()
+        GoogleCastStoppedQueue.save(last.copy(positionMs = currentPosition))
+        isPlaying = false
+    }
+
+    fun showLost() {
+        val lost = GoogleCastStoppedQueue.stopped.value ?: return
+        isPlaying = false
+        currentPosition = lost.positionMs
+        lost.media.streamDuration.takeIf { it > 0 }?.let { duration = it }
+        showMetadataOf(lost.media)
     }
 
     fun keepFinished(client: RemoteMediaClient) {
@@ -189,7 +220,11 @@ fun ExpandedControllerScreen(
                         if (!safeClient.playsOtherThan(stopped.media)) return
                         GoogleCastStoppedQueue.clear()
                     }
-                    if (safeClient.endedWithoutMedia()) {
+                    if (safeClient.wasCanceled()) {
+                        keepStopped()
+                        return
+                    }
+                    if (safeClient.failed()) {
                         clearNowPlaying()
                         return
                     }
@@ -202,9 +237,11 @@ fun ExpandedControllerScreen(
                     isPlaying = safeClient.isPlaying
                     currentPosition = safeClient.approximateStreamPosition
                     duration = receiverDuration(safeClient)
-                    showMetadataOf(safeClient)
+                    showMetadataOf(safeClient.mediaInfo)
+                    GoogleCastStoppedQueue.snapshot(safeClient, currentPosition, castManager.queueItems.value)
+                        ?.let { lastPlaying = it }
                     mediaStatus = safeClient.mediaStatus
-                    safeClient.mediaStatus?.playbackRate?.takeIf { it > 0 }?.let { currentSpeed = it.toFloat() }
+                    currentSpeed = shownSpeed(safeClient.mediaStatus?.playbackRate?.toFloat(), castSpeed.current)
                 }
             }
 
@@ -218,6 +255,7 @@ fun ExpandedControllerScreen(
     val isConnected = rememberConnectedCast() == ConnectedCast.GOOGLE_CAST
     // Without a session or a video there is nothing for the buttons to act on.
     val hasMedia = client != null && (mediaStatus != null || stoppedMedia != null)
+    val isLost = !isConnected && lostDevice != null
 
     fun attachClient() {
         try {
@@ -240,6 +278,11 @@ fun ExpandedControllerScreen(
         } else {
             client?.unregisterCallback(mediaCallback)
             client = null
+            // A lost device leaves its video and queue here to be continued.
+            if (GoogleCastStoppedQueue.lostDevice.value != null) {
+                showLost()
+                return@LaunchedEffect
+            }
             clearNowPlaying()
             castManager.updateQueueItems(emptyList())
             if (!canPickCastDevice(context)) onBackPressed()
@@ -266,13 +309,23 @@ fun ExpandedControllerScreen(
         }
     }
 
+    LaunchedEffect(isLost, stoppedMedia) {
+        if (!isLost) return@LaunchedEffect
+        if (stoppedMedia == null) clearNowPlaying() else showLost()
+    }
+
+    // Statuses are ignored while a video is stopped, so the one of a video sent again may have been missed.
+    LaunchedEffect(stoppedMedia) {
+        if (stoppedMedia == null) mediaCallback.onStatusUpdated()
+    }
+
     // Callbacks bring metadata changes; this slow check only covers one that got lost.
     LaunchedEffect(client, stoppedMedia) {
         val visibleClient = client?.takeIf { stoppedMedia == null } ?: return@LaunchedEffect
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (isActive) {
                 delay(METADATA_FALLBACK_MS)
-                showMetadataOf(visibleClient)
+                showMetadataOf(visibleClient.mediaInfo)
             }
         }
     }
@@ -286,6 +339,14 @@ fun ExpandedControllerScreen(
                 currentPosition = playingClient.approximateStreamPosition
                 delay(1000)
             }
+        }
+    }
+
+    val pickDevice: () -> Unit = {
+        if (context.appGraph.playerPreferences.googleCastCustomPicker().get()) {
+            showDeviceSheet = true
+        } else {
+            castWhenConnected(context) {}
         }
     }
 
@@ -324,6 +385,7 @@ fun ExpandedControllerScreen(
                     }
                 },
                 actions = {
+                    if (isLost) CloseLostCastButton(onClose = { closeLostGoogleCast(context) })
                     IconButton(
                         onClick = { showSubtitleSettings = true },
                     ) {
@@ -338,11 +400,7 @@ fun ExpandedControllerScreen(
                             if (isConnected) {
                                 showDisconnectDialog = true
                             } else {
-                                if (context.appGraph.playerPreferences.googleCastCustomPicker().get()) {
-                                    showDeviceSheet = true
-                                } else {
-                                    castWhenConnected(context) {}
-                                }
+                                pickDevice()
                             }
                         },
                         modifier = Modifier.animateContentSize(),
@@ -375,9 +433,21 @@ fun ExpandedControllerScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp),
+                    .windowInsetsPadding(
+                        WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
+                    )
+                    .padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(24.dp),
             ) {
+                if (isLost && reconnecting) CastStatusPill(CastPlaybackStatus.CONNECTING)
+                lostDevice?.takeIf { isLost && !reconnecting }?.let { device ->
+                    LostDeviceCard(
+                        deviceName = device.name,
+                        onReconnect = { GoogleCastReconnection.start(context) },
+                        secondaryAction = stringResource(TLMR.strings.cast_pick_other_device),
+                        onSecondaryAction = pickDevice,
+                    )
+                }
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -405,23 +475,10 @@ fun ExpandedControllerScreen(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 2.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(
-                                text = formatDuration(dragPosition?.toLong() ?: currentPosition),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Text(
-                                text = formatDuration(duration),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                        CastTimeLabels(
+                            positionSeconds = (dragPosition?.toLong() ?: currentPosition) / 1000.0,
+                            durationSeconds = duration / 1000.0,
+                        )
 
                         Box(
                             modifier = Modifier
@@ -474,13 +531,7 @@ fun ExpandedControllerScreen(
                         }
                         FilledIconButton(
                             enabled = hasMedia && stoppedMedia == null,
-                            onClick = {
-                                client?.seek(
-                                    MediaSeekOptions.Builder()
-                                        .setPosition(currentPosition - 10000)
-                                        .build(),
-                                )
-                            },
+                            onClick = { client?.seekBy(-10_000L) },
                             colors = IconButtonDefaults.filledIconButtonColors(
                                 containerColor = MaterialTheme.colorScheme.surfaceVariant,
                             ),
@@ -493,8 +544,9 @@ fun ExpandedControllerScreen(
                         }
 
                         FilledIconButton(
-                            enabled = hasMedia,
-                            onClick = {
+                            enabled = hasMedia || (isLost && !reconnecting),
+                            onClick = onPlay@{
+                                if (isLost) return@onPlay GoogleCastReconnection.start(context)
                                 val stopped = stoppedMedia
                                 val safeClient = client
                                 if (stopped != null && safeClient != null) {
@@ -510,7 +562,8 @@ fun ExpandedControllerScreen(
                                             // so it was skipped: read it again now.
                                             mediaCallback.onStatusUpdated()
                                         } else {
-                                            clearNowPlaying()
+                                            isPlaying = false
+                                            context.toast(TLMR.strings.cast_error_loading)
                                         }
                                     }
                                 } else {
@@ -542,13 +595,7 @@ fun ExpandedControllerScreen(
 
                         FilledIconButton(
                             enabled = hasMedia && stoppedMedia == null,
-                            onClick = {
-                                client?.seek(
-                                    MediaSeekOptions.Builder()
-                                        .setPosition(currentPosition + 30000)
-                                        .build(),
-                                )
-                            },
+                            onClick = { client?.seekBy(30_000L) },
                             colors = IconButtonDefaults.filledIconButtonColors(
                                 containerColor = MaterialTheme.colorScheme.surfaceVariant,
                             ),
@@ -942,17 +989,6 @@ private fun TrackItem(
 }
 
 @SuppressLint("DefaultLocale")
-private fun formatDuration(milliseconds: Long): String {
-    val hours = TimeUnit.MILLISECONDS.toHours(milliseconds)
-    val minutes = TimeUnit.MILLISECONDS.toMinutes(milliseconds) % 60
-    val seconds = TimeUnit.MILLISECONDS.toSeconds(milliseconds) % 60
-
-    return when {
-        hours > 0 -> String.format("%d:%02d:%02d", hours, minutes, seconds)
-        else -> String.format("%02d:%02d", minutes, seconds)
-    }
-}
-
 // The receiver knows the real length once it opens the stream; the sender's value is only an
 // estimate taken from the local player and is 0 when it hadn't loaded the video yet. Both are -1
 // while unknown.
@@ -971,11 +1007,14 @@ private fun RemoteMediaClient.finishedPlaying(): Boolean {
         status.idleReason == MediaStatus.IDLE_REASON_FINISHED
 }
 
-/** The receiver dropped its media without finishing it: stopped from elsewhere, or it failed. */
-private fun RemoteMediaClient.endedWithoutMedia(): Boolean {
+/** The video was stopped from elsewhere, such as the TV or another phone. */
+private fun RemoteMediaClient.wasCanceled(): Boolean = endedBecause(MediaStatus.IDLE_REASON_CANCELED)
+
+private fun RemoteMediaClient.failed(): Boolean = endedBecause(MediaStatus.IDLE_REASON_ERROR)
+
+private fun RemoteMediaClient.endedBecause(idleReason: Int): Boolean {
     val status = mediaStatus ?: return false
-    return status.playerState == MediaStatus.PLAYER_STATE_IDLE &&
-        status.idleReason in setOf(MediaStatus.IDLE_REASON_CANCELED, MediaStatus.IDLE_REASON_ERROR)
+    return status.playerState == MediaStatus.PLAYER_STATE_IDLE && status.idleReason == idleReason
 }
 
 private const val METADATA_FALLBACK_MS = 10_000L

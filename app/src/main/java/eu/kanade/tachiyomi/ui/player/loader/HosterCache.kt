@@ -9,9 +9,12 @@ import eu.kanade.tachiyomi.ui.player.cache.isLoopbackUrl
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import mihon.app.di.appGraph
 import tachiyomi.core.common.util.system.logcat
@@ -50,6 +53,14 @@ class HosterCache(
     private val hosters = BoundedMap<String, Entry<List<Hoster>>>(maxEpisodes)
     private val videos = BoundedMap<String, Entry<List<Video>>>(maxHosters)
 
+    /**
+     * How many times an episode was invalidated. Read it before fetching a list and pass it when storing the
+     * result, so a request that was already running can't bring the dropped links back.
+     */
+    @Volatile
+    var invalidations = 0
+        private set
+
     private var restored = store == null
     private val writeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var writeJob: Job? = null
@@ -67,21 +78,41 @@ class HosterCache(
         hosters.freshValue(key, ttl)
     }
 
-    /**
-     * Names of the hosters cached for any episode of the source, even expired ones, or of the servers
-     * in the video titles for extensions without hosters.
-     */
-    fun hosterNames(sourceId: Long): List<String> = synchronized(this) {
+    /** Names and known video choices from non-incognito episodes, grouped by source and hoster. */
+    fun serverCatalog(): Map<Long, Map<String, List<String>>> = synchronized(this) {
         restoreIfNeeded()
-        val prefix = "$sourceId|"
-        hosters.filterKeys { it.startsWith(prefix) }.values
-            .flatMap { entry -> entry.value }
-            .serverNames()
+        val catalog = linkedMapOf<Long, MutableMap<String, LinkedHashSet<String>>>()
+        val cachedVideos = videos.toMap()
+        hosters.forEach { (key, entry) ->
+            if (!entry.persisted) return@forEach
+            val sourceId = key.substringBefore('|').toLongOrNull() ?: return@forEach
+            val servers = catalog.getOrPut(sourceId, ::linkedMapOf)
+            entry.value.forEach { hoster ->
+                val titles = (
+                    hoster.videoList?.takeIf { it.isNotEmpty() } ?: cachedVideos[hosterKey(sourceId, hoster)]
+                        ?.takeIf { it.persisted }?.value
+                    ).orEmpty().map { it.videoTitle }
+                if (hoster.hosterName == Hoster.NO_HOSTER_LIST) {
+                    titles.forEach { title ->
+                        servers.getOrPut(HosterPriority.serverName(title), ::linkedSetOf).add(title)
+                    }
+                } else {
+                    servers.getOrPut(hoster.hosterName, ::linkedSetOf).addAll(titles)
+                }
+            }
+        }
+        catalog.mapValues { (_, servers) -> servers.mapValues { (_, titles) -> titles.toList() } }
     }
 
-    fun putHosters(sourceId: Long, episodeUrl: String, hosterList: List<Hoster>, persist: Boolean = true) {
+    fun putHosters(
+        sourceId: Long,
+        episodeUrl: String,
+        hosterList: List<Hoster>,
+        persist: Boolean = true,
+        fetchedSince: Int = invalidations,
+    ) {
         if (hosterList.isEmpty() || hosterTtl() == Duration.ZERO) return
-        update { hosters[episodeKey(sourceId, episodeUrl)] = Entry(hosterList, clock(), persist) }
+        updateIfValid(fetchedSince) { hosters[episodeKey(sourceId, episodeUrl)] = Entry(hosterList, clock(), persist) }
     }
 
     fun getVideos(sourceId: Long, hoster: Hoster): List<Video>? = synchronized(this) {
@@ -89,9 +120,15 @@ class HosterCache(
         videos.freshValue(hosterKey(sourceId, hoster), videoTtl())
     }
 
-    fun putVideos(sourceId: Long, hoster: Hoster, videoList: List<Video>, persist: Boolean = true) {
+    fun putVideos(
+        sourceId: Long,
+        hoster: Hoster,
+        videoList: List<Video>,
+        persist: Boolean = true,
+        fetchedSince: Int = invalidations,
+    ) {
         if (videoList.isEmpty() || videoTtl() == Duration.ZERO) return
-        update { videos[hosterKey(sourceId, hoster)] = Entry(videoList, clock(), persist) }
+        updateIfValid(fetchedSince) { videos[hosterKey(sourceId, hoster)] = Entry(videoList, clock(), persist) }
     }
 
     /** Drops the video list of a single [hoster], e.g. after one of its links failed to play. */
@@ -102,10 +139,21 @@ class HosterCache(
     /** Drops the hoster list of an episode along with the video lists of every hoster in it. */
     fun invalidateEpisode(sourceId: Long, episodeUrl: String) {
         update {
+            invalidations++
             hosters.remove(episodeKey(sourceId, episodeUrl))?.value?.forEach { hoster ->
                 videos.remove(hosterKey(sourceId, hoster))
             }
         }
+    }
+
+    /**
+     * Stops [load] before dropping the lists of the episode: a request that doesn't react to the
+     * cancellation still stores its links when it ends. The wait goes on if the caller is cancelled
+     * too, so whoever waits for the caller also waits for [load].
+     */
+    suspend fun invalidateEpisodeAfter(load: Job?, sourceId: Long, episodeUrl: String) {
+        withContext(NonCancellable) { load?.cancelAndJoin() }
+        invalidateEpisode(sourceId, episodeUrl)
     }
 
     /** Writes to disk right away, so call it off the main thread. */
@@ -183,6 +231,12 @@ class HosterCache(
             restoreIfNeeded()
             change()
             if (writeNow) writeNow() else scheduleWrite()
+        }
+    }
+
+    private inline fun updateIfValid(fetchedSince: Int, change: () -> Unit) {
+        synchronized(this) {
+            if (fetchedSince == invalidations) update(change = change)
         }
     }
 

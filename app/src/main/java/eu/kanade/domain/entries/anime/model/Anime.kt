@@ -115,9 +115,9 @@ fun SAnime.toDomainAnime(sourceId: Long): Anime {
 }
 
 fun Anime.hasCustomCover(coverCache: AnimeCoverCache): Boolean {
-    return coverCache.getCustomCoverFile(id).exists()
+    return coverCache.hasCustomCover(id)
 }
 
 fun Anime.hasCustomBackground(backgroundCache: AnimeBackgroundCache): Boolean {
-    return backgroundCache.getCustomBackgroundFile(id).exists()
+    return backgroundCache.hasCustomBackground(id)
 }

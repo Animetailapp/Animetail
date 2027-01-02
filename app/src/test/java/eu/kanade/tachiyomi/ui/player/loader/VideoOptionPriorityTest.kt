@@ -54,4 +54,24 @@ class VideoOptionPriorityTest {
     private fun videos(titles: List<String>) = titles.map {
         Video(videoUrl = "https://cdn.example/$it", videoTitle = it)
     }
+
+    @Test
+    fun `a server variant can override the quality order despite bitrate changes`() {
+        val hd = Video("https://example.org/hd", "SUB VOE 720p (1280x720) - 861 kbps", preferred = true)
+        val sd = Video("https://example.org/sd", "SUB VOE 480p (852x480) - 560 kbps")
+        val order = listOf("SUB VOE 480p (852x480)", "SUB VOE 720p (1280x720)")
+        val videos = listOf(hd, sd)
+
+        assertEquals(listOf(sd, hd.copy(preferred = false)), ServerVariantPriority.sort(videos, order))
+        assertEquals(videos, ServerVariantPriority.sort(videos, listOf("Another mirror")))
+        assertEquals(videos, ServerVariantPriority.sort(videos, emptyList()))
+    }
+
+    @Test
+    fun `saved variants are visible while the server is loading`() {
+        val saved = listOf("VOE 480p", "VOE 720p")
+        assertEquals(saved, ServerVariantPriority.visibleOrder(emptyList(), saved))
+        assertEquals(saved, ServerVariantPriority.visibleOrder(saved.reversed(), saved))
+        assertEquals(listOf("VOE 1080p"), ServerVariantPriority.visibleOrder(listOf("VOE 1080p"), saved))
+    }
 }

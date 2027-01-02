@@ -32,7 +32,7 @@ class MangaCoverCache(private val context: Context) {
      */
     private val cacheDir = getCacheDir(COVERS_DIR)
 
-    private val customCoverCacheDir = getCacheDir(CUSTOM_COVERS_DIR)
+    private val customCovers = CustomImageFiles(getCacheDir(CUSTOM_COVERS_DIR))
 
     /**
      * Returns the cover from cache.
@@ -53,7 +53,7 @@ class MangaCoverCache(private val context: Context) {
      * @return cover image.
      */
     fun getCustomCoverFile(mangaId: Long?): File {
-        return File(customCoverCacheDir, DiskUtil.hashKeyForDisk(mangaId.toString()))
+        return customCovers.file(mangaId)
     }
 
     /**
@@ -65,9 +65,7 @@ class MangaCoverCache(private val context: Context) {
      */
     @Throws(IOException::class)
     fun setCustomCoverToCache(manga: Manga, inputStream: InputStream) {
-        getCustomCoverFile(manga.id).outputStream().use {
-            inputStream.copyTo(it)
-        }
+        customCovers.write(manga.id, inputStream)
     }
 
     /**
@@ -98,9 +96,19 @@ class MangaCoverCache(private val context: Context) {
      * @return whether the cover was deleted.
      */
     fun deleteCustomCover(mangaId: Long?): Boolean {
-        return getCustomCoverFile(mangaId).let {
-            it.exists() && it.delete()
-        }
+        return customCovers.delete(mangaId)
+    }
+
+    fun hasCustomCover(mangaId: Long?): Boolean = customCovers.exists(mangaId)
+
+    /**
+     * Deletes the custom covers left behind by manga rows that were removed from the database.
+     *
+     * @param loadExistingIds ids of every manga still in the database.
+     * @return number of deleted files.
+     */
+    suspend fun deleteOrphanedCustomCovers(loadExistingIds: suspend () -> Collection<Long>): Int {
+        return customCovers.deleteOrphans(loadExistingIds)
     }
 
     private fun getCacheDir(dir: String): File {

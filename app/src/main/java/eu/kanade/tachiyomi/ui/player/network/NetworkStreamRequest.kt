@@ -12,10 +12,15 @@ data class NetworkStreamRequest(
     val subtitleUrl: String? = null,
     val subtitleLabel: String? = null,
     val headers: List<NetworkHeader> = emptyList(),
+    val subtitles: List<NetworkTrack> = emptyList(),
+    val audios: List<NetworkTrack> = emptyList(),
 ) {
 
     @Serializable
     data class NetworkHeader(val name: String, val value: String)
+
+    @Serializable
+    data class NetworkTrack(val url: String, val language: String)
 
     fun toHeaders(): Headers? {
         if (headers.isEmpty()) return null
@@ -44,7 +49,8 @@ data class NetworkStreamRequest(
             videoTitle = title.ifBlank { url },
             headers = toHeaders(),
             preferred = true,
-            subtitleTracks = subtitleTracks,
+            subtitleTracks = subtitleTracks + subtitles.map { Track(it.url, it.language) },
+            audioTracks = audios.map { Track(it.url, it.language) },
             initialized = true,
         )
     }

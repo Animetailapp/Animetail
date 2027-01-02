@@ -5,36 +5,47 @@ import eu.kanade.tachiyomi.data.cache.AnimeCoverCache
 import eu.kanade.tachiyomi.data.cache.MangaCoverCache
 import io.mockk.every
 import io.mockk.mockk
-import io.mockk.verify
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import tachiyomi.domain.entries.anime.model.AnimeCover
 import tachiyomi.domain.entries.manga.model.MangaCover
-import java.io.File
 
 class CoverKeyerTest {
     private val options = mockk<Options>()
-    private val customCover = mockk<File> { every { exists() } returns true }
 
     @Test
-    fun mangaUsesCustomCoverOnlyInLibrary() {
-        val cache = mockk<MangaCoverCache> { every { getCustomCoverFile(1L) } returns customCover }
+    fun mangaUsesCustomCoverOutsideLibrary() {
+        val cache = mockk<MangaCoverCache> { every { hasCustomCover(1L) } returns true }
         val keyer = MangaCoverKeyer(cache)
         val cover = MangaCover(1L, 2L, false, "https://example.com/cover", 3L)
 
-        assertEquals("manga;https://example.com/cover;3", keyer.key(cover, options))
-        verify(exactly = 0) { cache.getCustomCoverFile(any()) }
-        assertEquals("manga;1;3", keyer.key(cover.copy(isMangaFavorite = true), options))
+        assertEquals("manga;1;3", keyer.key(cover, options))
     }
 
     @Test
-    fun animeUsesCustomCoverOnlyInLibrary() {
-        val cache = mockk<AnimeCoverCache> { every { getCustomCoverFile(1L) } returns customCover }
+    fun mangaWithoutCustomCoverUsesThumbnailUrl() {
+        val cache = mockk<MangaCoverCache> { every { hasCustomCover(1L) } returns false }
+        val keyer = MangaCoverKeyer(cache)
+        val cover = MangaCover(1L, 2L, true, "https://example.com/cover", 3L)
+
+        assertEquals("manga;https://example.com/cover;3", keyer.key(cover, options))
+    }
+
+    @Test
+    fun animeUsesCustomCoverOutsideLibrary() {
+        val cache = mockk<AnimeCoverCache> { every { hasCustomCover(1L) } returns true }
         val keyer = AnimeCoverKeyer(cache)
         val cover = AnimeCover(1L, 2L, false, "https://example.com/cover", 3L)
 
+        assertEquals("anime;1;3", keyer.key(cover, options))
+    }
+
+    @Test
+    fun animeWithoutCustomCoverUsesThumbnailUrl() {
+        val cache = mockk<AnimeCoverCache> { every { hasCustomCover(1L) } returns false }
+        val keyer = AnimeCoverKeyer(cache)
+        val cover = AnimeCover(1L, 2L, true, "https://example.com/cover", 3L)
+
         assertEquals("anime;https://example.com/cover;3", keyer.key(cover, options))
-        verify(exactly = 0) { cache.getCustomCoverFile(any()) }
-        assertEquals("anime;1;3", keyer.key(cover.copy(isAnimeFavorite = true), options))
     }
 }

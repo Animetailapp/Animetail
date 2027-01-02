@@ -15,7 +15,12 @@ data class CachedResourceInfo(val length: Long, val contentType: String?, val ur
 
 /** HLS playlist as last received, with the URL it was finally served from after redirects. */
 @Serializable
-data class CachedPlaylist(val url: String, val contentType: String?, val body: String)
+data class CachedPlaylist(
+    val url: String,
+    val contentType: String?,
+    val body: String,
+    val requestUrl: String? = null,
+)
 
 /**
  * Disk storage for the bytes played through [VideoCacheProxy]. Each resource is split into blocks
@@ -148,6 +153,13 @@ class VideoCacheStore(
             }
         }
 
+        /** The playlist stored for [requestUrl] if it was received at most [maxAgeMillis] ago. */
+        fun readRecentPlaylist(requestUrl: String, maxAgeMillis: Long): CachedPlaylist? {
+            val age = clock() - playlistFile.lastModified()
+            if (age !in 0..maxAgeMillis) return null
+            return readPlaylist()?.takeIf { it.requestUrl == requestUrl }
+        }
+
         fun writePlaylist(playlist: CachedPlaylist) {
             try {
                 writeAtomically(playlistFile, json.encodeToString(CachedPlaylist.serializer(), playlist).toByteArray())
@@ -215,6 +227,11 @@ class VideoCacheStore(
         }
 
         fun hasPartialBlock(index: Long): Boolean = partialBlockFile(index).length() > 0
+
+        fun hasStoredStart(): Boolean {
+            val length = readInfo()?.length ?: return false
+            return hasBlock(0, length) || hasPartialBlock(0)
+        }
 
         /** Start of a block that was being downloaded when playback stopped, or null. */
         fun readPartialBlock(index: Long, length: Long): ByteArray? {

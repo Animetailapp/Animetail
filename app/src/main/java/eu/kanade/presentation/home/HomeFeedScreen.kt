@@ -60,6 +60,7 @@ import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
+import mihon.app.di.appGraph
 import mihon.core.navigation.AnimeRoute
 import mihon.core.navigation.GlobalAnimeSearchRoute
 import mihon.core.navigation.GlobalMangaSearchRoute
@@ -116,7 +117,8 @@ fun HomeFeedScreen(
     val onContinueItemClick: (HomeItemData) -> Unit = { item ->
         if (item.isAnime && item.episodeId != null) {
             scope.launch {
-                MainActivity.startPlayerActivity(context, item.id, item.episodeId, false)
+                val useExternal = context.appGraph.playerPreferences.alwaysUseExternalPlayer().get()
+                MainActivity.startPlayerActivity(context, item.id, item.episodeId, useExternal)
             }
         } else if (!item.isAnime && item.chapterId != null) {
             context.startActivity(ReaderActivity.newIntent(context, item.id, item.chapterId))
@@ -231,12 +233,12 @@ fun HomeFeedScreen(
                                 items(filteredContinue) { item ->
                                     ContinueWatchingReadingCard(
                                         title = item.title,
-                                        subtitle = item.subtitle,
+                                        subtitle = item.subtitleText(),
                                         coverUrl = item.coverUrl,
                                         coverData = item.coverData,
                                         mediaType = item.mediaType,
                                         progress = item.progress,
-                                        remainingInfo = item.remainingInfo,
+                                        remainingInfo = item.numberText(),
                                         onClick = { onContinueItemClick(item) },
                                     )
                                 }

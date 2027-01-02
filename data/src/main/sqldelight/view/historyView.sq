@@ -80,3 +80,33 @@ AND manga.id NOT IN (
 )
 ORDER BY history.read_at DESC
 LIMIT 1;
+
+getHistoryEntries:
+SELECT
+    history.id AS id,
+    manga.id AS mangaId,
+    chapter.id AS chapterId,
+    manga.remote_title AS title,
+    manga.remote_cover AS thumbnailUrl,
+    manga.source_id AS sourceId,
+    manga.user_favorite_at IS NOT NULL AS favorite,
+    manga.state_cover_last_modified AS coverLastModified,
+    chapter.remote_chapter_number AS chapterNumber,
+    chapter.remote_name AS chapterName,
+    history.read_at AS readAt,
+    chapter.user_read AS chapterRead,
+    chapter.user_last_page_read AS lastPageRead
+FROM history
+JOIN chapter
+ON chapter.id = history.chapter_id
+JOIN manga
+ON manga.id = chapter.manga_id
+WHERE history.read_at > 0
+AND lower(manga.remote_title) LIKE ('%' || :query || '%')
+-- Entries in a secret category stay out of history so they only show in the unlocked library
+AND manga.id NOT IN (
+    SELECT MC.manga_id FROM manga_category MC
+    JOIN category C ON C.id = MC.category_id
+    WHERE C.secret = 1
+)
+ORDER BY history.read_at DESC;

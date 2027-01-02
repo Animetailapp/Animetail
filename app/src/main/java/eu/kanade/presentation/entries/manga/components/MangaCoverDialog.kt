@@ -19,6 +19,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -226,39 +227,42 @@ fun MangaCoverDialog(
                     .fillMaxSize()
                     .clickableNoIndication(onClick = onDismissRequest),
             ) {
-                AndroidView(
-                    factory = {
-                        ReaderPageImageView(it).apply {
-                            onViewClicked = onDismissRequest
-                            clipToPadding = false
-                            clipChildren = false
-                        }
-                    },
-                    update = { view ->
-                        val request = ImageRequest.Builder(view.context)
-                            .data(manga)
-                            .size(Size.ORIGINAL)
-                            .memoryCachePolicy(CachePolicy.DISABLED)
-                            .target { image ->
-                                val drawable = image.asDrawable(view.context.resources)
-
-                                // Copy bitmap in case it came from memory cache
-                                // Because SSIV needs to thoroughly read the image
-                                val copy = (drawable as? BitmapDrawable)?.let {
-                                    BitmapDrawable(
-                                        view.context.resources,
-                                        it.bitmap.copy(Bitmap.Config.HARDWARE, false),
-                                    )
-                                } ?: drawable
-                                view.setImage(copy, ReaderPageImageView.Config(zoomDuration = 500))
+                // A new view per edit: the previous image must not outlive the file it was loaded from
+                key(manga.coverLastModified) {
+                    AndroidView(
+                        factory = {
+                            ReaderPageImageView(it).apply {
+                                onViewClicked = onDismissRequest
+                                clipToPadding = false
+                                clipChildren = false
                             }
-                            .build()
-                        view.context.imageLoader.enqueue(request)
+                        },
+                        update = { view ->
+                            val request = ImageRequest.Builder(view.context)
+                                .data(manga)
+                                .size(Size.ORIGINAL)
+                                .memoryCachePolicy(CachePolicy.DISABLED)
+                                .target { image ->
+                                    val drawable = image.asDrawable(view.context.resources)
 
-                        view.updatePadding(top = statusBarPaddingPx, bottom = bottomPaddingPx)
-                    },
-                    modifier = Modifier.fillMaxSize(),
-                )
+                                    // Copy bitmap in case it came from memory cache
+                                    // Because SSIV needs to thoroughly read the image
+                                    val copy = (drawable as? BitmapDrawable)?.let {
+                                        BitmapDrawable(
+                                            view.context.resources,
+                                            it.bitmap.copy(Bitmap.Config.HARDWARE, false),
+                                        )
+                                    } ?: drawable
+                                    view.setImage(copy, ReaderPageImageView.Config(zoomDuration = 500))
+                                }
+                                .build()
+                            view.context.imageLoader.enqueue(request)
+
+                            view.updatePadding(top = statusBarPaddingPx, bottom = bottomPaddingPx)
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
             }
         }
     }

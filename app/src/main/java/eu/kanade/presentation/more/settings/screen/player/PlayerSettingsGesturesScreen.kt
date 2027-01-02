@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.screen.SearchableSettings
 import eu.kanade.tachiyomi.ui.player.HorizontalSwipeGesture
+import eu.kanade.tachiyomi.ui.player.LongPressGesture
 import eu.kanade.tachiyomi.ui.player.SingleActionGesture
 import eu.kanade.tachiyomi.ui.player.settings.GesturePreferences
 import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
@@ -33,6 +34,7 @@ import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.i18n.tail.TLMR
 import tachiyomi.presentation.core.components.WheelTextPicker
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.collectAsState
 
 @Serializable
 data object PlayerSettingsGesturesScreen : SearchableSettings {
@@ -50,6 +52,7 @@ data object PlayerSettingsGesturesScreen : SearchableSettings {
             getSlidersGroup(gesturePreferences = gesturePreferences),
             getSeekingGroup(gesturePreferences = gesturePreferences),
             getDoubleTapGroup(gesturePreferences = gesturePreferences),
+            getLongPressGroup(gesturePreferences = gesturePreferences),
             getMediaControlsGroup(gesturePreferences = gesturePreferences),
         )
     }
@@ -78,6 +81,7 @@ data object PlayerSettingsGesturesScreen : SearchableSettings {
     private fun getSeekingGroup(gesturePreferences: GesturePreferences): Preference.PreferenceGroup {
         val scope = rememberCoroutineScope()
         val horizontalSwipeGesture = gesturePreferences.horizontalSwipeGesture()
+        val currentHorizontalSwipe by horizontalSwipeGesture.collectAsState()
         val showSeekbar = gesturePreferences.showSeekBar()
         val defaultSkipIntroLength by gesturePreferences.defaultIntroLength().stateIn(scope).collectAsState()
         val skipLengthPreference = gesturePreferences.skipLengthPreference()
@@ -104,6 +108,17 @@ data object PlayerSettingsGesturesScreen : SearchableSettings {
                         .associateWith { stringResource(it.stringRes) }
                         .toPersistentMap(),
                     title = stringResource(TLMR.strings.pref_horizontal_swipe_gesture),
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = gesturePreferences.swipeSeekLiveVideo(),
+                    title = stringResource(TLMR.strings.pref_swipe_seek_live_video),
+                    subtitle = stringResource(TLMR.strings.pref_swipe_seek_live_video_summary),
+                    enabled = currentHorizontalSwipe == HorizontalSwipeGesture.Seek,
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = gesturePreferences.seekBarLiveVideo(),
+                    title = stringResource(TLMR.strings.pref_seek_bar_live_video),
+                    subtitle = stringResource(TLMR.strings.pref_seek_bar_live_video_summary),
                 ),
                 Preference.PreferenceItem.SwitchPreference(
                     preference = showSeekbar,
@@ -194,6 +209,29 @@ data object PlayerSettingsGesturesScreen : SearchableSettings {
                 ),
                 Preference.PreferenceItem.InfoPreference(
                     title = stringResource(AYMR.strings.pref_double_tap_info),
+                ),
+            ),
+        )
+    }
+
+    @Composable
+    private fun getLongPressGroup(gesturePreferences: GesturePreferences): Preference.PreferenceGroup {
+        val longPressGesture = gesturePreferences.longPressGesture()
+
+        return Preference.PreferenceGroup(
+            title = stringResource(TLMR.strings.pref_category_long_press),
+            preferenceItems = persistentListOf(
+                Preference.PreferenceItem.ListPreference(
+                    preference = longPressGesture,
+                    entries = LongPressGesture.entries
+                        .associateWith { stringResource(it.stringRes) }
+                        .toPersistentMap(),
+                    title = stringResource(TLMR.strings.pref_long_press_gesture),
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = gesturePreferences.pinchToZoom(),
+                    title = stringResource(TLMR.strings.pref_pinch_to_zoom),
+                    subtitle = stringResource(TLMR.strings.pref_pinch_to_zoom_summary),
                 ),
             ),
         )

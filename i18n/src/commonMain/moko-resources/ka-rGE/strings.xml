@@ -300,7 +300,6 @@
     <string name="transition_pages_error">გვერდების ჩატვირთვა ვერ მოხერხდა: %1$s</string>
     <string name="page_list_empty_error">ვერცერთი გვერდი ვერ მოიძევნა</string>
     <string name="updating_library">ბიბლიოთეკის განახლება</string>
-    <string name="recent_manga_time">თავ. %1$s - %2$s</string>
     <string name="migration_dialog_what_to_include">ამოირჩიე მონაცემები შესაყვანად</string>
     <string name="migration_selection_prompt">ამოირჩიე წყარო საიდანაც გინდა მიგრაცია</string>
     <string name="migrate">მიგრაცია</string>

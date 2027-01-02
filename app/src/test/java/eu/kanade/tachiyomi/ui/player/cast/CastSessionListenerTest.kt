@@ -68,4 +68,20 @@ class CastSessionListenerTest {
         knownWhenEnded shouldBe true
         staleCastSessions.endDisconnects(staleSession, CastState.CONNECTING, connected = null) shouldBe false
     }
+
+    @Test
+    fun `only a disconnect by the user gives the video and the queue up`() {
+        val session = mockk<CastSession>()
+        val drops = mutableListOf<Boolean>()
+        val castManager = mockk<CastManager> { every { onSessionEnded(session, capture(drops)) } returns Unit }
+        val listener = CastSessionListener(castManager)
+
+        listener.onSessionEnding(session)
+        listener.onSessionEnded(session, 0)
+        listener.onSessionEnded(session, 0)
+        listener.onSessionEnding(session)
+        listener.onSessionEnded(session, 7)
+
+        drops shouldBe listOf(false, true, true)
+    }
 }

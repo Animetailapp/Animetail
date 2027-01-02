@@ -38,3 +38,15 @@ class HosterStateWriter(
         return applied
     }
 }
+
+/**
+ * Puts [hoster] at [index] of [hosters] and returns the list to write its state with.
+ *
+ * @return null if [hosters] is no longer the current list.
+ */
+fun MutableStateFlow<List<Hoster>>.replaceHoster(hosters: List<Hoster>, index: Int, hoster: Hoster): List<Hoster>? {
+    // The flow keeps its current instance when it's given an equal list, and writes are matched by instance.
+    if (hosters[index] === hoster) return hosters.takeIf { value === it }
+    val updatedHosters = hosters.toMutableList().also { it[index] = hoster }
+    return updatedHosters.takeIf { compareAndSet(hosters, it) }
+}

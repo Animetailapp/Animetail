@@ -13,6 +13,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import eu.kanade.presentation.download.library.components.DownloadsFilterOption
+import eu.kanade.tachiyomi.data.download.anime.KeptVideo
 import tachiyomi.i18n.tail.TLMR
 import tachiyomi.presentation.core.i18n.stringResource
 
@@ -21,6 +22,7 @@ internal fun DownloadedTitleMoreMenu(
     opening: Boolean,
     onDeleteFinished: (() -> Unit)?,
     onDeleteAll: () -> Unit,
+    onKeepVideos: ((KeptVideo) -> Unit)?,
     accent: Color,
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -38,6 +40,14 @@ internal fun DownloadedTitleMoreMenu(
                 )
             }
             DownloadsFilterOption(stringResource(TLMR.strings.downloads_delete_all), close, onClick = onDeleteAll)
+            if (onKeepVideos != null) {
+                DownloadsFilterOption(stringResource(TLMR.strings.downloads_delete_kept_originals), close) {
+                    onKeepVideos(KeptVideo.CONVERTED)
+                }
+                DownloadsFilterOption(stringResource(TLMR.strings.downloads_restore_kept_originals), close) {
+                    onKeepVideos(KeptVideo.ORIGINAL)
+                }
+            }
         }
     }
 }

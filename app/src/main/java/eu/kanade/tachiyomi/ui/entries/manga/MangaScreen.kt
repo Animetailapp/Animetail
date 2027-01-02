@@ -365,7 +365,7 @@ private fun MangaDetailContent(
         downloadProgressProvider = viewModel::getDownloadProgress,
         onAddToLibraryClicked = {
             if (successState.manga.favorite) {
-                viewModel.showRemoveFromLibraryDialog()
+                viewModel.requestRemoval()
             } else {
                 viewModel.toggleFavorite()
             }

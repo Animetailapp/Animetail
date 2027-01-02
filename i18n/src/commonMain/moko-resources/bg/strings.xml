@@ -302,7 +302,6 @@
     <string name="notification_chapters_multiple">Глави %1$s</string>
     <string name="notification_chapters_single_and_more">Глава %1$s и %2$d още</string>
     <string name="notification_chapters_single">Глава %1$s</string>
-    <string name="recent_manga_time">Гл. %1$s - %2$s</string>
     <string name="updating_library">Обновяване на библиотеката</string>
     <string name="add_tracking">Добави проследяване</string>
     <string name="manga_info_collapse">По-малко</string>

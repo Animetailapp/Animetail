@@ -10,6 +10,11 @@
         <item quantity="many">%1$s episodios</item>
         <item quantity="other">%1$s episodios</item>
     </plurals>
+    <plurals name="anime_num_seasons">
+        <item quantity="one">%d temporada</item>
+        <item quantity="many">%d temporadas</item>
+        <item quantity="other">%d temporadas</item>
+    </plurals>
     <plurals name="download_amount_anime">
         <item quantity="one">Siguiente episodio</item>
         <item quantity="many">Próximos %d episodios</item>
@@ -34,6 +39,11 @@
         <item quantity="one">Episodios %1$s y 1 más</item>
         <item quantity="many">Episodios %1$s y %2$d más</item>
         <item quantity="other">Episodios %1$s y %2$d más</item>
+    </plurals>
+    <plurals name="hoster_video_count">
+        <item quantity="one">%d video</item>
+        <item quantity="many">%d videos</item>
+        <item quantity="other">%d videos</item>
     </plurals>
     <plurals name="hoster_cache_minutes">
         <item quantity="one">%1$d minuto</item>
@@ -69,5 +79,10 @@
         <item quantity="one">En 1 minuto</item>
         <item quantity="many">En %1$d minutos</item>
         <item quantity="other">En %1$d minutos</item>
+    </plurals>
+    <plurals name="missing_items">
+        <item quantity="one">Falta %1$s elemento</item>
+        <item quantity="many">Faltan %1$s elementos</item>
+        <item quantity="other">Faltan %1$s elementos</item>
     </plurals>
 </resources>

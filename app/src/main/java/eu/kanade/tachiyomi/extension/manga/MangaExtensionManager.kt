@@ -34,6 +34,9 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import mihon.domain.extension.manga.interactor.UpdateMangaExtensionStores
 import mihon.domain.extension.manga.repository.MangaExtensionStoreRepository
@@ -60,6 +63,8 @@ class MangaExtensionManager(
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val initialized = CompletableDeferred<Unit>()
+
+    private val replacementMutex = Mutex()
 
     private val iconMap = mutableMapOf<String, Drawable>()
 
@@ -245,7 +250,10 @@ class MangaExtensionManager(
         return withIOContext { extensionStoreRepository.fetchExtensions() as List<MangaExtension.Available> }
     }
 
-    private fun setAvailableExtensions(extensions: List<MangaExtension.Available>) {
+    // A store can list over a thousand extensions, and the screens ask for them on the main thread.
+    private suspend fun setAvailableExtensions(
+        extensions: List<MangaExtension.Available>,
+    ) = withContext(Dispatchers.Default) {
         enableAdditionalSubLanguages(extensions)
 
         availableExtensionListFlow.value = extensions
@@ -274,13 +282,22 @@ class MangaExtensionManager(
     }
 
     fun installExtension(extension: MangaExtension.Available): Flow<InstallStep> {
-        return installer.downloadAndInstall(extension)
+        return installer.downloadAndInstall(extension, findReplacement = ::findReplacement)
     }
 
     fun updateExtension(extension: MangaExtension.Installed): Flow<InstallStep> {
         val update = extension.findUpdate(availableExtensionListFlow.value) ?: return emptyFlow()
         val isUpdateForPrivatelyInstalled = !extension.isShared
-        return installer.downloadAndInstall(update, isUpdateForPrivatelyInstalled)
+        return installer.downloadAndInstall(update, isUpdateForPrivatelyInstalled, ::findReplacement)
+    }
+
+    // Updating everything can find many apks gone at once: the first one refreshes the list for the rest
+    private suspend fun findReplacement(
+        outdated: MangaExtension.Available,
+    ): MangaExtension.Available? = replacementMutex.withLock {
+        outdated.findReplacement(availableExtensionListFlow.value)?.let { return@withLock it }
+        val extensions = fetchExtensions()
+        outdated.findReplacement(extensions)?.also { setAvailableExtensions(extensions) }
     }
 
     fun cancelInstallUpdateExtension(extension: MangaExtension) {
@@ -346,21 +363,26 @@ class MangaExtensionManager(
      * listing there's nothing to derive from, so they're left as they are rather than marked obsolete.
      */
     private fun refreshStatuses() {
-        val available = availableExtensionListFlow.value
-        if (available.isNotEmpty()) {
-            loadedExtensionsMapFlow.value = loadedExtensionsMapFlow.value.mapValues { (_, extension) ->
-                val listing = extension.findListing(available)
-                extension.copy(
-                    hasUpdate = extension.findUpdate(available) != null,
-                    isObsolete = listing == null,
-                    store = if (stores.isEmpty()) extension.store else extension.pickStore(),
-                )
+        val listings = availableExtensionListFlow.value.groupBy { it.pkgName }
+        if (listings.isNotEmpty()) {
+            loadedExtensionsMapFlow.update { extensions ->
+                extensions.mapValues { (_, extension) ->
+                    val listed = listings[extension.pkgName].orEmpty()
+                    extension.copy(
+                        hasUpdate = extension.findUpdate(listed) != null,
+                        isObsolete = extension.findListing(listed) == null,
+                        store = if (stores.isEmpty()) extension.store else extension.pickStore(listed),
+                    )
+                }
             }
-            notLoadedExtensionsMapFlow.value = notLoadedExtensionsMapFlow.value.mapValues { (_, extension) ->
-                extension.copy(
-                    hasUpdate = extension.findUpdate(available) != null,
-                    store = if (stores.isEmpty()) extension.store else extension.pickStore(),
-                )
+            notLoadedExtensionsMapFlow.update { extensions ->
+                extensions.mapValues { (_, extension) ->
+                    val listed = listings[extension.pkgName].orEmpty()
+                    extension.copy(
+                        hasUpdate = extension.findUpdate(listed) != null,
+                        store = if (stores.isEmpty()) extension.store else extension.pickStore(listed),
+                    )
+                }
             }
         }
         updatePendingUpdatesCount()
@@ -370,21 +392,26 @@ class MangaExtensionManager(
      * Several stores can share a signing key, so one that lists the extension names where it comes from better
      * than whichever of them was added first.
      */
-    private fun MangaExtension.Installed.pickStore(): ExtensionStore? {
+    private fun MangaExtension.Installed.pickStore(
+        listed: List<MangaExtension.Available>,
+    ): ExtensionStore? {
         val signingStores = stores.filter { it.signingKey in signatures }
-        val listedBy = availableExtensionListFlow.value
-            .filter { it.pkgName == pkgName }
-            .mapTo(HashSet()) { it.store.indexUrl }
+        val listedBy = listed.mapTo(HashSet()) { it.store.indexUrl }
         return signingStores.firstOrNull { it.indexUrl in listedBy } ?: signingStores.firstOrNull()
     }
 
     private fun assignStores(stores: List<ExtensionStore>) {
         this.stores = stores
+        val listings = availableExtensionListFlow.value.groupBy { it.pkgName }
         loadedExtensionsMapFlow.update { extensions ->
-            extensions.mapValues { (_, extension) -> extension.copy(store = extension.pickStore()) }
+            extensions.mapValues { (_, extension) ->
+                extension.copy(store = extension.pickStore(listings[extension.pkgName].orEmpty()))
+            }
         }
         notLoadedExtensionsMapFlow.update { extensions ->
-            extensions.mapValues { (_, extension) -> extension.copy(store = extension.pickStore()) }
+            extensions.mapValues { (_, extension) ->
+                extension.copy(store = extension.pickStore(listings[extension.pkgName].orEmpty()))
+            }
         }
     }
 

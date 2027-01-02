@@ -69,6 +69,9 @@ fun WebViewScreenBody(
         onUrlChange = onUrlChange,
         onShare = { viewModel.shareWebpage(context, it) },
         onOpenInBrowser = { viewModel.openInBrowser(context, it) },
-        onClearCookies = viewModel::clearCookies,
+        onClearCookies = {
+            viewModel.clearCookies(it)
+            context.toast(MR.strings.cookies_cleared)
+        },
     )
 }

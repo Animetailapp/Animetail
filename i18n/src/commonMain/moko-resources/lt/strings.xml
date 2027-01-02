@@ -334,7 +334,6 @@
     <string name="transition_no_next">Kito skyriaus nėra</string>
     <string name="notification_size_warning">Dideli atnaujinimai kenkia šaltiniams ir gali lemti lėtesnius atnaujinimus bei didesnį akumuliatoriaus naudojimą. Bakstelėkite , jei norite sužinoti daugiau.</string>
     <string name="viewer">Skaitymo rėžimas</string>
-    <string name="recent_manga_time">Sk. %1$s - %2$s</string>
     <string name="updating_library">Atnaujinama biblioteka</string>
     <string name="information_webview_outdated">Atnaujinkite „WebView“ programą dėl geresnio suderinamumo</string>
     <string name="notification_chapters_single">Skyrius %1$s</string>

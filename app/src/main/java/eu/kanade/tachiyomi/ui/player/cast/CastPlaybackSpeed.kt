@@ -1,10 +1,14 @@
 package eu.kanade.tachiyomi.ui.player.cast
 
+import android.os.SystemClock
 import com.google.android.gms.cast.MediaInfo
 import com.google.android.gms.cast.MediaStatus
 import com.google.android.gms.cast.framework.media.RemoteMediaClient
 import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
-import kotlin.math.abs
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 /**
  * The speed chosen for cast devices. It lasts for the episode it was chosen on: the next one starts
@@ -15,6 +19,7 @@ class CastPlaybackSpeed(private val preferences: PlayerPreferences) {
 
     private var playingEpisode: Any? = null
     private var pendingOnReceiver = false
+    private var check: Job? = null
 
     val current: Float get() = preferences.castPlaybackSpeed().get()
 
@@ -34,21 +39,41 @@ class CastPlaybackSpeed(private val preferences: PlayerPreferences) {
         return current.toDouble()
     }
 
-    /** Starts each new episode over and sets the speed on media the device started without it. */
-    fun onStatusUpdated(client: RemoteMediaClient) {
+    /**
+     * Starts each new episode over and sends its speed as soon as it plays, whatever speed the device
+     * reports. Checking that it's applied goes on in [scope].
+     */
+    fun onStatusUpdated(client: RemoteMediaClient, scope: CoroutineScope) {
         val status = client.mediaStatus ?: return
         if (status.playerState == MediaStatus.PLAYER_STATE_IDLE) return
-        val episode = episodeOf(client.mediaInfo)
+        // Some statuses come without the media, which isn't a change of episode
+        val episode = episodeOf(client.mediaInfo) ?: return
         if (episode != playingEpisode) {
             playingEpisode = episode
             pendingOnReceiver = true
+            check?.cancel()
             startOver()
         }
         if (!pendingOnReceiver || status.playerState != MediaStatus.PLAYER_STATE_PLAYING) return
         pendingOnReceiver = false
         val speed = current
-        if (abs(status.playbackRate - speed) > 0.01) client.setPlaybackRate(speed.toDouble())
+        check = scope.launch(Dispatchers.Main) { ensureSpeed(client, episode, speed) }
     }
+
+    private suspend fun ensureSpeed(client: RemoteMediaClient, episode: Any?, speed: Float) = ensureSpeed(
+        speed = speed.toDouble(),
+        nowMs = SystemClock::elapsedRealtime,
+        position = {
+            client.requestStatus().awaitResult()
+            client.mediaStatus
+                ?.takeIf { it.playerState == MediaStatus.PLAYER_STATE_PLAYING }
+                ?.let { it.streamPosition / 1000.0 }
+        },
+        setSpeed = { rate ->
+            // Another speed or episode may have been chosen while measuring
+            if (speed == current && episodeOf(client.mediaInfo) == episode) client.setPlaybackRate(rate).awaitResult()
+        },
+    )
 
     // Another quality or a fresh link of the same episode is still that episode.
     private fun episodeOf(media: MediaInfo?): Any? =

@@ -28,6 +28,7 @@ import mihon.app.di.appGraph
 import mihon.core.navigation.CategoryRoute
 import mihon.core.navigation.LocalNavigator
 import tachiyomi.core.common.i18n.stringResource
+import tachiyomi.core.common.preference.inverted
 import tachiyomi.domain.category.anime.interactor.GetAnimeCategories
 import tachiyomi.domain.category.manga.interactor.GetMangaCategories
 import tachiyomi.domain.category.manga.interactor.ResetMangaCategoryFlags
@@ -35,6 +36,7 @@ import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.library.anime.model.AnimeGroupLibraryMode
 import tachiyomi.domain.library.manga.model.MangaGroupLibraryMode
 import tachiyomi.domain.library.service.LibraryPreferences
+import tachiyomi.domain.library.service.LibraryPreferences.AutomaticJobsMode
 import tachiyomi.domain.library.service.LibraryPreferences.Companion.DEVICE_CHARGING
 import tachiyomi.domain.library.service.LibraryPreferences.Companion.DEVICE_NETWORK_NOT_METERED
 import tachiyomi.domain.library.service.LibraryPreferences.Companion.DEVICE_ONLY_ON_WIFI
@@ -80,6 +82,7 @@ data object SettingsLibraryScreen : SearchableSettings {
             getSeasonBehaviorGroup(libraryPreferences),
             getAnimeBehaviorGroup(libraryPreferences),
             getBehaviorGroup(libraryPreferences),
+            getRemovalGroup(libraryPreferences),
         )
     }
 
@@ -154,8 +157,8 @@ data object SettingsLibraryScreen : SearchableSettings {
                     },
                 ),
                 Preference.PreferenceItem.SwitchPreference(
-                    preference = libraryPreferences.hideHiddenCategoriesSettings,
-                    title = stringResource(AYMR.strings.pref_category_hide_hidden),
+                    preference = libraryPreferences.hideHiddenCategoriesSettings.inverted(),
+                    title = stringResource(TLMR.strings.pref_show_hidden_categories),
                 ),
                 Preference.PreferenceItem.SwitchPreference(
                     preference = libraryPreferences.secretCategoriesRequireAuth,
@@ -381,6 +384,35 @@ data object SettingsLibraryScreen : SearchableSettings {
                     title = stringResource(TLMR.strings.pref_library_progress_banner_style),
                     enabled = showProgressBanner,
                 ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = libraryPreferences.delayJobsOnAppStart,
+                    title = stringResource(TLMR.strings.pref_delay_jobs_on_app_start),
+                    subtitle = stringResource(TLMR.strings.pref_delay_jobs_on_app_start_summary),
+                ),
+                Preference.PreferenceItem.ListPreference(
+                    preference = libraryPreferences.automaticJobsMode,
+                    entries = mapOf(
+                        AutomaticJobsMode.QUEUED to stringResource(TLMR.strings.automatic_jobs_queued),
+                        AutomaticJobsMode.SIMULTANEOUS to stringResource(TLMR.strings.automatic_jobs_simultaneous),
+                    ),
+                    title = stringResource(TLMR.strings.pref_automatic_jobs_mode),
+                ),
+            ),
+        )
+    }
+
+    @Composable
+    private fun getRemovalGroup(
+        libraryPreferences: LibraryPreferences,
+    ): Preference.PreferenceGroup {
+        return Preference.PreferenceGroup(
+            title = stringResource(TLMR.strings.pref_library_removal),
+            preferenceItems = listOf(
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = libraryPreferences.confirmLibraryRemoval,
+                    title = stringResource(TLMR.strings.pref_confirm_library_removal),
+                    subtitle = stringResource(TLMR.strings.pref_confirm_library_removal_summary),
+                ),
             ),
         )
     }
@@ -450,8 +482,8 @@ data object SettingsLibraryScreen : SearchableSettings {
                     title = stringResource(MR.strings.pref_mark_duplicate_read_chapter_read),
                 ),
                 Preference.PreferenceItem.SwitchPreference(
-                    preference = libraryPreferences.hideMissingChapters,
-                    title = stringResource(MR.strings.pref_hide_missing_chapter_indicators),
+                    preference = libraryPreferences.hideMissingChapters.inverted(),
+                    title = stringResource(TLMR.strings.pref_show_missing_chapter_indicators),
                 ),
             ),
         )

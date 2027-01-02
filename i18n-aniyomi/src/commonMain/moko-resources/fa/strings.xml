@@ -166,7 +166,6 @@
     <string name="share_screenshot_info">%1$s: %2$s، %3$s</string>
     <string name="episode_progress">پیشرفت: %1$s از %2$s</string>
     <string name="episode_progress_no_total">پیشرفت: %1$s</string>
-    <string name="recent_anime_time">قسمت %1$s - %2$s‮‮</string>
     <string name="video_list_empty_error">ویدیویی پیدا نشد</string>
     <string name="notification_new_episodes">قسمت‌های جدید پیدا شد</string>
     <string name="information_no_recent_anime">اخیرا چیزی مشاهده نشده</string>

@@ -6,24 +6,32 @@ import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.FlipToBack
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.SelectAll
+import androidx.compose.material.icons.outlined.Tv
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.result.LocalResultEventBus
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.TabContent
+import eu.kanade.presentation.updates.AnimeUpdatesFilterDialog
 import eu.kanade.presentation.updates.UpdatesDeleteConfirmationDialog
 import eu.kanade.presentation.updates.anime.AnimeUpdateScreen
+import eu.kanade.presentation.updates.components.UpdatesDisplaySheet
+import eu.kanade.presentation.updates.components.updatesSubtitle
 import eu.kanade.tachiyomi.data.connections.discord.DiscordRPCService
 import eu.kanade.tachiyomi.data.connections.discord.DiscordScreen
 import eu.kanade.tachiyomi.ui.entries.anime.cast.AnimeCastDialogs
 import eu.kanade.tachiyomi.ui.entries.anime.cast.rememberAnimeCastController
 import eu.kanade.tachiyomi.ui.home.ShowBottomNavEvent
 import eu.kanade.tachiyomi.ui.main.MainActivity
+import eu.kanade.tachiyomi.ui.updates.updatesLayoutAction
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.flow.collectLatest
 import mihon.app.di.appGraph
@@ -34,6 +42,7 @@ import mihon.core.navigation.UpcomingAnimeRoute
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.core.common.util.lang.withUIContext
+import tachiyomi.domain.updates.model.ReleaseScreen
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.presentation.core.i18n.stringResource
@@ -48,6 +57,7 @@ fun animeUpdatesTab(
     val viewModel = metroViewModel<AnimeUpdatesViewModel>()
     val scope = rememberCoroutineScope()
     val state by viewModel.state.collectAsStateWithLifecycle()
+    var showDisplaySheet by remember { mutableStateOf(false) }
     val cast = rememberAnimeCastController()
 
     val navigateUp: (() -> Unit)? = if (fromMore) {
@@ -73,12 +83,18 @@ fun animeUpdatesTab(
 
     return TabContent(
         titleRes = AYMR.strings.label_anime_updates,
+        icon = Icons.Outlined.Tv,
+        subtitle = updatesSubtitle(
+            lastUpdated = viewModel.lastUpdated,
+            newCount = state.newCount,
+        ),
         searchEnabled = false,
         content = { contentPadding, _ ->
             AnimeUpdateScreen(
                 state = state,
                 snackbarHostState = viewModel.snackbarHostState,
-                lastUpdated = viewModel.lastUpdated,
+                onQuickFilterSelected = viewModel::setQuickFilter,
+                onOpenMoreFilters = viewModel::showFilterDialog,
                 onClickCover = { item -> navigator.push(AnimeRoute(item.update.animeId)) },
                 onSelectAll = viewModel::toggleAllSelection,
                 onInvertSelection = viewModel::invertSelection,
@@ -89,6 +105,7 @@ fun animeUpdatesTab(
                 onMultiMarkAsSeenClicked = viewModel::markUpdatesSeen,
                 onMultiDeleteClicked = viewModel::showConfirmDeleteEpisodes,
                 onUpdateSelected = viewModel::toggleSelection,
+                onGroupSelected = viewModel::toggleGroupSelection,
                 onOpenEpisode = { updateItem: AnimeUpdatesItem, altPlayer: Boolean ->
                     scope.launchIO {
                         openEpisode(updateItem, altPlayer)
@@ -98,8 +115,22 @@ fun animeUpdatesTab(
             )
             AnimeCastDialogs(cast)
 
+            if (showDisplaySheet) {
+                UpdatesDisplaySheet(ReleaseScreen.UPDATES, onDismissRequest = {
+                    showDisplaySheet =
+                        false
+                })
+            }
+
             val onDismissDialog = { viewModel.setDialog(null) }
             when (val dialog = state.dialog) {
+                is AnimeUpdatesViewModel.Dialog.FilterSheet -> {
+                    AnimeUpdatesFilterDialog(
+                        onDismissRequest = onDismissDialog,
+                        preferences = viewModel.updatesPreferences,
+                    )
+                }
+
                 is AnimeUpdatesViewModel.Dialog.DeleteConfirmation -> {
                     UpdatesDeleteConfirmationDialog(
                         onDismissRequest = onDismissDialog,
@@ -183,6 +214,7 @@ fun animeUpdatesTab(
             )
         } else {
             persistentListOf(
+                updatesLayoutAction(ReleaseScreen.UPDATES),
                 AppBar.Action(
                     title = stringResource(MR.strings.action_view_upcoming),
                     icon = Icons.Outlined.CalendarMonth,
@@ -192,6 +224,10 @@ fun animeUpdatesTab(
                     title = stringResource(MR.strings.action_update_library),
                     icon = Icons.Outlined.Refresh,
                     onClick = { viewModel.updateLibrary() },
+                ),
+                AppBar.OverflowAction(
+                    title = stringResource(MR.strings.action_display),
+                    onClick = { showDisplaySheet = true },
                 ),
             )
         },

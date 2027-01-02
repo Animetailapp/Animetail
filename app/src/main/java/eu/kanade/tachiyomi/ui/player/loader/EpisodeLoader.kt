@@ -10,7 +10,9 @@ import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.animesource.online.ParsedAnimeHttpSource
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.HosterState
 import kotlinx.coroutines.CancellationException
+import logcat.LogPriority
 import mihon.app.di.appGraph
+import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.entries.anime.model.Anime
 import tachiyomi.domain.items.episode.model.Episode
 import tachiyomi.source.local.entries.anime.LocalAnimeSource
@@ -112,10 +114,15 @@ class EpisodeLoader {
             useCache: Boolean,
         ): List<Hoster> {
             val hosterCache = HosterCache.shared(context)
+            val invalidations = hosterCache.invalidations
             val cached = if (useCache) hosterCache.getHosters(source.id, episode.url) else null
-            val hosters = cached ?: fetchHosters(episode, source).also {
+            val hosters = cached ?: fetchHostersOrRetry(context, episode, source).also {
+                if (it.hasNoServers()) {
+                    logcat(LogPriority.WARN) { "${source.name}: no servers for ${episode.url}" }
+                    return@also
+                }
                 val incognito = isIncognito(context, source)
-                hosterCache.putHosters(source.id, episode.url, it, persist = !incognito)
+                hosterCache.putHosters(source.id, episode.url, it, persist = !incognito, fetchedSince = invalidations)
                 if (!incognito) SourceServerNames.shared(context).record(source.id, it)
             }
 
@@ -139,6 +146,16 @@ class EpisodeLoader {
 
         fun hasCachedVideos(context: Context, hoster: Hoster, source: AnimeSource): Boolean {
             return HosterCache.shared(context).getVideos(source.id, hoster) != null
+        }
+
+        private suspend fun fetchHostersOrRetry(
+            context: Context,
+            episode: Episode,
+            source: AnimeHttpSource,
+        ): List<Hoster> {
+            val retry = context.applicationContext.appGraph.playerPreferences.reloadLinksWhenNoneWork().get()
+            val delays = if (retry) HOSTER_LIST_RETRY_DELAYS else emptyList()
+            return fetchHostersRetrying(delays) { fetchHosters(episode, source) }
         }
 
         private suspend fun fetchHosters(episode: Episode, source: AnimeHttpSource): List<Hoster> {
@@ -249,9 +266,13 @@ class EpisodeLoader {
         ): List<Video> {
             val hosterCache = HosterCache.shared(context)
             if (useCache) hosterCache.getVideos(source.id, hoster)?.let { return it }
+            val invalidations = hosterCache.invalidations
             return source.getVideoList(hoster)
                 .parseVideoUrls(source)
-                .also { hosterCache.putVideos(source.id, hoster, it, persist = !isIncognito(context, source)) }
+                .also {
+                    val persist = !isIncognito(context, source)
+                    hosterCache.putVideos(source.id, hoster, it, persist, fetchedSince = invalidations)
+                }
         }
 
         // TODO(1.6): Remove after ext lib bump
@@ -286,11 +307,17 @@ class EpisodeLoader {
                     preferences.disabledVideoOptions().get(),
                 )
                 val loaded = getVideos(context, source, hoster, useCache)
+                fun sortVariants(server: String, variants: List<Video>): List<Video> {
+                    val order = preferences.serverVariantOrder(ServerVariantPriority.key(source.id, server)).get()
+                    return ServerVariantPriority.sort(optionPriority.sort(variants), order)
+                }
                 // Without hosters the list is already in server priority: options only order each server's videos
                 val videos = if (hoster.hosterName == Hoster.NO_HOSTER_LIST) {
-                    loaded.groupBy { HosterPriority.serverName(it.videoTitle) }.values.flatMap(optionPriority::sort)
+                    loaded.groupBy { HosterPriority.serverName(it.videoTitle) }.flatMap { (server, variants) ->
+                        sortVariants(server, variants)
+                    }
                 } else {
-                    optionPriority.sort(loaded)
+                    sortVariants(hoster.hosterName, loaded)
                 }
                 HosterState.Ready(hoster.hosterName, videos, List(videos.size) { Video.State.QUEUE })
             } catch (e: Exception) {

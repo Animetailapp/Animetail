@@ -13,9 +13,11 @@ import eu.kanade.tachiyomi.data.backup.models.IntPreferenceValue
 import eu.kanade.tachiyomi.data.backup.models.LongPreferenceValue
 import eu.kanade.tachiyomi.data.backup.models.StringPreferenceValue
 import eu.kanade.tachiyomi.data.backup.models.StringSetPreferenceValue
+import eu.kanade.tachiyomi.data.connections.discord.log.DiscordSummaryJob
 import eu.kanade.tachiyomi.data.library.anime.AnimeLibraryUpdateJob
 import eu.kanade.tachiyomi.data.library.manga.MangaLibraryUpdateJob
 import eu.kanade.tachiyomi.source.sourcePreferences
+import mihon.app.di.appGraph
 import tachiyomi.core.common.preference.AndroidPreferenceStore
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.preference.plusAssign
@@ -45,6 +47,7 @@ class PreferenceRestorer(
         AnimeLibraryUpdateJob.setupTask(context)
         MangaLibraryUpdateJob.setupTask(context)
         BackupCreateJob.setupTask(context)
+        DiscordSummaryJob.setupTask(context, context.appGraph.connectionsPreferences.discordLogWeeklySummary().get())
     }
 
     suspend fun restoreSource(preferences: List<BackupSourcePreferences>) {

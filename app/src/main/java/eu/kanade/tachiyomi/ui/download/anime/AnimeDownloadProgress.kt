@@ -137,16 +137,26 @@ data class DownloadProgress(
 
 /** What a row of the anime download queue shows. */
 sealed interface AnimeDownloadItemState {
+    /** With the whole downloader paused there is nothing to pause. */
+    val canBePaused: Boolean
+        get() = this == Queued || this == Starting || this is Downloading || this is Converting
+
     data object Queued : AnimeDownloadItemState
 
     /** Queued while the downloader is not running. */
     data object Paused : AnimeDownloadItemState
+
+    /** Paused alone by the user, whether or not the downloader is running. */
+    data object PausedAlone : AnimeDownloadItemState
 
     /** Being worked on before the transfer starts: finding a working video, probing it. */
     data object Starting : AnimeDownloadItemState
 
     /** [progress] is null until the first report. */
     data class Downloading(val progress: DownloadProgress?) : AnimeDownloadItemState
+
+    /** Downloaded and being converted to the format picked in the settings, [fraction] from 0 to 1. */
+    data class Converting(val fraction: Float) : AnimeDownloadItemState
 
     /** Stopped while downloading (Stop, no network); it starts again with the queue. */
     data object Unfinished : AnimeDownloadItemState
@@ -161,22 +171,29 @@ sealed interface AnimeDownloadItemState {
         fun of(
             status: AnimeDownload.State,
             failure: AnimeDownload.Failure?,
+            paused: Boolean,
             active: Boolean,
             estimate: TransferEstimate?,
+            conversion: Float? = null,
             downloaderRunning: Boolean,
             nowMs: Long,
-        ): AnimeDownloadItemState = when (status) {
-            AnimeDownload.State.DOWNLOADED -> Finished
+        ): AnimeDownloadItemState = when {
+            status == AnimeDownload.State.DOWNLOADED -> Finished
 
-            AnimeDownload.State.ERROR -> failure?.let(::Failed) ?: Unfinished
+            failure != null -> Failed(failure)
 
-            AnimeDownload.State.DOWNLOADING -> Downloading(estimate?.let { TransferEstimator.progress(it, nowMs) })
+            paused -> PausedAlone
 
-            AnimeDownload.State.QUEUE, AnimeDownload.State.NOT_DOWNLOADED -> when {
-                active -> Starting
-                !downloaderRunning -> Paused
-                else -> Queued
-            }
+            status == AnimeDownload.State.ERROR -> Unfinished
+
+            status == AnimeDownload.State.DOWNLOADING -> conversion?.let(::Converting)
+                ?: Downloading(estimate?.let { TransferEstimator.progress(it, nowMs) })
+
+            active -> Starting
+
+            !downloaderRunning -> Paused
+
+            else -> Queued
         }
     }
 }
@@ -197,7 +214,8 @@ data class AnimeDownloadQueueSummary(
     companion object {
         fun of(states: Collection<AnimeDownloadItemState>, downloaderRunning: Boolean): AnimeDownloadQueueSummary {
             val downloading = states.filterIsInstance<AnimeDownloadItemState.Downloading>()
-            val active = downloading.size + states.count { it == AnimeDownloadItemState.Starting }
+            val active = downloading.size +
+                states.count { it == AnimeDownloadItemState.Starting || it is AnimeDownloadItemState.Converting }
             val speeds = downloading.mapNotNull { it.progress?.bytesPerSecond }
             val timesLeft = downloading.map { it.progress?.timeLeft }
             return AnimeDownloadQueueSummary(
@@ -213,6 +231,7 @@ data class AnimeDownloadQueueSummary(
                 // Continue starts the stopped and the failed ones again
                 paused = !downloaderRunning && states.any {
                     it == AnimeDownloadItemState.Paused ||
+                        it == AnimeDownloadItemState.PausedAlone ||
                         it == AnimeDownloadItemState.Unfinished ||
                         it is AnimeDownloadItemState.Failed
                 },

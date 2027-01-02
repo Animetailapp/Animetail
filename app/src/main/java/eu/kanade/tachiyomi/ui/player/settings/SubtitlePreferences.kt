@@ -13,6 +13,7 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import eu.kanade.tachiyomi.ui.player.controls.components.panels.SubtitlesBorderStyle
+import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.preference.getEnum
 import tachiyomi.i18n.tail.TLMR
@@ -25,6 +26,14 @@ class SubtitlePreferences(
     fun preferredSubLanguages() = preferenceStore.getString("pref_subtitle_lang", "")
     fun subtitleWhitelist() = preferenceStore.getString("pref_subtitle_whitelist", "")
     fun subtitleBlacklist() = preferenceStore.getString("pref_subtitle_blacklist", "")
+
+    // The user's own keys and account: private, so they stay out of backups and synchronization
+    fun wyzieApiKey() = preferenceStore.getString(Preference.privateKey("wyzie_api_key"), "")
+    fun openSubtitlesApiKey() = preferenceStore.getString(Preference.privateKey("opensubtitles_api_key"), "")
+    fun openSubtitlesUsername() = preferenceStore.getString(Preference.privateKey("opensubtitles_username"), "")
+    fun openSubtitlesPassword() = preferenceStore.getString(Preference.privateKey("opensubtitles_password"), "")
+
+    fun downloadOnlineSubtitles() = preferenceStore.getBoolean("pref_download_online_subtitles", false)
 
     // Non-preferences
 

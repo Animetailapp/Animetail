@@ -1,44 +1,66 @@
 package mihon.feature.upcoming.anime
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.FilterList
-import androidx.compose.material3.Badge
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
-import eu.kanade.presentation.components.relativeDateText
+import eu.kanade.presentation.components.calendar.firstDayOfWeekOf
+import eu.kanade.presentation.components.calendar.rememberToday
+import eu.kanade.presentation.updates.components.CompactRowDesign
+import eu.kanade.presentation.updates.components.DayPosition
+import eu.kanade.presentation.updates.components.UpdatesDisplaySheet
+import eu.kanade.presentation.updates.components.rememberCompactRowDesign
+import eu.kanade.presentation.updates.components.rememberShowGenres
 import eu.kanade.tachiyomi.core.common.Constants
+import eu.kanade.tachiyomi.ui.updates.updatesLayoutAction
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.YearMonth
 import mihon.core.navigation.LocalNavigator
-import mihon.feature.upcoming.anime.components.UpcomingItem
-import mihon.feature.upcoming.components.calendar.Calendar
+import mihon.domain.upcoming.anime.model.UpcomingAnime
+import mihon.feature.upcoming.UpcomingUiModel
+import mihon.feature.upcoming.components.CalendarPanelState
+import mihon.feature.upcoming.components.CollapseOnScroll
+import mihon.feature.upcoming.components.UpcomingCalendarPanel
+import mihon.feature.upcoming.components.UpcomingCard
+import mihon.feature.upcoming.components.UpcomingCompactRow
+import mihon.feature.upcoming.components.rememberCalendarPanelState
+import mihon.feature.upcoming.components.smoothScrollToItem
+import mihon.feature.upcoming.components.upcomingItems
 import mihon.presentation.core.util.isTabletUi
 import tachiyomi.domain.entries.anime.model.Anime
+import tachiyomi.domain.entries.anime.model.asAnimeCover
+import tachiyomi.domain.updates.model.ReleaseScreen
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.presentation.core.components.FastScrollLazyColumn
 import tachiyomi.presentation.core.components.TwoPanelBox
 import tachiyomi.presentation.core.components.material.Scaffold
-import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.theme.active
+
+private const val MAX_GENRES = 3
+private const val HIGHLIGHT_MILLIS = 1200L
 
 @Composable
 fun UpcomingAnimeScreenContent(
@@ -51,10 +73,20 @@ fun UpcomingAnimeScreenContent(
 ) {
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
+    val panelState = rememberCalendarPanelState()
+    CollapseOnScroll(listState, panelState)
+    var highlightedDay by remember { mutableStateOf<LocalDate?>(null) }
+    LaunchedEffect(highlightedDay) {
+        if (highlightedDay != null) {
+            delay(HIGHLIGHT_MILLIS)
+            highlightedDay = null
+        }
+    }
     val onClickDay: (LocalDate, Int) -> Unit = { date, offset ->
         state.headerIndexes[date]?.let {
+            highlightedDay = date
             scope.launch {
-                listState.animateScrollToItem(it + offset)
+                listState.smoothScrollToItem(it + offset)
             }
         }
     }
@@ -70,8 +102,10 @@ fun UpcomingAnimeScreenContent(
         if (isTabletUi()) {
             UpcomingAnimeScreenLargeImpl(
                 listState = listState,
+                panelState = panelState,
                 items = state.items,
                 events = state.events,
+                highlightedDay = highlightedDay,
                 paddingValues = paddingValues,
                 selectedYearMonth = state.selectedYearMonth,
                 setSelectedYearMonth = setSelectedYearMonth,
@@ -81,8 +115,10 @@ fun UpcomingAnimeScreenContent(
         } else {
             UpcomingAnimeScreenSmallImpl(
                 listState = listState,
+                panelState = panelState,
                 items = state.items,
                 events = state.events,
+                highlightedDay = highlightedDay,
                 paddingValues = paddingValues,
                 selectedYearMonth = state.selectedYearMonth,
                 setSelectedYearMonth = setSelectedYearMonth,
@@ -100,13 +136,16 @@ private fun UpcomingToolbar(
 ) {
     val navigator = LocalNavigator.current
     val uriHandler = LocalUriHandler.current
+    var showDisplaySheet by remember { mutableStateOf(false) }
 
+    if (showDisplaySheet) UpdatesDisplaySheet(ReleaseScreen.UPCOMING, onDismissRequest = { showDisplaySheet = false })
     AppBar(
         title = stringResource(MR.strings.label_upcoming),
         navigateUp = navigator::pop,
         actions = {
             AppBarActions(
                 listOf(
+                    updatesLayoutAction(ReleaseScreen.UPCOMING),
                     AppBar.Action(
                         title = stringResource(MR.strings.action_filter),
                         icon = Icons.Outlined.FilterList,
@@ -118,6 +157,10 @@ private fun UpcomingToolbar(
                         icon = Icons.AutoMirrored.Outlined.HelpOutline,
                         onClick = { uriHandler.openUri(Constants.URL_HELP_UPCOMING) },
                     ),
+                    AppBar.OverflowAction(
+                        title = stringResource(MR.strings.action_display),
+                        onClick = { showDisplaySheet = true },
+                    ),
                 ),
             )
         },
@@ -125,79 +168,50 @@ private fun UpcomingToolbar(
 }
 
 @Composable
-private fun DateHeading(
-    date: LocalDate,
-    animeCount: Int,
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Text(
-            text = relativeDateText(date),
-            modifier = Modifier
-                .padding(MaterialTheme.padding.small)
-                .padding(start = MaterialTheme.padding.small),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontWeight = FontWeight.SemiBold,
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        Badge(
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
-        ) {
-            Text("$animeCount")
-        }
-    }
-}
-
-@Composable
 private fun UpcomingAnimeScreenSmallImpl(
     listState: LazyListState,
-    items: List<UpcomingAnimeUIModel>,
+    panelState: CalendarPanelState,
+    items: List<UpcomingUiModel<UpcomingAnime>>,
     events: Map<LocalDate, Int>,
+    highlightedDay: LocalDate?,
     paddingValues: PaddingValues,
     selectedYearMonth: YearMonth,
     setSelectedYearMonth: (YearMonth) -> Unit,
     onClickDay: (LocalDate) -> Unit,
     onClickUpcoming: (anime: Anime) -> Unit,
 ) {
-    FastScrollLazyColumn(
-        contentPadding = paddingValues,
-        state = listState,
-    ) {
-        item(key = "upcoming-calendar") {
-            Calendar(
-                selectedYearMonth = selectedYearMonth,
-                events = events,
-                setSelectedYearMonth = setSelectedYearMonth,
-                onClickDay = onClickDay,
-            )
-        }
-        items(
-            items = items,
-            key = { "upcoming-${it.hashCode()}" },
-            contentType = {
-                when (it) {
-                    is UpcomingAnimeUIModel.Header -> "header"
-                    is UpcomingAnimeUIModel.Item -> "item"
-                }
-            },
-        ) { item ->
-            when (item) {
-                is UpcomingAnimeUIModel.Item -> {
-                    UpcomingItem(
-                        upcoming = item.anime,
-                        onClick = { onClickUpcoming(item.anime) },
-                    )
-                }
+    val today = rememberToday()
+    val compactDesign = rememberCompactRowDesign(ReleaseScreen.UPCOMING)
+    val firstDayOfWeek = firstDayOfWeekOf(LocalLocale.current.platformLocale)
 
-                is UpcomingAnimeUIModel.Header -> {
-                    DateHeading(
-                        date = item.date,
-                        animeCount = item.animeCount,
-                    )
-                }
+    Column(modifier = Modifier.padding(top = paddingValues.calculateTopPadding())) {
+        UpcomingCalendarPanel(
+            state = panelState,
+            selectedYearMonth = selectedYearMonth,
+            events = events,
+            setSelectedYearMonth = setSelectedYearMonth,
+            onClickDay = onClickDay,
+        )
+        FastScrollLazyColumn(
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(bottom = paddingValues.calculateBottomPadding()),
+            state = listState,
+        ) {
+            item(key = "next-episode") {
+                NextEpisodeShortcut(
+                    items = items,
+                    onClickDay = onClickDay,
+                    modifier = Modifier.padding(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 8.dp),
+                )
+            }
+            upcomingItems(
+                items = items,
+                today = today,
+                firstDayOfWeek = firstDayOfWeek,
+                highlightedDay = highlightedDay,
+                releaseKey = { it.anime.id },
+            ) { item, dayPosition ->
+                AnimeRelease(item, dayPosition, compactDesign, onClickUpcoming)
             }
         }
     }
@@ -206,8 +220,10 @@ private fun UpcomingAnimeScreenSmallImpl(
 @Composable
 private fun UpcomingAnimeScreenLargeImpl(
     listState: LazyListState,
-    items: List<UpcomingAnimeUIModel>,
+    panelState: CalendarPanelState,
+    items: List<UpcomingUiModel<UpcomingAnime>>,
     events: Map<LocalDate, Int>,
+    highlightedDay: LocalDate?,
     paddingValues: PaddingValues,
     selectedYearMonth: YearMonth,
     setSelectedYearMonth: (YearMonth) -> Unit,
@@ -217,42 +233,73 @@ private fun UpcomingAnimeScreenLargeImpl(
     TwoPanelBox(
         modifier = Modifier.padding(paddingValues),
         startContent = {
-            Calendar(
-                selectedYearMonth = selectedYearMonth,
-                events = events,
-                setSelectedYearMonth = setSelectedYearMonth,
-                onClickDay = onClickDay,
-            )
+            Column {
+                UpcomingCalendarPanel(
+                    state = panelState,
+                    selectedYearMonth = selectedYearMonth,
+                    events = events,
+                    setSelectedYearMonth = setSelectedYearMonth,
+                    onClickDay = onClickDay,
+                )
+                NextEpisodeShortcut(
+                    items = items,
+                    onClickDay = onClickDay,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                )
+            }
         },
         endContent = {
-            FastScrollLazyColumn(state = listState) {
-                items(
-                    items = items,
-                    key = { "upcoming-${it.hashCode()}" },
-                    contentType = {
-                        when (it) {
-                            is UpcomingAnimeUIModel.Header -> "header"
-                            is UpcomingAnimeUIModel.Item -> "item"
-                        }
-                    },
-                ) { item ->
-                    when (item) {
-                        is UpcomingAnimeUIModel.Item -> {
-                            UpcomingItem(
-                                upcoming = item.anime,
-                                onClick = { onClickUpcoming(item.anime) },
-                            )
-                        }
+            val today = rememberToday()
+            val compactDesign = rememberCompactRowDesign(ReleaseScreen.UPCOMING)
+            val firstDayOfWeek = firstDayOfWeekOf(LocalLocale.current.platformLocale)
 
-                        is UpcomingAnimeUIModel.Header -> {
-                            DateHeading(
-                                date = item.date,
-                                animeCount = item.animeCount,
-                            )
-                        }
-                    }
+            FastScrollLazyColumn(state = listState) {
+                upcomingItems(
+                    items = items,
+                    today = today,
+                    firstDayOfWeek = firstDayOfWeek,
+                    highlightedDay = highlightedDay,
+                    releaseKey = { it.anime.id },
+                ) { item, dayPosition ->
+                    AnimeRelease(item, dayPosition, compactDesign, onClickUpcoming)
                 }
             }
         },
     )
+}
+
+@Composable
+private fun AnimeRelease(
+    item: UpcomingUiModel.Item<UpcomingAnime>,
+    dayPosition: DayPosition,
+    compactDesign: CompactRowDesign?,
+    onClickUpcoming: (anime: Anime) -> Unit,
+) {
+    val anime = item.value.anime
+    val showGenres = rememberShowGenres(ReleaseScreen.UPCOMING)
+    val genres = if (showGenres) anime.genre.orEmpty().take(MAX_GENRES) else emptyList()
+    val episode = item.value.episodeNumber?.let {
+        stringResource(AYMR.strings.display_mode_episode, it.toString())
+    }
+    if (compactDesign != null) {
+        UpcomingCompactRow(
+            coverData = anime.asAnimeCover(),
+            title = anime.title,
+            time = anime.airingTimeOn(item.releaseDate),
+            subtitle = episode,
+            genres = genres,
+            dayPosition = dayPosition,
+            design = compactDesign,
+            onClick = { onClickUpcoming(anime) },
+        )
+    } else {
+        UpcomingCard(
+            coverData = anime.asAnimeCover(),
+            title = anime.title,
+            time = anime.airingTimeOn(item.releaseDate),
+            subtitle = episode,
+            genres = genres,
+            onClick = { onClickUpcoming(anime) },
+        )
+    }
 }

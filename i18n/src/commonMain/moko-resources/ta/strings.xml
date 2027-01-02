@@ -107,7 +107,6 @@
     <string name="upcoming_guide">வரவிருக்கும் வழிகாட்டி</string>
     <string name="upcoming_calendar_next">அடுத்த மாதம்</string>
     <string name="upcoming_calendar_prev">முந்தைய மாதம்</string>
-    <string name="recent_manga_time">Ch. %1$s - %2$s</string>
     <string name="pref_clear_history">வரலாற்றை அழிக்கவும்</string>
     <string name="appwidget_unavailable_locked">பயன்பாட்டு பூட்டு இயக்கப்பட்டால் விட்செட் கிடைக்கவில்லை</string>
     <string name="remove_manga">உங்கள் நூலகத்திலிருந்து \"%s\" ஐ அகற்ற உள்ளீர்கள்</string>

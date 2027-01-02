@@ -384,7 +384,6 @@
     <string name="notification_chapters_multiple">Chương %1$s</string>
     <string name="notification_chapters_single_and_more">Chương %1$s và thêm %2$d</string>
     <string name="download_insufficient_space">Không thể tãi chương vì dung lượng bộ nhớ thấp</string>
-    <string name="recent_manga_time">Ch.%1$s-%2$s</string>
     <string name="loader_not_implemented_error">Nguồn không tìm thấy</string>
     <string name="page_list_empty_error">Trang không tìm thấy</string>
     <string name="viewer">Chế độ đọc</string>

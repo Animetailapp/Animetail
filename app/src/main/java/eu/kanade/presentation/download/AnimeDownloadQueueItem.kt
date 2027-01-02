@@ -55,6 +55,7 @@ fun AnimeDownloadItemBody(
     val progress = (state as? AnimeDownloadItemState.Downloading)?.progress
     val fraction = when (state) {
         is AnimeDownloadItemState.Downloading -> progress?.fraction
+        is AnimeDownloadItemState.Converting -> state.fraction
         AnimeDownloadItemState.Finished -> 1f
         else -> null
     }
@@ -73,7 +74,8 @@ fun AnimeDownloadItemBody(
                 overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.bodyMedium,
             )
-            if (fraction != null && state is AnimeDownloadItemState.Downloading) {
+            val inProgress = state is AnimeDownloadItemState.Downloading || state is AnimeDownloadItemState.Converting
+            if (fraction != null && inProgress) {
                 Text(
                     text = stringResource(AYMR.strings.episode_download_progress, (fraction * 100).toInt()),
                     color = MaterialTheme.colorScheme.primary,
@@ -114,12 +116,16 @@ private fun StatusText(state: AnimeDownloadItemState) {
     val (text, color) = when (state) {
         AnimeDownloadItemState.Queued -> stringResource(TLMR.strings.download_state_queued) to null
 
-        AnimeDownloadItemState.Paused -> stringResource(AYMR.strings.download_paused) to null
+        AnimeDownloadItemState.Paused,
+        AnimeDownloadItemState.PausedAlone,
+        -> stringResource(AYMR.strings.download_paused) to null
 
         AnimeDownloadItemState.Starting -> stringResource(TLMR.strings.download_state_starting) to null
 
         is AnimeDownloadItemState.Downloading -> state.progress?.let { progressText(it) to null }
             ?: (stringResource(TLMR.strings.download_state_preparing) to null)
+
+        is AnimeDownloadItemState.Converting -> stringResource(TLMR.strings.download_state_converting) to null
 
         AnimeDownloadItemState.Unfinished ->
             stringResource(TLMR.strings.download_state_unfinished) to MaterialTheme.colorScheme.tertiary
@@ -304,6 +310,7 @@ private val previewStates: List<Pair<String, AnimeDownloadItemState>> = listOf(
             stalled = true,
         ),
     ),
+    "Episode 15 - Converting" to AnimeDownloadItemState.Converting(0.42f),
     "Episode 11 - Paused" to AnimeDownloadItemState.Paused,
     "Episode 12 - Stopped" to AnimeDownloadItemState.Unfinished,
     "Episode 14 - Failed" to AnimeDownloadItemState.Failed(

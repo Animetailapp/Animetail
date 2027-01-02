@@ -81,6 +81,7 @@ internal class DownloadedTitleController(
         onToggleSelection = ::toggle,
         onOpenTitle = onOpenTitle,
         onDelete = { ids -> viewModel.delete(anime, titleId, ids) },
+        onKeepVideo = { ids, keep -> viewModel.keepVideos(titleId, ids, keep) },
     )
 
     fun clearSelection() {

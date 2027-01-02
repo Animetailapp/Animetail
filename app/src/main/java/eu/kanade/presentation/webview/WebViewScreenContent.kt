@@ -321,7 +321,10 @@ fun WebViewScreenContent(
                                     ),
                                     AppBar.OverflowAction(
                                         title = stringResource(MR.strings.pref_clear_cookies),
-                                        onClick = { onClearCookies(currentUrl) },
+                                        onClick = {
+                                            onClearCookies(currentUrl)
+                                            navigator.reload()
+                                        },
                                     ),
                                 ),
                             )

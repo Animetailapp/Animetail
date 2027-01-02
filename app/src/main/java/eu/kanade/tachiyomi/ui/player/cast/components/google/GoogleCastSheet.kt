@@ -25,6 +25,7 @@ import eu.kanade.tachiyomi.ui.player.PlayerViewModel
 import eu.kanade.tachiyomi.ui.player.cast.components.CastQualityDialog
 import eu.kanade.tachiyomi.ui.player.cast.components.sheet.CastDeviceStatus
 import eu.kanade.tachiyomi.ui.player.cast.components.sheet.CastNoDevicesFound
+import eu.kanade.tachiyomi.ui.player.cast.components.sheet.LostCastCard
 import eu.kanade.tachiyomi.ui.player.cast.components.sheet.castDeviceType
 import eu.kanade.tachiyomi.ui.player.cast.dlna.DlnaDevices
 import eu.kanade.tachiyomi.ui.player.cast.dlna.availableCount
@@ -77,6 +78,7 @@ internal fun GoogleCastSheet(
                     searching = searching,
                     onSearchAgain = searchAgain,
                 )
+                LostCastCard(onControlsOpened = onDismissRequest)
                 val connectedDevice = devices.firstOrNull { it.isConnected }
                 if (connected && connectedDevice != null) {
                     GoogleCastNowPlayingCard(

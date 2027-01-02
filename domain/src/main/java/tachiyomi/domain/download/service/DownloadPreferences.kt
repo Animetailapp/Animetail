@@ -5,6 +5,7 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
+import tachiyomi.core.common.preference.getEnum
 
 @Inject
 @SingleIn(AppScope::class)
@@ -110,12 +111,65 @@ class DownloadPreferences(
         true,
     )
 
+    val tryOtherServers: Preference<Boolean> = preferenceStore.getBoolean(
+        "download_try_other_servers",
+        true,
+    )
+
     val downloadReadAhead: Preference<Boolean> = preferenceStore.getBoolean(
         "download_read_ahead",
         true,
     )
 
+    val resumeInterruptedDownloads: Preference<Boolean> = preferenceStore.getBoolean(
+        "download_resume_interrupted",
+        true,
+    )
+
+    val saveMp4Directly: Preference<Boolean> = preferenceStore.getBoolean(
+        "download_mp4_directly",
+        true,
+    )
+
+    val convertDownloads: Preference<Boolean> = preferenceStore.getBoolean("download_convert", false)
+
+    val conversionPreset: Preference<DownloadConversionPreset> = preferenceStore.getEnum(
+        "download_convert_preset",
+        DownloadConversionPreset.AUTOMATIC,
+    )
+
+    val convertedContainer: Preference<DownloadContainer> = preferenceStore.getEnum(
+        "download_convert_container",
+        DownloadContainer.MP4,
+    )
+
+    val convertedVideoCodec: Preference<DownloadVideoCodec> = preferenceStore.getEnum(
+        "download_convert_video_codec",
+        DownloadVideoCodec.ORIGINAL,
+    )
+
+    /** Highest height a converted video keeps, 0 for its own. Videos are never upscaled. */
+    val convertedMaxHeight: Preference<Int> = preferenceStore.getInt("download_convert_max_height", 0)
+
+    val convertedQuality: Preference<DownloadConversionQuality> = preferenceStore.getEnum(
+        "download_convert_quality",
+        DownloadConversionQuality.BALANCED,
+    )
+
+    val convertedAudio: Preference<DownloadAudioFormat> = preferenceStore.getEnum(
+        "download_convert_audio",
+        DownloadAudioFormat.ORIGINAL,
+    )
+
+    val deleteOriginalAfterConverting: Preference<Boolean> = preferenceStore.getBoolean(
+        "download_convert_delete_original",
+        true,
+    )
+
     val downloadSpeedLimit: Preference<Int> = preferenceStore.getInt("download_speed_limit", 0)
+
+    /** In KiB/s for all episode downloads together, 0 for no limit. */
+    val episodeDownloadSpeedLimit: Preference<Int> = preferenceStore.getInt("episode_download_speed_limit", 0)
 
     val parallelSourceLimit: Preference<Int> = preferenceStore.getInt("download_parallel_source_limit", 5)
     val parallelPageLimit: Preference<Int> = preferenceStore.getInt("download_parallel_page_limit", 5)

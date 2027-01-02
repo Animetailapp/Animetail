@@ -29,6 +29,7 @@ import eu.kanade.tachiyomi.ui.main.MainActivity
 import kotlinx.coroutines.launch
 import mihon.app.di.appGraph
 import mihon.core.navigation.GlobalAnimeSearchRoute
+import mihon.core.navigation.GlobalMangaSearchRoute
 import mihon.core.navigation.LocalNavigator
 import tachiyomi.i18n.MR
 
@@ -54,6 +55,9 @@ fun BrowseTab() {
 
     val animeExtensionsTabContent = animeExtensionsTab(animeExtensionsViewModel)
     val mangaExtensionsTabContent = mangaExtensionsTab(mangaExtensionsViewModel)
+    val mangaSourcesTabContent = mangaSourcesTab()
+    val migrateMangaSourceTabContent = migrateMangaSourceTab()
+    val mangaTabs = listOf(mangaSourcesTabContent, mangaExtensionsTabContent, migrateMangaSourceTabContent)
 
     // KMK -->
     val feedScreenModel = metroViewModel<FeedScreenModel>()
@@ -63,11 +67,11 @@ fun BrowseTab() {
         hideFeedTab ->
             listOf(
                 animeSourcesTab(),
-                mangaSourcesTab(),
+                mangaSourcesTabContent,
                 animeExtensionsTabContent,
                 mangaExtensionsTabContent,
                 migrateAnimeSourceTab(),
-                migrateMangaSourceTab(),
+                migrateMangaSourceTabContent,
             )
 
         feedTabInFront ->
@@ -78,17 +82,17 @@ fun BrowseTab() {
                     // KMK <--
                 ),
                 animeSourcesTab(),
-                mangaSourcesTab(),
+                mangaSourcesTabContent,
                 animeExtensionsTabContent,
                 mangaExtensionsTabContent,
                 migrateAnimeSourceTab(),
-                migrateMangaSourceTab(),
+                migrateMangaSourceTabContent,
             )
 
         else ->
             listOf(
                 animeSourcesTab(),
-                mangaSourcesTab(),
+                mangaSourcesTabContent,
                 feedTab(
                     // KMK -->
                     feedScreenModel,
@@ -97,7 +101,7 @@ fun BrowseTab() {
                 animeExtensionsTabContent,
                 mangaExtensionsTabContent,
                 migrateAnimeSourceTab(),
-                migrateMangaSourceTab(),
+                migrateMangaSourceTabContent,
             )
         // SY <--
     }
@@ -135,7 +139,8 @@ fun BrowseTab() {
     }
 
     ResultEffect<Unit>(resultKey = TopLevelRoute.Browse.reselectEventKey) {
-        navigator.push(GlobalAnimeSearchRoute())
+        val isMangaTab = tabs.getOrNull(state.currentPage) in mangaTabs
+        navigator.push(if (isMangaTab) GlobalMangaSearchRoute() else GlobalAnimeSearchRoute())
     }
 
     LaunchedEffect(Unit) {

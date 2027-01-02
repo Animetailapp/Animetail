@@ -19,6 +19,7 @@ import animetail.feature.mpvfiles.MpvConfig
 import aniyomi.core.common.torrent.TorrentPreferences
 import aniyomi.core.common.torrent.TorrentServerApi
 import aniyomi.core.common.torrent.TorrentServerUtils
+import app.cash.sqldelight.async.coroutines.awaitAsList
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
@@ -121,6 +122,7 @@ import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.network.NetworkPreferences
 import eu.kanade.tachiyomi.ui.base.delegate.SecureActivityDelegate
 import eu.kanade.tachiyomi.ui.library.SecretCategoryLock
+import eu.kanade.tachiyomi.ui.player.cast.CastSessionService
 import eu.kanade.tachiyomi.ui.player.settings.AdvancedPlayerPreferences
 import eu.kanade.tachiyomi.ui.player.settings.AudioPreferences
 import eu.kanade.tachiyomi.ui.player.settings.DecoderPreferences
@@ -158,6 +160,7 @@ import org.conscrypt.Conscrypt
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.core.common.preference.PreferenceStore
+import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.backup.service.BackupPreferences
 import tachiyomi.domain.category.anime.interactor.CreateAnimeCategoryWithName
@@ -218,6 +221,7 @@ import tachiyomi.domain.entries.manga.interactor.SetCustomMangaInfo
 import tachiyomi.domain.entries.manga.interactor.SetMangaChapterFlags
 import tachiyomi.domain.entries.manga.interactor.UpdateMangaNotes
 import tachiyomi.domain.entries.manga.model.Manga
+import tachiyomi.domain.entries.manga.repository.MangaRepository
 import tachiyomi.domain.history.anime.interactor.GetAnimeHistory
 import tachiyomi.domain.history.anime.interactor.GetNextEpisodes
 import tachiyomi.domain.history.anime.interactor.RemoveAnimeHistory
@@ -265,6 +269,7 @@ import tachiyomi.domain.track.manga.interactor.InsertMangaTrack
 import tachiyomi.domain.updates.anime.interactor.GetAnimeUpdates
 import tachiyomi.domain.updates.manga.interactor.GetMangaUpdates
 import tachiyomi.i18n.MR
+import tachiyomi.mi.data.AnimeDatabase
 import tachiyomi.presentation.widget.entries.anime.AnimeWidgetManager
 import tachiyomi.presentation.widget.entries.manga.MangaWidgetManager
 import tachiyomi.source.local.image.anime.LocalAnimeBackgroundManager
@@ -299,6 +304,10 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
     @Inject lateinit var animeCoverCache: AnimeCoverCache
 
     @Inject lateinit var animeBackgroundCache: AnimeBackgroundCache
+
+    @Inject lateinit var mangaRepository: MangaRepository
+
+    @Inject lateinit var animeDatabase: AnimeDatabase
 
     @Inject lateinit var networkHelper: NetworkHelper
 
@@ -338,7 +347,9 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
         Anime.getCustomAnimeInfo = graph.getCustomAnimeInfo
         Manga.getCustomMangaInfo = graph.getCustomMangaInfo
 
-        GlobalExceptionHandler.initialize(applicationContext, CrashActivity::class.java)
+        // The crash screen runs in its own process. If that one fails too, reopening it would never end.
+        val isMainProcess = isMainProcess()
+        if (isMainProcess) GlobalExceptionHandler.initialize(applicationContext, CrashActivity::class.java)
 
         // TLS 1.3 support for Android < 10
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
@@ -380,15 +391,10 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
             }
             .launchIn(ProcessLifecycleOwner.get().lifecycleScope)
 
-        setAppCompatDelegateThemeMode(uiPreferences.themeMode.get())
+        // Casting notification and lock-screen controls for direct cast sessions, which outlive the player
+        CastSessionService.followSessions(this, graph.directCastController, scope)
 
-        // Updates widget update
-        with(mangaWidgetManager) {
-            init(scope)
-        }
-        with(animeWidgetManager) {
-            init(scope)
-        }
+        setAppCompatDelegateThemeMode(uiPreferences.themeMode.get())
 
         if (!LogcatLogger.isInstalled) {
             val minLogPriority = when {
@@ -401,11 +407,36 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
             LogcatLogger.loggers += FileLogcatLogger(FileLogcatLogger.currentFile(this), minLogPriority)
         }
 
+        // WorkManager only exists in the main process, and the rest of the background work belongs there too.
+        if (!isMainProcess) return
+
+        // Updates widget update
+        with(mangaWidgetManager) {
+            init(scope)
+        }
+        with(animeWidgetManager) {
+            init(scope)
+        }
+
         initializeMigrator()
+        deleteOrphanedCustomImages()
 
         val syncTriggerOpt = syncPreferences.getSyncTriggerOptions()
         if (syncPreferences.isSyncEnabled() && syncTriggerOpt.syncOnAppStart) {
-            SyncDataJob.startNow(this@App)
+            SyncDataJob.startOnAppOpened(this@App)
+        }
+    }
+
+    /**
+     * Custom images are removed together with their entries, but the process can die between the two.
+     * Row ids are reused by SQLite, so a leftover file could later show up on an unrelated entry.
+     */
+    private fun deleteOrphanedCustomImages() {
+        ProcessLifecycleOwner.get().lifecycleScope.launchIO {
+            val animeIds: suspend () -> List<Long> = { animeDatabase.animesQueries.getAllAnimeIds().awaitAsList() }
+            animeCoverCache.deleteOrphanedCustomCovers(animeIds)
+            animeBackgroundCache.deleteOrphanedCustomBackgrounds(animeIds)
+            coverCache.deleteOrphanedCustomCovers(mangaRepository::getAllMangaIds)
         }
     }
 
@@ -485,7 +516,7 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
         hasStartedOnce = true
         val syncTriggerOpt = syncPreferences.getSyncTriggerOptions()
         if (isResume && syncPreferences.isSyncEnabled() && syncTriggerOpt.syncOnAppResume) {
-            SyncDataJob.startNow(this@App)
+            SyncDataJob.startOnAppOpened(this@App)
         }
 
         // AM (DISCORD) -->
@@ -513,6 +544,10 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
             }
 
             if (isChromiumCall) return WebViewUtil.spoofedPackageName(applicationContext)
+
+            // When a page uses BarcodeDetector, WebView checks our Play services version against its own and the
+            // mismatch crashes the app. Play services skips that check for its own package.
+            if (WebViewUtil.isBarcodeDetectionCall(stackTrace)) return WebViewUtil.PLAY_SERVICES_PACKAGE
         } catch (_: Exception) {
         }
 

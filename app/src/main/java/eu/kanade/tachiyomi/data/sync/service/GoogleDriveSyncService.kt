@@ -346,18 +346,20 @@ class GoogleDriveService(private val context: Context) {
                 this@GoogleDriveService.logcat(LogPriority.ERROR, throwable = e) {
                     "Refresh token is invalid, prompt user to sign in again"
                 }
-                throw e.message?.let { Exception(it, e) } ?: Exception("Unknown error", e)
+                throw e.message?.let { Exception(it, e) }
+                    ?: Exception(context.stringResource(MR.strings.unknown_error), e)
             } else {
                 // Token refresh failed; handle this situation
                 this@GoogleDriveService.logcat(LogPriority.ERROR) { "Failed to refresh access token ${e.message}" }
                 this@GoogleDriveService.logcat(LogPriority.ERROR) { "Google Drive sync will be disabled" }
-                throw e.message?.let { Exception(it, e) } ?: Exception("Unknown error", e)
+                throw e.message?.let { Exception(it, e) }
+                    ?: Exception(context.stringResource(MR.strings.unknown_error), e)
             }
         } catch (e: IOException) {
             // Token refresh failed; handle this situation
             this@GoogleDriveService.logcat(LogPriority.ERROR, throwable = e) { "Failed to refresh access token" }
             this@GoogleDriveService.logcat(LogPriority.ERROR) { "Google Drive sync will be disabled" }
-            throw e.message?.let { Exception(it, e) } ?: Exception("Unknown error", e)
+            throw e.message?.let { Exception(it, e) } ?: Exception(context.stringResource(MR.strings.unknown_error), e)
         }
     }
 

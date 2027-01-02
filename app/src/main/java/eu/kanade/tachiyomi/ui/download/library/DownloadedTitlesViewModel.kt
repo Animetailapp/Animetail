@@ -16,6 +16,7 @@ import eu.kanade.domain.items.episode.interactor.SetSeenStatus
 import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadCache
 import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadManager
 import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadProvider
+import eu.kanade.tachiyomi.data.download.anime.KeptVideo
 import eu.kanade.tachiyomi.data.download.manga.MangaDownloadCache
 import eu.kanade.tachiyomi.data.download.manga.MangaDownloadManager
 import eu.kanade.tachiyomi.data.download.manga.MangaDownloadProvider
@@ -36,6 +37,7 @@ import eu.kanade.tachiyomi.ui.download.library.model.DownloadedTitleDetails
 import eu.kanade.tachiyomi.ui.download.library.model.DownloadsState
 import eu.kanade.tachiyomi.ui.player.cast.DownloadedCastEpisode
 import eu.kanade.tachiyomi.util.storage.DiskUtil
+import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -63,6 +65,7 @@ import logcat.LogPriority
 import mihon.core.archive.archiveReader
 import tachiyomi.core.common.storage.displayablePath
 import tachiyomi.core.common.util.lang.launchIO
+import tachiyomi.core.common.util.lang.withUIContext
 import tachiyomi.core.common.util.system.ImageUtil
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.data.handlers.anime.AnimeDatabaseHandler
@@ -74,6 +77,7 @@ import tachiyomi.domain.items.episode.repository.EpisodeRepository
 import tachiyomi.domain.source.anime.service.AnimeSourceManager
 import tachiyomi.domain.source.manga.service.MangaSourceManager
 import tachiyomi.domain.storage.service.StorageManager
+import tachiyomi.i18n.tail.TLMR
 import java.util.concurrent.ConcurrentHashMap
 
 @Inject
@@ -305,6 +309,14 @@ internal class DownloadedTitlesViewModel(
 
     fun delete(anime: Boolean, titleId: Long, ids: Set<Long>) {
         viewModelScope.launchIO { deleteSelection(anime, mapOf(titleId to ids)) }
+    }
+
+    fun keepVideos(titleId: Long, ids: Set<Long>, keep: KeptVideo) {
+        viewModelScope.launchIO {
+            if (!animeMedia.keepVideos(titleId, ids, keep)) {
+                withUIContext { context.toast(TLMR.strings.downloads_keep_video_failed) }
+            }
+        }
     }
 
     suspend fun deleteSelection(anime: Boolean, selection: Map<Long, Set<Long>>) =

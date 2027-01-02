@@ -12,6 +12,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import eu.kanade.tachiyomi.ui.player.cast.direct.DirectCastController
+import eu.kanade.tachiyomi.ui.player.cast.relativeSeekTarget
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -34,6 +35,7 @@ class DirectCastControls internal constructor(
     val uiState: DirectCastUiState get() = state.value
 
     fun togglePlayPause() = command {
+        if (uiState.isDisconnected) return@command controller.reconnect()
         val session = controller.session.value ?: return@command
         when {
             uiState.status == CastPlaybackStatus.STOPPED -> controller.resumeStopped()
@@ -50,8 +52,12 @@ class DirectCastControls internal constructor(
     fun seekTo(positionSeconds: Double) = command { controller.session.value?.seek(positionSeconds) }
 
     fun seekBy(offsetSeconds: Int) {
-        val target = (uiState.positionSeconds + offsetSeconds).coerceIn(0.0, uiState.durationSeconds.coerceAtLeast(0.0))
-        seekTo(target)
+        val targetMs = relativeSeekTarget(
+            positionMs = (uiState.positionSeconds * 1000).toLong(),
+            offsetMs = offsetSeconds * 1000L,
+            durationMs = (uiState.durationSeconds * 1000).toLong(),
+        )
+        seekTo(targetMs / 1000.0)
     }
 
     fun skipToNext() = command { controller.skipToNext() }
@@ -82,8 +88,10 @@ class DirectCastControls internal constructor(
     /** Stops the video and closes the media app on the TV. */
     fun stopVideo() = command { controller.stopVideo() }
 
-    /** Closes the media app on the TV and ends the session, like Google Cast's disconnect. */
-    fun disconnect() = command { controller.stop() }
+    /** Closes the media app on the TV and ends the session, like Google Cast's disconnect, or gives up a lost one. */
+    fun disconnect() = controller.endSession()
+
+    fun reconnect() = controller.reconnect()
 
     private fun command(block: suspend () -> Unit) {
         scope.launch {
@@ -113,6 +121,8 @@ fun rememberDirectCastControls(): DirectCastControls {
     val speed = preferences.castPlaybackSpeed().collectPreferenceAsState()
     val autoplay = preferences.castQueueAutoplay().collectPreferenceAsState()
     val stoppedAt = controller.stoppedAtSeconds.collectAsState()
+    val interrupted = controller.interrupted.collectAsState()
+    val retrying = controller.isRetrying.collectAsState()
     val lifecycleOwner = LocalLifecycleOwner.current
     fun currentUiState() = DirectCastUiState.from(
         state.value,
@@ -122,6 +132,8 @@ fun rememberDirectCastControls(): DirectCastControls {
         autoplay.value,
         System.currentTimeMillis(),
         stoppedAt.value,
+        interrupted.value,
+        retrying.value,
     )
     val uiState = produceState(
         initialValue = currentUiState(),
@@ -131,6 +143,8 @@ fun rememberDirectCastControls(): DirectCastControls {
         speed.value,
         autoplay.value,
         stoppedAt.value,
+        interrupted.value,
+        retrying.value,
     ) {
         value = currentUiState()
         // Statuses redraw the screen on their own; the clock only moves while the video plays,

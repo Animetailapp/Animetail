@@ -254,7 +254,6 @@
     <string name="share_screenshot_info">%1$s: %2$s, %3$s</string>
     <string name="episode_progress">Fortschritt: %1$s/%2$s</string>
     <string name="episode_progress_no_total">Fortschritt: %1$s</string>
-    <string name="recent_anime_time">Flg. %1$s - %2$s</string>
     <string name="video_list_empty_error">Kein Video gefunden</string>
     <string name="notification_new_episodes">Neue Folgen gefunden</string>
     <string name="information_no_recent_anime">Nichts kürzlich geschaut</string>

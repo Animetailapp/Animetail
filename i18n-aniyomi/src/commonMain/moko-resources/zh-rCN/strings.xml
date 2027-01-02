@@ -356,7 +356,6 @@
     <string name="share_screenshot_info">%1$s: %2$s, %3$s</string>
     <string name="episode_progress">观看进度： %1$s/%2$s</string>
     <string name="episode_progress_no_total">观看进度：%1$s</string>
-    <string name="recent_anime_time">第 %1$s 集- %2$s</string>
     <string name="video_list_empty_error">没有视频</string>
     <string name="notification_new_episodes">发现新的剧集</string>
     <string name="information_no_recent_anime">暂无观看记录</string>

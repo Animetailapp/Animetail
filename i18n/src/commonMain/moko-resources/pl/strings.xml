@@ -341,7 +341,6 @@
     <string name="action_unpin">Odepnij</string>
     <string name="action_pin">Przypnij</string>
     <string name="manga_info_expand">Więcej</string>
-    <string name="recent_manga_time">Rozdz. %1$s - %2$s</string>
     <string name="in_library">W bibliotece</string>
     <string name="pinned_sources">Przypięte</string>
     <string name="last_used_source">Ostatnio używane</string>

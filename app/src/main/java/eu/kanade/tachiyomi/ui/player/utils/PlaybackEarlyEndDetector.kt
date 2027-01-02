@@ -46,6 +46,8 @@ class PlaybackEarlyEndDetector(
     /** mpv is ready to play from [position], after loading the file or a seek. */
     @Synchronized
     fun onPlaybackRestart(position: Float, duration: Float) {
+        // The jump was the previous video's last position, which arrived after this one was started
+        if (!isAtEnd(position, duration)) jumpedToEnd = false
         if (!isUnaskedJumpToEnd(position, duration)) {
             seekRequested = false
             lastPosition = position
@@ -69,9 +71,11 @@ class PlaybackEarlyEndDetector(
         if (jumpedToEnd) return true
         val last = lastPosition ?: return false
         if (seekRequested || position - last <= maxJumpSeconds) return false
-        jumpedToEnd = duration > 0 && position >= duration - 1f
+        jumpedToEnd = isAtEnd(position, duration)
         return jumpedToEnd
     }
+
+    private fun isAtEnd(position: Float, duration: Float) = duration > 0 && position >= duration - 1f
 
     /** Whether the end of file mpv reported came before the video's last [endMarginSeconds]. */
     @Synchronized

@@ -379,7 +379,6 @@
     <string name="secure_screen_summary">화면 보안을 켜면 앱을 전환할 때 내용이 숨겨지며 스크린샷을 찍을 수 없습니다</string>
     <string name="in_library">서재에 추가됨</string>
     <string name="action_migrate">데이터 이전</string>
-    <string name="recent_manga_time">%1$s화 - %2$s</string>
     <string name="secure_screen">화면 보안</string>
     <string name="lock_with_biometrics">잠금 해제 필요</string>
     <string name="pref_category_appearance">모양</string>

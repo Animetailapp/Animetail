@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.ui.player.cast.direct
 import eu.kanade.tachiyomi.util.LocalHttpServer
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.longOrNull
 
@@ -22,12 +23,16 @@ data class DirectCastItem(
     val servedLocally: Boolean = false,
     /** The video's URL, as the receiver reports it back. */
     val contentId: String? = null,
+    /** Where [loadRequest] starts the video. */
+    val startSeconds: Double = 0.0,
+    /** Whether the link has to be checked before it plays: it waited in the queue or its session was lost. */
+    val linkUnchecked: Boolean = false,
 ) {
     companion object {
         /** Reads what the queue shows from the metadata and custom data inside [loadRequest]. */
         fun fromLoadRequest(id: Int, loadRequest: String): DirectCastItem {
-            val media = runCatching { CastV2Protocol.json.parseToJsonElement(loadRequest).jsonObject["media"] }
-                .getOrNull() as? JsonObject
+            val request = runCatching { CastV2Protocol.json.parseToJsonElement(loadRequest).jsonObject }.getOrNull()
+            val media = request?.get("media") as? JsonObject
             val metadata = media?.get("metadata") as? JsonObject
             val image = (metadata?.get("images") as? List<*>)?.firstOrNull() as? JsonObject
             val customData = media?.get("customData") as? JsonObject
@@ -40,6 +45,7 @@ data class DirectCastItem(
                 episodeId = (customData?.get("episodeId") as? JsonPrimitive)?.longOrNull,
                 servedLocally = media.string("contentId")?.let(LocalHttpServer::isFileUrl) == true,
                 contentId = media.string("contentId"),
+                startSeconds = (request?.get("currentTime") as? JsonPrimitive)?.doubleOrNull ?: 0.0,
             )
         }
 
@@ -96,6 +102,12 @@ data class DirectCastQueue(
         return copy(items = items - item, removed = (listOf(item) + removed).take(REMOVED_LIMIT))
     }
 
+    /** Makes [item] the current video, adding it when it wasn't queued. */
+    fun playing(item: DirectCastItem): DirectCastQueue {
+        val queue = copy(failedIds = failedIds - item.id)
+        return if (items.any { it.id == item.id }) queue.jumpTo(item.id) else queue.playNow(item)
+    }
+
     fun markFailed(id: Int): DirectCastQueue = copy(failedIds = failedIds + id)
 
     /** Swaps in [item] for the one with its id, as when its link was resolved again. */
@@ -123,14 +135,11 @@ data class DirectCastQueue(
         return copy(removed = removed - item) to item
     }
 
-    /**
-     * Moves the current video to the removed ones when something else stopped it, so the screen
-     * no longer shows it but it can come back; nothing is current until the next load.
-     */
-    fun dropCurrent(): DirectCastQueue {
-        val item = current ?: return this
-        return copy(items = items - item, currentId = null, removed = (listOf(item) + removed).take(REMOVED_LIMIT))
-    }
+    /** Every link has to be checked before its video plays, see [DirectCastItem.linkUnchecked]. */
+    fun withLinksUnchecked(): DirectCastQueue = copy(
+        items = items.map { it.copy(linkUnchecked = true) },
+        removed = removed.map { it.copy(linkUnchecked = true) },
+    )
 
     /** Moves [id] to [index] of the whole list, clamped to its bounds. */
     fun move(id: Int, index: Int): DirectCastQueue {

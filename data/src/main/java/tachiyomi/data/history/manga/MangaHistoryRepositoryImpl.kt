@@ -13,9 +13,11 @@ import tachiyomi.core.common.util.system.logcat
 import tachiyomi.data.Database
 import tachiyomi.data.subscribeToList
 import tachiyomi.domain.history.manga.model.MangaHistory
+import tachiyomi.domain.history.manga.model.MangaHistoryEntry
 import tachiyomi.domain.history.manga.model.MangaHistoryUpdate
 import tachiyomi.domain.history.manga.model.MangaHistoryWithRelations
 import tachiyomi.domain.history.manga.repository.MangaHistoryRepository
+import java.util.Date
 
 @Inject
 @SingleIn(AppScope::class)
@@ -27,6 +29,12 @@ class MangaHistoryRepositoryImpl(
     override fun getMangaHistory(query: String): Flow<List<MangaHistoryWithRelations>> {
         return database.historyViewQueries
             .history(query, MangaHistoryMapper::mapMangaHistoryWithRelations)
+            .subscribeToList()
+    }
+
+    override fun getMangaHistoryEntries(query: String): Flow<List<MangaHistoryEntry>> {
+        return database.historyViewQueries
+            .getHistoryEntries(query, MangaHistoryMapper::mapMangaHistoryEntry)
             .subscribeToList()
     }
 
@@ -57,17 +65,18 @@ class MangaHistoryRepositoryImpl(
             .groupBy({ it.first }, { it.second })
     }
 
-    override suspend fun resetMangaHistory(historyId: Long) {
-        try {
-            database.historyQueries.resetHistoryById(historyId)
-        } catch (e: Exception) {
-            logcat(LogPriority.ERROR, throwable = e)
-        }
+    override suspend fun getReadCountsSince(since: Date): Map<Long, Long> {
+        return database.historyQueries
+            .getReadCountsSince(since) { mangaId, readCount -> mangaId to readCount }
+            .awaitAsList()
+            .toMap()
     }
 
-    override suspend fun resetHistoryByMangaId(mangaId: Long) {
+    override suspend fun resetMangaHistory(historyIds: Collection<Long>) {
         try {
-            database.historyQueries.resetHistoryByMangaId(mangaId)
+            database.transaction {
+                historyIds.forEach { database.historyQueries.resetHistoryById(it) }
+            }
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, throwable = e)
         }

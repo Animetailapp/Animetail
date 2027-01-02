@@ -368,7 +368,6 @@
     <string name="tracking_info">Одностороння синхронізація для оновлення прогресу розділу у зовнішніх сервісах стеження. Налаштуйте відстеження окремих записів за допомогою кнопки відстеження.</string>
     <string name="action_display_show_tabs">Показувати вкладки категорій</string>
     <string name="action_display_comfortable_grid">Зручна сітка</string>
-    <string name="recent_manga_time">Розд. %1$s - %2$s</string>
     <string name="viewer">Режим читання</string>
     <string name="pref_category_for_this_series">Для цієї серії</string>
     <string name="page_list_empty_error">Сторінки не знайдено</string>

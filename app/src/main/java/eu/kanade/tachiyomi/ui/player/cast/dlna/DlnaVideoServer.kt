@@ -7,9 +7,11 @@ import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.data.player.service.SourceServerLeases
 import eu.kanade.tachiyomi.ui.player.cache.VideoCacheProxy
 import eu.kanade.tachiyomi.ui.player.cast.CastVideoUrl
+import eu.kanade.tachiyomi.ui.player.cast.HlsFormatProbe
 import fi.iki.elonen.NanoHTTPD.SOCKET_READ_TIMEOUT
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import mihon.app.di.appGraph
 
 /** A video of an episode and the second to start it from. */
 internal class DlnaEpisodeVideo(val video: Video, val startSeconds: Double)
@@ -36,6 +38,7 @@ internal class ServedVideo(
 internal class DlnaVideoServer(context: Context) {
 
     private val appContext = context.applicationContext
+    private val hlsFormatProbe by lazy { HlsFormatProbe(appContext.appGraph.networkHelper.client) }
 
     /** Whether a renderer can be given [video]: an online or local video, or one a source serves itself. */
     fun canServe(video: Video): Boolean = Uri.parse(video.videoUrl).scheme in CASTABLE_SCHEMES || video.usesHttpServer()
@@ -66,13 +69,10 @@ internal class DlnaVideoServer(context: Context) {
         val lanProxy = VideoCacheProxy.newLanProxy(appContext, address, DlnaContentFeatures::responseHeaders)
         try {
             val playable = checkNotNull(CastVideoUrl.withSourceServer(video, source, owner))
-            val url = checkNotNull(
-                lanProxy.proxyUrl(
-                    playable.videoUrl,
-                    requiredHeaders =
-                    playable.headers ?: source?.headers,
-                ),
-            )
+            val headers = playable.headers ?: source?.headers
+            val videoUrl = checkNotNull(lanProxy.proxyUrl(playable.videoUrl, requiredHeaders = headers))
+            val audioTracks = withContext(Dispatchers.IO) { hlsFormatProbe.separateAudioOf(playable, videoUrl) }
+            val url = lanProxy.playlistWithAudio(videoUrl, audioTracks, headers) ?: videoUrl
             // Some hosters label playlists as video/mp4 or octet-stream; the link itself is more reliable.
             val mimeType = if (playable.videoUrl.contains(".m3u8")) HLS_MIME_TYPE else DlnaClient.contentType(url)
             return ServedVideo(url, mimeType, owner, lanProxy, fileServer = null)

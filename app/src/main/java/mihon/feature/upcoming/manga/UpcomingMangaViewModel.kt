@@ -1,8 +1,6 @@
 package mihon.feature.upcoming.manga
 
 import androidx.compose.runtime.Immutable
-import androidx.compose.ui.util.fastMap
-import androidx.compose.ui.util.fastMapIndexedNotNull
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.zacsweers.metro.AppScope
@@ -10,7 +8,7 @@ import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.binding
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
-import eu.kanade.core.util.insertSeparatorsReversed
+import eu.kanade.presentation.components.calendar.firstDayOfWeekOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,10 +29,14 @@ import kotlinx.datetime.toLocalDateTime
 import kotlinx.datetime.yearMonth
 import mihon.domain.upcoming.manga.interactor.GetUpcomingManga
 import mihon.domain.upcoming.manga.model.UpcomingManga
+import mihon.feature.upcoming.UpcomingList
+import mihon.feature.upcoming.UpcomingUiModel
+import mihon.feature.upcoming.buildUpcomingList
 import tachiyomi.core.common.preference.getAndSet
 import tachiyomi.domain.category.manga.interactor.GetMangaCategories
 import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.upcoming.service.UpcomingPreferences
+import java.util.Locale
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
 
@@ -57,6 +59,8 @@ class UpcomingMangaViewModel(
             .yearMonth,
     )
 
+    private val firstDayOfWeek = firstDayOfWeekOf(Locale.getDefault())
+
     private val dialog = MutableStateFlow<Dialog?>(null)
 
     private val hasActiveFilters = getUpcomingItemPreferenceFlow()
@@ -77,10 +81,10 @@ class UpcomingMangaViewModel(
                 includedCategories = prefs.filterIncludedCategories,
             )
                 .distinctUntilChanged()
-                .map { items -> items.toUpcomingMangaUIModels() }
+                .map { items -> buildUpcomingList(items, UpcomingManga::releaseDate, firstDayOfWeek) }
         }
         .flowOn(Dispatchers.IO)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5.seconds), emptyList())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5.seconds), UpcomingList())
 
     val state: StateFlow<State> = combine(
         upcoming,
@@ -90,9 +94,9 @@ class UpcomingMangaViewModel(
     ) { upcoming, selectedYearMonth, dialog, hasActiveFilters ->
         State(
             selectedYearMonth = selectedYearMonth,
-            items = upcoming,
-            events = upcoming.toEvents(),
-            headerIndexes = upcoming.getHeaderIndexes(),
+            items = upcoming.items,
+            events = upcoming.events,
+            headerIndexes = upcoming.headerIndexes,
             hasActiveFilters = hasActiveFilters,
             dialog = dialog,
         )
@@ -102,37 +106,6 @@ class UpcomingMangaViewModel(
             SharingStarted.WhileSubscribed(5.seconds),
             State(selectedYearMonth = selectedYearMonth.value),
         )
-
-    private fun List<UpcomingManga>.toUpcomingMangaUIModels(): List<UpcomingMangaUIModel> {
-        var mangaCount = 0
-        return fastMap { UpcomingMangaUIModel.Item(it.manga, it.releaseDate) }
-            .insertSeparatorsReversed { before, after ->
-                if (after != null) mangaCount++
-
-                if (after != null && before?.releaseDate != after.releaseDate) {
-                    UpcomingMangaUIModel.Header(after.releaseDate, mangaCount).also { mangaCount = 0 }
-                } else {
-                    null
-                }
-            }
-            .toList()
-    }
-
-    private fun List<UpcomingMangaUIModel>.toEvents(): Map<LocalDate, Int> {
-        return filterIsInstance<UpcomingMangaUIModel.Header>()
-            .associate { it.date to it.mangaCount }
-    }
-
-    private fun List<UpcomingMangaUIModel>.getHeaderIndexes(): Map<LocalDate, Int> {
-        return fastMapIndexedNotNull { index, upcomingUIModel ->
-            if (upcomingUIModel is UpcomingMangaUIModel.Header) {
-                upcomingUIModel.date to index
-            } else {
-                null
-            }
-        }
-            .toMap()
-    }
 
     fun setSelectedYearMonth(yearMonth: YearMonth) {
         selectedYearMonth.update { yearMonth }
@@ -179,7 +152,7 @@ class UpcomingMangaViewModel(
 
     data class State(
         val selectedYearMonth: YearMonth,
-        val items: List<UpcomingMangaUIModel> = listOf(),
+        val items: List<UpcomingUiModel<UpcomingManga>> = listOf(),
         val events: Map<LocalDate, Int> = mapOf(),
         val headerIndexes: Map<LocalDate, Int> = mapOf(),
         val hasActiveFilters: Boolean = false,

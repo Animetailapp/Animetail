@@ -31,10 +31,27 @@ object GoogleCastStoppedQueue {
         val repeatMode: Int = MediaStatus.REPEAT_MODE_REPEAT_OFF,
         val finished: Boolean = false,
     ) {
-        /** The same queue set to play [itemId] from its start, or null if it isn't there. */
-        fun startingAt(itemId: Int): Stopped? {
+        /** The same queue set to play [itemId] from [positionMs], or null if it isn't there. */
+        fun startingAt(itemId: Int, positionMs: Long): Stopped? {
             val item = items.firstOrNull { it.itemId == itemId } ?: return null
-            return copy(media = item.media ?: return null, positionMs = 0, currentItemId = itemId)
+            return copy(media = item.media ?: return null, positionMs = positionMs, currentItemId = itemId)
+        }
+
+        /** The videos after the one that was playing. */
+        val upcoming: List<MediaQueueItem>
+            get() = items.drop(items.indexOfFirst { it.itemId == currentItemId } + 1)
+
+        /** The same queue with [media] in place of the video that was playing, whose link no longer works. */
+        fun withCurrentMedia(media: MediaInfo): Stopped {
+            val index = items.indexOfFirst { it.itemId == currentItemId }
+            if (index < 0) return copy(media = media)
+            // The SDK can't change the video of an item, and a new item has no id until it is loaded.
+            val renewed = MediaQueueItem.Builder(media).setAutoplay(items[index].autoplay).build()
+            return copy(
+                media = media,
+                items = items.toMutableList().apply { set(index, renewed) },
+                currentItemId = renewed.itemId,
+            )
         }
 
         /** The id of the video [offset] places after the one that was playing. */
@@ -47,12 +64,31 @@ object GoogleCastStoppedQueue {
     private val _stopped = MutableStateFlow<Stopped?>(null)
     val stopped: StateFlow<Stopped?> = _stopped.asStateFlow()
 
+    /** A Google Cast receiver, by the id its routes carry. */
+    data class Device(val id: String, val name: String)
+
+    private val _lostDevice = MutableStateFlow<Device?>(null)
+
+    /** The device that played [stopped] until its session dropped; null while the user is the one who stopped it. */
+    val lostDevice: StateFlow<Device?> = _lostDevice.asStateFlow()
+
     fun save(stopped: Stopped) {
         _stopped.value = stopped
     }
 
+    /** Marks the kept queue as waiting for [device]. Does nothing without one. */
+    fun loseDevice(device: Device) {
+        if (_stopped.value != null) _lostDevice.value = device
+    }
+
+    /** A device is connected again, but the kept video still has to be loaded with Play. */
+    fun deviceFound() {
+        _lostDevice.value = null
+    }
+
     fun clear() {
         _stopped.value = null
+        _lostDevice.value = null
     }
 
     /** The queue [client] is playing right now, or null when it has no media. */

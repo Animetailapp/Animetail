@@ -203,7 +203,6 @@
     <string name="share_screenshot_info">%1$s: %2$s, %3$s</string>
     <string name="episode_progress">진행 상황: %1$s/%2$s</string>
     <string name="episode_progress_no_total">진행 상황: %1$s</string>
-    <string name="recent_anime_time">%1$s ‐ %2$s화</string>
     <string name="video_list_empty_error">비디오를 찾을 수 없음</string>
     <string name="notification_new_episodes">새로운 에피소드 발견</string>
     <string name="information_no_recent_anime">최근에 본 동영상이 없습니다</string>

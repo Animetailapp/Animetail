@@ -4,6 +4,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.double
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -16,6 +17,8 @@ import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.security.KeyStore
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -52,6 +55,32 @@ class FakeCastReceiver(private val mode: Mode = Mode.RECEIVER) : Closeable {
 
     /** Heartbeats received; a sender that leaks its connection keeps sending them. */
     val pings = AtomicInteger()
+
+    /** The speeds asked for with SET_PLAYBACK_RATE, in order. */
+    val speedChanges = CopyOnWriteArrayList<Double>()
+
+    /** The LOAD requests received, in order. */
+    val loads = CopyOnWriteArrayList<JsonObject>()
+
+    /** Whether a load's speed is applied. Some TVs only report it. */
+    @Volatile
+    var appliesLoadedSpeed = true
+
+    /** The content ids it can't play. */
+    val refusedVideos = CopyOnWriteArraySet<String>()
+
+    @Volatile
+    var actualSpeed = 1.0
+        private set
+
+    @Volatile
+    private var reportedSpeed: Double? = null
+
+    @Volatile
+    private var position = 0.0
+
+    @Volatile
+    private var positionAtNs = 0L
 
     init {
         Thread({ serve() }, "fake-cast-receiver").apply { isDaemon = true }.start()
@@ -110,6 +139,39 @@ class FakeCastReceiver(private val mode: Mode = Mode.RECEIVER) : Closeable {
             } else {
                 send(TRANSPORT_ID, message.sourceId, message.namespace, mediaStatus(requestId))
             }
+
+            "LOAD" -> {
+                loads += body
+                val contentId = body["media"]?.jsonObject?.get("contentId")?.jsonPrimitive?.content
+                if (contentId in refusedVideos) {
+                    val refusal = buildJsonObject {
+                        put("type", "LOAD_FAILED")
+                        put("requestId", requestId)
+                    }
+                    return send(TRANSPORT_ID, message.sourceId, message.namespace, refusal)
+                }
+                val speed = body["playbackRate"]?.jsonPrimitive?.double ?: 1.0
+                position = body["currentTime"]?.jsonPrimitive?.double ?: 0.0
+                positionAtNs = System.nanoTime()
+                reportedSpeed = speed
+                actualSpeed = if (appliesLoadedSpeed) speed else 1.0
+                send(TRANSPORT_ID, message.sourceId, message.namespace, mediaStatus(requestId))
+            }
+
+            // Like some TVs, which answer with what they were doing and tell the change right after.
+            "PAUSE" -> {
+                send(TRANSPORT_ID, message.sourceId, message.namespace, mediaStatus(requestId))
+                send(TRANSPORT_ID, "*", message.namespace, mediaStatus(requestId = 0, playerState = "PAUSED"))
+            }
+
+            "SET_PLAYBACK_RATE" -> {
+                val speed = body.getValue("playbackRate").jsonPrimitive.double
+                advance()
+                speedChanges += speed
+                if (speed != reportedSpeed) actualSpeed = speed
+                reportedSpeed = speed
+                send(TRANSPORT_ID, message.sourceId, message.namespace, mediaStatus(requestId))
+            }
         }
     }
 
@@ -150,10 +212,30 @@ class FakeCastReceiver(private val mode: Mode = Mode.RECEIVER) : Closeable {
         }
     }
 
-    private fun mediaStatus(requestId: Int) = buildJsonObject {
+    private fun advance() {
+        val now = System.nanoTime()
+        position += (now - positionAtNs) / 1e9 * actualSpeed
+        positionAtNs = now
+    }
+
+    private fun mediaStatus(requestId: Int, playerState: String = "PLAYING") = buildJsonObject {
         put("type", "MEDIA_STATUS")
         put("requestId", requestId)
-        put("status", buildJsonArray {})
+        put(
+            "status",
+            buildJsonArray {
+                val speed = reportedSpeed ?: return@buildJsonArray
+                advance()
+                add(
+                    buildJsonObject {
+                        put("mediaSessionId", 1)
+                        put("playerState", playerState)
+                        put("currentTime", position)
+                        put("playbackRate", speed)
+                    },
+                )
+            },
+        )
     }
 
     private fun send(source: String, destination: String, namespace: String, payload: JsonObject) {

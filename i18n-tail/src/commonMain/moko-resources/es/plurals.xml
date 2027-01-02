@@ -4,6 +4,10 @@
     <item quantity="one">Reintentando %1$d página fallida…</item>
     <item quantity="other">Reintentando %1$d páginas fallidas…</item>
   </plurals>
+  <plurals name="notification_new_episodes_downloaded">
+    <item quantity="one">%1$d episodio nuevo descargado</item>
+    <item quantity="other">%1$d episodios nuevos descargados</item>
+  </plurals>
   <plurals name="pref_download_slots_any_source_summary">
     <item quantity="one">Se descarga %1$d episodio a la vez</item>
     <item quantity="other">Se descargan hasta %1$d episodios al mismo tiempo, de cualquier fuente</item>
@@ -40,4 +44,48 @@
     <item quantity="one">%1$d dispositivo disponible</item>
     <item quantity="other">%1$d dispositivos disponibles</item>
   </plurals>
+  <plurals name="updates_subtitle_new">
+    <item quantity="one">%1$d nueva</item>
+    <item quantity="other">%1$d nuevas</item>
+  </plurals>
+  <plurals name="updates_group_more_episodes">
+    <item quantity="one">+%1$d episodio</item>
+    <item quantity="other">+%1$d episodios</item>
+  </plurals>
+  <plurals name="updates_group_more_chapters">
+    <item quantity="one">+%1$d capítulo</item>
+    <item quantity="other">+%1$d capítulos</item>
+  </plurals>
+  <plurals name="history_selected_count">
+    <item quantity="one">%1$d seleccionado</item>
+    <item quantity="other">%1$d seleccionados</item>
+  </plurals>
+    <plurals name="watch_party_people">
+        <item quantity="one">%1$d persona</item>
+        <item quantity="other">%1$d personas</item>
+    </plurals>
+    <plurals name="watch_party_people_apart">
+        <item quantity="one">%1$d persona no va al ritmo</item>
+        <item quantity="other">%1$d personas no van al ritmo</item>
+    </plurals>
+    <plurals name="watch_party_servers_on">
+        <item quantity="one">%1$d servidor encendido</item>
+        <item quantity="other">%1$d servidores encendidos</item>
+    </plurals>
+    <plurals name="watch_party_more_rooms">
+        <item quantity="one">Ver %1$d sala más</item>
+        <item quantity="other">Ver %1$d salas más</item>
+    </plurals>
+    <plurals name="watch_party_hidden_rooms">
+        <item quantity="one">%1$d sala oculta</item>
+        <item quantity="other">%1$d salas ocultas</item>
+    </plurals>
+    <plurals name="watch_party_titles">
+        <item quantity="one">%1$d título</item>
+        <item quantity="other">%1$d títulos</item>
+    </plurals>
+    <plurals name="watch_party_votes">
+        <item quantity="one">%1$d voto</item>
+        <item quantity="other">%1$d votos</item>
+    </plurals>
 </resources>

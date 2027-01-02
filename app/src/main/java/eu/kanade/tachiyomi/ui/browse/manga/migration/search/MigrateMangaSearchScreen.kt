@@ -40,6 +40,7 @@ fun MigrateMangaSearchScreen(mangaId: Long) {
         getManga = { screenModel.getManga(it) },
         onChangeSearchFilter = screenModel::setSourceFilter,
         onToggleResults = screenModel::toggleFilterResults,
+        onRefresh = screenModel::refresh,
         onClickSource = {
             navigator.push(
                 MangaSourceSearchRoute(dialogState.manga!!.id, it.id, state.searchQuery),

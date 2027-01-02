@@ -15,15 +15,19 @@ import androidx.compose.ui.platform.LocalContext
 import eu.kanade.presentation.entries.anime.components.cast.CastEpisode
 import eu.kanade.presentation.entries.anime.components.cast.CastSendState
 import eu.kanade.presentation.entries.anime.components.cast.rememberCastSendState
+import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.ui.player.CastManager
 import eu.kanade.tachiyomi.ui.player.cast.CastBackend
 import eu.kanade.tachiyomi.ui.player.cast.CastControls
+import eu.kanade.tachiyomi.ui.player.cast.LostCast
 import eu.kanade.tachiyomi.ui.player.cast.canPickCastDevice
 import eu.kanade.tachiyomi.ui.player.cast.castWhenConnected
 import eu.kanade.tachiyomi.ui.player.cast.components.ConnectedCast
 import eu.kanade.tachiyomi.ui.player.cast.components.rememberConnectedCast
 import eu.kanade.tachiyomi.ui.player.cast.dlna.openDlnaControls
 import eu.kanade.tachiyomi.ui.player.cast.openCastControls
+import eu.kanade.tachiyomi.ui.player.cast.openControls
+import eu.kanade.tachiyomi.ui.player.cast.rememberLostCast
 import mihon.app.di.appGraph
 import tachiyomi.domain.entries.anime.model.Anime
 import tachiyomi.domain.items.episode.model.Episode
@@ -37,6 +41,7 @@ class AnimeCastController internal constructor(
     val sendState: CastSendState,
 ) {
     internal var connected by mutableStateOf(ConnectedCast.NONE)
+    internal var lostCast by mutableStateOf<LostCast?>(null)
     internal var castEnabled by mutableStateOf(false)
     internal var controls by mutableStateOf(CastControls.MINI_PLAYER)
     internal var tapToCast by mutableStateOf(false)
@@ -58,7 +63,7 @@ class AnimeCastController internal constructor(
 
     val showsButton get() = castEnabled
 
-    val showsMiniPlayer get() = castEnabled && isConnected && controls == CastControls.MINI_PLAYER
+    val showsMiniPlayer get() = castEnabled && (isConnected || lostCast != null) && controls == CastControls.MINI_PLAYER
 
     val canSendEpisodes get() = castEnabled
 
@@ -66,6 +71,7 @@ class AnimeCastController internal constructor(
     val castsTappedEpisodes get() = castEnabled && (alwaysCast || (tapToCast && isConnected))
 
     fun onCastButtonClicked() {
+        lostCast?.let { return it.openControls(context) }
         when (connected) {
             ConnectedCast.NONE -> if (usesGooglePicker) castWhenConnected(context) {} else showDevicePicker = true
             ConnectedCast.GOOGLE_CAST -> openCastControls(context, direct = false)
@@ -80,23 +86,29 @@ class AnimeCastController internal constructor(
         dlnaLoad = DlnaLoad.NONE
     }
 
+    /** Sends [episode] with [video], which the user picked for it. */
+    fun send(anime: Anime, episode: Episode, video: Video, onDispatched: () -> Unit) =
+        send(listOf(CastEpisode(anime, episode)), video = video, onDispatched = onDispatched)
+
     /** Sends [episodes], asking play now or queue even when a choice was saved if [ask]. */
     fun send(anime: Anime, episodes: List<Episode>, ask: Boolean = false) =
-        send(episodes.map { CastEpisode(anime, it) }, ask)
+        send(episodes.map { CastEpisode(anime, it) }, ask = ask)
 
     /**
      * Sends [episodes], which may belong to different anime, connecting to a device first if needed.
      *
+     * @param video the one to send of a single episode, or null to look for the best one.
      * @param onDispatched runs once the episodes are actually sent, not when the device picker,
      * the cast sheet or Google's own, is dismissed.
      */
     fun send(
         episodes: List<CastEpisode>,
+        video: Video? = null,
         ask: Boolean = false,
         toQueue: Boolean = false,
         onDispatched: () -> Unit = {},
     ) {
-        val sendAll = { sendState.send(episodes, ask = ask, toQueue = toQueue, onDispatched = onDispatched) }
+        val sendAll = { sendState.send(episodes, video, ask, toQueue, onDispatched) }
         when {
             isConnected -> sendAll()
 
@@ -176,6 +188,7 @@ fun rememberAnimeCastController(): AnimeCastController {
     val controller = remember(castManager, sendState) { AnimeCastController(context, castManager, sendState) }
     val preferences = graph.playerPreferences
     controller.connected = rememberConnectedCast()
+    controller.lostCast = rememberLostCast()
     LaunchedEffect(controller.connected) { controller.onConnectionChanged() }
     val dlnaState by graph.dlnaPlayback.state.collectAsState()
     val dlnaLoading = dlnaState.busy || dlnaState.connecting != null

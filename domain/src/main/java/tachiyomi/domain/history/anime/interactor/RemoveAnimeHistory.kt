@@ -1,7 +1,6 @@
 package tachiyomi.domain.history.anime.interactor
 
 import dev.zacsweers.metro.Inject
-import tachiyomi.domain.history.anime.model.AnimeHistoryWithRelations
 import tachiyomi.domain.history.anime.repository.AnimeHistoryRepository
 
 @Inject
@@ -13,11 +12,7 @@ class RemoveAnimeHistory(
         return repository.deleteAllAnimeHistory()
     }
 
-    suspend fun await(history: AnimeHistoryWithRelations) {
-        repository.resetAnimeHistory(history.id)
-    }
-
-    suspend fun await(animeId: Long) {
-        repository.resetHistoryByAnimeId(animeId)
+    suspend fun awaitEntries(historyIds: Collection<Long>) {
+        repository.resetAnimeHistory(historyIds)
     }
 }

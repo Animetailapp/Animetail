@@ -40,8 +40,10 @@ import eu.kanade.presentation.components.TRACK_ALPHA
 import eu.kanade.presentation.components.commonClickable
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.download.anime.model.AnimeDownload
+import eu.kanade.tachiyomi.data.download.anime.model.EpisodeDownloadProgress
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
+import tachiyomi.i18n.tail.TLMR
 import tachiyomi.presentation.core.components.material.IconButtonTokens
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.secondaryItemAlpha
@@ -60,7 +62,7 @@ enum class EpisodeDownloadAction {
 fun EpisodeDownloadIndicator(
     enabled: Boolean,
     downloadStateProvider: () -> AnimeDownload.State,
-    downloadProgressProvider: () -> Int,
+    downloadProgressProvider: () -> EpisodeDownloadProgress,
     onClick: (EpisodeDownloadAction) -> Unit,
     // AM (FILE_SIZE) -->
     fileSize: Long?,
@@ -99,6 +101,20 @@ fun EpisodeDownloadIndicator(
     }
 }
 
+/** Says that the episode is being converted, which the ring of [EpisodeDownloadIndicator] alone doesn't tell. */
+@Composable
+fun EpisodeConversionText(downloadProgressProvider: () -> EpisodeDownloadProgress, modifier: Modifier = Modifier) {
+    val downloadProgress = downloadProgressProvider()
+    if (!downloadProgress.isConverting) return
+    Text(
+        text = stringResource(TLMR.strings.download_converting_progress, downloadProgress.percent),
+        maxLines = 1,
+        style = MaterialTheme.typography.bodyMedium
+            .copy(color = MaterialTheme.colorScheme.primary, fontSize = 12.sp),
+        modifier = modifier.padding(start = 10.dp),
+    )
+}
+
 @Composable
 private fun NotDownloadedIndicator(
     enabled: Boolean,
@@ -130,11 +146,12 @@ private fun NotDownloadedIndicator(
 private fun DownloadingIndicator(
     enabled: Boolean,
     downloadState: AnimeDownload.State,
-    downloadProgressProvider: () -> Int,
+    downloadProgressProvider: () -> EpisodeDownloadProgress,
     onClick: (EpisodeDownloadAction) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var isMenuExpanded by remember { mutableStateOf(false) }
+    val downloadProgress = downloadProgressProvider()
     Box(
         modifier = modifier
             .size(IconButtonTokens.StateLayerSize)
@@ -149,9 +166,8 @@ private fun DownloadingIndicator(
         val color = MaterialTheme.colorScheme.onSurfaceVariant
         val trackColor = color.copy(alpha = TRACK_ALPHA)
         val stroke = Stroke(width = with(LocalDensity.current) { IndicatorStrokeWidth.toPx() }, cap = StrokeCap.Round)
-        val downloadProgress = downloadProgressProvider()
         val indeterminate = downloadState == AnimeDownload.State.QUEUE ||
-            (downloadState == AnimeDownload.State.DOWNLOADING && downloadProgress == 0)
+            (downloadState == AnimeDownload.State.DOWNLOADING && downloadProgress.percent == 0)
         if (indeterminate) {
             CircularWavyProgressIndicator(
                 modifier = IndicatorModifier,
@@ -165,7 +181,7 @@ private fun DownloadingIndicator(
             )
         } else {
             val animatedProgress by animateFloatAsState(
-                targetValue = downloadProgress / 100f,
+                targetValue = downloadProgress.percent / 100f,
                 animationSpec = WavyProgressIndicatorDefaults.ProgressAnimationSpec,
                 label = "progress",
             )

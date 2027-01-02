@@ -30,17 +30,33 @@ class CastCodecProbe(client: OkHttpClient) {
      * used up, is [CastVideoProbe.BROKEN]; one that can't be read for other reasons, e.g. a
      * timeout, still counts as playable.
      */
-    suspend fun probe(video: Video): CastVideoProbe = withContext(Dispatchers.IO) {
-        val url = video.videoUrl.toHttpUrlOrNull() ?: return@withContext CastVideoProbe.PLAYABLE
-        val headers = video.headers ?: Headers.headersOf()
+    suspend fun probe(video: Video): CastVideoProbe = probe(video.videoUrl, video.headers ?: Headers.headersOf())
+
+    /** Like the other [isAv1], for a [url] already sent to a device, which needs no headers. */
+    suspend fun isAv1(url: String): Boolean = probe(url, Headers.headersOf()) == CastVideoProbe.AV1
+
+    private suspend fun probe(url: String, headers: Headers): CastVideoProbe = withContext(Dispatchers.IO) {
+        val videoUrl = url.toHttpUrlOrNull() ?: return@withContext CastVideoProbe.PLAYABLE
         try {
-            probeStream(url, headers)
+            probeStream(videoUrl, headers)
         } catch (e: HttpStatusException) {
             logcat(LogPriority.DEBUG, e) { "The host refused a video before casting it" }
             CastVideoProbe.BROKEN
         } catch (e: IOException) {
             logcat(LogPriority.DEBUG, e) { "Couldn't check the codec of a video before casting it" }
             CastVideoProbe.PLAYABLE
+        }
+    }
+
+    /** Whether [url] still serves its video. Unlike [probe], one that can't be reached counts as broken. */
+    suspend fun serves(url: String): Boolean = withContext(Dispatchers.IO) {
+        val videoUrl = url.toHttpUrlOrNull() ?: return@withContext false
+        try {
+            probeStream(videoUrl, Headers.headersOf())
+            true
+        } catch (e: IOException) {
+            logcat(LogPriority.DEBUG, e) { "A video sent before no longer answers" }
+            false
         }
     }
 

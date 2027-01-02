@@ -102,7 +102,10 @@ class AnimeDownloadNotifier(
                 )
             }
 
-            val downloadingProgressText = if (download.progress == 0) {
+            val conversion = download.conversion
+            val downloadingProgressText = if (conversion != null) {
+                context.stringResource(TLMR.strings.download_converting_progress, (conversion * 100).toInt())
+            } else if (download.progress == 0) {
                 context.stringResource(AYMR.strings.downloading)
             } else {
                 context.stringResource(AYMR.strings.episode_downloading_progress, download.progress)
@@ -121,7 +124,9 @@ class AnimeDownloadNotifier(
                 setContentTitle("$title - $episode".chop(30))
                 setContentText(downloadingProgressText)
             }
-            if (download.progress == 0) {
+            if (conversion != null) {
+                setProgress(100, (conversion * 100).toInt(), false)
+            } else if (download.progress == 0) {
                 setProgress(100, download.progress, true)
             } else {
                 setProgress(100, download.progress, false)

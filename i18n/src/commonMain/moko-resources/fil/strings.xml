@@ -268,7 +268,6 @@
     <string name="migrate">Ilipat</string>
     <string name="migration_selection_prompt">Pumili ng paglilipatang source</string>
     <string name="migration_dialog_what_to_include">Pumili ng data na isama</string>
-    <string name="recent_manga_time">Kab. %1$s - %2$s</string>
     <string name="updating_library">Ina-update ang Aklatan</string>
     <string name="loader_not_implemented_error">Di makita ang source</string>
     <string name="page_list_empty_error">Walang nakitang mga pahina</string>

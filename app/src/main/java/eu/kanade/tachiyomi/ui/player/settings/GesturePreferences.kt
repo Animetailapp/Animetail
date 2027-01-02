@@ -4,6 +4,7 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import eu.kanade.tachiyomi.ui.player.HorizontalSwipeGesture
+import eu.kanade.tachiyomi.ui.player.LongPressGesture
 import eu.kanade.tachiyomi.ui.player.SingleActionGesture
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.preference.getEnum
@@ -26,6 +27,8 @@ class GesturePreferences(
         "pref_gesture_horizontal_swipe",
         HorizontalSwipeGesture.Seek,
     )
+    fun swipeSeekLiveVideo() = preferenceStore.getBoolean("pref_swipe_seek_live_video", false)
+    fun seekBarLiveVideo() = preferenceStore.getBoolean("pref_seek_bar_live_video", false)
     fun showSeekBar() = preferenceStore.getBoolean("pref_show_seekbar", false)
     fun defaultIntroLength() = preferenceStore.getInt("pref_default_intro_length", 85)
     fun skipLengthPreference() = preferenceStore.getInt("pref_skip_length_preference", 10)
@@ -36,6 +39,14 @@ class GesturePreferences(
     fun leftDoubleTapGesture() = preferenceStore.getEnum("pref_left_double_tap", SingleActionGesture.Seek)
     fun centerDoubleTapGesture() = preferenceStore.getEnum("pref_center_double_tap", SingleActionGesture.PlayPause)
     fun rightDoubleTapGesture() = preferenceStore.getEnum("pref_right_double_tap", SingleActionGesture.Seek)
+
+    // Long press
+
+    fun longPressGesture() = preferenceStore.getEnum("pref_long_press_gesture", LongPressGesture.Screenshot)
+
+    // Pinch
+
+    fun pinchToZoom() = preferenceStore.getBoolean("pref_gesture_pinch_to_zoom", true)
 
     // Media controls
 

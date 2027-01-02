@@ -34,6 +34,12 @@ data class ByteRange(val start: Long, val end: Long?) {
             return range.start..range.endFor(length)
         }
 
+        /** Whether [header] starts after the last of [length] bytes, which is answered with a 416. */
+        fun startsPastEnd(header: String, length: Long): Boolean {
+            val start = parse(header)?.start ?: return false
+            return length > 0 && start >= length
+        }
+
         /** Total size from a `Content-Range: bytes 0-99/1000` header, null when it's unknown. */
         fun totalLength(contentRange: String?): Long? =
             contentRange?.let { CONTENT_RANGE_TOTAL.find(it) }?.groupValues?.get(1)?.toLongOrNull()

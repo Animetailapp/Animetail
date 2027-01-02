@@ -9,6 +9,7 @@ import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import dev.icerock.moko.resources.StringResource
 import eu.kanade.presentation.browse.GlobalSearchErrorResultItem
 import eu.kanade.presentation.browse.GlobalSearchLoadingResultItem
@@ -19,6 +20,8 @@ import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.components.AppBarTitle
 import eu.kanade.presentation.components.SearchToolbar
+import eu.kanade.presentation.util.formattedMessage
+import eu.kanade.tachiyomi.animesource.model.AnimeFilterList
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import tachiyomi.domain.entries.anime.model.Anime
@@ -27,6 +30,7 @@ import tachiyomi.domain.source.anime.model.SavedSearch
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.tail.TLMR
 import tachiyomi.presentation.core.components.ScrollbarLazyColumn
+import tachiyomi.presentation.core.components.material.PullRefresh
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.components.material.topSmallPaddingValues
 import tachiyomi.presentation.core.i18n.stringResource
@@ -60,6 +64,19 @@ sealed class SourceFeedUI {
             return copy(results = results)
         }
     }
+    data class SourceSection(
+        val index: Int,
+        override val title: String,
+        val filters: AnimeFilterList,
+        override val results: List<Anime>?,
+    ) : SourceFeedUI() {
+        // Below the ids of Latest and Browse, as the positive ones belong to the saved searches.
+        override val id: Long = -3L - index
+
+        override fun withResults(results: List<Anime>?): SourceFeedUI {
+            return copy(results = results)
+        }
+    }
     data class SourceSavedSearch(
         val feed: FeedSavedSearch,
         val savedSearch: SavedSearch,
@@ -81,11 +98,15 @@ sealed class SourceFeedUI {
 fun SourceFeedScreen(
     name: String,
     isLoading: Boolean,
+    isRefreshing: Boolean,
+    onRefresh: () -> Unit,
     items: ImmutableList<SourceFeedUI>,
+    errors: Map<Long, Throwable>,
     hasFilters: Boolean,
     onFabClick: () -> Unit,
     onClickBrowse: () -> Unit,
     onClickLatest: () -> Unit,
+    onClickSection: (SourceFeedUI.SourceSection) -> Unit,
     onClickSavedSearch: (SavedSearch) -> Unit,
     // KMK -->
     // onClickDelete: (FeedSavedSearch) -> Unit,
@@ -116,6 +137,7 @@ fun SourceFeedScreen(
                 onClickSearch = onClickSearch,
                 // KMK -->
                 navigateUp = navigateUp,
+                onRefreshClick = onRefresh,
                 onWebViewClick = onWebViewClick,
                 onSourceSettingClick = onSourceSettingClick,
                 onSortFeedClick = onSortFeedClick,
@@ -134,19 +156,28 @@ fun SourceFeedScreen(
                 true -> LoadingScreen()
 
                 false -> {
-                    SourceFeedList(
-                        items = items,
-                        paddingValues = paddingValues,
-                        getMangaState = getMangaState,
-                        onClickBrowse = onClickBrowse,
-                        onClickLatest = onClickLatest,
-                        onClickSavedSearch = onClickSavedSearch,
-                        // KMK -->
-                        // onClickDelete = onClickDelete,
-                        onLongClickFeed = onLongClickFeed,
-                        // KMK <--
-                        onClickManga = onClickManga,
-                    )
+                    PullRefresh(
+                        refreshing = isRefreshing,
+                        enabled = true,
+                        onRefresh = onRefresh,
+                        indicatorPadding = paddingValues,
+                    ) {
+                        SourceFeedList(
+                            items = items,
+                            errors = errors,
+                            paddingValues = paddingValues,
+                            getMangaState = getMangaState,
+                            onClickBrowse = onClickBrowse,
+                            onClickLatest = onClickLatest,
+                            onClickSection = onClickSection,
+                            onClickSavedSearch = onClickSavedSearch,
+                            // KMK -->
+                            // onClickDelete = onClickDelete,
+                            onLongClickFeed = onLongClickFeed,
+                            // KMK <--
+                            onClickManga = onClickManga,
+                        )
+                    }
                 }
             }
         }
@@ -156,10 +187,12 @@ fun SourceFeedScreen(
 @Composable
 fun SourceFeedList(
     items: ImmutableList<SourceFeedUI>,
+    errors: Map<Long, Throwable>,
     paddingValues: PaddingValues,
     getMangaState: @Composable ((Anime) -> State<Anime>),
     onClickBrowse: () -> Unit,
     onClickLatest: () -> Unit,
+    onClickSection: (SourceFeedUI.SourceSection) -> Unit,
     onClickSavedSearch: (SavedSearch) -> Unit,
     // KMK -->
     // onClickDelete: (FeedSavedSearch) -> Unit,
@@ -178,18 +211,21 @@ fun SourceFeedList(
             // KMK <--
             GlobalSearchResultItem(
                 modifier = Modifier.animateItem(),
-                title =
-                if (item !is SourceFeedUI.SourceSavedSearch) {
-                    stringResource(item.title as StringResource)
-                } else {
-                    // KMK <--
-                    item.title
+                title = when (item) {
+                    is SourceFeedUI.Latest -> stringResource(item.title)
+                    is SourceFeedUI.Browse -> stringResource(item.title)
+                    is SourceFeedUI.SourceSection -> item.title
+                    is SourceFeedUI.SourceSavedSearch -> item.title
                 },
                 subtitle = null,
                 onClick = when (item) {
                     is SourceFeedUI.Browse -> onClickBrowse
 
                     is SourceFeedUI.Latest -> onClickLatest
+
+                    is SourceFeedUI.SourceSection -> {
+                        { onClickSection(item) }
+                    }
 
                     is SourceFeedUI.SourceSavedSearch -> {
                         { onClickSavedSearch(item.savedSearch) }
@@ -198,6 +234,7 @@ fun SourceFeedList(
             ) {
                 SourceFeedItem(
                     item = item,
+                    error = errors[item.id],
                     getMangaState = { getMangaState(it) },
                     onClickManga = onClickManga,
                 )
@@ -209,6 +246,7 @@ fun SourceFeedList(
 @Composable
 fun SourceFeedItem(
     item: SourceFeedUI,
+    error: Throwable?,
     getMangaState: @Composable ((Anime) -> State<Anime>),
     onClickManga: (Anime) -> Unit,
 ) {
@@ -216,6 +254,10 @@ fun SourceFeedItem(
     when {
         results == null -> {
             GlobalSearchLoadingResultItem()
+        }
+
+        error != null -> {
+            GlobalSearchErrorResultItem(message = with(LocalContext.current) { error.formattedMessage })
         }
 
         results.isEmpty() -> {
@@ -243,6 +285,7 @@ fun SourceFeedToolbar(
     onClickSearch: (String) -> Unit,
     // KMK -->
     navigateUp: () -> Unit,
+    onRefreshClick: () -> Unit,
     onWebViewClick: (() -> Unit)?,
     onSourceSettingClick: (() -> Unit?)?,
     onSortFeedClick: (() -> Unit)?,
@@ -273,6 +316,13 @@ fun SourceFeedToolbar(
                                 ),
                             )
                         }
+
+                        add(
+                            AppBar.OverflowAction(
+                                title = stringResource(MR.strings.action_webview_refresh),
+                                onClick = onRefreshClick,
+                            ),
+                        )
 
                         onSortFeedClick?.let {
                             add(

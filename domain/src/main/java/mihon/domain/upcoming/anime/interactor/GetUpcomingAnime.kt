@@ -13,6 +13,7 @@ import kotlinx.datetime.todayIn
 import mihon.domain.upcoming.anime.model.UpcomingAnime
 import mihon.domain.upcoming.latestNumber
 import mihon.domain.upcoming.model.Release
+import mihon.domain.upcoming.releaseNumberOn
 import mihon.domain.upcoming.releaseSchedule
 import tachiyomi.domain.entries.anime.repository.AnimeRepository
 import tachiyomi.domain.items.episode.repository.EpisodeRepository
@@ -53,10 +54,13 @@ class GetUpcomingAnime(
         ) { library, recentReleases, tracks ->
             val trackedTotals = tracks.groupBy { it.animeId }
                 .mapValues { (_, animeTracks) -> animeTracks.maxOf { it.totalEpisodes }.toInt() }
+            val now = Clock.System.now().epochSeconds
             library
                 .flatMap { anime ->
                     val releases = recentReleases[anime.id].orEmpty()
-                    releaseSchedule(
+                    // Without a future airing time the stored episode is a placeholder or already aired.
+                    val trackerNext = anime.nextEpisodeToAir.takeIf { anime.nextEpisodeAiringAt > now } ?: 0
+                    val releaseDays = releaseSchedule(
                         releases = releases,
                         total = trackedTotals[anime.id]?.takeIf { it > 0 } ?: estimatedSeasonLength(releases),
                         nextUpdate = anime.nextUpdate,
@@ -64,7 +68,10 @@ class GetUpcomingAnime(
                         today = today,
                         until = until,
                         timeZone = timeZone,
-                    ).map { UpcomingAnime(anime, it) }
+                    )
+                    val firstEpisode = releaseDays.firstOrNull()
+                        ?.let { releaseNumberOn(it, releases, trackerNext, timeZone) }
+                    releaseDays.mapIndexed { index, date -> UpcomingAnime(anime, date, firstEpisode?.plus(index)) }
                 }
                 .sortedWith(compareBy({ it.releaseDate }, { it.anime.title }))
         }

@@ -32,6 +32,7 @@ import eu.kanade.tachiyomi.data.library.anime.AnimeLibraryUpdateNotifier
 import eu.kanade.tachiyomi.data.notification.NotificationHandler
 import eu.kanade.tachiyomi.data.opdetect.OpeningEndingDetectionJob
 import eu.kanade.tachiyomi.data.player.service.SourceServerLeases
+import eu.kanade.tachiyomi.data.subtitle.OnlineSubtitles
 import eu.kanade.tachiyomi.data.torrent.service.TorrentServerService
 import eu.kanade.tachiyomi.network.HttpException
 import eu.kanade.tachiyomi.ui.main.MainActivity
@@ -39,6 +40,7 @@ import eu.kanade.tachiyomi.ui.player.cache.VideoCacheProxy
 import eu.kanade.tachiyomi.ui.player.controls.components.sheets.HosterState
 import eu.kanade.tachiyomi.ui.player.loader.EpisodeLoader
 import eu.kanade.tachiyomi.ui.player.loader.HosterLoader
+import eu.kanade.tachiyomi.ui.player.settings.PlayerPreferences
 import eu.kanade.tachiyomi.ui.player.utils.DownloadSegmentStamps.Companion.toSegmentType
 import eu.kanade.tachiyomi.util.storage.DiskUtil
 import eu.kanade.tachiyomi.util.storage.renameToOrCopy
@@ -66,6 +68,7 @@ import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
@@ -116,8 +119,10 @@ class AnimeDownloader(
     private val store: AnimeDownloadStore,
     private val notifier: AnimeDownloadNotifier,
     private val preferences: DownloadPreferences,
+    private val playerPreferences: PlayerPreferences,
     private val setEpisodeSegments: SetEpisodeSegments,
     private val issueLog: AnimeDownloadIssueLog,
+    private val onlineSubtitles: OnlineSubtitles,
 ) {
     /**
      * Queue where active downloads are kept.
@@ -135,14 +140,19 @@ class AnimeDownloader(
         FFmpegOutputCache(File(context.getExternalFilesDir(null) ?: context.filesDir, "ffmpeg_tmp"))
     }
 
-    /** Counts retries, so the running downloader picks up retried downloads. */
-    private val retries = MutableStateFlow(0)
+    private val converter by lazy { DownloadConverter(context, preferences, ffmpegOutputCache) }
+
+    /** Shared by all downloads, so the limit is for their total speed. */
+    private val speedLimiter = DownloadSpeedLimiter { preferences.episodeDownloadSpeedLimit.get() }
+
+    /** Counts retries and pauses, so the running downloader selects the active downloads again. */
+    private val selectionChanges = MutableStateFlow(0)
 
     /**
      * Held while retrying downloads and while the downloader decides to stop, so a retry either
      * comes before that decision and keeps it running, or after it and starts it again.
      */
-    private val retryLock = Any()
+    private val selectionLock = Any()
 
     /** Held while an episode downloads, see [launchDownloadJob]. */
     private val episodeLocks = ConcurrentHashMap<Long, Mutex>()
@@ -231,8 +241,7 @@ class AnimeDownloader(
             return false
         }
 
-        // Failed downloads stay failed, with their reason, until they're retried
-        val pending = queueState.value.filter { it.status != AnimeDownload.State.DOWNLOADED && it.failure == null }
+        val pending = startableDownloads()
         if (pending.isEmpty()) return false
         pending.forEach { if (it.status != AnimeDownload.State.QUEUE) it.status = AnimeDownload.State.QUEUE }
 
@@ -249,13 +258,36 @@ class AnimeDownloader(
         return true
     }
 
+    /** Failed downloads stay failed, with their reason, until they're retried, and paused ones until they're resumed. */
+    private fun startableDownloads() = queueState.value.filter {
+        it.status != AnimeDownload.State.DOWNLOADED && it.failure == null && !it.paused
+    }
+
+    /** Pauses or resumes [downloads] alone; the rest of the queue goes on. */
+    fun setPaused(downloads: List<AnimeDownload>, paused: Boolean) {
+        synchronized(selectionLock) {
+            downloads.forEach { it.paused = paused }
+            store.updateStates(downloads)
+            selectionChanges.update { it + 1 }
+        }
+    }
+
+    /** Resumes the downloads paused alone when they're all that is left, so continuing the queue does something. */
+    fun resumePausedIfNothingElseToStart() {
+        if (startableDownloads().isEmpty()) setPaused(queueState.value.filter { it.paused }, paused = false)
+    }
+
     fun setHolds(holds: AnimeDownloadConditions.Holds) {
         this.holds.value = holds
     }
 
-    /** The queued downloads the downloader would start: not downloaded, and not failed. */
+    /** The queued downloads the downloader would start: not downloaded, failed or paused. */
     fun pendingDownloads(): List<AnimeDownload> {
-        return queueState.value.filter { it.status.value <= AnimeDownload.State.DOWNLOADING.value }
+        return queueState.value.filter(::isPending)
+    }
+
+    private fun isPending(download: AnimeDownload): Boolean {
+        return download.status.value <= AnimeDownload.State.DOWNLOADING.value && !download.paused
     }
 
     /**
@@ -268,7 +300,7 @@ class AnimeDownloader(
         val interrupted = if (reason != null) AnimeDownload.State.QUEUE else AnimeDownload.State.ERROR
         queueState.value
             .filter { it.status == AnimeDownload.State.DOWNLOADING }
-            .forEach { it.status = interrupted }
+            .forEach { it.status = if (it.paused) AnimeDownload.State.QUEUE else interrupted }
 
         if (reason != null) {
             notifier.onWarning(reason)
@@ -338,8 +370,8 @@ class AnimeDownloader(
                 // "Maximum downloads": how many sources download at once
                 preferences.numberOfDownloads.changes(),
                 preferences.parallelDownloadsAnySource.changes(),
-                // A retry changes statuses only, so it restarts the selection of active downloads too
-                retries,
+                // Retries and pauses leave the queue as it is, so they restart the selection of active downloads too
+                selectionChanges,
             ) { queue, holds, slots, sameSource, _ ->
                 DownloadSelection(queue, holds, slots, sameSource)
             }.transformLatest { (queue, holds, slots, sameSource) ->
@@ -349,9 +381,7 @@ class AnimeDownloader(
                         slots = slots,
                         anySource = sameSource,
                         // Ignore completed downloads and leave held ones queued
-                        isRunnable = {
-                            it.status.value <= AnimeDownload.State.DOWNLOADING.value && holds.of(it.automatic) == null
-                        },
+                        isRunnable = { isPending(it) && holds.of(it.automatic) == null },
                         source = { it.source },
                     )
                     emit(activeDownloads)
@@ -366,7 +396,7 @@ class AnimeDownloader(
                     activeDownloadsErroredFlow.first()
                 }
 
-                synchronized(retryLock) {
+                synchronized(selectionLock) {
                     if (areAllAnimeDownloadsFinished()) stop()
                 }
             }.distinctUntilChanged()
@@ -447,6 +477,7 @@ class AnimeDownloader(
      * @param episodes the list of episodes to download.
      * @param autoStart whether to start the downloader after enqueing the episodes.
      * @param automatic whether the library update queued them, see [AnimeDownload.automatic].
+     * @param videoLabel how [video] is shown in the queue, see [videoLabel].
      * @param priority where to insert them in the queue, or null to add them at the end.
      */
     fun queueEpisodes(
@@ -456,14 +487,16 @@ class AnimeDownloader(
         changeDownloader: Boolean = false,
         video: Video? = null,
         automatic: Boolean = false,
+        videoLabel: String? = null,
         priority: AnimeDownloadPriority? = null,
     ) {
         if (episodes.isEmpty()) return
 
         val source = sourceManager.get(anime.source) as? AnimeHttpSource ?: return
         // New episodes held back by the auto-download restrictions can wait for hours, so a queue
-        // of only those counts as empty: the downloader isn't running for them
-        val wasEmpty = queueState.value.all { it.automatic }
+        // of only those counts as empty: the downloader isn't running for them. Nor is it for the
+        // failed or paused ones, which wait for the user
+        val wasEmpty = queueState.value.all { it.automatic || it.failure != null || it.paused }
 
         val episodesToQueue = episodes.asSequence()
             // Filter out those already downloaded.
@@ -473,7 +506,10 @@ class AnimeDownloader(
             // Filter out those already enqueued.
             .filter { episode -> queueState.value.none { it.episode.id == episode.id } }
             // Create a download for each one.
-            .map { AnimeDownload(source, anime, it, changeDownloader, video, automatic) }
+            .map { episode ->
+                AnimeDownload(source, anime, episode, changeDownloader, video, automatic)
+                    .also { it.videoLabel = videoLabel }
+            }
             .toList()
 
         if (episodesToQueue.isNotEmpty()) {
@@ -531,45 +567,86 @@ class AnimeDownloader(
             logcat(LogPriority.WARN) { "${download.episode.name}: $message" }
         }
 
-        // A video chosen by the user is kept; otherwise every failed video is skipped on the
-        // next pick, so the download moves on to the next hoster. Failures are keyed by hoster
-        // too because titles like "1080p" repeat across hosters.
-        val queuedVideo = download.video
-        val canSwitchVideo = queuedVideo == null
+        // A video chosen by the user is tried first, with retries; otherwise, or once it failed,
+        // every failed video is skipped on the next pick, so the download moves on to the next
+        // hoster. Failures are keyed by hoster too because titles like "1080p" repeat across hosters.
+        val queuedVideo = download.video ?: findChosenVideo(download)
+        download.video = queuedVideo
+        var canSwitchVideo = queuedVideo == null
         val failedVideos = mutableSetOf<Pair<String, String>>()
+        val chosenVideoLabel = queuedVideo?.let { download.videoLabel ?: it.videoTitle }
+        download.downloadingVideoLabel = chosenVideoLabel
         fun failedLabels(): List<String> {
-            val failedNow = if (canSwitchVideo) {
-                failedVideos.map { (hosterName, title) -> videoLabel(hosterName, title) }
-            } else {
-                listOfNotNull(download.videoLabel ?: queuedVideo?.videoTitle)
-            }
-            return (download.earlierFailedVideos + failedNow).distinct()
+            val failedNow = failedVideos.map { (hosterName, title) -> videoLabel(hosterName, title) }
+            return (download.earlierFailedVideos + listOfNotNull(chosenVideoLabel) + failedNow).distinct()
+        }
+        val skipVideo: (Hoster, Video) -> Boolean = { hoster, video ->
+            (hoster.hosterName to video.videoTitle) in failedVideos ||
+                (queuedVideo != null && isSameVideo(download, queuedVideo, hoster, video)) ||
+                videoLabel(hoster.hosterName, video.videoTitle) in download.earlierFailedVideos
         }
 
         try {
             var hosterName = ""
             var currentHoster: Hoster? = null
+            var linksReloaded = false
             suspend fun pickNextVideo(): Boolean {
-                val (hoster, video) = pickBestVideo(download, failedVideos) ?: return false
+                var picked = pickBestVideo(download, useCache = true, skipVideo)
+                // What the manual retry from the queue does: a busy site can answer without servers,
+                // or the cached links can all be stale, and asking again moments later works.
+                if (picked == null && !linksReloaded && playerPreferences.reloadLinksWhenNoneWork().get()) {
+                    linksReloaded = true
+                    logcat(LogPriority.WARN) { "${download.episode.name}: no video left, loading its links again" }
+                    picked = pickBestVideo(download, useCache = false, skipVideo)
+                }
+                val (hoster, video) = picked ?: return false
                 hosterName = hoster.hosterName
                 currentHoster = hoster
                 download.video = video
+                download.downloadingVideoLabel = videoLabel(hosterName, video.videoTitle)
                 return true
             }
+            val chosenVideoMissing = queuedVideo == null && download.videoLabel != null
+            if (chosenVideoMissing && !preferences.tryOtherServers.get()) {
+                throw Exception(context.stringResource(TLMR.strings.download_video_unresolved))
+            }
             if (canSwitchVideo && !pickNextVideo()) {
-                throw Exception(context.stringResource(AYMR.strings.video_list_empty_error))
+                throw Exception(context.stringResource(TLMR.strings.no_working_video))
             }
             // A video picked from the episode's list to retry with isn't resolved yet
             if (queuedVideo?.initialized == false) {
-                download.video = HosterLoader.getResolvedVideo(download.source, queuedVideo)
-                    ?.takeIf { it.videoUrl.isNotEmpty() }
-                    ?: throw Exception(context.stringResource(TLMR.strings.download_video_unresolved))
+                val resolved = withLinkTimeout(LINK_TIMEOUT) {
+                    HosterLoader.getResolvedVideo(download.source, queuedVideo)
+                }?.takeIf { it.videoUrl.isNotEmpty() }
+                if (resolved != null) {
+                    download.video = resolved
+                } else if (preferences.tryOtherServers.get() && pickNextVideo()) {
+                    canSwitchVideo = true
+                } else {
+                    throw Exception(context.stringResource(TLMR.strings.download_video_unresolved))
+                }
             }
 
             // A server failure isn't retried while another video is left to try; the last
             // video left gets the retries instead, in case the failure was temporary.
             var error = withIOContext {
                 getOrDownloadVideoFile(download, tmpDir, retryVideoFailures = !canSwitchVideo)
+            }
+            // Like afterVideoFailure: another server doesn't fix a local failure such as a full disk
+            if (!canSwitchVideo && !isDownloadSuccessful(download, tmpDir) &&
+                error?.isVideoFailure() != false && preferences.tryOtherServers.get() && pickNextVideo()
+            ) {
+                canSwitchVideo = true
+                issueLog.add(
+                    download,
+                    AnimeDownload.Failure(videoFailureReason(error), listOfNotNull(chosenVideoLabel)),
+                    AnimeDownloadIssue.Outcome.NEXT_VIDEO,
+                )
+                logcat(LogPriority.WARN) {
+                    "${download.episode.name}: $chosenVideoLabel failed (${error?.message}), " +
+                        "trying ${videoLabel(hosterName, download.video!!.videoTitle)}"
+                }
+                error = withIOContext { getOrDownloadVideoFile(download, tmpDir, retryVideoFailures = false) }
             }
             var lastVideoRetried = false
             // Each server gets one new link before the download moves on: links expire, and a
@@ -633,6 +710,7 @@ class AnimeDownloader(
 
             val filename = DiskUtil.buildValidFilename("${download.anime.title} - ${download.episode.name}")
             tmpDir.findFile("${filename}_tmp.mkv")?.delete()
+            convertVideo(download, tmpDir)
             val episodeDir = finalizeEpisodeDir(animeDir, tmpDir, episodeDirname)
                 ?: throw IOException("Failed to move ${tmpDir.name} to $episodeDirname")
 
@@ -641,10 +719,13 @@ class AnimeDownloader(
             DiskUtil.createNoMediaFile(episodeDir, context)
 
             episodeDir.listFiles().orEmpty()
-                .firstOrNull { "video" in it.type.orEmpty() }
+                .filter { "video" in it.type.orEmpty() }
+                .minByOrNull { KeptOriginalVideo.isKeptOriginal(it.name) }
                 ?.let { saveSourceSegments(download, it.length()) }
 
             download.status = AnimeDownload.State.DOWNLOADED
+            // By itself: the episode is finished whether or not this works
+            scope.launch { onlineSubtitles.onEpisodeDownloaded(download.anime, download.episode, episodeDir) }
             VideoCacheProxy.clearFinishedEpisodes(context, download.source.id, listOf(download.episode.url))
         } catch (error: Throwable) {
             if (error is CancellationException) throw error
@@ -662,6 +743,25 @@ class AnimeDownloader(
             // Failed or interrupted (paused, moved, network lost): the next attempt starts from the
             // queued video again, or picks a video with fresh links
             if (download.status != AnimeDownload.State.DOWNLOADED) download.video = queuedVideo
+        }
+    }
+
+    private suspend fun convertVideo(download: AnimeDownload, tmpDir: UniFile) {
+        val filename = DiskUtil.buildValidFilename(download.episode.name)
+        try {
+            val converted = withIOContext {
+                converter.convert(tmpDir, filename, download.episode.id) { fraction ->
+                    val percent = (fraction * 100).toInt()
+                    // FFmpeg reports twice a second; the notification only needs whole percents
+                    if (download.conversion?.let { (it * 100).toInt() } != percent) {
+                        download.conversion = fraction
+                        notifier.onProgressChange(download)
+                    }
+                }
+            }
+            if (!converted) notifier.onWarning(context.stringResource(TLMR.strings.download_conversion_failed))
+        } finally {
+            download.conversion = null
         }
     }
 
@@ -702,8 +802,8 @@ class AnimeDownloader(
 
     private fun fail(download: AnimeDownload, reason: String, failedVideos: List<String>) {
         val failure = AnimeDownload.Failure(reason, failedVideos)
-        download.failure = failure
-        download.status = AnimeDownload.State.ERROR
+        download.fail(failure)
+        store.updateStates(listOf(download))
         issueLog.add(download, failure, AnimeDownloadIssue.Outcome.FAILED)
     }
 
@@ -714,18 +814,34 @@ class AnimeDownloader(
      * @param videoLabel how [video] is shown in the queue, see [videoLabel].
      */
     fun retry(downloads: List<AnimeDownload>, video: Video? = null, videoLabel: String? = null) {
-        synchronized(retryLock) {
+        synchronized(selectionLock) {
             downloads.forEach { it.resetForRetry(video, videoLabel) }
-            retries.update { it + 1 }
+            store.updateStates(downloads)
+            selectionChanges.update { it + 1 }
         }
     }
 
     /**
      * Extracts [videoTitle] from [hoster] again, skipping the link cache. Videos that came with the
      * hoster list only get new links by fetching the episode's hosters again.
+     *
+     * @return null if no new link was found, so the download moves on to the next video instead
+     * of failing.
      */
     private suspend fun freshVideo(download: AnimeDownload, hoster: Hoster, videoTitle: String): Video? {
         EpisodeLoader.invalidateCache(context, hoster, download.source)
+        return try {
+            withLinkTimeout(LINK_TIMEOUT) { extractVideo(download, hoster, videoTitle) }
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            logcat(LogPriority.WARN, e) {
+                "${download.episode.name}: couldn't get a fresh link from ${hoster.hosterName}"
+            }
+            null
+        }
+    }
+
+    private suspend fun extractVideo(download: AnimeDownload, hoster: Hoster, videoTitle: String): Video? {
         val freshHoster = if (hoster.videoList != null) {
             EpisodeLoader.getHosters(context, download.episode, download.anime, download.source, useCache = false)
                 .firstOrNull { it.hosterName == hoster.hosterName }
@@ -745,18 +861,66 @@ class AnimeDownloader(
         return HosterLoader.getResolvedVideo(download.source, video)?.takeIf { it.videoUrl.isNotEmpty() }
     }
 
-    /** @return the best video that hasn't failed yet and its hoster, or null if none is left. */
+    /**
+     * @param useCache whether the cached hoster and video lists can be reused.
+     * @param skipVideo whether a video, not resolved yet, already failed.
+     * @return the best video that isn't skipped and its hoster, or null if none is left.
+     */
     private suspend fun pickBestVideo(
         download: AnimeDownload,
-        failedVideos: Set<Pair<String, String>>,
+        useCache: Boolean,
+        skipVideo: (Hoster, Video) -> Boolean,
     ): Pair<Hoster, Video>? {
-        val hosters = EpisodeLoader.getHosters(context, download.episode, download.anime, download.source)
-        if (hosters.isEmpty()) {
-            throw Exception(context.stringResource(AYMR.strings.video_list_empty_error))
+        if (!useCache) EpisodeLoader.invalidateCache(context, download.episode, download.source)
+        val hosters = withLinkTimeout(LINK_TIMEOUT) {
+            EpisodeLoader.getHosters(context, download.episode, download.anime, download.source, useCache = useCache)
         }
-        return HosterLoader.getBestHosterVideo(context, download.source, hosters) { hoster, video ->
-            (hoster.hosterName to video.videoTitle) in failedVideos
+        return HosterLoader.getBestHosterVideo(
+            context,
+            download.source,
+            hosters,
+            useCache,
+            stepTimeout = LINK_TIMEOUT,
+            isExcluded = skipVideo,
+        )
+    }
+
+    /**
+     * Finds the video the user picked for [download] again, with new links, after the app was closed.
+     *
+     * @return null if none was picked, or if its hoster doesn't offer it now.
+     */
+    private suspend fun findChosenVideo(download: AnimeDownload): Video? {
+        val label = download.videoLabel ?: return null
+        return try {
+            val hosters = withLinkTimeout(LINK_TIMEOUT) {
+                EpisodeLoader.getHosters(
+                    context,
+                    download.episode,
+                    download.anime,
+                    download.source,
+                    useCache = false,
+                )
+            }
+            HosterLoader.getBestHosterVideo(
+                context,
+                download.source,
+                hosters.filter { canBeFromHoster(label, it.hosterName) },
+                useCache = false,
+                stepTimeout = LINK_TIMEOUT,
+                isExcluded = { hoster, video -> videoLabel(hoster.hosterName, video.videoTitle) != label },
+            )?.second
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            logcat(LogPriority.WARN, e) { "${download.episode.name}: couldn't find $label again" }
+            null
         }
+    }
+
+    // Titles may repeat across hosters, so a video without a label is told apart by its link.
+    private fun isSameVideo(download: AnimeDownload, chosen: Video, hoster: Hoster, video: Video): Boolean {
+        val label = download.videoLabel ?: return video.videoUrl.isNotEmpty() && video.videoUrl == chosen.videoUrl
+        return videoLabel(hoster.hosterName, video.videoTitle) == label
     }
 
     /**
@@ -782,7 +946,7 @@ class AnimeDownloader(
         val filename = DiskUtil.buildValidFilename(download.episode.name)
 
         // Try to find the video file
-        val videoFile = tmpDir.listFiles()?.firstOrNull { it.name!!.startsWith("$filename.mkv") }
+        val videoFile = tmpDir.finishedVideo(filename)
 
         try {
             // If the video is already downloaded, do nothing. Otherwise download from network
@@ -943,15 +1107,34 @@ class AnimeDownloader(
         filename: String,
     ) {
         val video = download.video!!
-        val relay = DownloadStreamRelay(download.source.client, video.headers ?: download.source.headers).open()
+        val client = download.source.client.newBuilder().addInterceptor(speedLimiter).build()
+        val parts = openPartStore(download)
+        val relay = DownloadStreamRelay(client, video.headers ?: download.source.headers, parts).open()
         try {
-            ffmpegDownload(download, tmpDir, videoFile, filename, relay)
+            ffmpegDownload(download, tmpDir, videoFile, filename, relay, parts)
         } catch (e: Exception) {
             if (e is CancellationException) throw e
+            // Not the network: the parts themselves can be what FFmpeg couldn't read
+            if (relay.failure == null && (e is FFmpegFailedException || e is IncompleteVideoException)) parts?.clear()
             // FFmpeg's error is a consequence of the request the relay gave up on.
             throw relay.failure ?: e
         } finally {
             relay.stop()
+        }
+    }
+
+    private fun openPartStore(download: AnimeDownload): DownloadPartStore? {
+        val dir = ffmpegOutputCache.partsDir(download.episode.id)
+        val video = download.downloadingVideoLabel
+        if (video == null || !preferences.resumeInterruptedDownloads.get()) {
+            dir.deleteRecursively()
+            return null
+        }
+        return try {
+            DownloadPartStore(dir, video)
+        } catch (e: IOException) {
+            logcat(LogPriority.WARN, e) { "${download.episode.name}: its parts can't be kept" }
+            null
         }
     }
 
@@ -962,6 +1145,7 @@ class AnimeDownloader(
         videoFile: UniFile,
         filename: String,
         relay: DownloadStreamRelay,
+        parts: DownloadPartStore?,
     ) {
         val video = download.video!!
         // A new attempt (a retry, another video) reports from the start again
@@ -999,7 +1183,7 @@ class AnimeDownloader(
         val probeOutput = try {
             HlsSegmentNames.probe { inputOptions ->
                 val probeCommand = "${SourceProbe.FFPROBE_ARGS} $inputOptions \"${relay.relayUrl(video.videoUrl)}\""
-                runFFprobe(FFmpegKitConfig.parseArguments(probeCommand))
+                runFFprobe(context.cacheDir, FFmpegKitConfig.parseArguments(probeCommand))
             }
         } catch (e: Exception) {
             if (e is CancellationException) throw e
@@ -1010,7 +1194,14 @@ class AnimeDownloader(
         val probe = SourceProbe.parse(probeOutput)
         duration = probe.durationSeconds?.toLong() ?: 0L
         relay.clearFailure()
-        relay.readAhead = preferences.downloadReadAhead.get()
+        relay.readAhead = preferences.downloadReadAhead.get() && speedLimiter.allowsReadAhead
+        if (preferences.saveMp4Directly.get() && canSaveDirectly(video, probe)) {
+            val size = relay.fileSize(video.videoUrl)
+            if (size != null && size >= MIN_VIDEO_SIZE) {
+                saveDirectly(download, tmpDir, videoFile, filename, relay, parts, size, duration)
+                return
+            }
+        }
         val frameRate = probe.videoFrameRate
         val hlsAudioUrls = video.audioTracks.map { it.url }.filter { isHlsInput(relay.relayUrl(it)) }.toSet()
         val ffmpegOptions = getFFmpegOptions(video, relay, ffmpegFilename(), probe, hlsAudioUrls)
@@ -1101,21 +1292,67 @@ class AnimeDownloader(
                 throw IncompleteVideoException("Downloaded video is incomplete")
             }
         }
+        // Before the video is copied, which needs the space
+        parts?.clear()
         saveVideo(tmpDir, videoFile, filename, outputCache?.finish(download.episode.id))
     }
 
+    /** Downloads the MP4 of [size] bytes as it is, without FFmpeg (see [canSaveDirectly]). */
+    private suspend fun saveDirectly(
+        download: AnimeDownload,
+        tmpDir: UniFile,
+        videoFile: UniFile,
+        filename: String,
+        relay: DownloadStreamRelay,
+        parts: DownloadPartStore?,
+        size: Long,
+        durationSeconds: Long,
+    ) {
+        val episodeId = download.episode.id
+        val file = parts?.videoFile(size) ?: ffmpegOutputCache.partialFile(episodeId).also { it.delete() }
+        withProgressTimeout(STALL_TIMEOUT) { onProgress ->
+            var reportedAt = 0L
+            runInterruptible(Dispatchers.IO) {
+                relay.downloadFile(download.video!!.videoUrl, size, file) { bytes ->
+                    onProgress()
+                    val now = SystemClock.elapsedRealtime()
+                    if (now - reportedAt >= PROGRESS_INTERVAL_MS || bytes == size) {
+                        reportedAt = now
+                        download.progress = (100 * bytes / size).toInt()
+                        download.transfer = AnimeDownload.Transfer(
+                            atMs = now,
+                            bytes = bytes,
+                            totalBytes = size,
+                            mediaMs = durationSeconds * 1000 * bytes / size,
+                            durationMs = durationSeconds.takeIf { it > 0 }?.let { it * 1000 },
+                        )
+                    }
+                }
+            }
+        }
+        // Until it is saved the file stays, so a failed copy doesn't download it again
+        saveVideo(tmpDir, videoFile, filename, file, extension = "mp4")
+        parts?.clear()
+    }
+
     /**
-     * Saves the downloaded video as [filename].mkv in [tmpDir]. When FFmpeg wrote it to [cachedVideo]
+     * Saves the downloaded video as [filename].[extension] in [tmpDir]. When it was written to [cachedVideo]
      * (see [FFmpegOutputCache]), it is copied into [videoFile] first. If that fails, [cachedVideo] is
      * kept, so the next attempt only copies it again instead of downloading the episode again.
      */
-    private fun saveVideo(tmpDir: UniFile, videoFile: UniFile, filename: String, cachedVideo: File?) {
+    private fun saveVideo(
+        tmpDir: UniFile,
+        videoFile: UniFile,
+        filename: String,
+        cachedVideo: File?,
+        extension: String = "mkv",
+    ) {
         cachedVideo?.inputStream()?.buffered()?.use { input ->
             videoFile.openOutputStream().buffered().use { output -> input.copyTo(output) }
         }
         val output = tmpDir.findFile("$filename.tmp")
-        output?.renameToOrCopy("$filename.mkv")
-            ?: throw IOException("Failed to move ${output?.name} to $filename.mkv")
+        output?.renameToOrCopy("$filename.$extension")
+            ?: throw IOException("Failed to move ${output?.name} to $filename.$extension")
         cachedVideo?.delete()
     }
 
@@ -1172,7 +1409,7 @@ class AnimeDownloader(
             TIMESTAMP_JUMP_OPTIONS,
             videoInput, subtitleInputs, audioInputs,
             "-map $videoSource:v", audioMaps, "-map $videoSource:a?", subtitleMaps, "-map 0:s? -map 0:t?",
-            "-f matroska -c:a copy -c:v copy -c:s copy",
+            "-f matroska -c:a copy -c:v copy -c:s copy", INTERLEAVE_OPTIONS,
             subtitleMetadata, audioMetadata, sourceVideoOptions,
             "\"$ffmpegFilename\" -y",
         )
@@ -1191,7 +1428,7 @@ class AnimeDownloader(
             val formatName = HlsSegmentNames.probe { inputOptions ->
                 val command = "-v quiet $inputOptions -show_entries format=format_name " +
                     "-of default=noprint_wrappers=1:nokey=1 \"$url\""
-                runFFprobe(FFmpegKitConfig.parseArguments(command))
+                runFFprobe(context.cacheDir, FFmpegKitConfig.parseArguments(command))
             }
             formatName.trim() == "hls"
         } catch (e: Exception) {
@@ -1201,36 +1438,7 @@ class AnimeDownloader(
     }
 
     private suspend fun getDuration(ffprobeCommand: Array<String>): Float? {
-        return runFFprobe(ffprobeCommand).toFloatOrNull()
-    }
-
-    private suspend fun runFFprobe(ffprobeCommand: Array<String>): String {
-        // ffprobe prints through FFmpeg's log callback, which the player takes over once it has been
-        // opened (mpv uses the same FFmpeg libraries). FFmpegKit then gets no output from it at all,
-        // until the app restarts. The file that -o writes doesn't depend on that callback.
-        val outputFile = File.createTempFile("ffprobe", ".txt", context.cacheDir)
-        try {
-            // A thread can run ffprobe with -o only once (see withSingleUseExecutor).
-            withSingleUseExecutor { executor ->
-                suspendCancellableCoroutine { continuation ->
-                    val session = FFprobeKit.executeWithArgumentsAsync(
-                        arrayOf("-o", outputFile.absolutePath) + ffprobeCommand,
-                        {
-                            if (it.getReturnCode()?.isValueSuccess() == true) {
-                                continuation.resume(it)
-                            } else {
-                                continuation.resumeWithException(Exception(it.getOutput()))
-                            }
-                        },
-                        executor,
-                    )
-                    continuation.invokeOnCancellation { session.cancel() }
-                }
-            }
-            return outputFile.readText()
-        } finally {
-            outputFile.delete()
-        }
+        return runFFprobe(context.cacheDir, ffprobeCommand).toFloatOrNull()
     }
 
     /**
@@ -1373,10 +1581,10 @@ class AnimeDownloader(
     }
 
     /**
-     * Returns true if all the queued downloads are in DOWNLOADED or ERROR state.
+     * Returns true if all the queued downloads are in DOWNLOADED or ERROR state, or paused.
      */
     private fun areAllAnimeDownloadsFinished(): Boolean {
-        return queueState.value.none { it.status.value <= AnimeDownload.State.DOWNLOADING.value }
+        return queueState.value.none(::isPending)
     }
 
     private fun addAllToQueue(downloads: List<AnimeDownload>) {
@@ -1553,6 +1761,7 @@ internal fun isTooLowToDownload(availableSpace: Long): Boolean = availableSpace 
 internal const val MIN_DISK_SPACE = 200L * 1024 * 1024
 private const val MIN_VIDEO_SIZE = 512L * 1024
 private const val MIN_DURATION_RATIO = 0.9f
+private const val PROGRESS_INTERVAL_MS = 500L
 
 /**
  * How far an FFmpeg download got, in milliseconds of video.
@@ -1572,7 +1781,18 @@ internal fun downloadedMediaMs(videoFrames: Int, frameRate: Double?, ffmpegTimeM
  * has not finished, or one whose last attempt failed, and must not be finalized as the episode.
  */
 internal fun UniFile.hasSingleFinishedVideo(): Boolean {
-    return listFiles().orEmpty().count { it.extension != "tmp" } == 1
+    val finished = listFiles().orEmpty().filter { it.extension != "tmp" }
+    return finished.filterNot { KeptOriginalVideo.isKeptOriginal(it.name) }.ifEmpty { finished }.size == 1
+}
+
+/**
+ * The video of [filename] an earlier attempt finished in this episode directory: as downloaded, or
+ * already converted when the attempt stopped before the directory was finalized.
+ */
+internal fun UniFile.finishedVideo(filename: String): UniFile? {
+    return listFiles().orEmpty().firstOrNull {
+        it.name.orEmpty().startsWith("$filename.mkv") || it.name == "$filename.mp4"
+    }
 }
 
 /**
@@ -1620,7 +1840,16 @@ internal fun finalizeEpisodeDir(animeDir: UniFile, tmpDir: UniFile, dirname: Str
 // An FFmpeg attempt that makes no progress for this long fails and is retried.
 private val STALL_TIMEOUT = 3.minutes
 
+// Extracting a hoster's videos can take a while (WebView, several requests), so this only
+// catches extractors that hang
+private val LINK_TIMEOUT = 2.minutes
+
 // FFmpeg treats a timestamp jump over 10 s on an HLS input as a discontinuity and shifts the stream.
 // fMP4 segments carry a whole segment of video before its audio, so segments longer than that
 // (zilla-networks has 19 s ones) looked like jumps and left the audio seconds out of sync.
 private const val TIMESTAMP_JUMP_OPTIONS = "-dts_delta_threshold 60"
+
+// The muxer waits up to 10 s of video for the other streams. With those same segments it started
+// writing before it had seen the audio, whose first packets are before 0, and gave them times that go
+// back. Chromecasts never start such a file. The value is in microseconds.
+private const val INTERLEAVE_OPTIONS = "-max_interleave_delta 60000000"

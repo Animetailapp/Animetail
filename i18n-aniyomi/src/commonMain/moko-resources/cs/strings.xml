@@ -208,7 +208,6 @@
     <string name="share_screenshot_info">%1$s: %2$s, %3$s</string>
     <string name="episode_progress">%1$s/%2$s</string>
     <string name="episode_progress_no_total">%1$s</string>
-    <string name="recent_anime_time">Ep. %1$s - %2$s</string>
     <string name="video_list_empty_error">Nenalezeno žádné video</string>
     <string name="notification_new_episodes">Nalezeny nové epizody</string>
     <string name="information_no_recent_anime">Nedávno nic nebylo sledováno</string>

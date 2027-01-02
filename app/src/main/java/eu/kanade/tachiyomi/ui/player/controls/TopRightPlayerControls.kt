@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Audiotrack
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.HighQuality
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Subtitles
@@ -40,7 +41,9 @@ import eu.kanade.tachiyomi.ui.player.cast.CustomCastThemeFactory
 import eu.kanade.tachiyomi.ui.player.cast.components.CastButton
 import eu.kanade.tachiyomi.ui.player.controls.components.AutoPlaySwitch
 import eu.kanade.tachiyomi.ui.player.controls.components.ControlsButton
+import tachiyomi.i18n.tail.TLMR
 import tachiyomi.presentation.core.components.material.padding
+import tachiyomi.presentation.core.i18n.stringResource
 
 @Composable
 fun TopRightPlayerControls(
@@ -63,6 +66,9 @@ fun TopRightPlayerControls(
     // more
     onMoreClick: () -> Unit,
     onMoreLongClick: () -> Unit,
+
+    // watch party, null when there is none
+    onWatchPartyClick: (() -> Unit)?,
 
     // cast
     castState: CastManager.CastState,
@@ -87,6 +93,14 @@ fun TopRightPlayerControls(
                 .padding(vertical = MaterialTheme.padding.medium, horizontal = MaterialTheme.padding.mediumSmall)
                 .size(width = 48.dp, height = 24.dp),
         )
+        if (onWatchPartyClick != null) {
+            ControlsButton(
+                icon = Icons.Default.Groups,
+                onClick = onWatchPartyClick,
+                title = stringResource(TLMR.strings.watch_party),
+                horizontalSpacing = MaterialTheme.padding.mediumSmall,
+            )
+        }
         if (isCastEnabled() && !useGoogleCastButton) {
             CastButton(
                 castState = castState,

@@ -337,7 +337,6 @@
     <string name="notification_chapters_multiple">الفصول %1$s</string>
     <string name="notification_chapters_single_and_more">الفصل %1$s و%2$d فصول أخرى</string>
     <string name="notification_chapters_single">الفصل %1$s</string>
-    <string name="recent_manga_time">الفصل %1$s - %2$s</string>
     <string name="updating_library">تَحديثُ المكتبة</string>
     <string name="viewer">وضع القراءة</string>
     <string name="pref_category_for_this_series">القسم الخاص بهذه السلسلة</string>

@@ -41,7 +41,7 @@ fun MangaDownloadManager.transitionDownloadState(
                     chapterName = it.name,
                     chapterScanlator = it.scanlator,
                     chapterUrl = it.url,
-                    mangaTitle = manga.ogTitle,
+                    mangaTitle = manga.title,
                     sourceId = manga.source,
                 )
             } ?: false,
@@ -51,7 +51,7 @@ fun MangaDownloadManager.transitionDownloadState(
                     chapterName = it.name,
                     chapterScanlator = it.scanlator,
                     chapterUrl = it.url,
-                    mangaTitle = manga.ogTitle,
+                    mangaTitle = manga.title,
                     source = source,
                 )
             }

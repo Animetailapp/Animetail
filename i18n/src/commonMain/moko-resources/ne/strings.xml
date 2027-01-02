@@ -480,7 +480,6 @@
     <string name="pref_category_for_this_series">यस श्रृङ्खलाको लागि</string>
     <string name="transition_pages_loading">पृष्ठहरू लोड हुँदै…</string>
     <string name="migration_dialog_what_to_include">समावेश गर्न डेटा चयन गर्नुहोस्</string>
-    <string name="recent_manga_time">अध्याय. %1$s - %2$s</string>
     <string name="copy">प्रतिलिपि</string>
     <string name="copied_to_clipboard">क्लिपबोर्डमा प्रतिलिपि गर्नुहोस्: \n%1$s</string>
     <string name="clipboard_copy_error">क्लिपबोर्डमा प्रतिलिपि गर्न असफल</string>

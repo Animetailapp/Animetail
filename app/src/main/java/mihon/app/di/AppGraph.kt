@@ -77,6 +77,7 @@ import eu.kanade.tachiyomi.data.cache.AnimeBackgroundCache
 import eu.kanade.tachiyomi.data.cache.AnimeCoverCache
 import eu.kanade.tachiyomi.data.cache.MangaCoverCache
 import eu.kanade.tachiyomi.data.connections.ConnectionsManager
+import eu.kanade.tachiyomi.data.connections.discord.log.DiscordActivityLog
 import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadCache
 import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadJob
 import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadManager
@@ -93,10 +94,17 @@ import eu.kanade.tachiyomi.data.library.manga.MangaMetadataUpdateJob
 import eu.kanade.tachiyomi.data.notification.NotificationReceiver
 import eu.kanade.tachiyomi.data.opdetect.OpeningEndingDetectionJob
 import eu.kanade.tachiyomi.data.saver.ImageSaver
+import eu.kanade.tachiyomi.data.subtitle.OnlineSubtitles
 import eu.kanade.tachiyomi.data.sync.SyncDataJob
 import eu.kanade.tachiyomi.data.sync.SyncManager
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.data.updater.AppUpdateChecker
+import eu.kanade.tachiyomi.data.watchparty.WatchPartyManager
+import eu.kanade.tachiyomi.data.watchparty.WatchPartyPreferences
+import eu.kanade.tachiyomi.data.watchparty.episode.PartyCovers
+import eu.kanade.tachiyomi.data.watchparty.episode.PartyEpisodeDownload
+import eu.kanade.tachiyomi.data.watchparty.episode.PartyEpisodeFinder
+import eu.kanade.tachiyomi.data.watchparty.episode.PartyLibrary
 import eu.kanade.tachiyomi.extension.anime.AnimeExtensionManager
 import eu.kanade.tachiyomi.extension.anime.util.AnimeExtensionInstallActivity
 import eu.kanade.tachiyomi.extension.manga.MangaExtensionManager
@@ -107,6 +115,7 @@ import eu.kanade.tachiyomi.network.NetworkPreferences
 import eu.kanade.tachiyomi.ui.base.delegate.SecureActivityDelegateImpl
 import eu.kanade.tachiyomi.ui.main.MainActivity
 import eu.kanade.tachiyomi.ui.player.PlayerActivity
+import eu.kanade.tachiyomi.ui.player.cast.CastAutoplay
 import eu.kanade.tachiyomi.ui.player.cast.direct.DirectCastController
 import eu.kanade.tachiyomi.ui.player.cast.dlna.DlnaPlayback
 import eu.kanade.tachiyomi.ui.player.settings.AdvancedPlayerPreferences
@@ -118,6 +127,7 @@ import eu.kanade.tachiyomi.ui.player.settings.SubtitlePreferences
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.setting.track.BaseOAuthLoginActivity
+import eu.kanade.tachiyomi.ui.watchparty.player.PartyEntries
 import eu.kanade.tachiyomi.util.CrashLogUtil
 import eu.kanade.tachiyomi.util.LocalHttpServerHolder
 import kotlinx.coroutines.CoroutineScope
@@ -237,6 +247,7 @@ import tachiyomi.domain.track.manga.interactor.InsertMangaTrack
 import tachiyomi.domain.track.manga.interactor.UpsertMangaTrack
 import tachiyomi.domain.updates.anime.interactor.GetAnimeUpdates
 import tachiyomi.domain.updates.manga.interactor.GetMangaUpdates
+import tachiyomi.domain.updates.service.UpdatesPreferences
 import tachiyomi.source.local.image.anime.LocalAnimeBackgroundManager
 import tachiyomi.source.local.image.anime.LocalAnimeCoverManager
 import tachiyomi.source.local.image.anime.LocalEpisodeThumbnailManager
@@ -284,11 +295,13 @@ interface AppGraph : ViewModelGraph {
     val decoderPreferences: DecoderPreferences
     val audioPreferences: AudioPreferences
     val subtitlePreferences: SubtitlePreferences
+    val onlineSubtitles: OnlineSubtitles
     val torrentPreferences: TorrentPreferences
     val connectionsPreferences: ConnectionsPreferences
     val syncPreferences: SyncPreferences
     val networkPreferences: NetworkPreferences
     val libraryPreferences: LibraryPreferences
+    val updatesPreferences: UpdatesPreferences
 
     val libraryJobProgress: LibraryJobProgress
     val sourcePreferences: SourcePreferences
@@ -301,6 +314,16 @@ interface AppGraph : ViewModelGraph {
     val storageManager: StorageManager
     val localHttpServerHolder: LocalHttpServerHolder
     val directCastController: DirectCastController
+    val castAutoplay: CastAutoplay
+    val watchPartyManager: WatchPartyManager
+    val watchPartyPreferences: WatchPartyPreferences
+    val partyLibrary: PartyLibrary
+
+    val partyCovers: PartyCovers
+    val partyEpisodeFinder: PartyEpisodeFinder
+
+    val partyEpisodeDownload: PartyEpisodeDownload
+    val partyEntries: PartyEntries
     val dlnaPlayback: DlnaPlayback
     val torrentServerApi: TorrentServerApi
     val torrentServerUtils: TorrentServerUtils
@@ -324,6 +347,7 @@ interface AppGraph : ViewModelGraph {
     val animeSourceManager: AnimeSourceManager
     val trackerManager: TrackerManager
     val connectionsManager: ConnectionsManager
+    val discordActivityLog: DiscordActivityLog
     val mangaExtensionManager: MangaExtensionManager
     val animeExtensionManager: AnimeExtensionManager
     val chapterCache: ChapterCache

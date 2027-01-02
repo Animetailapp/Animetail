@@ -245,7 +245,6 @@
     <string name="migrate">ಸ್ಥಳಾಂತರಿಸಿ</string>
     <string name="migration_selection_prompt">ಮಾಂಗಾ ಸ್ಥಳಾಂತರಗೊಳಿಸಲು ಮೂಲವನ್ನು ಆಯ್ಕೆ ಮಾಡಿ</string>
     <string name="migration_dialog_what_to_include">ಸೇರಿಸಲು ಡೇಟಾವನ್ನು ಆಯ್ಕೆಮಾಡಿ</string>
-    <string name="recent_manga_time">ಅಧ್ಯಾಯ. %1$s - %2$s</string>
     <string name="updating_library">ಗ್ರಂಥಾಲಯವನ್ನು ನವೀಕರಿಸಲಾಗುತ್ತಿದೆ</string>
     <string name="transition_pages_error">ಪುಟಗಳನ್ನು ಲೋಡ್ ಮಾಡಲು ವಿಫಲವಾಗಿದೆ: %1$s</string>
     <string name="transition_pages_loading">ಪುಟಗಳನ್ನು ಲೋಡ್ ಮಾಡಲಾಗುತ್ತಿದೆ…</string>

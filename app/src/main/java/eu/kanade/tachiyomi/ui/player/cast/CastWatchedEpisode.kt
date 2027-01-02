@@ -20,25 +20,36 @@ internal class CastWatchedEpisode(private val context: Context) {
 
     /**
      * Saves [progressMs] of [durationMs] for [episodeId]. [finished] marks it seen whatever the
-     * position, for media the receiver played to the end.
+     * position, for media the receiver played to the end; a [durationMs] of 0 is one it never told.
+     * Nothing is saved if the phone moved in the episode after [revision], the one of
+     * [EpisodeProgressWrites] when the position was read.
      */
-    suspend fun save(episodeId: Long, sourceId: Long?, progressMs: Long, durationMs: Long, finished: Boolean = false) {
-        if (graph.getAnimeIncognitoState.await(sourceId)) return
+    suspend fun save(
+        episodeId: Long,
+        sourceId: Long?,
+        progressMs: Long,
+        durationMs: Long,
+        revision: Long,
+        finished: Boolean = false,
+    ) {
         val episode = graph.getEpisode.await(episodeId) ?: return
+        val playedFrom = sourceId ?: graph.getAnime.await(episode.animeId)?.source
+        if (graph.getAnimeIncognitoState.await(playedFrom)) return
         val seen = finished || progressMs >= durationMs * graph.playerPreferences.progressPreference().get()
-        graph.updateEpisode.await(
-            EpisodeUpdate(
-                id = episodeId,
-                seen = true.takeIf { seen },
-                lastSecondSeen = if (finished) durationMs else progressMs,
-                totalSeconds = durationMs,
-            ),
+        val update = EpisodeUpdate(
+            id = episodeId,
+            seen = true.takeIf { seen },
+            lastSecondSeen = (if (finished) durationMs else progressMs).takeIf { durationMs > 0 },
+            totalSeconds = durationMs.takeIf { it > 0 },
         )
+        val written = EpisodeProgressWrites.shared.fromDevice(episodeId, revision) { graph.updateEpisode.await(update) }
+        if (!written) return
         graph.upsertAnimeHistory.await(AnimeHistoryUpdate(episodeId, Date()))
         if (seen && !episode.seen) onWatched(episode.copy(seen = true))
     }
 
     private suspend fun onWatched(episode: Episode) {
+        graph.discordActivityLog.onEpisodeSeen(episode)
         val anime = graph.getAnime.await(episode.animeId) ?: return
         if (graph.trackPreferences.autoUpdateTrack.get()) {
             graph.trackEpisode.await(context, anime.id, episode.episodeNumber)

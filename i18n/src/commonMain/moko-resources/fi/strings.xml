@@ -346,7 +346,6 @@
     <string name="backup_in_progress">Varmuuskopiointi on jo käynnissä</string>
     <string name="pref_webtoon_side_padding">Sivuntäyttö</string>
     <string name="licenses">Avoimen lähdekoodin lisenssit</string>
-    <string name="recent_manga_time">Luku. %1$s - %2$s</string>
     <string name="manga_info_collapse">Vähemmän</string>
     <string name="manga_info_expand">Enemmän</string>
     <string name="pinned_sources">Kiinnitetyt</string>

@@ -12,16 +12,19 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.util.Log
-import androidx.compose.ui.util.fastAny
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ProcessLifecycleOwner
+import eu.kanade.domain.connections.service.ConnectionsPreferences
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.notification.NotificationReceiver
 import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.util.system.notificationBuilder
 import kotlinx.coroutines.DelicateCoroutinesApi
+import kotlinx.coroutines.Job
 import mihon.app.di.appGraph
 import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.core.common.util.lang.withIOContext
-import tachiyomi.domain.category.model.Category.Companion.UNCATEGORIZED_ID
+import tachiyomi.domain.category.model.Category
 import kotlin.math.ceil
 import kotlin.math.floor
 
@@ -29,10 +32,12 @@ class DiscordRPCService : Service() {
 
     private val appGraph by lazy { applicationContext.appGraph }
     private val scope get() = appGraph.coroutineScope
+    private var connectionJob: Job? = null
 
     @OptIn(DelicateCoroutinesApi::class)
     override fun onCreate() {
         super.onCreate()
+        isRunning = true
         // Initialize the native SDK if not already done
         if (!DiscordRpcManager.isInitialized()) {
             DiscordRpcManager.init(applicationContext)
@@ -42,13 +47,17 @@ class DiscordRPCService : Service() {
         val effectiveToken = DiscordTokenStore.retrieve()
         val effectiveRefreshToken = DiscordTokenStore.retrieveRefreshToken()
 
-        if (!effectiveToken.isNullOrBlank() || !effectiveRefreshToken.isNullOrBlank()) {
-            if (!DiscordRpcManager.isAuthorized()) {
+        val hasSession = !effectiveToken.isNullOrBlank() || !effectiveRefreshToken.isNullOrBlank()
+
+        if (hasSession || DiscordRpcManager.canUseDiscordApp(this)) {
+            if (!hasSession) {
+                DiscordRpcManager.useDiscordApp()
+            } else if (!DiscordRpcManager.isAuthorized()) {
                 DiscordRpcManager.reconnectWithToken(effectiveToken ?: "")
             }
 
             // Listen for connection ready state and update RPC automatically when established
-            scope.launchIO {
+            connectionJob = scope.launchIO {
                 DiscordRpcManager.connectionStatus.collect { status ->
                     if (status == DiscordRpcManager.Status.Connected) {
                         try {
@@ -89,10 +98,14 @@ class DiscordRPCService : Service() {
                 DiscordRpcManager.reconnectWithToken(effectiveToken ?: "")
             }
         }
-        return START_STICKY
+        // App starts it again when it comes to the foreground. The system would do it in the background, where a
+        // foreground service isn't allowed to start.
+        return START_NOT_STICKY
     }
 
     override fun onDestroy() {
+        isRunning = false
+        connectionJob?.cancel()
         NotificationReceiver.dismissNotification(this, Notifications.ID_DISCORD_RPC)
         DiscordRpcManager.destroy()
         super.onDestroy()
@@ -112,14 +125,26 @@ class DiscordRPCService : Service() {
             setUsesChronometer(true)
         }
 
-        startForeground(Notifications.ID_DISCORD_RPC, builder.build())
+        try {
+            startForeground(Notifications.ID_DISCORD_RPC, builder.build())
+        } catch (e: IllegalStateException) {
+            // The app went to the background before the service was created
+            Log.w(TAG, "Not allowed to start in the foreground", e)
+            stopSelf()
+        }
     }
 
     companion object {
 
         private val handler = Handler(Looper.getMainLooper())
 
+        @Volatile
+        private var isRunning = false
+
+        private val playbackScreens = setOf(DiscordScreen.VIDEO, DiscordScreen.MANGA)
+
         fun start(context: Context) {
+            if (isIdleHidden(context, currentScreen)) return
             handler.removeCallbacksAndMessages(null)
             if (context.appGraph.connectionsPreferences.enableDiscordRPC().get()) {
                 since = System.currentTimeMillis()
@@ -127,11 +152,58 @@ class DiscordRPCService : Service() {
             }
         }
 
-        fun stop(context: Context, delay: Long = 30000L) {
+        /** Stops after [delay], which leaves time to come back unless Discord isn't showing anything anyway. */
+        fun stop(
+            context: Context,
+            delay: Long = if (isIdleHidden(context, currentScreen)) 0L else STOP_DELAY_MILLIS,
+        ) {
             handler.postDelayed(
                 { context.stopService(Intent(context, DiscordRPCService::class.java)) },
                 delay,
             )
+        }
+
+        /** Whether [screen] stays out of Discord because the user only wants to show what they watch or read. */
+        private fun isIdleHidden(context: Context, screen: DiscordScreen): Boolean {
+            return screen !in playbackScreens &&
+                context.appGraph.connectionsPreferences.discordOnlyDuringPlayback().get()
+        }
+
+        private fun isHiddenOn(context: Context, screen: DiscordScreen, incognito: Boolean = false): Boolean {
+            val preferences = context.appGraph.connectionsPreferences
+            val showsMedia = when (screen) {
+                DiscordScreen.VIDEO -> !isHiddenByPause && preferences.discordShowAnime().get()
+                DiscordScreen.MANGA -> preferences.discordShowManga().get()
+                else -> return isIdleHidden(context, screen)
+            }
+            return !showsMedia || (incognito && preferences.discordHideIncognitoActivity().get())
+        }
+
+        private fun isAppVisible(): Boolean =
+            ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+
+        private fun startForPlayback(context: Context) {
+            // A late update would cancel the stop scheduled when the app was left. App starts it again on return.
+            if (!isAppVisible()) return
+            if (isRunning) handler.removeCallbacksAndMessages(null) else start(context)
+        }
+
+        // Kept so that a reconnection doesn't show the activity again while the video is still paused
+        private var isHiddenByPause = false
+
+        /** Hides the activity of a video paused for a while. The next [setPlayerActivity] shows it again. */
+        internal fun hideWhilePaused(context: Context) {
+            isHiddenByPause = true
+            hidePresence(context)
+        }
+
+        private fun hidePresence(context: Context) {
+            DiscordRpcManager.clear()
+            // Otherwise it stays connected, to show the menus again when the player or the reader closes
+            if (context.appGraph.connectionsPreferences.discordOnlyDuringPlayback().get()) {
+                // In the background the system can suspend the app before a delayed stop runs, and the notification stays
+                stop(context, if (isAppVisible()) STOP_DELAY_MILLIS else 0L)
+            }
         }
 
         private var since = 0L
@@ -155,6 +227,7 @@ class DiscordRPCService : Service() {
         private var activePlayerData: PlayerData? = null
         private var activeReaderData: ReaderData? = null
 
+        private const val STOP_DELAY_MILLIS = 30_000L
         private const val MP_PREFIX = "mp:"
         private const val TAG = "DiscordRPCService"
         private var lastRefreshAttempt = 0L
@@ -191,6 +264,7 @@ class DiscordRPCService : Service() {
                 activePlayerData = null
                 activeReaderData = null
             }
+            if (isHiddenOn(context, discordScreen)) return hidePresence(context)
             if (!DiscordRpcManager.isReady()) return
             when (lastUsedScreen) {
                 DiscordScreen.VIDEO -> {
@@ -224,6 +298,7 @@ class DiscordRPCService : Service() {
                 activeReaderData = null
             }
 
+            if (isHiddenOn(context, discordScreen, playerData.incognitoMode)) return hidePresence(context)
             if (!DiscordRpcManager.isReady()) return
             updateDiscordRPC(context, playerData, discordScreen)
         }
@@ -240,10 +315,8 @@ class DiscordRPCService : Service() {
             val customMessage = connectionsPreferences.discordCustomMessage().get()
             val showProgress = connectionsPreferences.discordShowProgress().get()
             val showTimestamp = connectionsPreferences.discordShowTimestamp().get()
-            val showButtons = connectionsPreferences.discordShowButtons().get()
-            val showDownloadButton = connectionsPreferences.discordShowDownloadButton().get()
-            val showDiscordButton = connectionsPreferences.discordShowDiscordButton().get()
 
+            val isPaused = playerData.pausedAt != null
             val name = appName
             val details = sanitizeField(
                 when {
@@ -258,27 +331,24 @@ class DiscordRPCService : Service() {
                     !showProgress -> null
                     playerData.episodeNumber != null -> playerData.episodeNumber
                     else -> context.getString(discordScreen.text)
-                },
+                }.withPause(context, playerData.pausedAt.takeIf { showTimestamp }, isPaused),
             )
 
             val imageUrl = playerData.thumbnailUrl.takeUnless { it.isNullOrBlank() } ?: discordScreen.imageUrl
 
-            val startTimestamp = if (showTimestamp) {
+            val startTimestamp = if (showTimestamp && !isPaused) {
                 (playerData.startTimestamp ?: since) / 1000L
             } else {
                 0L
             }
 
-            val endTimestamp = if (showTimestamp) {
+            val endTimestamp = if (showTimestamp && !isPaused) {
                 playerData.endTimestamp?.let { it / 1000L }
             } else {
                 null
             }
 
-            val button1Label = if (showButtons && showDownloadButton) DOWNLOAD_BUTTON_LABEL else null
-            val button1Url = if (showButtons && showDownloadButton) DOWNLOAD_BUTTON_URL else null
-            val button2Label = if (showButtons && showDiscordButton) DISCORD_BUTTON_LABEL else null
-            val button2Url = if (showButtons && showDiscordButton) DISCORD_BUTTON_URL else null
+            val buttons = activityButtons(context, connectionsPreferences.discordButtons, playerData.trackerLink)
 
             val largeImage = imageUrl
             val smallImage = DiscordScreen.APP.imageUrl
@@ -291,14 +361,16 @@ class DiscordRPCService : Service() {
                     state = state,
                     startTimestamp = startTimestamp,
                     endTimestamp = endTimestamp,
+                    showDetailsInStatus = playerData.animeTitle != null &&
+                        connectionsPreferences.discordTitleInStatus().get(),
                     largeImage = largeImage,
                     largeText = name,
                     smallImage = smallImage,
                     smallText = context.getString(DiscordScreen.APP.text),
-                    button1Label = button1Label,
-                    button1Url = button1Url,
-                    button2Label = button2Label,
-                    button2Url = button2Url,
+                    button1Label = buttons.getOrNull(0)?.label,
+                    button1Url = buttons.getOrNull(0)?.url,
+                    button2Label = buttons.getOrNull(1)?.label,
+                    button2Url = buttons.getOrNull(1)?.url,
                 ),
             )
         }
@@ -319,6 +391,7 @@ class DiscordRPCService : Service() {
                 activeReaderData = null
                 activePlayerData = null
             }
+            if (isHiddenOn(context, discordScreen, readerData.incognitoMode)) return hidePresence(context)
             if (!DiscordRpcManager.isReady()) return
             updateDiscordRPC(context, readerData, discordScreen)
         }
@@ -337,14 +410,8 @@ class DiscordRPCService : Service() {
             val imageUrl = readerData.thumbnailUrl.takeUnless { it.isNullOrBlank() } ?: discordScreen.imageUrl
 
             val showTimestamp = connectionsPreferences.discordShowTimestamp().get()
-            val showButtons = connectionsPreferences.discordShowButtons().get()
-            val showDownloadButton = connectionsPreferences.discordShowDownloadButton().get()
-            val showDiscordButton = connectionsPreferences.discordShowDiscordButton().get()
 
-            val button1Label = if (showButtons && showDownloadButton) DOWNLOAD_BUTTON_LABEL else null
-            val button1Url = if (showButtons && showDownloadButton) DOWNLOAD_BUTTON_URL else null
-            val button2Label = if (showButtons && showDiscordButton) DISCORD_BUTTON_LABEL else null
-            val button2Url = if (showButtons && showDiscordButton) DISCORD_BUTTON_URL else null
+            val buttons = activityButtons(context, connectionsPreferences.discordButtons, readerData.trackerLink)
 
             val largeImage = imageUrl
             val smallImage = DiscordScreen.APP.imageUrl
@@ -356,14 +423,16 @@ class DiscordRPCService : Service() {
                     details = details,
                     state = state,
                     startTimestamp = if (showTimestamp) sinceTime / 1000L else 0L,
+                    showDetailsInStatus = readerData.mangaTitle != null &&
+                        connectionsPreferences.discordTitleInStatus().get(),
                     largeImage = largeImage,
                     largeText = name,
                     smallImage = smallImage,
                     smallText = context.getString(DiscordScreen.APP.text),
-                    button1Label = button1Label,
-                    button1Url = button1Url,
-                    button2Label = button2Label,
-                    button2Url = button2Url,
+                    button1Label = buttons.getOrNull(0)?.label,
+                    button1Url = buttons.getOrNull(0)?.url,
+                    button2Label = buttons.getOrNull(1)?.label,
+                    button2Url = buttons.getOrNull(1)?.url,
                 ),
             )
         }
@@ -375,6 +444,7 @@ class DiscordRPCService : Service() {
         ) {
             if (!context.appGraph.connectionsPreferences.enableDiscordRPC().get()) return
             if (playerData.animeId == null) return
+            isHiddenByPause = false
 
             try {
                 val categories = getAnimeCategories(context, playerData.animeId)
@@ -399,12 +469,15 @@ class DiscordRPCService : Service() {
                     thumbnailUrl = animeThumbnail,
                     startTimestamp = startTime,
                     endTimestamp = end,
+                    pausedAt = playerData.pausedAt,
+                    trackerLink = if (discordIncognito) null else getAnimeTrackerLink(context, playerData.animeId),
                 )
 
                 // Update current state
                 currentScreen = DiscordScreen.VIDEO
                 activePlayerData = data
                 activeReaderData = null
+                if (!isHiddenOn(context, DiscordScreen.VIDEO, data.incognitoMode)) startForPlayback(context)
 
                 if (!DiscordRpcManager.isReady()) return
 
@@ -448,12 +521,14 @@ class DiscordRPCService : Service() {
                     chapterProgress = readerData.chapterProgress,
                     chapterNumber = chapterNumber,
                     thumbnailUrl = mangaThumbnail,
+                    trackerLink = if (discordIncognito) null else getMangaTrackerLink(context, readerData.mangaId),
                 )
 
                 // Update current state
                 currentScreen = DiscordScreen.MANGA
                 activeReaderData = data
                 activePlayerData = null
+                if (!isHiddenOn(context, DiscordScreen.MANGA, data.incognitoMode)) startForPlayback(context)
 
                 if (!DiscordRpcManager.isReady()) return
 
@@ -480,26 +555,45 @@ class DiscordRPCService : Service() {
             return trimmed
         }
 
-        private suspend fun getAnimeCategories(context: Context, id: Long?): List<String> {
-            return context.appGraph.getAnimeCategories
-                .await(id!!)
-                .map { it.id.toString() }
-                .run { ifEmpty { plus(UNCATEGORIZED_ID.toString()) } }
+        /** Discord always counts the time by itself, so a paused video is told with text. */
+        private fun String?.withPause(context: Context, position: String?, isPaused: Boolean): String? {
+            if (!isPaused) return this
+            val paused = position?.let { context.getString(R.string.discord_paused_at, it) }
+                ?: context.getString(R.string.paused)
+            return listOfNotNull(this, paused).joinToString(" · ")
         }
 
-        private suspend fun getMangaCategories(context: Context, id: Long?): List<String> {
-            return context.appGraph.getMangaCategories
-                .await(id!!)
-                .map { it.id.toString() }
-                .run { ifEmpty { plus(UNCATEGORIZED_ID.toString()) } }
+        private fun ConnectionsPreferences.showsTrackerButton(): Boolean =
+            discordButtons.any { it == DiscordButton.AUTOMATIC || it == DiscordButton.TRACKER }
+
+        private suspend fun getAnimeTrackerLink(context: Context, animeId: Long): TrackerLink? {
+            val graph = context.appGraph
+            if (!graph.connectionsPreferences.showsTrackerButton()) return null
+            return graph.getAnimeTracks.await(animeId).animeTrackerLink(graph.trackerManager)
         }
 
-        private fun isIncognito(context: Context, categories: List<String>, incognitoMode: Boolean): Boolean {
+        private suspend fun getMangaTrackerLink(context: Context, mangaId: Long): TrackerLink? {
+            val graph = context.appGraph
+            if (!graph.connectionsPreferences.showsTrackerButton()) return null
+            return graph.getMangaTracks.await(mangaId).mangaTrackerLink(graph.trackerManager)
+        }
+
+        /** A season isn't filed in categories itself, it's in those of the anime it belongs to. */
+        private suspend fun getAnimeCategories(context: Context, id: Long): List<Category> {
+            val parentId = context.appGraph.getAnime.await(id)?.parentId
+            return listOfNotNull(id, parentId).flatMap { context.appGraph.getAnimeCategories.await(it) }
+        }
+
+        private suspend fun getMangaCategories(context: Context, id: Long): List<Category> {
+            return context.appGraph.getMangaCategories.await(id)
+        }
+
+        /** Entries in a secret category are never named, whatever the Discord settings say. */
+        private fun isIncognito(context: Context, categories: List<Category>, incognitoMode: Boolean): Boolean {
             val connectionsPreferences = context.appGraph.connectionsPreferences
             val discordIncognitoMode = connectionsPreferences.discordRPCIncognito().get()
             val incognitoCategories = connectionsPreferences.discordRPCIncognitoCategories().get()
-            val incognitoCategory = categories.fastAny { it in incognitoCategories }
-            return discordIncognitoMode || incognitoMode || incognitoCategory
+            return discordIncognitoMode || incognitoMode || categories.areHidden(incognitoCategories)
         }
 
         private fun getFormattedEpisodeNumber(

@@ -496,7 +496,6 @@
     <string name="snack_add_to_library">माङ्गां ग्रन्थालये योजयानि किम्</string>
     <string name="notification_cover_update_failed">मुखचित्रनवीकरणम् अनुत्तीर्णम्</string>
     <string name="no_next_chapter">अग्रिमाध्यायः न लभ्यः</string>
-    <string name="recent_manga_time">अध्यायः %1$s – %2$s</string>
     <string name="transition_no_next">अग्रिमाध्यायः नास्ति</string>
     <string name="transition_no_previous">पूर्वाध्यायः नास्ति</string>
     <string name="share_page_info">%1$s: %2$s पुटः च %3$d</string>

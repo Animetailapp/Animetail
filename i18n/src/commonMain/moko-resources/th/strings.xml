@@ -383,7 +383,6 @@
     <string name="clear_history_confirmation">แน่ใจไหม? ประวัติทั้งหมดจะหายไป</string>
     <string name="clear_history_completed">ลบประวัติแล้ว</string>
     <string name="pref_clear_history">ล้างประวัติ</string>
-    <string name="recent_manga_time">ตอน %1$s - %2$s</string>
     <string name="updating_library">กำลังอัปเดตคลัง</string>
     <string name="loader_not_implemented_error">ไม่พบแหล่งที่มา</string>
     <string name="page_list_empty_error">ไม่พบหน้า</string>

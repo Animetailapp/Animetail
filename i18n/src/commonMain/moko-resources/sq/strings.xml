@@ -598,7 +598,6 @@
     <string name="updating_library">Biblioteka po përditësohet</string>
     <string name="updates_last_update_info">Biblioteka e përditësuar së fundi: %s</string>
     <string name="updates_last_update_info_just_now">Vetëm tani</string>
-    <string name="recent_manga_time">Ch. %1$s - %2$s</string>
     <string name="clear_history_completed">Historia u fshi</string>
     <string name="source_empty_screen">Nuk u gjet asnjë burim</string>
     <string name="source_filter_empty_screen">Nuk u gjet asnjë burim i instaluar</string>

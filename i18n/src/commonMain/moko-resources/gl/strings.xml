@@ -660,7 +660,6 @@
     <string name="viewer">Modo de lectura</string>
     <string name="updating_library">Actualizando a biblioteca</string>
     <string name="updates_last_update_info">Última actualización da biblioteca: %s</string>
-    <string name="recent_manga_time">Cap. %1$s - %2$s</string>
     <string name="clear_history_confirmation">Estás seguro? Perderás o historial.</string>
     <string name="cant_open_last_read_chapter">Non se puido abrir o último capítulo lido</string>
     <string name="label_read_chapters">Lidos</string>

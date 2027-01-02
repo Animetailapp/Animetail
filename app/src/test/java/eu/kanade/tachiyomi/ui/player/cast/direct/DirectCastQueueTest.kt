@@ -51,12 +51,12 @@ class DirectCastQueueTest {
     }
 
     @Test
-    fun `a video stopped elsewhere moves to the history and nothing is current`() {
-        val queue = DirectCastQueue().playNow(item(1)).enqueue(item(2)).dropCurrent()
+    fun `after losing the device every link is checked, in the same order`() {
+        val queue = DirectCastQueue().playNow(item(1)).enqueue(item(2)).enqueue(item(3)).remove(3).withLinksUnchecked()
 
-        assertEquals(listOf(2), queue.ids())
-        assertNull(queue.currentId)
-        assertEquals(listOf(1), queue.removed.map { it.id })
+        assertEquals(listOf(1, 2), queue.ids())
+        assertEquals(1, queue.currentId)
+        assertTrue((queue.items + queue.removed).all { it.linkUnchecked })
     }
 
     @Test

@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.PictureInPictureAlt
+import androidx.compose.material.icons.filled.ZoomInMap
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import eu.kanade.tachiyomi.ui.player.controls.components.ControlsButton
@@ -29,6 +30,8 @@ import eu.kanade.tachiyomi.ui.player.execute
 import eu.kanade.tachiyomi.ui.player.executeLongPress
 import `is`.xyz.mpv.MPV
 import tachiyomi.domain.custombuttons.model.CustomButton
+import tachiyomi.i18n.tail.TLMR
+import tachiyomi.presentation.core.i18n.stringResource
 
 @Composable
 fun BottomRightPlayerControls(
@@ -37,6 +40,8 @@ fun BottomRightPlayerControls(
     customButtonTitle: String,
     skipIntroButton: String?,
     onPressSkipIntroButton: () -> Unit,
+    isVideoZoomed: Boolean,
+    onResetZoomClick: () -> Unit,
     isPipAvailable: Boolean,
     onAspectClick: () -> Unit,
     onPipClick: () -> Unit,
@@ -53,6 +58,14 @@ fun BottomRightPlayerControls(
                 text = customButtonTitle,
                 onClick = { customButton.execute(mpv) },
                 onLongClick = { customButton.executeLongPress(mpv) },
+            )
+        }
+
+        if (isVideoZoomed) {
+            ControlsButton(
+                Icons.Default.ZoomInMap,
+                onClick = onResetZoomClick,
+                title = stringResource(TLMR.strings.player_reset_zoom),
             )
         }
 

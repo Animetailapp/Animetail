@@ -42,7 +42,6 @@ import eu.kanade.tachiyomi.network.PREF_DOH_CUSTOM
 import eu.kanade.tachiyomi.network.PREF_DOH_DNSPOD
 import eu.kanade.tachiyomi.network.PREF_DOH_GOOGLE
 import eu.kanade.tachiyomi.network.PREF_DOH_LIBREDNS
-import eu.kanade.tachiyomi.network.PREF_DOH_MULLVAD
 import eu.kanade.tachiyomi.network.PREF_DOH_NJALLA
 import eu.kanade.tachiyomi.network.PREF_DOH_QUAD101
 import eu.kanade.tachiyomi.network.PREF_DOH_QUAD9
@@ -70,6 +69,7 @@ import mihon.core.navigation.DebugInfoRoute
 import mihon.core.navigation.LocalNavigator
 import mihon.core.navigation.LogViewerRoute
 import mihon.core.navigation.OnboardingRoute
+import mihon.core.navigation.WatchPartyServersRoute
 import okhttp3.Headers
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
@@ -212,6 +212,7 @@ data object SettingsAdvancedScreen : SearchableSettings {
     @Composable
     private fun getDataGroup(): Preference.PreferenceGroup {
         val context = LocalContext.current
+        val libraryPreferences = remember { context.appGraph.libraryPreferences }
         val navigator = LocalNavigator.current
 
         return Preference.PreferenceGroup(
@@ -236,6 +237,11 @@ data object SettingsAdvancedScreen : SearchableSettings {
                     subtitle = stringResource(AYMR.strings.pref_clear_anime_database_summary),
                     onClick = { navigator.push(ClearAnimeDatabaseRoute) },
                 ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = libraryPreferences.confirmDatabaseClear,
+                    title = stringResource(TLMR.strings.pref_confirm_database_clear),
+                    subtitle = stringResource(TLMR.strings.pref_confirm_database_clear_summary),
+                ),
             ),
         )
     }
@@ -249,6 +255,7 @@ data object SettingsAdvancedScreen : SearchableSettings {
         val networkHelper = remember { context.appGraph.networkHelper }
 
         val userAgentPref = networkPreferences.defaultUserAgent()
+        val navigator = LocalNavigator.current
         val userAgent by userAgentPref.collectAsState()
         val dohProviderPref = networkPreferences.dohProvider()
         val dohProvider by dohProviderPref.collectAsState()
@@ -305,7 +312,6 @@ data object SettingsAdvancedScreen : SearchableSettings {
                         PREF_DOH_DNSPOD to "DNSPod",
                         PREF_DOH_360 to "360",
                         PREF_DOH_QUAD101 to "Quad 101",
-                        PREF_DOH_MULLVAD to "Mullvad",
                         PREF_DOH_CONTROLD to "Control D",
                         PREF_DOH_NJALLA to "Njalla",
                         PREF_DOH_SHECAN to "Shecan",
@@ -378,6 +384,11 @@ data object SettingsAdvancedScreen : SearchableSettings {
                         }
                         true
                     },
+                ),
+                Preference.PreferenceItem.TextPreference(
+                    title = stringResource(TLMR.strings.watch_party_servers),
+                    subtitle = stringResource(TLMR.strings.watch_party_servers_summary),
+                    onClick = { navigator.push(WatchPartyServersRoute) },
                 ),
                 Preference.PreferenceItem.TextPreference(
                     title = stringResource(MR.strings.pref_reset_user_agent_string),

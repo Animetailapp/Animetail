@@ -342,7 +342,6 @@
     <string name="manga_info_collapse">Mindre</string>
     <string name="manga_info_expand">Mer</string>
     <string name="information_webview_required">WebView krävs för att appen ska fungera</string>
-    <string name="recent_manga_time">Kapitel %1$s - %2$s</string>
     <string name="local_source_help_guide">Lokal källa guide</string>
     <string name="last_used_source">Senast använd</string>
     <string name="check_for_updates">Sök efter uppdateringar</string>

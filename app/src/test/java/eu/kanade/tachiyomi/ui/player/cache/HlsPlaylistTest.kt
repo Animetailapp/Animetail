@@ -108,6 +108,27 @@ class HlsPlaylistTest {
     }
 
     @Test
+    fun `a video without sound is listed with its audio, the first track by default`() {
+        val audio =
+            listOf(AudioRendition("日本語 \"JP\"", "http://phone/ja.m3u8"), AudioRendition("", "http://phone/en.m3u8"))
+
+        val playlist = HlsPlaylist.withAudio("http://phone/video.m3u8", audio)
+
+        assertEquals(
+            """
+            #EXTM3U
+            #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio",NAME="1. 日本語  JP ",DEFAULT=YES,AUTOSELECT=YES,URI="http://phone/ja.m3u8"
+            #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio",NAME="2. ",DEFAULT=NO,AUTOSELECT=YES,URI="http://phone/en.m3u8"
+            #EXT-X-STREAM-INF:BANDWIDTH=5000000,AUDIO="audio"
+            http://phone/video.m3u8
+
+            """.trimIndent(),
+            playlist,
+        )
+        assertEquals("http://phone/video.m3u8", HlsPlaylist.highestVariant(playlist, base).toString())
+    }
+
+    @Test
     fun `only segments and the init section are media, keys are not`() {
         val playlist = """
             #EXTM3U

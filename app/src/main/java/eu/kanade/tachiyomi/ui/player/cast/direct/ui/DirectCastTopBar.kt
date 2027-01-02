@@ -29,6 +29,7 @@ internal fun DirectCastTopBar(
     onMinimize: () -> Unit,
     onSubtitleSettings: (() -> Unit)?,
     onDisconnect: () -> Unit,
+    disconnected: Boolean = false,
 ) {
     TopAppBar(
         colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
@@ -40,9 +41,11 @@ internal fun DirectCastTopBar(
         title = {
             Column {
                 Text(
-                    text = stringResource(TLMR.strings.cast_now_casting),
+                    text = stringResource(
+                        if (disconnected) TLMR.strings.cast_no_device_connected else TLMR.strings.cast_now_casting,
+                    ),
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = with(MaterialTheme.colorScheme) { if (disconnected) error else primary },
                 )
                 if (deviceName.isNotEmpty()) {
                     Text(
@@ -71,7 +74,11 @@ internal fun DirectCastTopBar(
                     )
                 }
             }
-            CastSessionMenu(deviceName = deviceName, onDisconnect = onDisconnect)
+            if (disconnected) {
+                CloseLostCastButton(onClose = onDisconnect)
+            } else {
+                CastSessionMenu(deviceName = deviceName, onDisconnect = onDisconnect)
+            }
         },
     )
 }

@@ -326,17 +326,17 @@ class AnimeDownloadCache(
         notifyChanges()
     }
 
-    suspend fun renameAnime(anime: Anime, oldDir: UniFile, newTitle: String) {
+    suspend fun renameAnime(anime: Anime, renamedDir: UniFile, newTitle: String) {
         rootDownloadsDirMutex.withLock {
             val sourceDir = rootDownloadsDir.sourceDirs[anime.source] ?: return
-            val oldName = oldDir.name ?: provider.getAnimeDirName(anime.title)
+            val oldName = provider.getAnimeDirName(anime.title)
             val animeDir = sourceDir.animeDirs[oldName] ?: return
             val newName = provider.getAnimeDirName(newTitle)
 
             if (oldName == newName) return
 
             sourceDir.animeDirs -= oldName
-            sourceDir.animeDirs += newName to animeDir
+            sourceDir.animeDirs += newName to AnimeDirectory(renamedDir, animeDir.episodeDirs)
         }
 
         notifyChanges()
@@ -439,7 +439,9 @@ class AnimeDownloadCache(
             }
         }.also {
             it.invokeOnCompletion(onCancelling = true) { exception ->
-                if (exception != null && exception !is CancellationException) {
+                // Counting it as done would skip the renewal that replaces it
+                if (exception is CancellationException) return@invokeOnCompletion
+                if (exception != null) {
                     logcat(LogPriority.ERROR, exception) { "Failed to create download cache" }
                 }
                 lastRenew = System.currentTimeMillis()

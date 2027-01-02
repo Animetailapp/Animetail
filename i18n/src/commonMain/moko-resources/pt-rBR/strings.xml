@@ -345,7 +345,6 @@
     <string name="creating_backup_error">Falha no backup</string>
     <string name="backup_in_progress">O backup já está em andamento</string>
     <string name="restore_in_progress">A restauração já está em andamento</string>
-    <string name="recent_manga_time">Cap. %1$s - %2$s</string>
     <string name="restoring_backup_canceled">Restauração cancelada</string>
     <string name="restoring_backup_error">Falha ao restaurar o backup</string>
     <string name="last_used_source">Última utilizada</string>

@@ -87,6 +87,9 @@ internal fun DownloadedItemRow(
     val fileInfo = listOfNotNull(
         item.file?.let { downloadSizeText(it.bytes) },
         item.scanlator?.takeIf(String::isNotBlank),
+        item.file?.keptOriginalBytes?.let {
+            stringResource(TLMR.strings.downloads_kept_original, downloadSizeText(it))
+        },
     ).joinToString(" · ")
     val statusAndFile: @Composable () -> Unit = {
         val started = item.started && !item.finished
@@ -144,6 +147,7 @@ internal fun DownloadedItemRow(
                 onToggleFinished = { actions.onToggleFinished(item) },
                 onToggleBookmark = { actions.onToggleBookmark(item) },
                 onDelete = onRequestDelete,
+                onKeepVideo = { keep -> actions.onKeepVideo(setOf(item.id), keep) },
             )
         }
     }

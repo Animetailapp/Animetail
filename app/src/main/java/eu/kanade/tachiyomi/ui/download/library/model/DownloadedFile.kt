@@ -17,4 +17,6 @@ internal data class DownloadedFile(
     val filePath: String,
     val pageCount: Int?,
     val firstPageUri: Uri?,
+    /** Size of the original video kept next to a converted episode, if there is one. */
+    val keptOriginalBytes: Long? = null,
 )

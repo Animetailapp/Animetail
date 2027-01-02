@@ -10,6 +10,8 @@ import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.JsonObject
+import mihon.domain.upcoming.manga.NamedChapter
+import mihon.domain.upcoming.manga.chapterReleases
 import mihon.domain.upcoming.model.Release
 import tachiyomi.core.common.util.lang.toLong
 import tachiyomi.data.Database
@@ -165,8 +167,22 @@ class ChapterRepositoryImpl(
             .getRecentReleasesOfLibrary(since.coerceAtLeast(1), System.currentTimeMillis())
             .subscribeToList()
             .map { uploads ->
-                uploads.groupBy({ it.manga_id }, { Release(it.remote_chapter_number, it.remote_date_upload) })
+                uploads.groupBy { it.manga_id }.mapValues { (_, chapters) ->
+                    chapterReleases(
+                        mangaTitle = chapters.first().remote_title,
+                        chapters = chapters.map {
+                            NamedChapter(it.remote_name, it.remote_chapter_number, it.remote_date_upload)
+                        },
+                    )
+                }
             }
+    }
+
+    override fun getLatestChapterNumbersOfLibrary(): Flow<Map<Long, Double>> {
+        return database.chapterQueries
+            .getLatestChapterNumbersOfLibrary()
+            .subscribeToList()
+            .map { latest -> latest.associate { it.manga_id to it.latest_number } }
     }
 
     override suspend fun getChapterByUrlAndMangaId(url: String, mangaId: Long): Chapter? {

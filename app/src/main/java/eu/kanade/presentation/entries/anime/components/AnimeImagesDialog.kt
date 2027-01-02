@@ -28,6 +28,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -196,39 +197,42 @@ fun AnimeImagesDialog(
                 HorizontalPager(
                     state = pagerState,
                 ) { page ->
-                    AndroidView(
-                        factory = {
-                            ReaderPageImageView(it).apply {
-                                onViewClicked = onDismissRequest
-                                clipToPadding = false
-                                clipChildren = false
-                            }
-                        },
-                        update = { view ->
-                            val context = view.context
-                            val request = ImageRequest.Builder(context)
-                                .data(anime)
-                                .useBackground(page == 1)
-                                .size(Size.ORIGINAL)
-                                .memoryCachePolicy(CachePolicy.DISABLED)
-                                .target { image ->
-                                    val drawable = image.asDrawable(context.resources)
-                                    // Copy bitmap in case it came from memory cache
-                                    // Because SSIV needs to thoroughly read the image
-                                    val copy = (drawable as? BitmapDrawable)?.let {
-                                        BitmapDrawable(
-                                            context.resources,
-                                            it.bitmap.copy(Bitmap.Config.HARDWARE, false),
-                                        )
-                                    } ?: drawable
-                                    view.setImage(copy, ReaderPageImageView.Config(zoomDuration = 500))
+                    // A new view per edit: the previous image must not outlive the file it was loaded from
+                    key(if (page == 1) anime.backgroundLastModified else anime.coverLastModified) {
+                        AndroidView(
+                            factory = {
+                                ReaderPageImageView(it).apply {
+                                    onViewClicked = onDismissRequest
+                                    clipToPadding = false
+                                    clipChildren = false
                                 }
-                                .build()
-                            context.imageLoader.enqueue(request)
-                            view.updatePadding(top = statusBarPaddingPx, bottom = bottomPaddingPx)
-                        },
-                        modifier = Modifier.fillMaxSize(),
-                    )
+                            },
+                            update = { view ->
+                                val context = view.context
+                                val request = ImageRequest.Builder(context)
+                                    .data(anime)
+                                    .useBackground(page == 1)
+                                    .size(Size.ORIGINAL)
+                                    .memoryCachePolicy(CachePolicy.DISABLED)
+                                    .target { image ->
+                                        val drawable = image.asDrawable(context.resources)
+                                        // Copy bitmap in case it came from memory cache
+                                        // Because SSIV needs to thoroughly read the image
+                                        val copy = (drawable as? BitmapDrawable)?.let {
+                                            BitmapDrawable(
+                                                context.resources,
+                                                it.bitmap.copy(Bitmap.Config.HARDWARE, false),
+                                            )
+                                        } ?: drawable
+                                        view.setImage(copy, ReaderPageImageView.Config(zoomDuration = 500))
+                                    }
+                                    .build()
+                                context.imageLoader.enqueue(request)
+                                view.updatePadding(top = statusBarPaddingPx, bottom = bottomPaddingPx)
+                            },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                 }
             }
         }
